@@ -81,7 +81,7 @@ from server.routing import (generate_route, generate_route_auto, _path_len, pars
                             _resolve_token, _resumen_aerovias, _comprimir, _AIRWAY_RE, _SKIP)
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
-                                 borrar_traza)
+                                 borrar_traza, marcar_duplicados, vuelos_para_mapa)
 
 app = Flask(__name__)
 
@@ -1440,7 +1440,14 @@ def api_history():
     h = read_history()
     for i, e in enumerate(h):
         e.setdefault("id", i + 1)          # entradas viejas no tenían identificador
-    return jsonify(list(reversed(h)))
+    # Las copias de un mismo vuelo van marcadas ("duplicado") y el historial las oculta
+    return jsonify(list(reversed(marcar_duplicados(h))))
+
+
+@app.route("/api/history/mapa")
+def api_history_mapa():
+    """Todos los vuelos juntos para el mapa del historial (ver vuelos_para_mapa)."""
+    return jsonify(vuelos_para_mapa())
 
 
 @app.route("/api/history/delete", methods=["POST"])

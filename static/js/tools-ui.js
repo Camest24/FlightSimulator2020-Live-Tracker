@@ -122,39 +122,172 @@ document.getElementById('st-close').onclick=()=>document.getElementById('status-
 document.getElementById('status-modal').addEventListener('click',(e)=>{ if(e.target.id==='status-modal') e.currentTarget.classList.add('hidden'); });
 
 // ---- Historial de vuelos ----
+// Tres partes: la lista (Vuelos), las estadísticas (Números) y el mapa con todos los vuelos
+// juntos. Los cortos (de ida y vuelta al mismo aeropuerto, de pocos km) se muestran como
+// cualquier otro: son vuelos de verdad. Lo que se oculta son las COPIAS de un mismo vuelo
+// que el backend marca como "duplicado" (ver marcar_duplicados en server/flight_store.py).
 function fmtFecha(ts){
   if(!ts) return '';
   const d=new Date(ts*1000);
   return d.toLocaleDateString([], {day:'2-digit', month:'short'})+' · '+
          d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
 }
-function renderHist(list){
-  const box=document.getElementById('hist-body');
-  if(!list.length){ box.innerHTML='<div class="hist-empty">Todavía no hay vuelos guardados.<br>Se guardan solos al aterrizar y quedar quieto en tierra.</div>'; return; }
-  box.innerHTML=list.map(f=>{
-    const de=f.from_icao||'----', a=f.to_icao||'----';
-    const kms=km(f.distance_nm);
-    const min=(f.start_time&&f.end_time)?Math.round((f.end_time-f.start_time)/60):0;
-    const alt=f.max_alt_ft?Math.round(f.max_alt_ft).toLocaleString('en-US')+' ft':'';
-    // Los vuelos archivados desde el 2026-11-22 guardan su traza: toda la fila la abre
-    const ver=f.traza ? ' hist-con-traza" onclick="verTraza('+f.id+')' : '';
-    return '<div class="hist-item'+ver+'">'
-      +(f.traza?'<span class="hist-ver" title="Ver en el mapa"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span>':'')
-      +'<span class="hist-main"><span class="hist-route">'+de+' → '+a+'</span>'
-      +'<span class="hist-sub">'+fmtFecha(f.start_time)+(alt?(' · máx '+alt):'')
-        +(f.landing_fpm!=null?(' · toque '+nf(f.landing_fpm)+' ft/min'):'')+'</span></span>'
-      +'<span class="hist-nums">'+nf(kms)+' km<span>'+Math.round(f.distance_nm||0)+' NM · '+fmtHm(min)+'</span></span>'
-      +'<button class="hist-del" title="Borrar" onclick="event.stopPropagation();delHist('+f.id+')">✕</button></div>';
-  }).join('');
-  histPorId=new Map(list.map(f=>[f.id,f]));
+let histLista=[], histPorId=new Map(), histPestana='vuelos';
+const borrandoIds=new Set();          // borrados que todavía se pueden deshacer
+function histVisibles(){ return histLista.filter(f=>!f.duplicado && !borrandoIds.has(f.id)); }
+function rutaTxt(f){ return (f.from_icao||'----')+' → '+(f.to_icao||'----'); }
+// Minutos de vuelo. Los nuevos traen flight_min (reloj del sim). Los viejos solo tienen
+// salida y llegada reales, que a veces incluyen horas con el avión quieto (hay uno de 3 NM
+// que "duró" 14 h): si da menos de 30 kt de promedio en más de una hora, no se cuenta.
+function duracionMin(f){
+  if(f.flight_min) return f.flight_min;
+  if(!(f.start_time&&f.end_time)) return null;
+  const m=(f.end_time-f.start_time)/60;
+  if(m>60 && (f.distance_nm||0)/(m/60)<30) return null;
+  return m;
 }
-let histPorId=new Map();
+function claveMes(f){ const d=new Date((f.start_time||0)*1000); return d.getFullYear()*12+d.getMonth(); }
+function nombreMes(f){
+  const t=new Date((f.start_time||0)*1000).toLocaleDateString([], {month:'long', year:'numeric'});
+  return t.charAt(0).toUpperCase()+t.slice(1);
+}
+const ICONO_MAPA='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>';
+function filaHist(f){
+  const min=duracionMin(f);
+  const alt=f.max_alt_ft?Math.round(f.max_alt_ft).toLocaleString('en-US')+' ft':'';
+  // Toda la fila se toca: con traza la muestra en el mapa, sin traza abre el resumen
+  return '<div class="hist-item" onclick="abrirVuelo('+f.id+')">'
+    +(f.traza?'<span class="hist-ver" title="Ver en el mapa">'+ICONO_MAPA+'</span>':'')
+    +'<span class="hist-main"><span class="hist-route">'+rutaTxt(f)+'</span>'
+    +'<span class="hist-sub">'+fmtFecha(f.start_time)+(alt?(' · máx '+alt):'')
+      +(f.landing_fpm!=null?(' · toque '+nf(f.landing_fpm)+' ft/min'):'')+'</span></span>'
+    +'<span class="hist-nums">'+nf(km(f.distance_nm))+' km<span>'+Math.round(f.distance_nm||0)+' NM'+(min!=null?' · '+fmtHm(min):'')+'</span></span>'
+    +'<button class="hist-del" title="Borrar" onclick="event.stopPropagation();delHist('+f.id+')">✕</button></div>';
+}
+function renderHist(){
+  const box=document.getElementById('hist-body');
+  const v=histVisibles();
+  if(!v.length){ box.innerHTML='<div class="hist-empty">Todavía no hay vuelos guardados.<br>Se guardan solos al aterrizar y quedar quieto en tierra.</div>'; return; }
+  // Agrupados por mes (la lista viene del más nuevo al más viejo)
+  const porMes=new Map();
+  v.forEach(f=>{ const k=claveMes(f); porMes.set(k,(porMes.get(k)||0)+1); });
+  let html='', mesPrev=null;
+  v.forEach(f=>{
+    const k=claveMes(f);
+    if(k!==mesPrev){
+      const n=porMes.get(k);
+      html+='<div class="hist-mes"><span>'+nombreMes(f)+'</span><span>'+n+(n===1?' vuelo':' vuelos')+'</span></div>';
+      mesPrev=k;
+    }
+    html+=filaHist(f);
+  });
+  const dups=histLista.filter(f=>f.duplicado).length;
+  if(dups) html+='<div class="hist-nota">'+dups+(dups===1?' copia repetida':' copias repetidas')+' de un mismo vuelo, ocultas</div>';
+  box.innerHTML=html;
+}
+function pintarHist(){
+  document.querySelectorAll('.hist-tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===histPestana));
+  document.getElementById('hist-body').classList.toggle('hidden',histPestana!=='vuelos');
+  document.getElementById('hist-numeros').classList.toggle('hidden',histPestana!=='numeros');
+  if(histPestana==='vuelos') renderHist(); else renderNumeros();
+}
+function loadHist(){
+  fetch('/api/history').then(r=>r.json()).then(list=>{
+    histLista=list||[]; histPorId=new Map(histLista.map(f=>[f.id,f])); pintarHist();
+  }).catch(()=>{ document.getElementById('hist-body').innerHTML='<div class="hist-empty">No pude leer el historial.</div>'; });
+}
+window.abrirVuelo=function(id){
+  const f=histPorId.get(id); if(!f) return;
+  if(f.traza) verTraza(id);
+  else mostrarResumen(f, fmtFecha(f.start_time));
+};
+
+// ---- Borrar con "Deshacer" ----
+// La ✕ borraba en el acto: un toque sin querer en el iPad y el vuelo se perdía. Ahora la
+// fila desaparece y abajo queda "Deshacer" unos segundos; recién ahí se borra de verdad.
+// Cerrar el historial (o la página) confirma el borrado pendiente.
+let borrado=null;                     // {id, timer}
+window.delHist=function(id){
+  confirmarBorrado();                 // si había otro pendiente, ese ya va
+  const f=histPorId.get(id); if(!f) return;
+  borrandoIds.add(id);
+  pintarHist();
+  document.getElementById('hist-deshacer-txt').textContent='Borraste '+rutaTxt(f);
+  document.getElementById('hist-deshacer').classList.remove('hidden');
+  borrado={id, timer:setTimeout(confirmarBorrado,6000)};
+};
+function confirmarBorrado(){
+  if(!borrado) return;
+  const id=borrado.id; clearTimeout(borrado.timer); borrado=null;
+  document.getElementById('hist-deshacer').classList.add('hidden');
+  // keepalive: si se cierra la página justo ahora, el pedido sale igual
+  fetch('/api/history/delete?id='+id,{method:'POST',keepalive:true}).then(r=>r.json()).then(d=>{
+    if(!d || !d.ok) throw 0;
+    histLista=histLista.filter(f=>f.id!==id); histPorId.delete(id); borrandoIds.delete(id);
+  }).catch(()=>{ borrandoIds.delete(id); pintarHist(); showToast('No pude borrar el vuelo'); });
+}
+document.getElementById('hist-deshacer-btn').onclick=()=>{
+  if(!borrado) return;
+  clearTimeout(borrado.timer); borrandoIds.delete(borrado.id); borrado=null;
+  document.getElementById('hist-deshacer').classList.add('hidden');
+  pintarHist();
+};
+window.addEventListener('pagehide',confirmarBorrado);
+
+// ---- Números (estadísticas) ----
+function renderNumeros(){
+  const box=document.getElementById('hist-numeros');
+  const v=histVisibles();
+  if(!v.length){ box.innerHTML='<div class="hist-empty">Todavía no hay vuelos guardados.</div>'; return; }
+  const totalNm=v.reduce((a,f)=>a+(f.distance_nm||0),0);
+  const mins=v.map(duracionMin).filter(m=>m!=null), totalMin=mins.reduce((a,m)=>a+m,0);
+  const mayor=(arr,fn)=>arr.reduce((a,b)=>(!a||fn(b)>fn(a))?b:a,null);
+  const largo=mayor(v,f=>f.distance_nm||0), alto=mayor(v,f=>f.max_alt_ft||0);
+  const conToque=v.filter(f=>f.landing_fpm!=null);
+  const suave=mayor(conToque,f=>-Math.abs(f.landing_fpm));
+  const contar=(arr)=>{ const m=new Map(); arr.forEach(x=>{ if(x) m.set(x,(m.get(x)||0)+1); }); return [...m.entries()].sort((a,b)=>b[1]-a[1]); };
+  // Cada aeropuerto una vez por vuelo (un SKRG -> SKRG cuenta una visita, no dos)
+  const aptos=contar(v.flatMap(f=>[...new Set([f.from_icao,f.to_icao].filter(Boolean))]));
+  const rutas=contar(v.filter(f=>f.from_icao&&f.to_icao&&f.from_icao!==f.to_icao).map(rutaTxt));
+  const aviones=contar(v.map(f=>f.avion));
+  const celda=(t,b,s)=>'<div><span>'+t+'</span><b>'+b+'</b><small>'+(s||'')+'</small></div>';
+  let html='<div class="rs-grid hn-grid">'
+    +celda('Vuelos',nf(v.length),mins.length<v.length?(mins.length+' con tiempo conocido'):'')
+    +celda('Horas de vuelo',fmtHm(totalMin),'')
+    +celda('Distancia',nf(km(totalNm))+' km',nf(Math.round(totalNm))+' NM')
+    +celda('Aeropuertos',nf(aptos.length),'distintos')
+    +celda('El más largo',largo?nf(km(largo.distance_nm))+' km':'--',largo?rutaTxt(largo):'')
+    +celda('El más alto',alto&&alto.max_alt_ft?fmtFL(alto.max_alt_ft):'--',alto?rutaTxt(alto):'');
+  if(suave){
+    const c=calificarAterrizaje(suave.landing_fpm);
+    html+='<div><span>Aterrizaje más suave</span><b style="color:'+c.color+'">'+nf(suave.landing_fpm)+' ft/min</b><small>'+rutaTxt(suave)+'</small></div>';
+  }
+  if(rutas.length) html+=celda('Ruta más volada',rutas[0][0],rutas[0][1]+(rutas[0][1]===1?' vez':' veces'));
+  if(aviones.length) html+='<div class="hn-ancho"><span>Avión más usado</span><b class="hn-avion">'+aviones[0][0]+'</b><small>'
+    +aviones[0][1]+(aviones[0][1]===1?' vuelo':' vuelos')+'</small></div>';
+  html+='</div>';
+  // Barras: aeropuertos más visitados y vuelos por mes (los últimos 6 con vuelos)
+  const barras=(titulo,filas)=>{
+    const max=Math.max(...filas.map(f=>f[1]),1);
+    return '<div class="hn-titulo">'+titulo+'</div>'+filas.map(f=>'<div class="hn-barra"><span>'+f[0]+'</span>'
+      +'<i><em style="width:'+Math.max(4,f[1]/max*100)+'%"></em></i><b>'+f[1]+'</b></div>').join('');
+  };
+  html+=barras('Aeropuertos más visitados',aptos.slice(0,5));
+  const meses=new Map();
+  v.forEach(f=>{ const k=claveMes(f); const m=meses.get(k)||{n:0,f}; m.n++; meses.set(k,m); });
+  const ult=[...meses.entries()].sort((a,b)=>a[0]-b[0]).slice(-6)
+    .map(([,m])=>[new Date(m.f.start_time*1000).toLocaleDateString([], {month:'short', year:'2-digit'}),m.n]);
+  html+=barras('Vuelos por mes',ult);
+  box.innerHTML=html;
+}
 
 // ---- Traza de un vuelo del historial en el mapa ----
 // Se dibuja debajo del rastro del vuelo actual, con los mismos colores por altitud. Mientras
 // está a la vista el mapa no vuelve solo al avión (sería imposible mirarla); el ✕ del aviso
-// de arriba la saca y vuelve a seguir al avión.
+// de arriba la saca y vuelve a seguir al avión (o al mapa de todos, si se abrió desde ahí).
 let trazaVista=null;               // vuelo del historial que se está mirando
+let todosVista=null;               // {d, b}: el mapa con todos los vuelos
+let trazaDesdeTodos=false;
 function capaTraza(){
   if(map.getSource('hist-traza')) return;
   map.addSource('hist-traza',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -173,16 +306,19 @@ function capaTraza(){
   // ↑ Los ICAO van arriba de todo (sin `antes`): debajo, el nombre de la ciudad ("Bogotá")
   // tapaba el "SKBO" de la llegada.
 }
-function featuresTraza(tramos,f){
-  const fc={type:'FeatureCollection',features:[]};
-  // Longitudes corridas de a ±360 para que un vuelo que cruza el antimeridiano (Fiyi,
-  // Alaska) no dé la vuelta al mundo por el otro lado.
+// [lat, lon, ...] -> [lon, lat, ...], con las longitudes corridas de a ±360 para que un vuelo
+// que cruza el antimeridiano (Fiyi, Alaska) no dé la vuelta al mundo por el otro lado.
+function desenrollar(tramos){
   let lonPrev=null;
-  const tr=tramos.map(t=>t.map(p=>{
+  return tramos.map(t=>t.map(p=>{
     let lon=p[1];
     if(lonPrev!==null){ while(lon-lonPrev>180) lon-=360; while(lon-lonPrev<-180) lon+=360; }
     lonPrev=lon; return [lon,p[0],p[2]||0];
   }));
+}
+function featuresTraza(tramos,f){
+  const fc={type:'FeatureCollection',features:[]};
+  const tr=desenrollar(tramos);
   // Igual que updateRoute (telemetry.js): puntos seguidos de la misma banda de altitud van
   // en una sola línea, y cada línea arranca donde terminó la anterior.
   tr.forEach(t=>{
@@ -200,53 +336,138 @@ function featuresTraza(tramos,f){
   fc.features.push({type:'Feature',properties:{color:'#f87171',label:(f&&f.to_icao)||'Llegada'},geometry:{type:'Point',coordinates:[ult[0],ult[1]]}});
   return {fc, tr};
 }
+function encuadrar(b){
+  const pila=document.getElementById('dock-pila');
+  const abajo=(pila && pila.offsetHeight ? pila.offsetHeight : 120)+50;
+  map.fitBounds(b,{padding:{top:190,bottom:abajo,left:50,right:50},maxZoom:13,duration:900});
+}
 function encuadrarTraza(){
   if(!trazaVista) return;
   const b=new mapboxgl.LngLatBounds();
   trazaVista.tr.forEach(t=>t.forEach(p=>b.extend([p[0],p[1]])));
-  const pila=document.getElementById('dock-pila');
-  const abajo=(pila && pila.offsetHeight ? pila.offsetHeight : 120)+50;
-  map.fitBounds(b,{padding:{top:190,bottom:abajo,left:50,right:50},maxZoom:13,duration:900});
+  encuadrar(b);
+}
+function mostrarChip(html){
+  document.getElementById('traza-txt').innerHTML=html;
+  document.getElementById('traza-chip').classList.remove('hidden');
+}
+function soltarAvion(){
+  document.getElementById('hist-modal').classList.add('hidden');
+  confirmarBorrado();
+  // Soltar el seguimiento y que no vuelva solo a los 5 s (como apagarlo con el botón)
+  unfollow(); autoRecentrar=false;
 }
 window.verTraza=function(id){
   const f=histPorId.get(id);
   fetch('/api/history/'+id+'/traza').then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{
     if(!d || !d.tramos || !d.tramos.length) throw 0;
+    trazaDesdeTodos=!!todosVista;
+    ocultarTodos();
     capaTraza();
     const {fc,tr}=featuresTraza(d.tramos,f);
     map.getSource('hist-traza').setData(fc);
     trazaVista={id, f, tr};
-    document.getElementById('hist-modal').classList.add('hidden');
-    // Soltar el seguimiento y que no vuelva solo a los 5 s (como apagarlo con el botón)
-    unfollow(); autoRecentrar=false;
+    soltarAvion();
     encuadrarTraza();
-    const chip=document.getElementById('traza-chip');
-    document.getElementById('traza-txt').innerHTML='<b>'+((f&&f.from_icao)||'----')+' → '+((f&&f.to_icao)||'----')+'</b>'
-      +(f?'<span>'+fmtFecha(f.start_time)+' · '+nf(km(f.distance_nm))+' km</span>':'');
-    chip.classList.remove('hidden');
+    mostrarChip('<b>'+(f?rutaTxt(f):'Vuelo')+'</b>'
+      +(f?'<span>'+fmtFecha(f.start_time)+' · '+nf(km(f.distance_nm))+' km · ver datos</span>':''));
   }).catch(()=>showToast('Este vuelo no tiene la traza guardada'));
 };
-function cerrarTraza(){
+
+// ---- Todos los vuelos en el mapa ----
+// Una línea por vuelo (con traza: su recorrido; los viejos sin traza, recta y punteada de
+// salida a llegada) y un punto por aeropuerto visitado. Tocar una línea abre ese vuelo.
+function capaTodos(){
+  if(map.getSource('hist-todos')) return;
+  map.addSource('hist-todos',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  const antes=map.getLayer('flown')?'flown':undefined;
+  const linea=['==',['geometry-type'],'LineString'];
+  map.addLayer({id:'hist-todos-borde',type:'line',source:'hist-todos',filter:['all',linea,['!',['get','aprox']]],
+    layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'rgba(10,12,20,0.6)','line-width':5}},antes);
+  map.addLayer({id:'hist-todos-linea',type:'line',source:'hist-todos',filter:['all',linea,['!',['get','aprox']]],
+    layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fbbf24','line-width':2.6}},antes);
+  map.addLayer({id:'hist-todos-aprox',type:'line',source:'hist-todos',filter:['all',linea,['get','aprox']],
+    paint:{'line-color':'rgba(253,230,138,0.75)','line-width':2,'line-dasharray':[2,2]}},antes);
+  // Invisible y ancha: con el dedo, una línea de 2,6 px es imposible de acertar
+  map.addLayer({id:'hist-todos-toque',type:'line',source:'hist-todos',filter:linea,
+    paint:{'line-color':'#000','line-width':22,'line-opacity':0.01}},antes);
+  map.addLayer({id:'hist-todos-apto',type:'circle',source:'hist-todos',filter:['==',['geometry-type'],'Point'],
+    paint:{'circle-radius':['interpolate',['linear'],['get','n'],1,4,10,8],'circle-color':'#fff',
+      'circle-stroke-color':'#b45309','circle-stroke-width':2}});
+  map.addLayer({id:'hist-todos-lbl',type:'symbol',source:'hist-todos',filter:['==',['geometry-type'],'Point'],
+    layout:{'text-field':['get','icao'],'text-font':FUENTE_NEGRITA,'text-size':12,'text-anchor':'top','text-offset':[0,0.8]},
+    paint:{'text-color':'#fff','text-halo-color':'rgba(10,10,20,0.92)','text-halo-width':2.2}});
+  map.on('click','hist-todos-toque',e=>{
+    if(!todosVista || addWpMode || !e.features || !e.features.length) return;
+    const id=e.features[0].properties.id, f=histPorId.get(id);
+    if(f && f.traza) verTraza(id);
+    else if(f) mostrarResumen(f, fmtFecha(f.start_time));
+  });
+}
+function ocultarTodos(){
+  todosVista=null;
+  const src=map.getSource('hist-todos'); if(src) src.setData({type:'FeatureCollection',features:[]});
+}
+function verTodos(){
+  fetch('/api/history/mapa').then(r=>r.json()).then(d=>{
+    if(!d || !d.vuelos || !d.vuelos.length){ showToast('Todavía no hay vuelos para dibujar'); return; }
+    ocultarTraza();
+    capaTodos();
+    const fc={type:'FeatureCollection',features:[]}, b=new mapboxgl.LngLatBounds();
+    d.vuelos.forEach(v=>desenrollar(v.tramos).forEach(t=>{
+      if(t.length<2) return;
+      t.forEach(p=>b.extend([p[0],p[1]]));
+      fc.features.push({type:'Feature',properties:{id:v.id,aprox:!!v.aprox},
+        geometry:{type:'LineString',coordinates:t.map(p=>[p[0],p[1]])}});
+    }));
+    d.aeropuertos.forEach(a=>fc.features.push({type:'Feature',properties:{icao:a.icao,n:a.n},
+      geometry:{type:'Point',coordinates:[a.lon,a.lat]}}));
+    map.getSource('hist-todos').setData(fc);
+    todosVista={d,b};
+    soltarAvion();
+    encuadrarTodos();
+    const n=d.vuelos.length;
+    mostrarChip('<b>Todos tus vuelos</b><span>'+n+(n===1?' vuelo':' vuelos')+' · '+d.aeropuertos.length+' aeropuertos</span>');
+  }).catch(()=>showToast('No pude leer el historial'));
+}
+// Con vuelos por medio mundo, fitBounds dejaba el globo mirando al Polo Norte (el centro
+// de una caja de -160° a 120° de longitud). Si la caja es así de grande, se centra el globo
+// en el aeropuerto más visitado (tu casa) y se muestra entero.
+function encuadrarTodos(){
+  if(!todosVista) return;
+  const b=todosVista.b, ancho=b.getEast()-b.getWest(), alto=b.getNorth()-b.getSouth();
+  if(ancho<150 && alto<90){ encuadrar(b); return; }
+  const casa=todosVista.d.aeropuertos.reduce((a,x)=>(!a||x.n>a.n)?x:a,null);
+  map.easeTo({center:casa?[casa.lon,casa.lat]:b.getCenter(), zoom:1.6, bearing:0, pitch:0, duration:900});
+}
+function ocultarTraza(){
   trazaVista=null;
   const src=map.getSource('hist-traza'); if(src) src.setData({type:'FeatureCollection',features:[]});
+}
+function cerrarTraza(){
+  // Un vuelo abierto desde el mapa de todos: la ✕ vuelve a todos, no al avión
+  if(trazaVista && trazaDesdeTodos){ trazaDesdeTodos=false; verTodos(); return; }
+  ocultarTraza(); ocultarTodos();
   document.getElementById('traza-chip').classList.add('hidden');
   autoRecentrar=true; follow();
   if(meMarker){ const g=meMarker.getLngLat(); map.easeTo({center:centroSeguir(g.lng,g.lat),duration:900}); }
 }
 document.getElementById('traza-cerrar').onclick=e=>{ e.stopPropagation(); cerrarTraza(); };
-document.getElementById('traza-txt').onclick=encuadrarTraza;     // tocar el aviso la vuelve a encuadrar
-function loadHist(){
-  fetch('/api/history').then(r=>r.json()).then(renderHist)
-    .catch(()=>{ document.getElementById('hist-body').innerHTML='<div class="hist-empty">No pude leer el historial.</div>'; });
-}
-window.delHist=function(id){
-  fetch('/api/history/delete?id='+id,{method:'POST'}).then(r=>r.json()).then(()=>loadHist()).catch(()=>{});
+// Tocar el aviso: con un vuelo, sus datos (combustible, tiempo, aterrizaje); con todos,
+// volver a encuadrarlos
+document.getElementById('traza-txt').onclick=()=>{
+  if(trazaVista && trazaVista.f) mostrarResumen(trazaVista.f, fmtFecha(trazaVista.f.start_time));
+  else if(todosVista) encuadrarTodos();
 };
+
+document.querySelectorAll('.hist-tab').forEach(b=>b.addEventListener('click',()=>{ histPestana=b.dataset.tab; pintarHist(); }));
+document.getElementById('hist-todos').onclick=verTodos;
 document.getElementById('btn-hist').onclick=()=>{
   document.getElementById('hist-modal').classList.remove('hidden'); loadHist();
 };
-document.getElementById('hist-close').onclick=()=>document.getElementById('hist-modal').classList.add('hidden');
-document.getElementById('hist-modal').addEventListener('click',e=>{ if(e.target.id==='hist-modal') e.currentTarget.classList.add('hidden'); });
+function cerrarHist(){ confirmarBorrado(); document.getElementById('hist-modal').classList.add('hidden'); }
+document.getElementById('hist-close').onclick=cerrarHist;
+document.getElementById('hist-modal').addEventListener('click',e=>{ if(e.target.id==='hist-modal') cerrarHist(); });
 
 // ---- Wake Lock: mantener la pantalla encendida durante el vuelo ----
 let wakeLock=null;
@@ -360,7 +581,8 @@ function avisarGuardado(s){
     if(f) mostrarResumen(f); else showToast('Vuelo guardado en el historial ✓');
   }).catch(()=>showToast('Vuelo guardado en el historial ✓'));
 }
-function mostrarResumen(f){
+// `titulo`: desde el historial va la fecha del vuelo; al aterrizar, "Vuelo terminado"
+function mostrarResumen(f, titulo){
   const min = f.flight_min || ((f.start_time&&f.end_time)?(f.end_time-f.start_time)/60:0);
   const celdas=[
     ['Distancia', nf(km(f.distance_nm))+' km', Math.round(f.distance_nm||0)+' NM'],
@@ -371,7 +593,8 @@ function mostrarResumen(f){
       f.fuel_used_gal!=null?nf(Math.round(f.fuel_used_gal*3.78541))+' L':'sin dato'],
   ];
   let html='<div class="rs-ruta">'+(f.from_icao||'----')+'<i>→</i>'+(f.to_icao||'----')+'</div>'
-    +'<div class="rs-nombres">'+(f.from_name||'')+(f.to_name?' → '+f.to_name:'')+'</div><div class="rs-grid">';
+    +'<div class="rs-nombres">'+(f.from_name||'')+(f.to_name?' → '+f.to_name:'')
+    +(f.avion?'<br>'+f.avion:'')+'</div><div class="rs-grid">';
   celdas.forEach(c=>{ html+='<div><span>'+c[0]+'</span><b>'+c[1]+'</b><small>'+c[2]+'</small></div>'; });
   if(f.landing_fpm!=null){
     const c=calificarAterrizaje(f.landing_fpm);
@@ -379,6 +602,7 @@ function mostrarResumen(f){
       +' ft/min</b><small>'+c.txt+'</small></div>';
   }
   document.getElementById('rs-body').innerHTML=html+'</div>';
+  document.getElementById('rs-titulo').textContent=titulo||'Vuelo terminado';
   document.getElementById('resumen-modal').classList.remove('hidden');
 }
 document.getElementById('rs-close').onclick=()=>document.getElementById('resumen-modal').classList.add('hidden');

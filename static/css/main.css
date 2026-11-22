@@ -145,9 +145,34 @@
     border-radius:9px; font-size:15px; flex:none; display:flex; align-items:center; justify-content:center; }
   .hist-del:hover{ background:rgba(239,68,68,0.3); }
   .hist-empty{ color:var(--text-dim); font-size:14px; padding:22px 4px; text-align:center; }
-  /* Vuelos con traza guardada: toda la fila se toca para verlo en el mapa */
-  .hist-con-traza{ cursor:pointer; }
-  .hist-con-traza:active{ background:rgba(255,255,255,0.06); }
+  /* Toda la fila se toca: con traza la muestra en el mapa, sin traza abre el resumen */
+  .hist-item{ cursor:pointer; }
+  .hist-item:active{ background:rgba(255,255,255,0.06); }
+  .hist-tabs{ display:flex; gap:6px; margin:2px 0 10px; }
+  .hist-tab, .hist-todos{ border:none; cursor:pointer; font-family:inherit; font-weight:600; font-size:13.5px; color:var(--text-dim);
+    background:rgba(255,255,255,0.08); border-radius:11px; padding:0 14px; height:38px; }
+  .hist-tab.on{ background:var(--amber); color:#1a1204; }
+  .hist-todos{ margin-left:auto; display:flex; align-items:center; gap:7px; color:#7dd3fc; background:rgba(56,189,248,0.14); }
+  .hist-mes{ display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:var(--text-dim);
+    text-transform:none; padding:14px 2px 4px; border-bottom:1px solid var(--row-border); }
+  .hist-mes:first-child{ padding-top:4px; }
+  .hist-nota{ font-size:11.5px; color:var(--text-dim); text-align:center; padding:12px 4px 2px; }
+  #hist-numeros{ overflow-y:auto; margin-right:-6px; padding-right:6px; }
+  #hist-body.hidden, #hist-numeros.hidden{ display:none; }   /* acá .hidden no es global */
+  .hn-grid{ margin-bottom:6px; }
+  .hn-grid .hn-ancho{ grid-column:span 2; }
+  .hn-grid b.hn-avion{ font-family:inherit; font-weight:600; font-size:14px; line-height:1.3; }
+  .hn-titulo{ font-size:12px; font-weight:700; color:var(--text-dim); margin:14px 0 6px; }
+  .hn-barra{ display:grid; grid-template-columns:64px 1fr 34px; align-items:center; gap:10px; padding:4px 0; font-size:13px; }
+  .hn-barra span{ font-weight:600; }
+  .hn-barra i{ height:9px; border-radius:5px; background:rgba(255,255,255,0.08); overflow:hidden; }
+  .hn-barra em{ display:block; height:100%; border-radius:5px; background:var(--amber); }
+  .hn-barra b{ text-align:right; font:600 13px var(--mono); }
+  #hist-deshacer{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px;
+    padding:6px 6px 6px 14px; border-radius:13px; background:rgba(255,255,255,0.1); font-size:13.5px; }
+  #hist-deshacer.hidden{ display:none; }
+  #hist-deshacer-btn{ border:none; cursor:pointer; background:var(--amber); color:#1a1204; font-weight:700; font-size:13.5px;
+    font-family:inherit; border-radius:10px; padding:0 16px; height:38px; }
   .hist-ver{ width:30px; height:30px; border-radius:9px; flex:none; display:flex; align-items:center; justify-content:center;
     background:rgba(56,189,248,0.16); color:#7dd3fc; }
   /* Aviso de arriba con el vuelo del historial que se está mirando */

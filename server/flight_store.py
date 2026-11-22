@@ -9,7 +9,7 @@ import time
 
 from .core import CURRENT_FILE, HISTORY_FILE, DATA_DIR, state, route, lock
 from .geo import _haversine_nm
-from .navdata import nearest_airport
+from .navdata import nearest_airport, NAV
 
 # Trazas de los vuelos del historial, un archivo por vuelo (data/vuelos/<id>.json). Van
 # aparte de flights_history.json a propósito: la lista del historial sigue liviana (unos
@@ -189,6 +189,112 @@ def borrar_traza(fid):
         pass
 
 
+# ---------------------------------------------------------------------------
+# Duplicados y mapa de todos los vuelos
+# ---------------------------------------------------------------------------
+def _mismo_vuelo(a, b):
+    """Dos entradas del historial que son el mismo vuelo guardado dos veces: salieron con
+    menos de 60 s de diferencia. (Dos vuelos de verdad no pueden salir tan juntos: el vuelo
+    se cierra recién tras aterrizar y quedar quieto ~45 s.)"""
+    sa, sb = a.get("start_time"), b.get("start_time")
+    return sa is not None and sb is not None and abs(sa - sb) < 60
+
+
+def marcar_duplicados(h):
+    """Marca con "duplicado": True las copias de un mismo vuelo que quedaron de antes del
+    arreglo de archive_flight_to_history. Queda la de llegada más tardía (la más completa).
+    No borra nada: el historial las oculta y las estadísticas no las cuentan."""
+    orden = sorted(range(len(h)), key=lambda i: h[i].get("start_time") or 0)
+    grupo = []
+
+    def cerrar():
+        if len(grupo) > 1:
+            mejor = max(grupo, key=lambda i: h[i].get("end_time") or 0)
+            for i in grupo:
+                if i != mejor:
+                    h[i]["duplicado"] = True
+
+    for i in orden:
+        if grupo and not _mismo_vuelo(h[grupo[-1]], h[i]):
+            cerrar()
+            grupo = []
+        grupo.append(i)
+    cerrar()
+    return h
+
+
+_coords_icao = {}
+
+
+def _coords_aeropuerto(icao):
+    """(lat, lon) de un aeropuerto por ICAO, con un índice armado una vez de la navdata."""
+    if not icao or not NAV.get("ready"):
+        return None
+    if not _coords_icao:
+        for a in NAV["airports"]:
+            _coords_icao[a["icao"].upper()] = (a["lat"], a["lon"])
+    return _coords_icao.get(icao.upper())
+
+
+_mapa_cache = {}      # id -> (mtime del archivo, tramos achicados)
+MAPA_PUNTOS_POR_VUELO = 80
+
+
+def _traza_para_mapa(fid):
+    """Traza todavía más simplificada para el mapa de todos los vuelos: a esa escala
+    80 puntos por vuelo sobran y con mil vuelos la respuesta sigue en ~2 MB."""
+    ruta = _archivo_traza(fid)
+    try:
+        mtime = os.path.getmtime(ruta)
+    except OSError:
+        return None
+    ya = _mapa_cache.get(fid)
+    if ya and ya[0] == mtime:
+        return ya[1]
+    t = leer_traza(fid)
+    if not t or not t.get("tramos"):
+        return None
+    tramos = t["tramos"]
+    eps = 0.002
+    while True:
+        chicos = [[t_[i][:2] for i in _rdp(t_, eps)] for t_ in tramos]
+        if sum(len(c) for c in chicos) <= MAPA_PUNTOS_POR_VUELO or eps > 2:
+            break
+        eps *= 2
+    _mapa_cache[fid] = (mtime, chicos)
+    return chicos
+
+
+def vuelos_para_mapa():
+    """Todos los vuelos del historial para dibujarlos juntos. Los que tienen traza van con
+    su recorrido; los viejos (sin traza) como línea recta de salida a llegada, marcados
+    "aprox" para dibujarlos punteados. Los que no tienen aeropuertos conocidos, o salen y
+    llegan al mismo sin traza, no tienen nada que dibujar y se saltean."""
+    h = marcar_duplicados(read_history())
+    vuelos, aptos = [], {}
+    for i, e in enumerate(h):
+        if e.get("duplicado"):
+            continue
+        fid = e.get("id", i + 1)
+        tramos = _traza_para_mapa(fid) if e.get("traza") else None
+        aprox = False
+        if not tramos:
+            a, b = _coords_aeropuerto(e.get("from_icao")), _coords_aeropuerto(e.get("to_icao"))
+            if not a or not b or a == b:
+                tramos = None
+            else:
+                tramos, aprox = [[list(a), list(b)]], True
+        for icao in (e.get("from_icao"), e.get("to_icao")):
+            c = _coords_aeropuerto(icao)
+            if c:
+                ap = aptos.setdefault(icao, {"icao": icao, "lat": c[0], "lon": c[1], "n": 0})
+                ap["n"] += 1
+        if tramos:
+            vuelos.append({"id": fid, "de": e.get("from_icao"), "a": e.get("to_icao"),
+                           "aprox": aprox, "tramos": tramos})
+    return {"vuelos": vuelos, "aeropuertos": list(aptos.values())}
+
+
 def _gastado(inicial, final):
     """Galones usados. None si falta un dato o si cargaste combustible en el medio."""
     if inicial is None or final is None or final > inicial:
@@ -243,12 +349,21 @@ def archive_flight_to_history():
         # Hora real de despegue: con end_time da cuánto duró el vuelo en la vida real
         "takeoff_real": (state.get("despegue") or {}).get("real"),
         "takeoff_sim_local": (state.get("despegue") or {}).get("sim_local"),
+        # Para las estadísticas del historial ("avión más usado"). Antes no se guardaba.
+        "avion": state.get("aircraft"),
     }
     # La traza va antes que la entrada: si falla (disco lleno...), el vuelo se guarda igual,
     # solo que sin el botón para verlo en el mapa.
     if guardar_traza(entry["id"], snapshot):
         entry["traza"] = True
     history = read_history()
+    # Si el último vuelo guardado salió a la misma hora, es el mismo vuelo archivado otra vez
+    # (pasó: tres entradas con la misma salida y 3,4 / 5,1 / 6,8 NM, y dos SKEJ -> SKMD
+    # guardados con medio segundo de diferencia). Se reemplaza en vez de sumar otro.
+    if history and _mismo_vuelo(history[-1], entry):
+        viejo = history.pop()
+        if viejo.get("id") is not None:
+            borrar_traza(viejo["id"])
     history.append(entry)
     write_history(history)
     if os.path.exists(CURRENT_FILE):
