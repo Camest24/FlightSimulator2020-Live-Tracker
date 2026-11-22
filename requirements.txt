@@ -1,2 +1,4 @@
 Flask>=2.0
 SimConnect
+numpy
+Pillow

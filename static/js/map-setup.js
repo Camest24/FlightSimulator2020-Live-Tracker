@@ -29,6 +29,39 @@ mapboxgl.accessToken=window.MAPBOX_TOKEN||'';
 if(!mapboxgl.accessToken) console.error('[mapa] Falta el token de Mapbox: poné tu token pk. en data/mapbox_token.txt');
 
 // ---- Estilo ----
+// ---- Hora del sol para la noche real ----
+// La del SIMULADOR si hay telemetría (lastState vive en geo-utils.js, que carga después:
+// por eso el typeof), si no la del reloj en UTC.
+function diaDelAnio(n){ return Math.round((Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate())-Date.UTC(n.getUTCFullYear(),0,0))/864e5); }
+function horaSol(){
+  const s=(typeof lastState!=='undefined' && lastState) || null;
+  if(s && s.zulu_time!=null) return {t:s.zulu_time, d:s.zulu_dia||diaDelAnio(new Date())};
+  const n=new Date();
+  return {t:n.getUTCHours()*3600+n.getUTCMinutes()*60+n.getUTCSeconds(), d:diaDelAnio(n)};
+}
+// La sombra se redibuja cada 6 min de hora del sim (el sol se corre 1,5°): más seguido
+// sería bajar mosaicos de nuevo sin que se note la diferencia.
+const NOCHE_PASO_S=360;
+function nocheClaveDe(h){ return Math.floor(h.t/NOCHE_PASO_S)*NOCHE_PASO_S+'&d='+h.d; }
+// v= sube cada vez que cambia cómo se dibujan: el navegador guarda los mosaicos un día y,
+// con la misma URL, seguiría mostrando los viejos.
+const NOCHE_VERSION=4;
+function nocheUrl(capa,clave){ return location.origin+'/api/noche/'+capa+'/{z}/{x}/{y}.png?v='+NOCHE_VERSION+'&t='+clave; }
+// Sombra: un degradé, con zoom 6 alcanza (más cerca Mapbox lo estira). Luces: solo se
+// ven de lejos (ver OPAC_LUCES); la NASA llega hasta zoom 8.
+const NOCHE_MAXZOOM={sombra:6, luces:8};
+let nocheClave=nocheClaveDe(horaSol());
+// Las luces de la NASA son de baja resolución: de cerca se ven como manchas (a zoom 11,
+// encima de Miami, eran una mancha blanca que tapaba la ciudad). Solo se ven de lejos, a
+// pleno hasta zoom 7,5 y se desvanecen hasta zoom 9 (la NASA llega a 8: en el último
+// tramo se estiran, pero ya van casi apagadas). Se probó cortar en 4,5 ("desde Colombia
+// se ve Venezuela"), 5,5 y 6,5: se apagaban demasiado pronto. Más cerca queda solo la
+// sombra de la noche.
+// (Se probaron también calles brillando en ámbar de cerca, como alumbrado: quedaban feas
+// y se sacaron.)
+const OPAC_LUCES=['interpolate',['linear'],['zoom'],7.5,1,9,0];
+const LUCES_HASTA_ZOOM=9;
+
 // Nombres en español si Mapbox lo tiene (name_es), si no el local
 const nombreEs=['coalesce',['get','name_es'],['get','name']];
 const halo={'text-color':'#fff','text-halo-color':'rgba(0,0,0,0.65)','text-halo-width':1.4,'text-halo-blur':0.4};
@@ -39,9 +72,22 @@ const style={version:8,
       tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
       attribution:'Imágenes © Esri, Maxar, Earthstar Geographics'},
     mb:{type:'vector',url:'mapbox://mapbox.mapbox-streets-v8'},
+    'noche-sombra-a':{type:'raster',tileSize:256,maxzoom:NOCHE_MAXZOOM.sombra,tiles:[nocheUrl('sombra',nocheClave)]},
+    'noche-sombra-b':{type:'raster',tileSize:256,maxzoom:NOCHE_MAXZOOM.sombra,tiles:[nocheUrl('sombra',nocheClave)]},
+    'noche-luces-a':{type:'raster',tileSize:256,maxzoom:NOCHE_MAXZOOM.luces,tiles:[nocheUrl('luces',nocheClave)],
+      attribution:'Luces de ciudades: NASA Black Marble'},
+    'noche-luces-b':{type:'raster',tileSize:256,maxzoom:NOCHE_MAXZOOM.luces,tiles:[nocheUrl('luces',nocheClave)]},
   },
   layers:[
     {id:'sat',type:'raster',source:'sat'},
+    // Noche real (ver más abajo): sombra y luces de ciudades que arma el servidor
+    // (server/noche.py), en dos juegos (a/b) para cruzarlos sin parpadeo al correrse la
+    // línea del día.
+    {id:'noche-sombra-a',type:'raster',source:'noche-sombra-a',paint:{'raster-opacity':1}},
+    {id:'noche-sombra-b',type:'raster',source:'noche-sombra-b',paint:{'raster-opacity':0}},
+    // maxzoom en la capa: más cerca no se dibuja ni se piden sus mosaicos
+    {id:'noche-luces-a',type:'raster',source:'noche-luces-a',maxzoom:LUCES_HASTA_ZOOM,paint:{'raster-opacity':OPAC_LUCES,'raster-resampling':'linear'}},
+    {id:'noche-luces-b',type:'raster',source:'noche-luces-b',maxzoom:LUCES_HASTA_ZOOM,paint:{'raster-opacity':0,'raster-resampling':'linear'}},
     // Límites entre países (no los marítimos): finos y tenues, que no compitan con la ruta
     {id:'limites',type:'line',source:'mb','source-layer':'admin',
       filter:['all',['==',['get','admin_level'],0],['!=',['to-string',['get','maritime']],'true']],
@@ -87,3 +133,72 @@ const style={version:8,
 const map=new mapboxgl.Map({container:'map', style, projection:'globe',
   center:[-75.45,6.28], zoom:12, pitch:60, maxPitch:80, attributionControl:false, logoPosition:'top-left'});
 map.addControl(new mapboxgl.AttributionControl({compact:true}),'top-right');
+
+// ---- Noche real ----
+// Como el globo de MSFS al elegir aeropuerto: donde es de noche (según la hora del sim)
+// el mapa se oscurece y se prenden las luces de las ciudades, con degradé en el atardecer.
+// Las imágenes las arma el servidor (server/noche.py). Esto solo:
+// - cuando la hora del sim cambia de "paso" (6 min), carga las imágenes nuevas en el
+//   juego de capas que no se ve y, cuando terminaron de cargar, cruza las opacidades
+//   (300 ms, la transición de Mapbox): así no hay un parpadeo de día cada 6 min;
+// - con la altura del sol donde está el avión, oscurece la atmósfera del globo.
+// Interruptor "Noche real" del engranaje (tools-ui.js), recordado en el navegador.
+let nocheReal=(()=>{ try{ return localStorage.getItem('noche.real')!=='0'; }catch(e){ return true; } })();
+let nocheLado='a', nochePendiente=null, nochePendienteT=0, nocheK=-1;
+
+function alturaSolEn(lat,lon,h){
+  const decl=23.44*Math.sin(2*Math.PI*(284+h.d)/365), b=2*Math.PI*(h.d-81)/364;
+  const ec=9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.sin(b);
+  const lonSol=-15*(h.t/3600-12+ec/60), r=Math.PI/180;
+  const s=Math.sin(lat*r)*Math.sin(decl*r)+Math.cos(lat*r)*Math.cos(decl*r)*Math.cos((lon-lonSol)*r);
+  return Math.asin(Math.max(-1,Math.min(1,s)))/r;
+}
+// 0 de día, 1 de noche cerrada (mismos cortes que las luces en server/noche.py: -5° a -12°)
+function cuantaNoche(alt){ const k=Math.max(0,Math.min(1,(-5-alt)/7)); return k*k*(3-2*k); }
+
+const mezclar=(a,b,k)=>'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*k)).join(',')+')';
+function aplicarCielo(k){
+  map.setFog({'color':mezclar([186,210,235],[22,28,44],k), 'high-color':mezclar([36,92,223],[10,16,42],k),
+    'horizon-blend':0.02, 'space-color':mezclar([11,11,25],[3,3,10],k), 'star-intensity':0.6+0.3*k});
+}
+
+function actualizarNoche(){
+  if(!map.getLayer('noche-sombra-a')) return;
+  const capas=lado=>['noche-sombra-'+lado,'noche-luces-'+lado];
+  const ver=nocheReal?'visible':'none';
+  ['a','b'].forEach(l=>capas(l).forEach(id=>{ if(map.getLayoutProperty(id,'visibility')!==ver) map.setLayoutProperty(id,'visibility',ver); }));
+  if(!nocheReal){ if(nocheK!==0){ nocheK=0; aplicarCielo(0); } return; }
+
+  const h=horaSol();
+  // Lado nuevo ya cargado (o tardando demasiado): se cruzan las opacidades
+  if(nochePendiente){
+    const listo=capas(nochePendiente).every(id=>map.isSourceLoaded(id));
+    if(listo || Date.now()-nochePendienteT>10000){
+      capas(nochePendiente).forEach(id=>map.setPaintProperty(id,'raster-opacity',id.indexOf('luces')>=0?OPAC_LUCES:1));
+      capas(nocheLado).forEach(id=>map.setPaintProperty(id,'raster-opacity',0));
+      nocheLado=nochePendiente; nochePendiente=null;
+    }
+  } else {
+    const clave=nocheClaveDe(h);
+    if(clave!==nocheClave){
+      nocheClave=clave;
+      const otro=nocheLado==='a'?'b':'a';
+      map.getSource('noche-sombra-'+otro).setTiles([nocheUrl('sombra',clave)]);
+      map.getSource('noche-luces-'+otro).setTiles([nocheUrl('luces',clave)]);
+      nochePendiente=otro; nochePendienteT=Date.now();
+    }
+  }
+
+  // Cielo: según qué tan de noche es donde está el avión (o el centro del mapa)
+  const p=(typeof cur!=='undefined' && cur) ? cur : map.getCenter();
+  const k=Math.round(cuantaNoche(alturaSolEn(p.lat, p.lng, h))*50)/50;
+  if(k!==nocheK){ nocheK=k; aplicarCielo(k); }
+}
+map.on('style.load',actualizarNoche);
+setInterval(actualizarNoche,1500);
+function alternarNocheReal(){
+  nocheReal=!nocheReal;
+  try{ localStorage.setItem('noche.real',nocheReal?'1':'0'); }catch(e){}
+  nocheK=-1; actualizarNoche();
+  return nocheReal;
+}

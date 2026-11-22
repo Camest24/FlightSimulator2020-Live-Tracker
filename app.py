@@ -56,6 +56,14 @@ try:
 except Exception:
     JETPHOTOS_AVAILABLE = False
 
+# Noche real del mapa (sombra y luces de ciudades, ver server/noche.py). Necesita numpy y
+# Pillow: si faltan, la app anda igual y el mapa queda siempre de día.
+try:
+    from server import noche
+    NOCHE_AVAILABLE = True
+except Exception:
+    NOCHE_AVAILABLE = False
+
 # La logica que no depende del estado mutable del simulador vive en server/ (ver
 # server/core.py para por que el estado mutable NO se movio). Se reimportan los nombres al
 # namespace de app.py porque demo_medellin.py y el resto del codigo los usan como
@@ -659,7 +667,7 @@ SIMVARS_CADA_3S = (
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
-                    "TITLE", "ATC_MODEL", "MAX_GROSS_WEIGHT")
+                    "TITLE", "ATC_MODEL", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR")
 FRECUENCIA_S = dict([(n, 1) for n in SIMVARS_CADA_1S] + [(n, 3) for n in SIMVARS_CADA_3S]
                     + [(n, 10) for n in SIMVARS_CADA_10S])
 FUEL_FLOW_CADA = 10   # s. ENG_FUEL_FLOW_GPH:n comparte UN Request para todos los motores y la
@@ -759,6 +767,9 @@ def telemetry_loop():
             # Con la Zulu, local − zulu es el huso horario exacto donde está el avión (el sim
             # sabe los husos reales): el modal de la hora trabaja en hora local, no en UTC.
             zulu_time = _safe_get(aq, "ZULU_TIME")
+            # Día del año del sim: con la hora Zulu ubica el sol para la noche real del mapa
+            # (server/noche.py). En diciembre la noche es más larga que en junio.
+            zulu_dia = _safe_get(aq, "ZULU_DAY_OF_YEAR")
             abs_time = _safe_get(aq, "ABSOLUTE_TIME")  # reloj corrido del sim, para el tiempo de vuelo
             # La librería marca esto cuando SimConnect avisa que pausaste el juego
             try:
@@ -848,6 +859,8 @@ def telemetry_loop():
                 state["sim_rate"] = sim_rate
                 state["local_time"] = local_time
                 state["zulu_time"] = zulu_time
+                if zulu_dia:
+                    state["zulu_dia"] = int(zulu_dia)
                 # Se publica para poder ver desde la app si detectamos la pausa o no:
                 # si el contador sigue corriendo con el juego pausado, mirando esto se
                 # sabe si el problema es que el sim no nos avisa.
@@ -1534,6 +1547,27 @@ def api_traffic():
     out["radio_max_nm"] = round(traffic.RADIO_MAX_NM)
     out["aircraft"] = traffic.snapshot(lat, lon, radio)
     return jsonify(out)
+
+
+@app.route("/api/noche/<capa>/<int:z>/<int:x>/<int:y>.png")
+def api_noche(capa, z, x, y):
+    """Mosaicos de la noche real del mapa (sombra y luces de ciudades), ver server/noche.py.
+    ?t= hora Zulu del sim en segundos, ?d= día del año. Sin Pillow/numpy devuelve 404 y el
+    mapa queda siempre de día."""
+    if not NOCHE_AVAILABLE:
+        return ("", 404)
+    try:
+        t = float(request.args.get("t", 0))
+        d = int(request.args.get("d", 1))
+    except ValueError:
+        return ("", 400)
+    png = noche.mosaico(capa, z, x, y, t, d)
+    if png is None:
+        return ("", 404)
+    resp = app.response_class(png, mimetype="image/png")
+    # La URL ya trae la hora: el mismo mosaico con la misma hora no cambia nunca
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.route("/api/jetphoto")

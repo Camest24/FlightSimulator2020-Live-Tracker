@@ -50,6 +50,16 @@
   }, true);
 })();
 
+// Noche real (la lógica vive en map-setup.js, junto al estilo del mapa)
+(function(){
+  const b=document.getElementById('btn-noche'); if(!b) return;
+  b.classList.toggle('on',nocheReal);
+  b.addEventListener('click',()=>{
+    b.classList.toggle('on',alternarNocheReal());
+    showToast('Noche real '+(nocheReal?'prendida':'apagada'));
+  });
+})();
+
 // ---- Buscador de aeropuertos del mundo ----
 let searchTimer=null;
 function openSearch(){ const p=document.getElementById('search-panel'); p.classList.remove('hidden'); const i=document.getElementById('sp-input'); i.value=''; document.getElementById('sp-results').innerHTML=''; setTimeout(()=>i.focus(),50); }
