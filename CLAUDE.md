@@ -41,7 +41,7 @@ python tools/aig_modo.py instalar-tarea  # una vez: tarea programada que abre AI
 
 **Polling**: el frontend pide `/api/state` 10 veces/seg (`poll()` en `tools-ui.js`). Ese endpoint excluye la ruta a propósito (hasta 6000 puntos); la ruta va aparte por `/api/route` ~1 vez/seg. No volver a meterla en `/api/state`.
 
-**Persistencia**: `data/current_flight.json` (vuelo actual, autosave) y `data/flights_history.json`. El vuelo se archiva solo tras despegar, aterrizar y quedar detenido ~45 s (`_revisar_fin_de_vuelo`). `design/` son mockups viejos, no forman parte de la app.
+**Persistencia**: `data/current_flight.json` (vuelo actual, autosave) y `data/flights_history.json` (solo resúmenes, ~350 bytes por vuelo). La traza de cada vuelo archivado va aparte en `data/vuelos/<id>.json`, simplificada a ≤600 puntos (`guardar_traza` en `server/flight_store.py`), y se pide solo al tocar el vuelo en el historial (`/api/history/<id>/traza`, `verTraza` en `tools-ui.js`). Los vuelos anteriores al 2026-11-22 no tienen traza. El vuelo se archiva solo tras despegar, aterrizar y quedar detenido ~45 s (`_revisar_fin_de_vuelo`). `design/` son mockups viejos, no forman parte de la app.
 
 ## Estado y pendientes (al 2026-11-22, rama `mapbox-globo`, sale de `traffic-update`)
 

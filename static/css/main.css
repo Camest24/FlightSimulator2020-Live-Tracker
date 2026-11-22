@@ -145,6 +145,20 @@
     border-radius:9px; font-size:15px; flex:none; display:flex; align-items:center; justify-content:center; }
   .hist-del:hover{ background:rgba(239,68,68,0.3); }
   .hist-empty{ color:var(--text-dim); font-size:14px; padding:22px 4px; text-align:center; }
+  /* Vuelos con traza guardada: toda la fila se toca para verlo en el mapa */
+  .hist-con-traza{ cursor:pointer; }
+  .hist-con-traza:active{ background:rgba(255,255,255,0.06); }
+  .hist-ver{ width:30px; height:30px; border-radius:9px; flex:none; display:flex; align-items:center; justify-content:center;
+    background:rgba(56,189,248,0.16); color:#7dd3fc; }
+  /* Aviso de arriba con el vuelo del historial que se está mirando */
+  #traza-chip{ position:absolute; top:98px; left:50%; transform:translateX(-50%); z-index:1650; display:flex; align-items:center;
+    gap:6px; padding:4px 4px 4px 16px; border-radius:16px; color:var(--text); max-width:calc(100vw - 24px); }
+  #traza-chip.hidden{ display:none; }
+  #traza-txt{ display:flex; align-items:baseline; gap:10px; cursor:pointer; padding:8px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #traza-txt b{ font-size:15px; font-weight:700; }
+  #traza-txt span{ font-size:12.5px; color:var(--text-dim); }
+  #traza-cerrar{ border:none; cursor:pointer; background:rgba(255,255,255,0.12); color:var(--text); width:40px; height:40px;
+    border-radius:12px; font-size:16px; flex:none; }
 
   /* Cabecera común de los modales: título a la izquierda y la ✕ a la derecha, con un área
      de toque de 40px (antes la ✕ quedaba pegada al título y era un blanco de 12px). */

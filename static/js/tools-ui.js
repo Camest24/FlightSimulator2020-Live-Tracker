@@ -136,14 +136,105 @@ function renderHist(list){
     const kms=km(f.distance_nm);
     const min=(f.start_time&&f.end_time)?Math.round((f.end_time-f.start_time)/60):0;
     const alt=f.max_alt_ft?Math.round(f.max_alt_ft).toLocaleString('en-US')+' ft':'';
-    return '<div class="hist-item">'
+    // Los vuelos archivados desde el 2026-11-22 guardan su traza: toda la fila la abre
+    const ver=f.traza ? ' hist-con-traza" onclick="verTraza('+f.id+')' : '';
+    return '<div class="hist-item'+ver+'">'
+      +(f.traza?'<span class="hist-ver" title="Ver en el mapa"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span>':'')
       +'<span class="hist-main"><span class="hist-route">'+de+' → '+a+'</span>'
       +'<span class="hist-sub">'+fmtFecha(f.start_time)+(alt?(' · máx '+alt):'')
         +(f.landing_fpm!=null?(' · toque '+nf(f.landing_fpm)+' ft/min'):'')+'</span></span>'
       +'<span class="hist-nums">'+nf(kms)+' km<span>'+Math.round(f.distance_nm||0)+' NM · '+fmtHm(min)+'</span></span>'
-      +'<button class="hist-del" title="Borrar" onclick="delHist('+f.id+')">✕</button></div>';
+      +'<button class="hist-del" title="Borrar" onclick="event.stopPropagation();delHist('+f.id+')">✕</button></div>';
   }).join('');
+  histPorId=new Map(list.map(f=>[f.id,f]));
 }
+let histPorId=new Map();
+
+// ---- Traza de un vuelo del historial en el mapa ----
+// Se dibuja debajo del rastro del vuelo actual, con los mismos colores por altitud. Mientras
+// está a la vista el mapa no vuelve solo al avión (sería imposible mirarla); el ✕ del aviso
+// de arriba la saca y vuelve a seguir al avión.
+let trazaVista=null;               // vuelo del historial que se está mirando
+function capaTraza(){
+  if(map.getSource('hist-traza')) return;
+  map.addSource('hist-traza',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  const antes=map.getLayer('flown')?'flown':undefined;
+  // Borde oscuro abajo: sobre las fotos claras (desierto, nieve) el amarillo se perdía
+  map.addLayer({id:'hist-traza-borde',type:'line',source:'hist-traza',filter:['==',['geometry-type'],'LineString'],
+    layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'rgba(10,12,20,0.75)','line-width':7}},antes);
+  map.addLayer({id:'hist-traza',type:'line',source:'hist-traza',filter:['==',['geometry-type'],'LineString'],
+    layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':4}},antes);
+  map.addLayer({id:'hist-traza-pt',type:'circle',source:'hist-traza',filter:['==',['geometry-type'],'Point'],
+    paint:{'circle-radius':6,'circle-color':['get','color'],'circle-stroke-color':'#fff','circle-stroke-width':2}},antes);
+  map.addLayer({id:'hist-traza-lbl',type:'symbol',source:'hist-traza',filter:['==',['geometry-type'],'Point'],
+    layout:{'text-field':['get','label'],'text-font':FUENTE_NEGRITA,'text-size':13,'text-anchor':'bottom','text-offset':[0,-0.9],
+      'text-allow-overlap':true,'text-ignore-placement':true},
+    paint:{'text-color':'#fff','text-halo-color':'rgba(10,10,20,0.92)','text-halo-width':2.4}});
+  // ↑ Los ICAO van arriba de todo (sin `antes`): debajo, el nombre de la ciudad ("Bogotá")
+  // tapaba el "SKBO" de la llegada.
+}
+function featuresTraza(tramos,f){
+  const fc={type:'FeatureCollection',features:[]};
+  // Longitudes corridas de a ±360 para que un vuelo que cruza el antimeridiano (Fiyi,
+  // Alaska) no dé la vuelta al mundo por el otro lado.
+  let lonPrev=null;
+  const tr=tramos.map(t=>t.map(p=>{
+    let lon=p[1];
+    if(lonPrev!==null){ while(lon-lonPrev>180) lon-=360; while(lon-lonPrev<-180) lon+=360; }
+    lonPrev=lon; return [lon,p[0],p[2]||0];
+  }));
+  // Igual que updateRoute (telemetry.js): puntos seguidos de la misma banda de altitud van
+  // en una sola línea, y cada línea arranca donde terminó la anterior.
+  tr.forEach(t=>{
+    let ini=0;
+    for(let i=1;i<t.length;i++){
+      const fin=(i===t.length-1) || altBanda(t[i][2])!==altBanda(t[i+1][2]);
+      if(!fin) continue;
+      fc.features.push({type:'Feature',properties:{color:altColor(t[i][2])},
+        geometry:{type:'LineString',coordinates:t.slice(ini,i+1).map(p=>[p[0],p[1]])}});
+      ini=i;
+    }
+  });
+  const pri=tr[0][0], tramoUlt=tr[tr.length-1], ult=tramoUlt[tramoUlt.length-1];
+  fc.features.push({type:'Feature',properties:{color:'#4ade80',label:(f&&f.from_icao)||'Salida'},geometry:{type:'Point',coordinates:[pri[0],pri[1]]}});
+  fc.features.push({type:'Feature',properties:{color:'#f87171',label:(f&&f.to_icao)||'Llegada'},geometry:{type:'Point',coordinates:[ult[0],ult[1]]}});
+  return {fc, tr};
+}
+function encuadrarTraza(){
+  if(!trazaVista) return;
+  const b=new mapboxgl.LngLatBounds();
+  trazaVista.tr.forEach(t=>t.forEach(p=>b.extend([p[0],p[1]])));
+  const pila=document.getElementById('dock-pila');
+  const abajo=(pila && pila.offsetHeight ? pila.offsetHeight : 120)+50;
+  map.fitBounds(b,{padding:{top:190,bottom:abajo,left:50,right:50},maxZoom:13,duration:900});
+}
+window.verTraza=function(id){
+  const f=histPorId.get(id);
+  fetch('/api/history/'+id+'/traza').then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(d=>{
+    if(!d || !d.tramos || !d.tramos.length) throw 0;
+    capaTraza();
+    const {fc,tr}=featuresTraza(d.tramos,f);
+    map.getSource('hist-traza').setData(fc);
+    trazaVista={id, f, tr};
+    document.getElementById('hist-modal').classList.add('hidden');
+    // Soltar el seguimiento y que no vuelva solo a los 5 s (como apagarlo con el botón)
+    unfollow(); autoRecentrar=false;
+    encuadrarTraza();
+    const chip=document.getElementById('traza-chip');
+    document.getElementById('traza-txt').innerHTML='<b>'+((f&&f.from_icao)||'----')+' → '+((f&&f.to_icao)||'----')+'</b>'
+      +(f?'<span>'+fmtFecha(f.start_time)+' · '+nf(km(f.distance_nm))+' km</span>':'');
+    chip.classList.remove('hidden');
+  }).catch(()=>showToast('Este vuelo no tiene la traza guardada'));
+};
+function cerrarTraza(){
+  trazaVista=null;
+  const src=map.getSource('hist-traza'); if(src) src.setData({type:'FeatureCollection',features:[]});
+  document.getElementById('traza-chip').classList.add('hidden');
+  autoRecentrar=true; follow();
+  if(meMarker){ const g=meMarker.getLngLat(); map.easeTo({center:centroSeguir(g.lng,g.lat),duration:900}); }
+}
+document.getElementById('traza-cerrar').onclick=e=>{ e.stopPropagation(); cerrarTraza(); };
+document.getElementById('traza-txt').onclick=encuadrarTraza;     // tocar el aviso la vuelve a encuadrar
 function loadHist(){
   fetch('/api/history').then(r=>r.json()).then(renderHist)
     .catch(()=>{ document.getElementById('hist-body').innerHTML='<div class="hist-empty">No pude leer el historial.</div>'; });

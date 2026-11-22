@@ -80,7 +80,8 @@ from server.navdata import (NAV, AWY, VOR_GRID, OURAIRPORTS, WAYPOINTS_URL, AIRW
 from server.routing import (generate_route, generate_route_auto, _path_len, parse_route_string,
                             _resolve_token, _resumen_aerovias, _comprimir, _AIRWAY_RE, _SKIP)
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
-                                 write_history, archive_flight_to_history)
+                                 write_history, archive_flight_to_history, leer_traza,
+                                 borrar_traza)
 
 app = Flask(__name__)
 
@@ -1454,7 +1455,20 @@ def api_history_delete():
     nuevo = [e for e in h if e.get("id") != fid]
     if len(nuevo) == len(h):
         return jsonify({"ok": False, "reason": "not_found"})
-    return jsonify({"ok": write_history(nuevo), "left": len(nuevo)})
+    ok = write_history(nuevo)
+    if ok:
+        borrar_traza(fid)
+    return jsonify({"ok": ok, "left": len(nuevo)})
+
+
+@app.route("/api/history/<int:fid>/traza")
+def api_history_traza(fid):
+    """Traza simplificada de un vuelo del historial: {"id", "tramos": [[[lat, lon, alt_ft]...]...]}.
+    Solo la tienen los vuelos archivados desde que existe (2026-11-22); los viejos dan 404."""
+    t = leer_traza(fid)
+    if t is None:
+        return jsonify({"error": "sin_traza"}), 404
+    return jsonify(t)
 
 
 @app.route("/api/airport")
