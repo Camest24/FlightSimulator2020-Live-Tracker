@@ -171,6 +171,9 @@
     <button id="btn-time" class="btn-sq aj-btn" title="Hora del simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Hora</span></button>
     <!-- Tráfico IA: mostrar/ocultar los estacionados apagados (ver static/js/traffic.js) -->
     <button id="btn-parked" class="btn-sq aj-btn" title="Mostrar aviones estacionados y apagados"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7h3.5a3 3 0 0 1 0 6H10"/></svg><span>Mostrar parqueados</span></button>
+    <!-- Centrado automático: volver solo al avión a los 5 s de soltarlo con el dedo
+         (ver geo-utils.js). A veces molesta y se quiere mirar el mapa tranquilo. -->
+    <button id="btn-autocentro" class="btn-sq aj-btn" title="Volver solo al avión a los 5 s de mover el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Centrado automático</span></button>
     <!-- Con ruta: agregar puntos tocando el mapa, y borrar la ruta (dos toques: el primero
          pide confirmar). Sin ruta quedan apagados. -->
     <button id="btn-agregar-puntos" class="btn-sq aj-btn aj-ruta" title="Agregar puntos a la ruta tocando el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg><span>Añadir puntos</span></button>

@@ -229,8 +229,21 @@ function haciendoAlgoEnElMapa(){
     || !!document.querySelector('.mapboxgl-popup')
     || ['search-panel','ac-card','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal'].some(visible);
 }
+// Interruptor "Centrado automático" del engranaje: apagado, mover el mapa suelta el
+// seguimiento y queda así hasta tocar el botón de centrar. Se recuerda en el navegador.
+let centradoAuto=(()=>{ try{ return localStorage.getItem('centrado.auto')!=='0'; }catch(e){ return true; } })();
+(function(){
+  const b=document.getElementById('btn-autocentro'); if(!b) return;
+  b.classList.toggle('on',centradoAuto);
+  b.addEventListener('click',()=>{
+    centradoAuto=!centradoAuto;
+    b.classList.toggle('on',centradoAuto);
+    try{ localStorage.setItem('centrado.auto',centradoAuto?'1':'0'); }catch(e){}
+    showToast('Centrado automático '+(centradoAuto?'prendido':'apagado'));
+  });
+})();
 setInterval(()=>{
-  if(followMode || !autoRecentrar || towerMode2D || !meMarker) return;
+  if(followMode || !autoRecentrar || !centradoAuto || towerMode2D || !meMarker) return;
   if(Date.now()-ultimoToque<RECENTRAR_MS || haciendoAlgoEnElMapa()) return;
   // Se marca ANTES de guardar `toque` (que no se vuelva a disparar mientras dura la
   // animación). Al revés, la comprobación de abajo nunca coincidía y no volvía a seguir.

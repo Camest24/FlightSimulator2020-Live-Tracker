@@ -207,6 +207,7 @@ requestAnimationFrame(planeFrame);
 // la barra de arriba y el dock, el centro del mapa se corre hacia abajo:
 // centro = proyectar(avión) − corrimiento. Antes el corrimiento era horizontal (120 px a la
 // derecha) porque el panel de datos tapaba la franja izquierda.
+const AVION_EN_FRANJA=0.58;
 function offsetActual(){
   const pila=document.getElementById('dock-pila');
   const alto=map.getContainer().clientHeight;
@@ -217,7 +218,9 @@ function offsetActual(){
   const arriba=(barra && barra.dataset.orient!=='v' && !barra.classList.contains('movido'))
     ? barra.getBoundingClientRect().bottom : 0;
   if(!(abajo>arriba+80)) return 0;
-  return Math.round((arriba+abajo)/2 - alto/2);      // negativo: el avión sube
+  // No exactamente en el medio de la franja: en el vuelo de prueba (2026-11-22) el avión
+  // quedaba muy arriba. Va un poco más abajo (58 % de la franja desde arriba).
+  return Math.round(arriba + (abajo-arriba)*AVION_EN_FRANJA - alto/2);   // negativo: el avión sube
 }
 // Centro de cámara para el seguimiento: el punto en el suelo, corrido `dy` píxeles para
 // no quedar tapado por el dock.
