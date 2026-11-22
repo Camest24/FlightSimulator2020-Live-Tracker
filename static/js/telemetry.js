@@ -157,7 +157,21 @@ let lastCenterAt=0;
 // real tampoco cambia más rápido que el propio telemetry_loop (10 lecturas/seg), así que no
 // hace falta re-centrar más seguido que eso para que se vea igual de fluido.
 const CENTER_MIN_MS=120;
+// El próximo cuadro se pide ANTES de hacer nada, y lo de este cuadro va con try: si algo
+// tira un error una sola vez (un centro NaN, Mapbox a mitad de un salto lejos...), antes se
+// cortaba el bucle para siempre y el ícono quedaba congelado mientras el rastro seguía
+// avanzando (pasó en una prueba: el avión "en Tolú" y el rastro en Jamaica). El error se
+// anota en la consola una vez por tipo para poder encontrarlo.
+const erroresPlaneFrame=new Set();
 function planeFrame(now){
+  requestAnimationFrame(planeFrame);
+  try{ planeFramePaso(now); }
+  catch(e){
+    const k=String(e && e.message || e);
+    if(!erroresPlaneFrame.has(k)){ erroresPlaneFrame.add(k); console.error('[planeFrame]', e); }
+  }
+}
+function planeFramePaso(now){
   if(meMarker && buf.length){
     const rt=now-DELAY;                       // tiempo de reproducción (atrasado)
     let p;
@@ -184,7 +198,6 @@ function planeFrame(now){
       map.setCenter(centroSeguir(cur.lng,cur.lat));
     }
   }
-  requestAnimationFrame(planeFrame);
 }
 requestAnimationFrame(planeFrame);
 
@@ -297,23 +310,34 @@ function updateCircle(center){ const src=map.getSource('aptcircle'); if(!src) re
   const cs=(flags.apt||flags.vor)?navCenters(center):[];
   src.setData({type:'FeatureCollection',features:circleUnionLines(cs,aptRadius)}); }
 
+// Igual que los aeropuertos: se reutilizan en vez de recrearlos (ver aptPorIcao)
+const vorPorId=new Map();
 function renderVors(center){
-  vorMarkers.forEach(m=>m.remove()); vorMarkers=[];
-  if(!flags.vor) return;
-  const centers=navCenters(center);
-  if(!centers.length && !zoomedIn()) return;
-  allVors().forEach(v=>{ if(!visibleHere(centers,v.lat,v.lon)) return;
+  const centers=navCenters(center), quedan=new Map();
+  if(flags.vor && (centers.length || zoomedIn())) allVors().forEach(v=>{ if(!visibleHere(centers,v.lat,v.lon)) return;
+    const clave=v.id+v.lat, porVista=!nearAnyCenter(centers,v.lat,v.lon);
+    const ya=vorPorId.get(clave);
+    if(ya){ marcarPorVista(ya.getElement(),porVista); quedan.set(clave,ya); return; }
     const el=document.createElement('div'); el.className='vor-mk';
-    if(!nearAnyCenter(centers,v.lat,v.lon)){ el.dataset.view='1'; el.style.opacity=viewFadeAlpha(); }
+    if(porVista){ el.dataset.view='1'; el.style.opacity=viewFadeAlpha(); }
     el.innerHTML='<svg width="26" height="26" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5" fill="rgba(34,211,238,0.12)" stroke="#22d3ee" stroke-width="1.6"/><g stroke="#22d3ee" stroke-width="1.6" stroke-linecap="round"><path d="M16 3v3.5M16 25.5v3.5M3 16h3.5M25.5 16h3.5"/></g><circle cx="16" cy="16" r="2.3" fill="#22d3ee"/></svg>';
-    vorMarkers.push(new mapboxgl.Marker({element:el,anchor:'center'}).setLngLat([v.lon,v.lat])
+    quedan.set(clave, new mapboxgl.Marker({element:el,anchor:'center'}).setLngLat([v.lon,v.lat])
       .setPopup(popup('<b>'+v.id+'</b> · '+v.name+'<br><span class="pp-sub">VOR · '+v.freq+' MHz</span>'
         +'<div class="pp-actions"><button class="pp-btn-wp" onclick="addNamedWp('+v.lat+','+v.lon+",'"+v.id+"')\">＋ A la ruta</button></div>")).addTo(map)); });
+  vorPorId.forEach((m,k)=>{ if(!quedan.has(k)) m.remove(); });
+  vorPorId.clear(); quedan.forEach((m,k)=>vorPorId.set(k,m));
+  vorMarkers=[...quedan.values()];
 }
 function renderNav(center){ renderAirports(center); renderVors(center); updateCircle(center);
   applyViewFade();                       // los recién creados ya nacen con su opacidad
   if(center) lastAptCenter=center; }
 
+// Marca (o desmarca) un marcador ya creado como "aparece por zoom" y le pone la opacidad
+// que toca. Se usa al reutilizar marcadores en vez de recrearlos (ver renderAirports).
+function marcarPorVista(el,porVista){
+  if(porVista){ el.dataset.view='1'; const a=viewFadeAlpha(); el.style.opacity=a; el.style.pointerEvents=a<0.2?'none':''; }
+  else { delete el.dataset.view; el.style.opacity=''; el.style.pointerEvents=''; }
+}
 function aptPinHTML(){ return '<svg width="20" height="25" viewBox="0 0 24 30"><path d="M12 0C6.5 0 2 4.4 2 9.9 2 17 12 30 12 30S22 17 22 9.9C22 4.4 17.5 0 12 0z" fill="#2f6df6" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="10" r="4" fill="#fff"/></svg>'; }
 function aptPopupHTML(a){
   const rwtxt=(a.runways&&a.runways[0])?(' · Pista '+a.runways[0].name+' · '+a.runways[0].len_m+' m'):'';
@@ -342,23 +366,37 @@ function aptMarker(a,byView){
   // y recién en el siguiente cuadro se atenuaba: eso era el parpadeo.
   if(byView){ el.dataset.view='1'; el.style.opacity=viewFadeAlpha(); }
   const m=new mapboxgl.Marker({element:el,anchor:'bottom'}).setLngLat([a.lon,a.lat]).setPopup(popup(aptPopupHTML(a))).addTo(map);
-  m.getPopup().on('open',()=>rebuildAptActions(a));
+  // Al abrir se rearma el contenido: el marcador ahora vive mucho (se reutiliza) y la
+  // distancia al avión que tenía de cuando se creó ya no sirve.
+  m.getPopup().on('open',()=>{ m.getPopup().setHTML(aptPopupHTML(a)); rebuildAptActions(a); });
   return m;
 }
+// Marcadores de aeropuerto ya puestos, por ICAO. Redibujar antes los borraba TODOS y los
+// creaba de nuevo, aunque fueran los mismos: con el zoom automático (y al moverse el avión
+// cada 5 NM, que en la demo acelerada es menos de un segundo) eso se veía como un
+// parpadeo de todos los pines. Ahora se reutilizan y solo se agregan o quitan los que
+// cambian (de paso, un popup abierto ya no se cierra solo).
+const aptPorIcao=new Map();
 function renderAirports(center){
-  aptMarkers.forEach(m=>m.remove()); aptMarkers=[];
   const rwFill={type:'FeatureCollection',features:[]}, rwCenter={type:'FeatureCollection',features:[]};
-  const centers=navCenters(center);
+  const centers=navCenters(center), quedan=new Map();
   if(flags.apt && (centers.length || zoomedIn())){
     allAirports().forEach(a=>{
       if(!visibleHere(centers,a.lat,a.lon)) return;
-      if(aptMarkers.length>=120) return;              // tope para no ahogar el navegador
+      if(quedan.size>=120) return;                    // tope para no ahogar el navegador
       (a.runways||[]).forEach(r=>{ if(!r.len_m) return; const rw=runwayShape(r.center[0],r.center[1],r.hdg,r.len_m,r.wid_m||45);
         rwFill.features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[[...rw.poly,rw.poly[0]]]}});
         rwCenter.features.push({type:'Feature',geometry:{type:'LineString',coordinates:rw.center}}); });
-      aptMarkers.push(aptMarker(a, !nearAnyCenter(centers,a.lat,a.lon)));
+      const porVista=!nearAnyCenter(centers,a.lat,a.lon);
+      let m=aptPorIcao.get(a.icao);
+      if(m) marcarPorVista(m.getElement(),porVista);
+      else m=aptMarker(a,porVista);
+      quedan.set(a.icao,m);
     });
   }
+  aptPorIcao.forEach((m,icao)=>{ if(!quedan.has(icao)) m.remove(); });
+  aptPorIcao.clear(); quedan.forEach((m,k)=>aptPorIcao.set(k,m));
+  aptMarkers=[...quedan.values()];
   if(map.getSource('rw-fill')) map.getSource('rw-fill').setData(rwFill);
   if(map.getSource('rw-center')) map.getSource('rw-center').setData(rwCenter);
   const vis=flags.apt?'visible':'none';
