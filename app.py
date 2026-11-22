@@ -597,6 +597,7 @@ def _debug_telemetry_loop():
         state["ias"] = 0.0
         state["vs"] = 0.0
         state["on_ground"] = True
+        state["agl"] = 0.0
         state["gear_pct"] = 1.0
         state["flaps_pct"] = 0.0
         state["flaps_index"] = 0
@@ -647,7 +648,7 @@ def _debug_telemetry_loop():
 # luces, para que el botón de la app responda rápido.
 SIMVARS_CADA_1S = (
     "SIM_ON_GROUND", "GEAR_CENTER_POSITION", "AIRSPEED_INDICATED", "AIRSPEED_MACH",
-    "SIMULATION_RATE", "ABSOLUTE_TIME",
+    "SIMULATION_RATE", "ABSOLUTE_TIME", "PLANE_ALT_ABOVE_GROUND",
     "LIGHT_LANDING", "LIGHT_BEACON", "LIGHT_STROBE", "LIGHT_NAV", "LIGHT_TAXI",
 )
 # 3 s: cambia despacio (combustible, hora local para la ETA y el día/noche, tramo del GPS)
@@ -731,6 +732,9 @@ def telemetry_loop():
             ias = _safe_get(aq, "AIRSPEED_INDICATED")
             vs = _safe_get(aq, "VERTICAL_SPEED")
             on_ground = _safe_get(aq, "SIM_ON_GROUND")
+            # Altura sobre el terreno: la usa el zoom automático del mapa (telemetry.js).
+            # El altímetro no sirve para eso: en Rionegro marca 7.000 ft en la pista.
+            agl = _safe_get(aq, "PLANE_ALT_ABOVE_GROUND")
             gear_pct = _safe_get(aq, "GEAR_CENTER_POSITION")
 
             # Estado del avión (sistemas). Flaps, spoilers, freno de parqueo y piloto automático
@@ -828,6 +832,8 @@ def telemetry_loop():
                 state["ias"] = ias
                 state["vs"] = vs
                 state["on_ground"] = bool(on_ground) if on_ground is not None else None
+                if agl is not None:
+                    state["agl"] = agl
                 state["gear_pct"] = gear_pct
                 state["eng_type"] = int(eng_type) if eng_type is not None else None
                 state["eng_count"] = int(eng_count) if eng_count is not None else None

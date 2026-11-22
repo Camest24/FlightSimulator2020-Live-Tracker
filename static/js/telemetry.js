@@ -193,8 +193,11 @@ function planeFramePaso(now){
       lastCenterAt=now;
       map.setCenter(towerPoint2D);
       map.setBearing(bearingTo(towerPoint2D[1], towerPoint2D[0], cur.lat, cur.lng));
-    } else if(followMode && now-lastCenterAt>=CENTER_MIN_MS && !map.isZooming() && !map.isRotating()){
+    } else if(followMode && (now-lastCenterAt>=CENTER_MIN_MS || zoomAutoEnCamino) && !map.isZooming() && !map.isRotating()){
+      // Mientras el zoom automático está acercando o alejando, la cámara se mueve en cada
+      // cuadro: a 120 ms el zoom se veía a saltitos ("a 5 fps"). Quieta, vuelve a 120 ms.
       lastCenterAt=now;
+      pasoZoomAuto(now);                      // antes del centro: el corrimiento depende del zoom
       map.setCenter(centroSeguir(cur.lng,cur.lat));
     }
   }
@@ -240,6 +243,65 @@ function recentrar(){
 function revisarCentrado(){
   try{ recentrar(); }catch(e){}
 }
+
+// ---- Zoom automático según la fase del vuelo ----
+// En tierra de cerca (calles de rodaje), en la carrera de despegue/aterrizaje un poco más
+// lejos, y en el aire según la altura sobre el terreno (no la del altímetro: en Rionegro
+// el avión está a 7.000 ft parado en la pista). Solo mientras se sigue al avión.
+// Si pellizcás para acercar o alejar, se respeta ese ajuste como una diferencia sobre lo
+// automático ("un poco más cerca que lo normal") hasta que el avión despega o aterriza;
+// ahí vuelve a lo automático.
+// Interruptor "Zoom automático" en el engranaje, recordado en el navegador.
+let zoomAuto=(()=>{ try{ return localStorage.getItem('zoom.auto')!=='0'; }catch(e){ return true; } })();
+let zoomAjuste=0, zoomFasePrev=null, zoomPasoPrev=0, zoomAutoEnCamino=false;
+// [altura sobre el terreno en ft, zoom]; entre puntos se interpola
+const ZOOM_POR_ALTURA=[[0,14],[500,13.5],[1500,12.5],[3000,11.5],[6000,10.5],[12000,9.5],[25000,8.5],[40000,8]];
+function zoomFaseActual(){
+  const s=lastState; if(!s) return null;
+  if(s.on_ground) return {fase:'tierra', z:(finiteNum(s.gs,0)<35 ? 15.5 : 14.5)};
+  // Sin dato de altura sobre el terreno (server viejo, primera vuelta) cae a la del altímetro
+  const h=Math.max(0, finiteNum(s.agl, finiteNum(s.alt,0)));
+  const t=ZOOM_POR_ALTURA;
+  if(h>=t[t.length-1][0]) return {fase:'aire', z:t[t.length-1][1]};
+  for(let i=0;i<t.length-1;i++) if(h<=t[i+1][0]){
+    const k=(h-t[i][0])/(t[i+1][0]-t[i][0]);
+    return {fase:'aire', z:t[i][1]+(t[i+1][1]-t[i][1])*k};
+  }
+  return null;
+}
+function pasoZoomAuto(now){
+  const dt=Math.min(1,(now-(zoomPasoPrev||now))/1000); zoomPasoPrev=now;
+  zoomAutoEnCamino=false;
+  if(!zoomAuto) return;
+  const f=zoomFaseActual(); if(!f) return;
+  if(zoomFasePrev && f.fase!==zoomFasePrev) zoomAjuste=0;   // despegó o aterrizó
+  zoomFasePrev=f.fase;
+  const objetivo=Math.max(3,Math.min(17,f.z+zoomAjuste)), z=map.getZoom(), d=objetivo-z;
+  if(Math.abs(d)<0.01) return;
+  zoomAutoEnCamino=true;
+  // Se acerca de a poco (la mitad de la diferencia por segundo, mínimo 0,3 niveles/s):
+  // sin saltos, y un cambio grande (despegue) tarda unos segundos. Con un cuarto y 0,15
+  // (la primera versión) se sentía lento.
+  const paso=Math.sign(d)*Math.min(Math.abs(d), Math.max(0.3, Math.abs(d)*0.5)*dt);
+  map.setZoom(z+paso);
+}
+// Pellizco tuyo mientras se sigue al avión: queda como ajuste. Los zoom que hace la propia
+// app no traen originalEvent.
+map.on('zoomend',e=>{
+  if(!e || !e.originalEvent || !zoomAuto || !followMode) return;
+  const f=zoomFaseActual(); if(!f) return;
+  zoomAjuste=Math.max(-4,Math.min(4,map.getZoom()-f.z));
+});
+(function(){
+  const b=document.getElementById('btn-zoomauto'); if(!b) return;
+  b.classList.toggle('on',zoomAuto);
+  b.addEventListener('click',()=>{
+    zoomAuto=!zoomAuto; zoomAjuste=0;
+    b.classList.toggle('on',zoomAuto);
+    try{ localStorage.setItem('zoom.auto',zoomAuto?'1':'0'); }catch(e){}
+    showToast('Zoom automático '+(zoomAuto?'prendido':'apagado'));
+  });
+})();
 
 
 function circlePoly(lng,lat,radiusNM){ const rad=radiusNM*1852, pts=[]; for(let i=0;i<=64;i++){ pts.push(dest(lat,lng,i/64*360,rad)); } return {type:'Feature',geometry:{type:'Polygon',coordinates:[pts]}}; }
