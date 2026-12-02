@@ -1,7 +1,7 @@
 """
 MSFS Live Tracker — backend
 Sirve la interfaz y expone la telemetría de Microsoft Flight Simulator 2020 vía SimConnect,
-más datos reales del mundo (tráfico ADS-B de OpenSky, aeropuertos/pistas/VOR de OurAirports).
+más datos reales del mundo (aeropuertos, pistas y VOR de OurAirports; aerovías).
 
 Puerto: 5001  (http://localhost:5001)
 """
@@ -10,17 +10,11 @@ from flask import Flask, render_template, jsonify, request
 import collections
 import threading
 import time
-import webbrowser
 import os
-import csv
 import math
-import json
-import urllib.request
-import urllib.parse
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 
 # SimConnect solo existe en Windows con MSFS. Envolvemos el import para que el servidor
 # igual arranque (mostrando "esperando conexión") si la librería no está disponible.
@@ -52,16 +46,14 @@ except Exception:
 # server/core.py para por que el estado mutable NO se movio). Se reimportan los nombres al
 # namespace de app.py porque demo_medellin.py y el resto del codigo los usan como
 # `app.<nombre>`, y porque las rutas HTTP de mas abajo los llaman sin prefijo.
-from server.core import (BASE_DIR, DATA_DIR, CURRENT_FILE, HISTORY_FILE,
-                         state, route, MAX_ROUTE_POINTS, lock, sim_lock)
-from server.geo import _haversine_nm, _flat_distance, _bearing, _cross_track_nm
-from server.msfs_plan import PLN_PATHS, PLN_CACHE, _find_pln, _parse_world_position, read_msfs_plan
-from server.navdata import (NAV, AWY, VOR_GRID, OURAIRPORTS, WAYPOINTS_URL, AIRWAYS_URL,
-                            _download_csv, load_navdata, nearest_airport, load_airways,
-                            load_waypoints, route_by_airways, _awy_key, _awy_near,
-                            _build_vor_grid, _vor_key, _vors_near)
-from server.routing import (generate_route, generate_route_auto, _path_len,
-                            _resumen_aerovias, _comprimir)
+# Solo los que se usan: la demo necesita state, route, lock, app, MAX_ROUTE_POINTS,
+# _haversine_nm y load_navdata (ver tests/test_protecciones.py). Los ~25 que se
+# importaban sin usar se sacaron el 2026-12-02.
+from server.core import DATA_DIR, state, route, MAX_ROUTE_POINTS, lock, sim_lock
+from server.geo import _haversine_nm, _flat_distance
+from server.msfs_plan import read_msfs_plan
+from server.navdata import NAV, AWY, load_navdata, route_by_airways
+from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _comprimir
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)

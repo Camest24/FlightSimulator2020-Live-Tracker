@@ -5,7 +5,7 @@ Extraido de app.py sin cambiarle una linea: mismas funciones, mismo comportamien
 import heapq
 
 from .geo import _haversine_nm, _bearing, _cross_track_nm
-from .navdata import NAV, _vor_key, _vors_near
+from .navdata import _vor_key, _vors_near
 
 
 def generate_route(lat1, lon1, lat2, lon2, max_leg=300.0, close_nm=None,
@@ -16,7 +16,6 @@ def generate_route(lat1, lon1, lat2, lon2, max_leg=300.0, close_nm=None,
     close_nm: qué tan cerca del destino hay que llegar para dar la ruta por terminada.
     Sin esto, la búsqueda cortaba apenas entraba en el radio de un salto y dejaba un
     tramo final larguísimo en línea recta."""
-    import heapq
 
     if close_nm is None:
         close_nm = min(max_leg, 90.0)

@@ -240,7 +240,6 @@ def _awy_near(lat, lon, radius_nm):
 def route_by_airways(lat1, lon1, lat2, lon2, penal=None, entrada_nm=80.0):
     """A* sobre la red de aerovías. 'penal' es un conjunto de aerovías a castigar, para
     que al pedir alternativas no devuelva siempre la misma."""
-    import heapq
     if not AWY["ready"]:
         return None
     penal = penal or set()
