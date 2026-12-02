@@ -8,6 +8,7 @@ data/waypoints.csv
 # Datos personales de vuelo (no son parte del código)
 data/current_flight.json
 data/flights_history.json
+data/vuelos/
 data/simbridge_path.txt
 data/simbridge_exe.txt
 data/simconnect_dll_path.txt
@@ -31,7 +32,7 @@ venv/
 Thumbs.db
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
-graft/
+/graft/
 
 # API de JetPhotos (Node): dependencias y cache local de wrangler
 tools/jetphotos-api/node_modules/
