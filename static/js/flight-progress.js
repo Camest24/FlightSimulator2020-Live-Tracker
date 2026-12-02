@@ -572,7 +572,7 @@ function perfilActivo(){ return PERFILES[perfilElegido||perfilAuto()]||PERFILES.
 // Si la ruta es tan corta que no alcanza para subir al crucero y bajar, el techo se baja
 // hasta donde se crucen la subida y la bajada.
 let cruceroPlan=null;   // ft: CruisingAlt del plan de MSFS (lo pone checkMsfsPlan en flightplan.js)
-// ft: la que elegiste vos tocando la fila del crucero. Manda sobre TODO (plan, AP,
+// ft: la que elegiste vos tocando la fila del crucero. Manda sobre TODO (plan,
 // estimación): el plan de MSFS a veces asigna otra y el que decide es el piloto
 // (pedido del usuario, 2026-12-02). Se borra con la ruta (clearRoute).
 let cruceroManual=null;
@@ -986,7 +986,7 @@ function abrirCrucero(){
   document.getElementById('cr-auto').onclick=()=>{
     cruceroManual=null; cerrar();
     if(typeof drawRoute==='function') drawRoute();
-    showToast('Crucero automático (plan, AP o estimado)');
+    showToast('Crucero automático (plan o estimado)');
   };
   document.getElementById('cr-cancel').onclick=cerrar;
   m.addEventListener('click',e=>{ if(e.target.id==='crucero-modal') cerrar(); });
