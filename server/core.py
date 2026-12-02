@@ -13,10 +13,9 @@ IMPORTANTE — lo que puede vivir aca y lo que no:
         Esas siguen en app.py a proposito. Un `global sim_aq` dentro de un modulo distinto
         rebindea el nombre en ESE modulo, no aca, asi que el resto del programa seguiria
         viendo el valor viejo (None) para siempre — un bug silencioso, sin error ni traza.
-        Por eso las 12 funciones que tocan ese estado (telemetry_loop, teleport_aircraft,
-        set_autopilot, set_aircraft, set_sim_time, trigger_event, api_gear, _gear_down,
-        _engines_idle, _revisar_fin_de_vuelo,
-        _registrar_despegue_y_aterrizaje, api_reset) quedan juntas en app.py.
+        Por eso las 9 funciones que tocan ese estado (telemetry_loop, teleport_aircraft,
+        set_sim_time, trigger_event, api_gear, _gear_down, _engines_idle,
+        _revisar_fin_de_vuelo, _registrar_despegue_y_aterrizaje) quedan juntas en app.py.
 """
 import os
 import threading

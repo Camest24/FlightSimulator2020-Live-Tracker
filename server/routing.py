@@ -1,9 +1,8 @@
-"""Generador de rutas: encadena VOR reales entre origen y destino, y parsea rutas escritas a mano.
+"""Generador de rutas: encadena VOR reales entre origen y destino.
 
 Extraido de app.py sin cambiarle una linea: mismas funciones, mismo comportamiento.
 """
 import heapq
-import re
 
 from .geo import _haversine_nm, _bearing, _cross_track_nm
 from .navdata import NAV, _vor_key, _vors_near
@@ -139,61 +138,6 @@ def generate_route_auto(lat1, lon1, lat2, lon2, tolerance=1.15):
             wps = trimmed
             total = _path_len(lat1, lon1, wps, lat2, lon2)
     return wps, total, leg
-
-
-# ---------------------------------------------------------------------------
-# Interpretar una ruta escrita, del estilo "SKRG DCT RNG UA321 ISVON DCT SKCL"
-# ---------------------------------------------------------------------------
-# Es el formato que devuelven RouteFinder, SkyVector, SimBrief y compañía. Resolvemos
-# cada palabra contra las tres bases que tenemos: aeropuertos, radioayudas e
-# intersecciones. Las aerovías (UA321) no las podemos expandir: no hay fuente gratis con
-# sus puntos intermedios, así que las anotamos y seguimos de largo.
-_AIRWAY_RE = re.compile(r"^[A-Z]{1,3}\d{1,4}[A-Z]?$")   # UA321, J50, V16, UM789...
-
-
-_SKIP = {"DCT", "SID", "STAR", "IFR", "VFR", "DIRECT"}
-
-
-def _resolve_token(tok, ref):
-    """Busca un identificador en las tres bases. 'ref' es el último punto resuelto, y
-    sirve para desempatar cuando el nombre existe en varios países."""
-    cands = []
-    for a in NAV["airports"]:
-        if a["icao"].upper() == tok:
-            cands.append({"id": a["icao"], "lat": a["lat"], "lon": a["lon"], "kind": "apt",
-                          "name": a.get("name") or a["icao"]})
-    for v in NAV["vors"]:
-        if (v["id"] or "").upper() == tok:
-            cands.append({"id": v["id"], "lat": v["lat"], "lon": v["lon"], "kind": "vor",
-                          "name": v.get("name") or v["id"]})
-    for w in NAV["waypoints"].get(tok, ()):
-        cands.append({"id": w["id"], "lat": w["lat"], "lon": w["lon"], "kind": "wpt",
-                      "name": w["id"]})
-    if not cands:
-        return None
-    if ref is None or len(cands) == 1:
-        return cands[0]
-    return min(cands, key=lambda c: _haversine_nm(ref["lat"], ref["lon"], c["lat"], c["lon"]))
-
-
-def parse_route_string(text):
-    toks = [t.strip().upper() for t in re.split(r"[\s,]+", text or "") if t.strip()]
-    puntos, aerovias, desconocidos = [], [], []
-    ref = None
-    for t in toks:
-        if t in _SKIP:
-            continue
-        if _AIRWAY_RE.match(t) and t not in NAV["waypoints"]:
-            aerovias.append(t)          # es una aerovía: no tenemos sus puntos intermedios
-            continue
-        p = _resolve_token(t, ref)
-        if p:
-            if not puntos or puntos[-1]["id"] != p["id"]:
-                puntos.append(p)
-                ref = p
-        else:
-            desconocidos.append(t)
-    return puntos, aerovias, desconocidos
 
 
 def _resumen_aerovias(pts):

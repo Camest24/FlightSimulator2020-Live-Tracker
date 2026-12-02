@@ -39,18 +39,17 @@ def test_app_ya_no_tiene_nada_del_clima(nombre):
 
 
 # ---- Órdenes al simulador que ningún botón usa ----
-@_limpieza("borrar la ruta y la función que no usa ningún botón")
 @pytest.mark.parametrize("ruta,metodo", [
     ("/api/ap", "post"),            # piloto automático (set_autopilot)
     ("/api/set", "post"),           # ajuste manual de altura/rumbo (set_aircraft)
     ("/api/camera_test", "get"),    # experimento viejo de cámara (camera_jump_to, función obsoleta)
     ("/api/parseroute", "post"),    # pegar una ruta escrita: ya no hay pantalla para eso
+    ("/api/reset", "post"),         # "Reiniciar ruta": ya no hay botón (el vuelo se archiva solo)
 ])
 def test_rutas_sin_uso_ya_no_existen(cliente, ruta, metodo):
     assert getattr(cliente, metodo)(ruta).status_code == 404
 
 
-@_limpieza("borrar set_autopilot, set_aircraft, camera_jump_to y la variable global sim_raw")
 @pytest.mark.parametrize("nombre", ["set_autopilot", "set_aircraft", "camera_jump_to", "sim_raw"])
 def test_funciones_sin_uso_ya_no_existen(nombre):
     assert not hasattr(appmod, nombre)

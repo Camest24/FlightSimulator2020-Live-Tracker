@@ -16,8 +16,8 @@ function showPointMenu(lngLat){
   // Solo Teletransportarme (pedido del usuario, 2026-12-02). Se sacaron:
   //  - "Ir hacia aquí" y "＋ Punto": eran lo mismo que Añadir puntos del engranaje;
   //  - "Torre aquí": giraba el MAPA hacia el avión, y lo que tendría sentido es mover la
-  //    cámara del SIM. Eso no hay forma confiable de hacerlo: ver camera_jump_to en app.py
-  //    (CameraSetRelative6DOF está obsoleta y deja la cámara trabada).
+  //    cámara del SIM. Eso no hay forma confiable de hacerlo: CameraSetRelative6DOF está
+  //    obsoleta y deja la cámara trabada (el experimento camera_jump_to se borró de app.py).
   el.innerHTML='<button class="lp-btn lp-tp">✈ Teletransportarme</button>'
     +'<button class="lp-btn lp-x">✕</button>';
   el.querySelector('.lp-tp').onclick=()=>showTeleportForm(el, lngLat);

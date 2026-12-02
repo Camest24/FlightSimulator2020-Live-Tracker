@@ -76,8 +76,8 @@ from server.navdata import (NAV, AWY, VOR_GRID, OURAIRPORTS, WAYPOINTS_URL, AIRW
                             _download_csv, load_navdata, nearest_airport, load_airways,
                             load_waypoints, route_by_airways, _awy_key, _awy_near,
                             _build_vor_grid, _vor_key, _vors_near)
-from server.routing import (generate_route, generate_route_auto, _path_len, parse_route_string,
-                            _resolve_token, _resumen_aerovias, _comprimir, _AIRWAY_RE, _SKIP)
+from server.routing import (generate_route, generate_route_auto, _path_len,
+                            _resumen_aerovias, _comprimir)
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
@@ -124,9 +124,6 @@ quieto_desde = None        # desde cuándo está detenido en tierra, después de
 vuelo_archivado = False    # ya lo mandamos al historial: no lo repetimos
 sim_aq = None       # AircraftRequests, para setear posición/variables (teletransporte)
 sim_events = None   # AircraftEvents, para disparar eventos (ej. bajar el tren)
-sim_raw = None      # objeto SimConnect() crudo, SOLO para camera_jump_to() (ver más abajo):
-                     # necesita el handle y el binding de bajo nivel (.dll), algo que
-                     # AircraftRequests/AircraftEvents no exponen.
 
 
 def _gear_down():
@@ -388,75 +385,12 @@ def teleport_aircraft(lat, lon, alt=None, hdg=None, spd=None, gear=None, wait_ge
     return True
 
 
-def set_autopilot(master=None, hdg=None, alt=None, spd=None, vs=None):
-    """Control del piloto automático (beta) vía EVENTOS del MCP (más compatible que setear
-    variables). Nota: aviones con AP propio (ej. A320 de FlyByWire) pueden ignorarlo igual."""
-    if sim_events is None:
-        return False
-
-    def ev(name, val=None):
-        try:
-            with sim_lock:
-                e = sim_events.find(name)
-                if e is None:
-                    return False
-                if val is None:
-                    e()
-                else:
-                    e(int(val))
-            return True
-        except Exception:
-            return False
-
-    ok = False
-    if hdg is not None:
-        ev("HEADING_BUG_SET", round(hdg) % 360); ev("AP_HDG_HOLD_ON"); ok = True
-    if alt is not None:
-        ev("AP_ALT_VAR_SET_ENGLISH", round(alt)); ok = True
-    if vs is not None:
-        ev("AP_VS_VAR_SET_ENGLISH", round(vs)); ev("AP_VS_ON"); ok = True
-    elif alt is not None:
-        ev("AP_ALT_HOLD_ON")
-    if spd is not None:
-        ev("AP_SPD_VAR_SET", round(spd)); ev("AP_AIRSPEED_ON"); ok = True
-    if master is not None:
-        try:
-            with sim_lock:
-                cur = sim_aq.get("AUTOPILOT_MASTER") if sim_aq else None
-        except Exception:
-            cur = None
-        if cur is None or bool(cur) != bool(master):
-            ev("AP_MASTER")
-        ok = True
-    return ok
-
-
-def set_aircraft(alt=None, hdg=None, pitch=None, spd=None):
-    """Ajuste manual (beta): cambia altitud/rumbo/ángulo/velocidad sin mover la posición."""
-    if sim_aq is None:
-        return False
-    try:
-        with sim_lock:
-            if alt is not None:
-                sim_aq.set("PLANE_ALTITUDE", alt)
-            if hdg is not None:
-                sim_aq.set("PLANE_HEADING_DEGREES_TRUE", math.radians(hdg))
-            if pitch is not None:
-                sim_aq.set("PLANE_PITCH_DEGREES", math.radians(pitch))
-            if spd is not None:
-                sim_aq.set("VELOCITY_BODY_Z", spd * 1.68781)
-                sim_aq.set("AIRSPEED_TRUE", spd)
-        return True
-    except Exception:
-        return False
-
-
 def set_sim_time(hh=None, mm=None):
     """Cambia la hora del reloj del sim (ZULU/UTC).
     Nota: ZULU_TIME es una SimVar de SOLO LECTURA en SimConnect (por eso `.set()` no
     rompía pero tampoco hacía nada — fallaba en silencio). La forma soportada de cambiar
     la hora es disparando los EVENTOS ZULU_HOURS_SET / ZULU_MINUTES_SET, igual que ya
-    hacemos con el autopiloto en set_autopilot(). El clima real, aparte, sigue sin tener
+    hacemos con las luces en trigger_event(). El clima real, aparte, sigue sin tener
     un "set" confiable — hay que cambiarlo desde el menú de clima del juego por ahora."""
     if sim_events is None or hh is None or mm is None:
         return False
@@ -471,91 +405,6 @@ def set_sim_time(hh=None, mm=None):
         return True
     except Exception:
         return False
-
-
-def camera_jump_to(lat, lon):
-    """EXPERIMENTAL — NO usado por la UI todavía, solo para pruebas manuales vía
-    /api/camera_test. Intenta saltar la cámara ACTIVA del sim (la del jugador, ej. la
-    cámara libre/drone) al punto (lat, lon) dado, usando SimConnect_CameraSetRelative6DOF.
-
-    Contexto importante (para quien retome esto):
-    - Esta función de SimConnect está marcada como OBSOLETA / sin mantenimiento por Asobo
-      (foro de soporte oficial: "obsolete in MSFS SDK context and is not maintained...
-      this call causes rendering and performance issues"). Hay reportes de que puede dejar
-      la cámara totalmente trabada (no gira, no hace zoom) después de usarla.
-    - La librería SimConnect (pip) tiene el binding crudo en Attributes.py pero con un bug:
-      le falta el primer argtype HANDLE. Por eso lo redeclaramos acá antes de llamarlo.
-    - Los deltas X/Y/Z son relativos al AVIÓN (no al mundo), según la doc histórica de
-      FSX/P3D. SUPOSICIÓN SIN VERIFICAR contra doc actual de MSFS — puede que el signo o
-      el eje esté invertido. Necesita calibrarse mirando qué pasa en pantalla.
-    - Devuelve un dict con el resultado y los deltas calculados, para poder ver en la
-      respuesta del endpoint qué se mandó exactamente.
-    """
-    from ctypes import c_float
-    from ctypes.wintypes import HANDLE
-    global sim_raw
-    if sim_raw is None:
-        return {"ok": False, "reason": "sin conexión a SimConnect"}
-    if lat is None or lon is None:
-        return {"ok": False, "reason": "faltan lat/lon"}
-    st = dict(state)
-    plane_lat, plane_lon = st.get("lat"), st.get("lon")
-    hdg = st.get("heading") or 0.0
-    if plane_lat is None or plane_lon is None:
-        return {"ok": False, "reason": "todavía no hay posición del avión"}
-    try:
-        lat = float(lat)
-        lon = float(lon)
-    except (TypeError, ValueError):
-        return {"ok": False, "reason": "lat/lon inválidos"}
-
-    dist_m = _haversine_nm(plane_lat, plane_lon, lat, lon) * 1852.0
-    brg_deg = _bearing(plane_lat, plane_lon, lat, lon)
-    brg_rad = math.radians(brg_deg)
-    d_east = dist_m * math.sin(brg_rad)
-    d_north = dist_m * math.cos(brg_rad)
-
-    # SUPOSICIÓN SIN VERIFICAR: rotamos el offset este/norte al frame del avión
-    # (lateral=X, vertical=Y, adelante/atrás=Z), usando el heading actual.
-    hdg_rad = math.radians(hdg)
-    dx = d_east * math.cos(hdg_rad) - d_north * math.sin(hdg_rad)
-    dz = d_east * math.sin(hdg_rad) + d_north * math.cos(hdg_rad)
-    dy = 0.0
-
-    IGNORE = -1.0   # SIMCONNECT_CAMERA_IGNORE_FIELD (SimConnect/Constants.py), no reexportado
-
-    auto_reset = False
-    try:
-        with sim_lock:
-            fn = sim_raw.dll.CameraSetRelative6DOF
-            # Corrigiendo el bug de la librería: le falta el HANDLE como primer argtype.
-            fn.argtypes = [HANDLE, c_float, c_float, c_float, c_float, c_float, c_float]
-            hr = fn(sim_raw.hSimConnect,
-                    c_float(dx), c_float(dy), c_float(dz),
-                    c_float(IGNORE), c_float(IGNORE), c_float(IGNORE))
-            # La cámara suele quedar TRABADA después de esto (confirmado por Asobo y por
-            # pruebas reales). El usuario notó que salir de la cámara y volver a entrar la
-            # destraba. Intentamos automatizar exactamente eso disparando NEXT_VIEW y
-            # PREV_VIEW (cicla a la vista siguiente y vuelve) — es un intento, no una
-            # solución confirmada; si falla no rompe el resultado principal del salto.
-            if sim_events is not None:
-                try:
-                    ev_next = sim_events.find("NEXT_VIEW")
-                    ev_prev = sim_events.find("PREV_VIEW")
-                    if ev_next is not None and ev_prev is not None:
-                        ev_next()
-                        time.sleep(0.15)
-                        ev_prev()
-                        auto_reset = True
-                except Exception:
-                    pass
-        return {
-            "ok": True, "hresult": int(hr), "auto_reset_attempted": auto_reset,
-            "dx": round(dx, 1), "dy": round(dy, 1), "dz": round(dz, 1),
-            "dist_m": round(dist_m, 1), "brg_deg": round(brg_deg, 1),
-        }
-    except Exception as e:
-        return {"ok": False, "reason": str(e)}
 
 
 def _debug_position():
@@ -668,7 +517,7 @@ FUEL_FLOW_CADA = 10   # s. ENG_FUEL_FLOW_GPH:n comparte UN Request para todos lo
 
 
 def telemetry_loop():
-    global last_save, sim_aq, sim_events, sim_raw, last_pos_t
+    global last_save, sim_aq, sim_events, last_pos_t
     global prev_sim_clock, prev_wall_clock, prev_time_source, last_known_sim_rate
     sm = None
     aq = None
@@ -690,7 +539,6 @@ def telemetry_loop():
                 aq = AircraftRequests(sm, _time=100)   # caché de lo que se pide en cada vuelta;
                                                        # las lentas van aparte (FRECUENCIA_S)
                 sim_aq = aq
-                sim_raw = sm   # objeto crudo, lo necesita camera_jump_to() (ver más abajo)
                 try:
                     sim_events = AircraftEvents(sm)
                 except Exception:
@@ -999,7 +847,6 @@ def telemetry_loop():
                 aq = None
                 sim_aq = None
                 sim_events = None
-                sim_raw = None
                 prev_sim_clock = None     # al reconectar, no arrastramos el reloj viejo
                 prev_wall_clock = None
                 prev_time_source = None
@@ -1096,26 +943,6 @@ def api_route():
         return jsonify({"route": route})
 
 
-@app.route("/api/reset", methods=["POST"])
-def api_reset():
-    global fue_al_aire, quieto_desde, vuelo_archivado
-    # Si el cierre automático ya lo guardó al aterrizar, no lo guardamos dos veces.
-    if not vuelo_archivado:
-        archive_flight_to_history()
-    with lock:
-        route.clear()
-        state["distance_nm"] = 0.0
-        state["max_alt"] = 0
-        state["flight_start"] = time.time()
-        state["elapsed_min"] = 0
-        state["guardado_en"] = None
-        state["despegue"] = None
-    fue_al_aire = False
-    quieto_desde = None
-    vuelo_archivado = False
-    return jsonify({"ok": True})
-
-
 @app.route("/api/teleport", methods=["POST"])
 def api_teleport():
     try:
@@ -1156,21 +983,6 @@ def api_set_time():
     if not (0 <= hh <= 23 and 0 <= mm <= 59):
         return jsonify({"ok": False})
     return jsonify({"ok": set_sim_time(hh, mm)})
-
-
-@app.route("/api/camera_test")
-def api_camera_test():
-    """EXPERIMENTAL, NO ligado a ningún botón de la UI todavía.
-    Prueba manual: /api/camera_test?lat=...&lon=...
-    Intenta mandar la cámara activa del sim (ej. la cámara libre/drone, Insert) al punto
-    dado. Ver camera_jump_to() más arriba para el contexto completo de por qué esto es
-    un experimento de resultado incierto (función de SimConnect obsoleta)."""
-    try:
-        lat = float(request.args.get("lat"))
-        lon = float(request.args.get("lon"))
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "reason": "faltan/inválidos lat y lon"})
-    return jsonify(camera_jump_to(lat, lon))
 
 
 @app.route("/api/search")
@@ -1223,30 +1035,6 @@ def trigger_event(name):
 def api_cmd():
     ok, motivo = trigger_event(request.args.get("ev") or "")
     return jsonify({"ok": ok, "error": motivo})
-
-
-@app.route("/api/set", methods=["POST"])
-def api_set():
-    def num(name):
-        v = request.args.get(name)
-        try:
-            return float(v) if v not in (None, "") else None
-        except ValueError:
-            return None
-    return jsonify({"ok": set_aircraft(num("alt"), num("hdg"), num("pitch"), num("spd"))})
-
-
-@app.route("/api/ap", methods=["POST"])
-def api_ap():
-    def num(name):
-        v = request.args.get(name)
-        try:
-            return float(v) if v not in (None, "") else None
-        except ValueError:
-            return None
-    master = request.args.get("master")
-    master = None if master is None else (master == "1")
-    return jsonify({"ok": set_autopilot(master, num("hdg"), num("alt"), num("spd"), num("vs"))})
 
 
 @app.route("/api/navdata")
@@ -1309,27 +1097,6 @@ def api_msfs_plan():
 
 
 
-
-
-
-
-
-
-@app.route("/api/parseroute", methods=["POST"])
-def api_parseroute():
-    if not NAV["ready"]:
-        return jsonify({"ok": False, "reason": "nav_not_ready"})
-    d = request.get_json(silent=True) or {}
-    puntos, aerovias, desconocidos = parse_route_string(d.get("route") or "")
-    if len(puntos) < 2:
-        return jsonify({"ok": False, "reason": "pocos_puntos",
-                        "unknown": desconocidos, "airways": aerovias})
-    total = sum(_haversine_nm(puntos[i]["lat"], puntos[i]["lon"],
-                              puntos[i + 1]["lat"], puntos[i + 1]["lon"])
-                for i in range(len(puntos) - 1))
-    return jsonify({"ok": True, "points": puntos, "airways": aerovias,
-                    "unknown": desconocidos, "distance_nm": round(total, 1),
-                    "have_waypoints": bool(NAV["waypoints"])})
 
 
 

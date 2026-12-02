@@ -1,4 +1,4 @@
-"""server/routing.py — generador de rutas por VOR y lectura de rutas escritas a mano.
+"""server/routing.py — generador de rutas por VOR.
 
 Lo que promete el README: "encadena VOR reales entre tu posición y el destino, buscando el
 camino más corto que no se aparte del rumbo directo".
@@ -8,8 +8,8 @@ import random
 import pytest
 
 from server import navdata
-from server.routing import (generate_route, generate_route_auto, _path_len, parse_route_string,
-                            _resumen_aerovias, _comprimir, _resolve_token)
+from server.routing import (generate_route, generate_route_auto, _path_len,
+                            _resumen_aerovias, _comprimir)
 from server.geo import _haversine_nm, _cross_track_nm, _bearing
 from conftest import armar_nav, AEROPUERTOS
 
@@ -158,81 +158,6 @@ def test_largo_de_ruta_sin_puntos_es_la_recta():
 def test_largo_de_ruta_suma_cada_tramo():
     wps = [{"lat": 0, "lon": 1}, {"lat": 0, "lon": 2}]
     assert _path_len(0, 0, wps, 0, 3) == pytest.approx(3 * _haversine_nm(0, 0, 0, 1))
-
-
-# ---------------------------------------------------------------------------
-# parse_route_string ("SKRG DCT RNG UA321 ISVON DCT SKCL")
-# ---------------------------------------------------------------------------
-@pytest.fixture
-def nav_con_waypoints(nav_colombia):
-    navdata.NAV["waypoints"] = {
-        "ISVON": [{"id": "ISVON", "lat": 5.0, "lon": -75.8, "country": "CO"}],
-        "MATRO": [{"id": "MATRO", "lat": 40.0, "lon": -3.0, "country": "ES"},
-                  {"id": "MATRO", "lat": 6.5, "lon": -75.0, "country": "CO"}],
-        "UA123": [{"id": "UA123", "lat": 6.0, "lon": -75.0, "country": "CO"}],
-    }
-    return navdata.NAV
-
-
-def _ids(puntos):
-    return [p["id"] for p in puntos]
-
-
-def test_una_ruta_tipica_de_simbrief_se_interpreta_completa(nav_con_waypoints):
-    pts, awys, desc = parse_route_string("SKRG DCT RNG UA321 ISVON DCT SKCL")
-    assert _ids(pts) == ["SKRG", "RNG", "ISVON", "SKCL"]
-    assert awys == ["UA321"]
-    assert desc == []
-
-
-@pytest.mark.parametrize("texto", [
-    "skrg rng skbo", "SKRG,RNG,SKBO", "  SKRG   RNG\tSKBO  ", "SKRG, RNG , SKBO", "SKRG\nRNG\nSKBO",
-])
-def test_mayusculas_comas_y_espacios_no_importan(nav_con_waypoints, texto):
-    assert _ids(parse_route_string(texto)[0]) == ["SKRG", "RNG", "SKBO"]
-
-
-@pytest.mark.parametrize("palabra", ["DCT", "SID", "STAR", "IFR", "VFR", "DIRECT", "dct"])
-def test_las_palabras_de_relleno_se_ignoran(nav_con_waypoints, palabra):
-    pts, awys, desc = parse_route_string("SKRG %s SKBO" % palabra)
-    assert _ids(pts) == ["SKRG", "SKBO"] and desc == [] and awys == []
-
-
-@pytest.mark.parametrize("aerovia", ["UA321", "J50", "V16", "UM789", "W1", "UL780", "A1"])
-def test_las_aerovias_se_anotan_aparte(nav_con_waypoints, aerovia):
-    pts, awys, _d = parse_route_string("SKRG %s SKBO" % aerovia)
-    assert awys == [aerovia] and _ids(pts) == ["SKRG", "SKBO"]
-
-
-def test_si_existe_un_waypoint_con_forma_de_aerovia_es_un_punto(nav_con_waypoints):
-    pts, awys, _d = parse_route_string("SKRG UA123 SKBO")
-    assert _ids(pts) == ["SKRG", "UA123", "SKBO"] and awys == []
-
-
-@pytest.mark.parametrize("raro", ["ZZZZZ", "QQQ", "NOEXISTE", "12345"])
-def test_lo_que_no_se_reconoce_va_a_desconocidos(nav_con_waypoints, raro):
-    pts, _a, desc = parse_route_string("SKRG %s SKBO" % raro)
-    assert desc == [raro] and _ids(pts) == ["SKRG", "SKBO"]
-
-
-def test_un_punto_repetido_seguido_se_cuenta_una_vez(nav_con_waypoints):
-    assert _ids(parse_route_string("SKRG SKRG RNG RNG SKBO")[0]) == ["SKRG", "RNG", "SKBO"]
-
-
-def test_si_el_nombre_existe_en_varios_paises_elige_el_mas_cercano(nav_con_waypoints):
-    pts = parse_route_string("SKRG MATRO SKBO")[0]
-    matro = pts[1]
-    assert matro["lat"] == 6.5                       # el de Colombia, no el de España
-
-
-@pytest.mark.parametrize("texto", ["", "   ", None, "DCT DCT"])
-def test_una_ruta_vacia_no_rompe(nav_con_waypoints, texto):
-    assert parse_route_string(texto) == ([], [], [])
-
-
-@pytest.mark.parametrize("ident,tipo", [("SKRG", "apt"), ("RNG", "vor"), ("ISVON", "wpt")])
-def test_cada_punto_dice_si_es_aeropuerto_vor_o_interseccion(nav_con_waypoints, ident, tipo):
-    assert _resolve_token(ident, None)["kind"] == tipo
 
 
 # ---------------------------------------------------------------------------
