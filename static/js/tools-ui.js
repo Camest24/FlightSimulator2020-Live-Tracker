@@ -8,10 +8,8 @@
 
 // ---- Engranaje de la barra: luces y hora del simulador ----
 // Abre un menú con el sim rate (su botón despliega la fila − / +), luces y hora (sus
-// modales de siempre), "Mostrar parqueados" (un
-// interruptor del tráfico IA) y, con ruta, añadir puntos y eliminar la ruta. Se cierra al
-// abrir luces u hora, al empezar a añadir puntos o al tocar afuera; con parqueados queda
-// abierto para que se vea si quedó prendido. No convive con el de capas.
+// modales de siempre) y, con ruta, añadir puntos y eliminar la ruta. Se cierra al
+// abrir luces u hora, al empezar a añadir puntos o al tocar afuera. No convive con el de capas.
 // Eliminar ruta pide dos toques: el primero lo pone rojo ("¿Seguro? Tocá de nuevo") y el
 // segundo la borra. Si no confirmás en 4 s vuelve a la normalidad.
 (function(){
@@ -44,7 +42,7 @@
   if(btnCapas) btnCapas.addEventListener('click',()=>abrir(false));
   // En captura: el botón de luces corta la propagación del click
   menu.addEventListener('click',e=>{ const b=e.target.closest('.aj-btn');
-    if(b && !b.disabled && !['btn-parked','btn-autocentro','btn-zoomauto','btn-noche','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);
+    if(b && !b.disabled && !['btn-autocentro','btn-zoomauto','btn-noche','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);
   document.addEventListener('pointerdown',e=>{
     if(!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) abrir(false);
   }, true);

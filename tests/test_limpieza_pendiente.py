@@ -61,7 +61,6 @@ def test_el_estado_no_tiene_campos_muertos(campo):
 
 
 # ---- Tráfico IA, AIG, JetPhotos y SimBridge ----
-@_limpieza("borrar el tráfico IA y todo lo que colgaba de él")
 @pytest.mark.parametrize("archivo", [
     "server/traffic.py", "server/aig_fp.py", "server/jetphotos.py", "server/simbridge.py",
     "static/js/traffic.js", "tools/aig_modo.py", "tools/jetphotos-api", "docs/TRAFFIC-UPDATE.md",
@@ -70,13 +69,11 @@ def test_archivos_del_trafico_ya_no_existen(archivo):
     assert not _existe(archivo)
 
 
-@_limpieza("borrar las rutas del tráfico y de las fotos en app.py")
 @pytest.mark.parametrize("ruta", ["/api/traffic", "/api/jetphoto", "/api/jetphoto_status"])
 def test_rutas_del_trafico_ya_no_existen(cliente, ruta):
     assert cliente.get(ruta).status_code == 404
 
 
-@_limpieza("sacar el <script> de traffic.js de templates/index.html")
 def test_la_pagina_ya_no_carga_traffic_js():
     with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
         assert "traffic.js" not in f.read()

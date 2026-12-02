@@ -263,7 +263,7 @@ document.getElementById('btn-center').onclick=()=>{
 // tocar el botón para volver. Ahora, si soltaste el seguimiento tocando o arrastrando el
 // mapa, a los 5 s sin tocar nada vuelve solo. Si lo apagaste con el BOTÓN, se respeta.
 // No vuelve mientras estés haciendo algo en el mapa: agregando puntos, con un menú,
-// popup, buscador o ventana abierta, o mirando la ficha de un avión del tráfico.
+// popup, buscador o ventana abierta.
 const RECENTRAR_MS=5000;
 let autoRecentrar=true, ultimoToque=Date.now();
 // Toques y rueda siempre son tuyos. Zoom/giro/inclinación cuentan solo si traen el evento
@@ -275,7 +275,7 @@ function haciendoAlgoEnElMapa(){
   const visible=id=>{ const el=document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
   return addWpMode || (typeof lpMarker!=='undefined' && lpMarker)
     || !!document.querySelector('.mapboxgl-popup')
-    || ['search-panel','ac-card','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal','crucero-modal'].some(visible);
+    || ['search-panel','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal','crucero-modal'].some(visible);
 }
 // Interruptor "Centrado automático" del engranaje: apagado, mover el mapa suelta el
 // seguimiento y queda así hasta tocar el botón de centrar. Se recuerda en el navegador.

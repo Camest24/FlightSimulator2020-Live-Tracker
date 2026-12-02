@@ -34,9 +34,5 @@ Thumbs.db
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
 
-# API de JetPhotos (Node): dependencias y cache local de wrangler
-tools/jetphotos-api/node_modules/
-tools/jetphotos-api/.wrangler/
-
 # Luces de ciudades de la NASA (noche real del mapa): se bajan solas
 data/luces_nasa/

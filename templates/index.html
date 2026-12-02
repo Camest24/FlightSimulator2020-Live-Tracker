@@ -193,15 +193,12 @@
          Este slot ahora es "Grids": retícula de coordenadas + eje de pista extendido para
          el destino elegido, pensado para planear rutas a mano sin perder la referencia. -->
     <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><span class="name">Grids</span><span class="sw-toggle" id="tg-grids"></span></div>
-    <!-- Tráfico IA (AIG/FSLTL/MSFS, ver static/js/traffic.js): usa el mismo radio de abajo,
-         por eso va pegado a la fila del radio. -->
-    <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="#facc15"><path d="M12 2c.8 0 1.4.7 1.4 1.6V9l7.6 4.4v2l-7.6-2.2v4.6l2.2 1.7V21L12 20l-3.6 1v-1.5l2.2-1.7v-4.6L3 15.4v-2L10.6 9V3.6C10.6 2.7 11.2 2 12 2z"/></svg></span><span class="name">Tráfico IA <span class="tr-count" id="traffic-count"></span></span><span class="sw-toggle on" id="tg-traffic"></span></div>
     <div class="radius-row"><span class="rr-label">Radio</span><button class="rr-btn" id="rad-minus">−</button><span id="rad-val">60 NM</span><button class="rr-btn" id="rad-plus">+</button></div>
   </div>
 </div>
 
 <!-- La brújula y los botones de zoom (abajo a la derecha) se sacaron el 2026-11-21: en
-     el iPad se hace con los dedos. El botón "P" de los estacionados pasó al engranaje. -->
+     el iPad se hace con los dedos. -->
 
 
 
@@ -352,8 +349,6 @@
   <button type="button" id="wp-listo">Listo</button>
 </div>
 
-<!-- Tarjeta del avión de tráfico IA seleccionado: la arma static/js/traffic.js -->
-<div id="ac-card" class="glass hidden"></div>
 <script src="https://api.mapbox.com/mapbox-gl-js/v3.10.0/mapbox-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <!-- JS de la app, dividido por responsabilidad. Scripts clasicos: comparten scope global
@@ -366,6 +361,5 @@
 <script src="/static/js/telemetry.js"></script>
 <script src="/static/js/graph-panel.js"></script>
 <script src="/static/js/tools-ui.js"></script>
-<script src="/static/js/traffic.js"></script>
 </body>
 </html>

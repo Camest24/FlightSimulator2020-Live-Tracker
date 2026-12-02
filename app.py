@@ -40,22 +40,6 @@ try:
 except Exception:
     LIVE_AIRWAYS_AVAILABLE = False
 
-# Tráfico IA (AIG/FSLTL/MSFS) por una tercera conexión SimConnect, también opcional. Ver
-# server/traffic.py para por qué no puede usar la conexión de telemetry_loop.
-try:
-    from server import traffic
-    TRAFFIC_AVAILABLE = True
-except Exception:
-    TRAFFIC_AVAILABLE = False
-
-# Fotos de JetPhotos para la tarjeta del tráfico (API no oficial de roowus corriendo en
-# local, ver server/jetphotos.py). Opcional: sin ella la tarjeta usa Wikimedia Commons.
-try:
-    from server import jetphotos
-    JETPHOTOS_AVAILABLE = True
-except Exception:
-    JETPHOTOS_AVAILABLE = False
-
 # Noche real del mapa (sombra y luces de ciudades, ver server/noche.py). Necesita numpy y
 # Pillow: si faltan, la app anda igual y el mapa queda siempre de día.
 try:
@@ -1173,9 +1157,6 @@ def api_genroute():
 
 
 
-# Acá estaban /api/simbridge_status, /api/simbridge_start y /api/coroute (exportar la ruta
-# como company route para el MCDU de FlyByWire). Se sacaron el 2026-11-21: ya no se usaban.
-# server/simbridge.py queda porque server/aig_fp.py usa _community_dirs.
 
 
 @app.route("/api/history")
@@ -1291,27 +1272,7 @@ def _cerrar_con_msfs():
                 # flush: os._exit no vacía el buffer de salida y el aviso se perdía
                 print("MSFS se cerró: guardando el vuelo y cerrando MSFS Live.", flush=True)
                 save_current_flight()
-                if JETPHOTOS_AVAILABLE:
-                    jetphotos.detener_servicio()    # os._exit no corre atexit: si no, queda node vivo
                 os._exit(0)
-
-
-@app.route("/api/traffic")
-def api_traffic():
-    """Tráfico IA dentro de ?radius= NM del avión propio (el mismo radio de aeropuertos de
-    la UI). Se recorta a ~108 NM: es lo máximo que SimConnect deja pedir por tipo."""
-    if not TRAFFIC_AVAILABLE:
-        return jsonify({"disponible": False, "motivo": "módulo traffic no cargó", "aircraft": []})
-    try:
-        radio = float(request.args.get("radius", 60))
-    except ValueError:
-        radio = 60.0
-    lat, lon = _pos_actual()
-    out = dict(traffic.STATUS)
-    out["disponible"] = True
-    out["radio_max_nm"] = round(traffic.RADIO_MAX_NM)
-    out["aircraft"] = traffic.snapshot(lat, lon, radio)
-    return jsonify(out)
 
 
 @app.route("/api/noche/<capa>/<int:z>/<int:x>/<int:y>.png")
@@ -1335,21 +1296,6 @@ def api_noche(capa, z, x, y):
     return resp
 
 
-@app.route("/api/jetphoto")
-def api_jetphoto():
-    """Foto de JetPhotos de ?reg=<matrícula>. {"foto": null} si no hay (o el servicio está
-    caído): el frontend sigue con Wikimedia Commons. Puede tardar varios segundos la
-    primera vez; después sale del caché."""
-    if not JETPHOTOS_AVAILABLE:
-        return jsonify({"foto": None})
-    return jsonify({"foto": jetphotos.buscar(request.args.get("reg", ""))})
-
-
-@app.route("/api/jetphoto_status")
-def api_jetphoto_status():
-    return jsonify(jetphotos.STATUS if JETPHOTOS_AVAILABLE else {"servicio": False})
-
-
 if __name__ == "__main__":
     if os.environ.get("MSFS_LIVE_QUIET"):
         # Arrancado en segundo plano por iniciar-con-msfs.pyw: el log va a un archivo y no
@@ -1366,11 +1312,6 @@ if __name__ == "__main__":
         print("Modo DEBUG: avion estatico en " + DEBUG_AIRPORT_ICAO + ", sin tocar SimConnect.")
     elif LIVE_AIRWAYS_AVAILABLE:
         threading.Thread(target=live_airways.run, args=(AWY, _pos_actual, DATA_DIR), daemon=True).start()
-    if TRAFFIC_AVAILABLE:
-        threading.Thread(target=(traffic.run_debug if DEBUG_MODE else traffic.run),
-                         args=(_pos_actual,), daemon=True).start()
-    # JetPhotos ya no se levanta acá: arranca solo con la primera matrícula que no esté en
-    # caché (ver _asegurar_servicio en server/jetphotos.py).
     if not DEBUG_MODE:
         threading.Thread(target=_cerrar_con_msfs, daemon=True).start()
 
