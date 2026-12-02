@@ -331,7 +331,6 @@ def fake_telemetry():
             s["endurance_min"] = (500.0 / 150.0) * 60.0
             s["max_alt"] = max(s["max_alt"], alt)
             s["elapsed_min"] = t / 60.0
-            s["weather"] = None
 
             # En pausa lat/lon no cambian (t está clavado): no sumamos distancia ni
             # apilamos puntos de ruta duplicados en el buffer.

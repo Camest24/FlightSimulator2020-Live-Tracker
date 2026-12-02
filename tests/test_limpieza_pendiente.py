@@ -25,17 +25,14 @@ def _limpieza(motivo):
 
 
 # ---- Clima (METAR): se consulta cada 2 min pero ninguna pantalla lo muestra ----
-@_limpieza("borrar server/weather.py")
 def test_no_existe_el_modulo_del_clima():
     assert not _existe("server/weather.py")
 
 
-@_limpieza("sacar 'weather' de state en server/core.py y de telemetry_loop")
 def test_el_estado_no_tiene_clima():
     assert "weather" not in core.state
 
 
-@_limpieza("borrar _update_weather, last_weather_fetch y el import de fetch_nearest_metar en app.py")
 @pytest.mark.parametrize("nombre", ["_update_weather", "fetch_nearest_metar", "last_weather_fetch"])
 def test_app_ya_no_tiene_nada_del_clima(nombre):
     assert not hasattr(appmod, nombre)

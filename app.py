@@ -71,7 +71,6 @@ except Exception:
 from server.core import (BASE_DIR, DATA_DIR, CURRENT_FILE, HISTORY_FILE,
                          state, route, MAX_ROUTE_POINTS, lock, sim_lock)
 from server.geo import _haversine_nm, _flat_distance, _bearing, _cross_track_nm
-from server.weather import fetch_nearest_metar
 from server.msfs_plan import PLN_PATHS, PLN_CACHE, _find_pln, _parse_world_position, read_msfs_plan
 from server.navdata import (NAV, AWY, VOR_GRID, OURAIRPORTS, WAYPOINTS_URL, AIRWAYS_URL,
                             _download_csv, load_navdata, nearest_airport, load_airways,
@@ -100,7 +99,6 @@ app = Flask(__name__)
 # pisaba con una lectura. Es un candado aparte de `lock`, que solo cuida el dict `state`.
 
 last_save = 0
-last_weather_fetch = 0
 prev_sim_clock = None    # último valor del reloj DEL SIMULADOR, para medir el tiempo de vuelo
 prev_wall_clock = None   # reloj de la PC, solo como respaldo si el sim no da la hora
 prev_time_source = None  # 'abs' o 'local': para no comparar reloj_sim de dos fuentes distintas
@@ -340,13 +338,6 @@ def _revisar_fin_de_vuelo(on_ground, gs):
 # ---------------------------------------------------------------------------
 # Loop de telemetría — versión tolerante a fallos (arregla las desconexiones)
 # ---------------------------------------------------------------------------
-def _update_weather(lat, lon):
-    weather = fetch_nearest_metar(lat, lon)
-    if weather:
-        with lock:
-            state["weather"] = weather
-
-
 def teleport_aircraft(lat, lon, alt=None, hdg=None, spd=None, gear=None, wait_gear=False, eng0=False):
     """Teletransporte (beta): setea posición del avión vía SimConnect.
     alt=pies MSL; hdg=rumbo grados; spd=nudos; gear=tren abajo; eng0=motores a 0."""
@@ -677,7 +668,7 @@ FUEL_FLOW_CADA = 10   # s. ENG_FUEL_FLOW_GPH:n comparte UN Request para todos lo
 
 
 def telemetry_loop():
-    global last_save, last_weather_fetch, sim_aq, sim_events, sim_raw, last_pos_t
+    global last_save, sim_aq, sim_events, sim_raw, last_pos_t
     global prev_sim_clock, prev_wall_clock, prev_time_source, last_known_sim_rate
     sm = None
     aq = None
@@ -931,8 +922,6 @@ def telemetry_loop():
                             state["flight_start"] = time.time()
                             state["elapsed_min"] = 0
                             state["despegue"] = None
-                            state["weather"] = None
-                            last_weather_fetch = 0
                     prev_sim_clock = reloj_sim
                     prev_time_source = cur_time_source
                     prev_wall_clock = None      # volvió el reloj del sim: soltamos el de la PC
@@ -972,8 +961,6 @@ def telemetry_loop():
                     state["flight_start"] = time.time()
                     state["elapsed_min"] = 0
                     state["despegue"] = None
-                    state["weather"] = None
-                    last_weather_fetch = 0            # refresca el clima en la nueva posición
                     route.append([lat, lon, alt])
                 # Si no, agregamos el punto solo si nos movimos (evita duplicados en tierra)
                 elif not route or _flat_distance(route[-1][:2], (lat, lon)) > 0.00005:
@@ -996,12 +983,6 @@ def telemetry_loop():
             if time.time() - last_save > 10:
                 save_current_flight()
                 last_save = time.time()
-
-            # El clima se consulta en un hilo aparte para que la consulta (que puede
-            # tardar varios segundos) NUNCA congele el envío de posición del avión.
-            if time.time() - last_weather_fetch > 120:
-                last_weather_fetch = time.time()
-                threading.Thread(target=_update_weather, args=(lat, lon), daemon=True).start()
 
         except Exception:
             # Un error puntual (sim ocupado, pausa, hipo de SimConnect) NO debe tumbar todo.

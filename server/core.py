@@ -65,7 +65,6 @@ state = {
     "max_alt": 0,
     "flight_start": None,
     "elapsed_min": 0,
-    "weather": None,      # {"station","temp_c","wind_kt","wind_dir"}
     "debug": False,       # true cuando el server corrio con --debug (avion de mentira, ver app.py)
 }
 route = []  # lista de [lat, lon, alt]
