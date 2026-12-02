@@ -1017,7 +1017,13 @@ def api_navdata():
         lon = float(request.args.get("lon"))
     except (TypeError, ValueError):
         return jsonify({"ready": True, "airports": [], "vors": []})
-    radius = float(request.args.get("radius", 120))
+    # Un radio ilegible (?radius=abc, vacío, nan) daba error 500: usamos el de por defecto.
+    try:
+        radius = float(request.args.get("radius", 120))
+    except ValueError:
+        radius = 120.0
+    if not math.isfinite(radius) or radius <= 0:
+        radius = 120.0
 
     def near(items):
         res = []

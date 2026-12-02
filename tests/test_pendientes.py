@@ -11,13 +11,10 @@ arreglo queda protegido para siempre.
 """
 import pytest
 
-from server import core
-from simfalso import SimFalso, correr_telemetria, conectar_sin_bucle
+from simfalso import SimFalso, conectar_sin_bucle
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: /api/navdata?radius=abc revienta con error 500 "
-                   "(float() sin try). Debería usar el radio por defecto (120).")
-@pytest.mark.parametrize("radio", ["abc", "", "1e"])
+@pytest.mark.parametrize("radio", ["abc", "", "1e", "nan", "-5"])
 def test_navdata_con_radio_ilegible_usa_el_de_por_defecto(cliente, nav_colombia, radio):
     r = cliente.get("/api/navdata?lat=6.16&lon=-75.42&radius=" + radio)
     assert r.status_code == 200 and r.get_json()["ready"] is True
