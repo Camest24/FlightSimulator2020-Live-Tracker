@@ -1,154 +1,177 @@
 # MSFS Live Tracker
 
-Local web app that shows your Microsoft Flight Simulator 2020 flight live on a real
-satellite map, Flightradar24-style. Built for a second monitor, a tablet, or to share
-the link with someone on your same network.
+Local web app that shows your Microsoft Flight Simulator 2020 flight live on a satellite
+globe. It runs on the same PC as the simulator and is meant to be used from a tablet on
+the same network (it's designed for an iPad in landscape, by touch), but any browser works.
+
+The interface is in Spanish.
 
 ## What it does
 
 **The map**
 
-- Vector map (MapLibre) with real satellite imagery and place names in white with a halo.
-- 4 layers: satellite with labels (default), satellite, street map, dark map.
-- Real airports and runways (data from OurAirports): each runway is drawn with its real
-  length and orientation. Click to see ICAO, name, elevation, and runway.
-- Real VORs with their frequency.
-- Configurable radius (20 to 200 NM) around the aircraft and the destination airport.
-  Outside that radius, if you zoom into an area, what's there still shows up, with a
-  smooth fade as you zoom out.
-- The map follows the aircraft. Tapping the map releases tracking; the toolbar button
-  re-engages it.
-- Compass in the bottom right: rotates with the map, tapping it resets to north.
+- Mapbox globe with Esri satellite imagery, Spanish place names and an atmosphere. Flat
+  ground on purpose (no terrain): it stays smooth on the iPad.
+- The aircraft is updated ~10 times per second and drawn smoothly at ~30 fps, with its
+  trail colored by altitude.
+- **3D** button: tilts the map (2D / 3D view). The choice is remembered.
+- Real airports, runways and VORs (OurAirports data) within an adjustable radius around
+  the aircraft and the destination. Tap an airport for its details and actions.
+- The map follows the aircraft. Moving it with your finger releases tracking; with
+  "Auto-center" on, it comes back on its own after 5 s.
+- "Auto zoom": closer on the ground, farther out in cruise (framing what's left of the
+  route).
+- "Real night": darkens the map and lights up the cities (NASA Black Marble) wherever
+  it's night at the simulator's time.
+- Optional grid of coordinates and extended runway centerline for the destination.
+- No zoom buttons or compass: everything is done with your fingers.
 
-**Data panel**
+**Bottom dock**
 
-- Altitude, speed (with mach), vertical speed, heading, distance, flight time, fuel
-  with estimated range, and real weather (METAR).
-- Sim Rate: shows the simulation speed and lets you raise or lower it from the app.
-- Aircraft status: gear, flaps, spoilers, parking brake, and lights, all actionable.
-- Speed and altitude chart, with markers for the waypoints you've passed.
+- One row with the flight bar (progress along the route), altitude, vertical speed,
+  ground speed, guidance and a heading rose.
+- The "•••" shelf adds distance, estimated arrival (sim time), flight time, fuel with
+  endurance, and the next waypoint.
+- Speed and altitude chart.
 
 **Routes**
 
-- Direct route to any airport from its popup.
-- Route generator: chains real VORs between your position and the destination, looking
-  for the shortest path that doesn't stray from the direct heading.
-- Long-press anywhere on the map to draw a route there.
-- Waypoints: inserted where they deviate the route the least.
-- The route label shows distance, time, and heading to follow.
-- If you built a flight plan on the MSFS world map, the app detects it and adopts the
-  destination on its own (only if the file is recent and you're at its departure
-  airport).
+- Search an airport, or tap one on the map, and choose "Direct route". From there,
+  "Generate route" chains real VORs or follows airways, and lets you pick among options.
+- "MSFS plan" button: imports the flight plan you built on the MSFS world map.
+- "Add points" (gear menu): tap the map to add waypoints, with Undo / Done.
+- Every runway end has a dot that opens "Approach": a `FINAL xx · N km` point on the
+  extended centerline.
+- Long-press the map to teleport there, choosing altitude and heading.
 
-**Flight progress**
+**Flight guidance**
 
-Optional panel (button on the top right toolbar) with origin and destination, progress
-bar, distance covered and remaining, heading to follow, estimated arrival, descent
-guidance, and distance to the next waypoint.
+- Cruise altitude: the one you pick with ✎, otherwise the MSFS plan's, otherwise an
+  estimate based on the flight length and aircraft type.
+- Top of climb, top of descent (3:1 rule, taking the destination elevation into
+  account) and recommended vertical speed and airspeed.
+- Descent table: state and profile chart on one side, table on the other, with the
+  aircraft profile chosen automatically (ICAO code, name, engines and weight) or by hand.
+- Estimated arrival works even with the aircraft stopped (it assumes a typical cruise
+  speed until you pass 40 kt).
 
-Estimated arrival works even with the aircraft stopped: it assumes a typical cruise
-speed based on the engine type and switches to the real calculation as soon as you pass
-40 knots.
+**Simulator controls** (gear menu, top bar)
 
-Descent guidance uses the 3:1 rule (3 miles per 1000 feet to lose) and takes the
-destination airport's elevation into account.
+- Sim rate (− / +), aircraft lights, and simulator time.
+- Teleport to an airport, choosing the runway: "Approach" puts you on final at 140 kt with
+  the gear down; "Takeoff" puts you on the runway threshold, stopped, with the gear down
+  and the engines at idle.
 
 **History**
 
-The flight is saved automatically when it ends: once you've taken off, landed, and been
-stopped for about 45 seconds, it moves to history with its track, distance, duration,
-and max altitude. The trail stays on screen so you can look at it; it only clears when
-you take off again. It's also saved by tapping "Reset route" (without duplicating it if
-it was already auto-saved).
+- The flight is archived on its own once you've taken off, landed and stayed stopped for
+  ~45 s, with a summary (distance, time, fuel used, landing rate).
+- "Flights" tab, grouped by month: tap a flight to see its track on the map. Deleting
+  leaves an "Undo" for 6 s. "Numbers" tab with totals. "All on the map" draws every
+  flight at once.
+- Duplicate copies of the same flight are hidden (not deleted). Flights without real
+  distance (teleports) or with fewer than 5 points are not saved.
 
-You can check it from the history button and delete flights one by one.
+**Other**
 
-**Beta**
-
-- Teleport to any airport, choosing runway and whether you want to depart or arrive.
-- Manual adjustment of altitude, heading, bank angle, and speed.
-
-## Project layout
-
-```
-app.py            Flask app, shared simulator state, and all HTTP routes
-server/           backend logic, split by responsibility
-  core.py           shared state (state, route, locks) — read its header before moving code
-  geo.py            distances, bearings, cross-track error
-  navdata.py        airports, runways, VORs, waypoints and airways
-  routing.py        VOR route generator and route-string parsing
-  flight_store.py   current flight and history, on disk
-  weather.py        METAR lookup
-  msfs_plan.py      reads the .PLN you built in the MSFS world map
-  simbridge.py      SimBridge / FlyByWire company routes
-  live_airways.py   optional second SimConnect link for live airways
-templates/        index.html (markup only)
-static/css/       main.css
-static/js/        the app's JavaScript, split into 8 modules — load order matters
-tools/            developer tools (demo_medellin.py: fake flight, no MSFS needed)
-docs/             SPECS, ROADMAP, CODESTYLE
-design/           old design mockups, not part of the app
-data/             downloaded nav data and saved flights (created on first run)
-```
-
-Editing anything under `static/` or `templates/` only needs a browser refresh —
-no server restart. Python changes still need one (the demo restarts itself).
+- The app closes on its own when MSFS closes (after saving the flight).
+- Live airways (optional, see below).
 
 ## Requirements
 
-1. Python 3.9+
-2. MSFS 2020 running (SimConnect is enabled by default).
-3. Internet connection for satellite imagery, weather, and the initial download of
-   airport and VOR data.
+1. Windows, Python 3.9+.
+2. MSFS 2020 (SimConnect is enabled by default). Without it the app starts and waits for
+   the simulator; the history still works.
+3. A **Mapbox public token** (`pk.…`, free account) in `data/mapbox_token.txt`, a single
+   line. Without it the map doesn't load. It's kept out of git on purpose: on another PC,
+   copy the file or create a new token.
+4. Internet for the satellite imagery and the first download of airports, VORs and city
+   lights.
 
 ## Installation and usage
 
-Double-click `iniciar.bat` (installs dependencies and starts the app). Or manually:
+Double-click `iniciar.bat` (installs dependencies, frees port 5001 and starts the app).
+Or manually:
 
 ```
 pip install -r requirements.txt
 python app.py
 ```
 
-Opens at http://localhost:5001
+Opens at http://localhost:5001. From the tablet: `http://YOUR-PC-IP:5001` (find the IP
+with `ipconfig`, "IPv4 Address").
 
-The first run downloads airport, runway, and VOR data (OurAirports) and saves it in
-`data/` so it doesn't need to be downloaded again.
+The first run downloads airport, runway, VOR and airway data into `data/` so it doesn't
+need to be downloaded again.
 
-## Viewing it on another screen or device
+**Starting with MSFS:** `iniciar-con-msfs.pyw` starts the app in the background (no
+window, log in `data/msfs-live.log`). Add it to MSFS's `exe.xml` to launch it with the
+simulator.
 
-From another computer or your phone: `http://YOUR-LOCAL-IP:5001`. Find your IP with
-`ipconfig`, looking for "IPv4 Address".
+**Without the simulator:**
+
+```
+python app.py --debug              # static aircraft at SKRG, never touches SimConnect (iniciar-debug.bat)
+python tools/demo_medellin.py      # full fake flight SKRG -> KMIA in ~13 min (iniciar-demo.bat)
+```
+
+## Tests
+
+They don't need MSFS or internet, and never touch `data/`. Double-click `probar.bat`, or:
+
+```
+pip install -r requirements-dev.txt
+python -m pytest                   # server (Python)
+node --test "tests_js/*.test.js"   # page (JavaScript), Node 18+
+```
+
+See `tests/LEEME.md` (in Spanish) for what each file covers.
 
 ## Live airways (optional)
 
-The route generator uses a fixed airways file by default (2012 cycle). There's an
-option for the app to request them live from MSFS while you fly, so they reflect what
-the simulator has loaded at that moment (for example, if you have a Navigraph cycle
-installed, those updated airways).
+The route generator uses a fixed airways file by default. The app can also request
+airways live from MSFS while you fly, so they match what the simulator has loaded (for
+example, an installed Navigraph cycle).
 
-This needs a newer `SimConnect.dll` than the one the app ships with by default, since
-the bundled one doesn't have the required functions. To enable it:
+This needs a newer `SimConnect.dll` than the one bundled with the Python library:
 
-1. Install the **MSFS SDK** (free, from the simulator's own "Help" menu or from its
-   website). By default it lands in
-   `C:\MSFS SDK\SimConnect SDK\lib\SimConnect.dll` — the app already looks there on
-   its own.
-2. If your SDK ended up in a different folder, create the file
-   `data/simconnect_dll_path.txt` with a single line: the full path to that
-   `SimConnect.dll`.
-3. Restart the app with MSFS running. You can check whether it kicked in at
-   `http://localhost:5001/api/live_airways_status`.
+1. Install the **MSFS SDK** (free, downloaded from the simulator's Developer Mode). By default it
+   lands in `C:\MSFS SDK\SimConnect SDK\lib\SimConnect.dll`, where the app already looks.
+2. If it's somewhere else, create `data/simconnect_dll_path.txt` with the full path to
+   that `SimConnect.dll`.
+3. Restart the app with MSFS running and check `http://localhost:5001/api/live_airways_status`.
 
-If you don't do any of this, the app keeps working exactly as always (with the fixed
-file) — this is an optional addition, not a requirement.
+Without it, the app works the same with the fixed file.
 
-## Notes
+## Project layout
 
-- Airports and VORs are toggled from the layers button, top right.
-- The current flight auto-saves to `data/current_flight.json`; history is kept in
-  `data/flights_history.json`.
-- The trail is capped at 6000 points: once it's exceeded, the older half is thinned
-  out. An 8-hour flight would be over 100,000 points and the browser would crawl.
-- Flights with fewer than 5 points or without real distance (teleports) aren't saved
-  to history.
+```
+app.py              Flask app, the simulator connection, its state and the HTTP routes
+server/             backend logic, split by responsibility
+  core.py             shared state (state, route, locks) — read its header before moving code
+  geo.py              distances, bearings, cross-track error
+  navdata.py          airports, runways, VORs, waypoints and airways
+  routing.py          VOR route generator
+  flight_store.py     current flight and history, on disk
+  msfs_plan.py        reads the .PLN you built on the MSFS world map
+  live_airways.py     optional second SimConnect link for live airways
+  noche.py            "Real night" tiles (sun shadow and city lights)
+templates/          index.html (markup only)
+static/css/         main.css
+static/js/          the page's JavaScript, 8 classic scripts — load order matters
+tools/              demo_medellin.py (fake flight), medir_telemetria.py (telemetry benchmark)
+tests/, tests_js/   automated tests
+docs/               SPECS, ROADMAP, CODESTYLE (in Spanish)
+design/             old design mockups, not part of the app
+data/               downloaded data, Mapbox token and saved flights (not in git)
+```
+
+Changes under `static/` or `templates/` only need a browser refresh. Python changes need
+a server restart (the demo restarts itself).
+
+## Data on disk
+
+- `data/current_flight.json`: the current flight, saved every 10 s.
+- `data/flights_history.json`: one summary per flight (~350 bytes each).
+- `data/vuelos/<id>.json`: each archived flight's track, simplified to ≤600 points.
+- The live trail is capped at 6000 points: past that, the older half is thinned out.
