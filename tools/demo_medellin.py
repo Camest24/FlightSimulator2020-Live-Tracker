@@ -295,10 +295,6 @@ def fake_telemetry():
             s["pausado"] = paused
             s["on_ground"] = en_tierra
             s["gear_pct"] = 1.0 if (en_tierra or agl < 1500) else 0.0
-            s["flaps_pct"] = 0.0
-            s["flaps_index"] = 0
-            s["spoilers_pct"] = 0.0
-            s["parking_brake"] = en_tierra and gs < 1
             s["eng_type"] = 1
             s["eng_count"] = 2
             s["aircraft"] = "Demo A320"

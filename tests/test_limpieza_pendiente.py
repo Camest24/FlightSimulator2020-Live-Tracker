@@ -55,7 +55,6 @@ def test_funciones_sin_uso_ya_no_existen(nombre):
     assert not hasattr(appmod, nombre)
 
 
-@_limpieza("sacar de state los campos que ya nadie llena ni muestra")
 @pytest.mark.parametrize("campo", ["flaps_pct", "flaps_index", "spoilers_pct", "parking_brake"])
 def test_el_estado_no_tiene_campos_muertos(campo):
     assert campo not in core.state

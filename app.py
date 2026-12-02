@@ -448,10 +448,6 @@ def _debug_telemetry_loop():
         state["on_ground"] = True
         state["agl"] = 0.0
         state["gear_pct"] = 1.0
-        state["flaps_pct"] = 0.0
-        state["flaps_index"] = 0
-        state["spoilers_pct"] = 0.0
-        state["parking_brake"] = True
         state["eng_type"] = 1
         state["eng_count"] = 2
         state["aircraft"] = "DEBUG · estático en " + DEBUG_AIRPORT_ICAO

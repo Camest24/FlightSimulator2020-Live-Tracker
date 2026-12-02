@@ -37,7 +37,6 @@ state = {
     "vs": None,           # velocidad vertical en pies/minuto
     "on_ground": None,
     "gear_pct": None,     # 0 = tren arriba, 1 = tren abajo (para el teleporte de despegue)
-    "flaps_pct": None, "flaps_index": None, "spoilers_pct": None, "parking_brake": None,
     "eng_type": None, "eng_count": None,   # 0=pistón 1=jet 3=helicóptero 5=turbohélice
     "aircraft": None,     # nombre del avión cargado (para elegir el perfil de descenso)
     "ac_icao": None,      # código ICAO sacado de ATC MODEL (A20N, B738...), si el avión lo trae
