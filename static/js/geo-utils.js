@@ -158,8 +158,12 @@ map.on('load',()=>{
   map.addLayer({id:'rwyaxis-line',type:'line',source:'rwyaxis',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#facc15','line-width':2,'line-dasharray':[1,2]}});
   map.addLayer({id:'rwyaxis-tick',type:'circle',source:'rwyaxis',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':3,'circle-color':'#facc15','circle-stroke-color':'#1e293b','circle-stroke-width':1}});
   map.addLayer({id:'rwyaxis-label',type:'symbol',source:'rwyaxis',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','label'],'text-font':FUENTE_NEGRITA,'text-size':11,'text-offset':[0,-1.1],'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#facc15','text-halo-color':'rgba(10,10,20,0.85)','text-halo-width':1.6}});
-  map.on('moveend',updateGrids);
-  map.on('zoomend',updateGrids);
+  // Con el seguimiento suave el mapa se mueve ~30 veces por segundo: la retícula se
+  // rehace como mucho cada 300 ms en vez de en cada movimiento.
+  let tGrids=null;
+  const gridsDespues=()=>{ if(!tGrids) tGrids=setTimeout(()=>{ tGrids=null; updateGrids(); },300); };
+  map.on('moveend',gridsDespues);
+  map.on('zoomend',gridsDespues);
   // La etiqueta de la ruta va al tope de la pila: si no, la línea magenta del plan de
   // MSFS se dibuja encima y el texto queda tapado.
   map.moveLayer('planroute-label');
@@ -349,7 +353,13 @@ function drawRwyAxis(){
   feats.unshift({type:'Feature',geometry:{type:'LineString',coordinates:coords},properties:{}});
   src.setData({type:'FeatureCollection',features:feats});
 }
-function updateGrids(){ drawCoordGrid(); drawRwyAxis(); }
+// Apagado y ya vacío: no hay nada que rehacer (setData de una colección vacía igual cuesta)
+let gridsVacios=false;
+function updateGrids(){
+  if(!flags.grids && gridsVacios) return;
+  drawCoordGrid(); drawRwyAxis();
+  gridsVacios=!flags.grids;
+}
 
 // ---- Mantener pulsado (genérico) ----
 // `ms` sin moverse más de 10 px. Si arrastrás (scroll del panel, mover el mapa) se cancela.

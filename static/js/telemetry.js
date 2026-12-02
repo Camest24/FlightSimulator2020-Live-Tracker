@@ -157,6 +157,7 @@ let lastCenterAt=0;
 // real tampoco cambia más rápido que el propio telemetry_loop (10 lecturas/seg), así que no
 // hace falta re-centrar más seguido que eso para que se vea igual de fluido.
 const CENTER_MIN_MS=120;
+const SEGUIR_MIN_MS=33;      // siguiendo al avión (ver planeFramePaso)
 // El próximo cuadro se pide ANTES de hacer nada, y lo de este cuadro va con try: si algo
 // tira un error una sola vez (un centro NaN, Mapbox a mitad de un salto lejos...), antes se
 // cortaba el bucle para siempre y el ícono quedaba congelado mientras el rastro seguía
@@ -193,9 +194,11 @@ function planeFramePaso(now){
       lastCenterAt=now;
       map.setCenter(towerPoint2D);
       map.setBearing(bearingTo(towerPoint2D[1], towerPoint2D[0], cur.lat, cur.lng));
-    } else if(followMode && (now-lastCenterAt>=CENTER_MIN_MS || zoomAutoEnCamino) && !map.isZooming() && !map.isRotating()){
-      // Mientras el zoom automático está acercando o alejando, la cámara se mueve en cada
-      // cuadro: a 120 ms el zoom se veía a saltitos ("a 5 fps"). Quieta, vuelve a 120 ms.
+    } else if(followMode && now-lastCenterAt>=SEGUIR_MIN_MS && !map.isZooming() && !map.isRotating()){
+      // Siguiendo al avión la cámara va a ~30 cuadros/s, siempre al mismo ritmo. Antes iba a
+      // 120 ms (8/s) y pasaba a cada cuadro solo mientras el zoom automático se movía: el
+      // ícono avanzaba suave y el mapa a saltitos, y el ritmo cambiaba a cada rato ("va a
+      // tirones", 2026-12-02). Sin el relieve 3D de antes, mover la cámara así no pesa.
       lastCenterAt=now;
       pasoZoomAuto(now);                      // antes del centro: el corrimiento depende del zoom
       map.setCenter(centroSeguir(cur.lng,cur.lat));
@@ -256,34 +259,83 @@ let zoomAuto=(()=>{ try{ return localStorage.getItem('zoom.auto')!=='0'; }catch(
 let zoomAjuste=0, zoomFasePrev=null, zoomPasoPrev=0, zoomAutoEnCamino=false;
 // [altura sobre el terreno en ft, zoom]; entre puntos se interpola
 const ZOOM_POR_ALTURA=[[0,14],[500,13.5],[1500,12.5],[3000,11.5],[6000,10.5],[12000,9.5],[25000,8.5],[40000,8]];
+function zoomPorAltura(h){
+  const t=ZOOM_POR_ALTURA;
+  if(h>=t[t.length-1][0]) return t[t.length-1][1];
+  for(let i=0;i<t.length-1;i++) if(h<=t[i+1][0]){
+    const k=(h-t[i][0])/(t[i+1][0]-t[i][0]);
+    return t[i][1]+(t[i+1][1]-t[i][1])*k;
+  }
+  return t[0][1];
+}
 function zoomFaseActual(){
   const s=lastState; if(!s) return null;
   if(s.on_ground) return {fase:'tierra', z:(finiteNum(s.gs,0)<35 ? 15.5 : 14.5)};
   // Sin dato de altura sobre el terreno (server viejo, primera vuelta) cae a la del altímetro
   const h=Math.max(0, finiteNum(s.agl, finiteNum(s.alt,0)));
-  const t=ZOOM_POR_ALTURA;
-  if(h>=t[t.length-1][0]) return {fase:'aire', z:t[t.length-1][1]};
-  for(let i=0;i<t.length-1;i++) if(h<=t[i+1][0]){
-    const k=(h-t[i][0])/(t[i+1][0]-t[i][0]);
-    return {fase:'aire', z:t[i][1]+(t[i+1][1]-t[i][1])*k};
+  let z=zoomPorAltura(h);
+  // Alto y con ruta: que entre lo que FALTA de ruta (pedido del usuario, 2026-12-02: a
+  // FL380 en un KMIA-Moscú el zoom por altura dejaba ver un pedacito; quería ver cómodo
+  // cuánto le falta). Nunca más cerca que lo de la altura, así un salto corto queda igual.
+  // Entre 10.000 y 18.000 ft se mezcla de a poco para no pegar un salto al bajar.
+  if(h>10000){
+    const zr=zoomRutaRestante();
+    if(zr!=null && zr<z){
+      const k=Math.min(1,(h-10000)/8000);
+      z=z+(zr-z)*k;
+    }
   }
-  return null;
+  return {fase:'aire', z:z};
 }
+// Zoom con el que entra en pantalla todo lo que queda (puntos y destino) teniendo al avión
+// donde lo pone el seguimiento (centroSeguir). Cuentas en Mercator: a zoom z el mundo
+// mide 512·2^z px. Se recalcula 1 vez por segundo, no en cada cuadro.
+let zrCache={t:0, z:null};
+function zoomRutaRestante(){
+  const ahora=Date.now();
+  if(ahora-zrCache.t<1000) return zrCache.z;
+  zrCache.t=ahora; zrCache.z=null;
+  if(!routeTarget || !cur) return null;
+  const cont=map.getContainer(), W=cont.clientWidth, H=cont.clientHeight;
+  if(!W || !H) return null;
+  const margen=48;
+  const yAvion=H/2+offsetActual();                       // donde queda el avión en pantalla
+  const barra=document.getElementById('toolbar'), pila=document.getElementById('dock-pila');
+  const arriba=(barra && barra.dataset.orient!=='v') ? barra.getBoundingClientRect().bottom : 0;
+  const abajo=pila ? pila.getBoundingClientRect().top : H;
+  const espX=W/2-margen, espArriba=yAvion-arriba-margen, espAbajo=abajo-yAvion-margen;
+  if(espX<50 || espArriba<50 || espAbajo<50) return null;
+  const a=mapboxgl.MercatorCoordinate.fromLngLat([cur.lng,cur.lat]);
+  let z=20;
+  routeWaypoints.concat([{lat:routeTarget.lat, lon:routeTarget.lon}]).forEach(p=>{
+    const m=mapboxgl.MercatorCoordinate.fromLngLat([p.lon,p.lat]);
+    let dx=Math.abs(m.x-a.x); if(dx>0.5) dx=1-dx;          // por el antimeridiano, el lado corto
+    const dy=m.y-a.y;                                       // + = hacia abajo en pantalla
+    if(dx>1e-9) z=Math.min(z, Math.log2(espX/(dx*512)));
+    if(dy>1e-9) z=Math.min(z, Math.log2(espAbajo/(dy*512)));
+    if(dy<-1e-9) z=Math.min(z, Math.log2(espArriba/(-dy*512)));
+  });
+  zrCache.z=Math.max(2.5, z);
+  return zrCache.z;
+}
+// El objetivo se suaviza (~2 s) antes de perseguirlo: la altura sobre el terreno salta
+// con el relieve y el zoom bailaba. Después la cámara se acerca de forma exponencial
+// (sin el mínimo de velocidad de antes, que hacía arranques y frenadas bruscas).
+let zoomObjSuave=null;
 function pasoZoomAuto(now){
-  const dt=Math.min(1,(now-(zoomPasoPrev||now))/1000); zoomPasoPrev=now;
+  const dt=Math.min(0.25,(now-(zoomPasoPrev||now))/1000); zoomPasoPrev=now;
   zoomAutoEnCamino=false;
-  if(!zoomAuto) return;
+  if(!zoomAuto){ zoomObjSuave=null; return; }
   const f=zoomFaseActual(); if(!f) return;
   if(zoomFasePrev && f.fase!==zoomFasePrev) zoomAjuste=0;   // despegó o aterrizó
   zoomFasePrev=f.fase;
-  const objetivo=Math.max(3,Math.min(17,f.z+zoomAjuste)), z=map.getZoom(), d=objetivo-z;
-  if(Math.abs(d)<0.01) return;
+  const objetivo=Math.max(2.5,Math.min(17,f.z+zoomAjuste));
+  if(zoomObjSuave==null) zoomObjSuave=map.getZoom();
+  zoomObjSuave+=(objetivo-zoomObjSuave)*Math.min(1,dt/2);
+  const z=map.getZoom(), d=zoomObjSuave-z;
+  if(Math.abs(d)<0.003) return;
   zoomAutoEnCamino=true;
-  // Se acerca de a poco (la mitad de la diferencia por segundo, mínimo 0,3 niveles/s):
-  // sin saltos, y un cambio grande (despegue) tarda unos segundos. Con un cuarto y 0,15
-  // (la primera versión) se sentía lento.
-  const paso=Math.sign(d)*Math.min(Math.abs(d), Math.max(0.3, Math.abs(d)*0.5)*dt);
-  map.setZoom(z+paso);
+  map.setZoom(z+d*Math.min(1,dt/0.6));
 }
 // Pellizco tuyo mientras se sigue al avión: queda como ajuste. Los zoom que hace la propia
 // app no traen originalEvent.
@@ -291,6 +343,7 @@ map.on('zoomend',e=>{
   if(!e || !e.originalEvent || !zoomAuto || !followMode) return;
   const f=zoomFaseActual(); if(!f) return;
   zoomAjuste=Math.max(-4,Math.min(4,map.getZoom()-f.z));
+  zoomObjSuave=map.getZoom();     // que no se lleve el zoom de vuelta a lo de antes del pellizco
 });
 (function(){
   const b=document.getElementById('btn-zoomauto'); if(!b) return;

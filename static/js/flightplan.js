@@ -13,21 +13,13 @@ function closePointMenu(){ if(lpMarker){ lpMarker.remove(); lpMarker=null; } }
 function showPointMenu(lngLat){
   closePointMenu();
   const el=document.createElement('div'); el.className='lp-menu glass';
-  // Si ya hay una ruta activa, ofrecemos además meterlo como punto intermedio
-  el.innerHTML='<button class="lp-btn lp-go">Ir hacia aquí</button>'
-    +(routeTarget?'<button class="lp-btn lp-wp">＋ Punto</button>':'')
-    +'<button class="lp-btn lp-cam">🗼 Torre aquí</button>'
-    +'<button class="lp-btn lp-tp">✈ Teletransportarme</button>'
+  // Solo Teletransportarme (pedido del usuario, 2026-12-02). Se sacaron:
+  //  - "Ir hacia aquí" y "＋ Punto": eran lo mismo que Añadir puntos del engranaje;
+  //  - "Torre aquí": giraba el MAPA hacia el avión, y lo que tendría sentido es mover la
+  //    cámara del SIM. Eso no hay forma confiable de hacerlo: ver camera_jump_to en app.py
+  //    (CameraSetRelative6DOF está obsoleta y deja la cámara trabada).
+  el.innerHTML='<button class="lp-btn lp-tp">✈ Teletransportarme</button>'
     +'<button class="lp-btn lp-x">✕</button>';
-  el.querySelector('.lp-go').onclick=()=>{
-    routeWaypoints.forEach(w=>w.marker.remove()); routeWaypoints=[];   // destino nuevo => waypoints viejos ya no aplican
-    routeTarget={lat:lngLat.lat, lon:lngLat.lng, icao:'PUNTO'};
-    msfsPlanAuto=false;                      // ruta puesta a mano: manda sobre la de MSFS
-    drawRoute(); closePointMenu();
-  };
-  const wp=el.querySelector('.lp-wp');
-  if(wp) wp.onclick=()=>{ addWaypoint(lngLat.lng, lngLat.lat); closePointMenu(); };
-  el.querySelector('.lp-cam').onclick=()=>{ placeTower2D(lngLat.lat, lngLat.lng); closePointMenu(); };
   el.querySelector('.lp-tp').onclick=()=>showTeleportForm(el, lngLat);
   el.querySelector('.lp-x').onclick=closePointMenu;
   lpMarker=new mapboxgl.Marker({element:el, anchor:'bottom', offset:[0,-12]}).setLngLat(lngLat).addTo(map);
