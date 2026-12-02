@@ -80,12 +80,10 @@ def test_la_pagina_ya_no_carga_traffic_js():
 
 
 # ---- Archivos sobrantes ----
-@_limpieza("borrar el modelo 3D que ya nada usa (15 MB)")
 def test_no_queda_el_modelo_3d_del_avion():
     assert not _existe("static/assets/a320_fixed.glb")
 
 
-@_limpieza("borrar la copia vieja del HTML")
 def test_no_queda_la_copia_vieja_del_html():
     # En la PC del usuario la copia se renombró a .bak-prediseno.html: cuentan los dos nombres.
     assert not _existe("templates/index.html.bak-prediseno")
