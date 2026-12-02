@@ -123,7 +123,7 @@
       </div>
       <div class="dk-sep solo-ruta"></div>
       <div class="dk-guia solo-ruta">
-        <div class="pg-brg" id="pg-vnav-row"><span class="pg-k">Crucero</span><span class="pg-vwrap"><span class="pg-v" id="pg-vnav">--</span><button type="button" class="pg-tabla-btn" id="pg-tabla-btn" title="Ver tabla completa de descenso">▤</button></span></div>
+        <div class="pg-brg" id="pg-vnav-row"><span class="pg-k">Crucero</span><span class="pg-vwrap"><span class="pg-v" id="pg-vnav">--</span><button type="button" class="pg-tabla-btn" id="pg-crucero-btn" title="Elegir tu altura de crucero">✎</button><button type="button" class="pg-tabla-btn" id="pg-tabla-btn" title="Ver tabla completa de descenso">▤</button></span></div>
         <div class="pg-brg" id="pg-vs-row"><span class="pg-k">Bajar</span><span class="pg-v" id="pg-vs">--</span></div>
         <div class="pg-brg" id="pg-spd-row"><span class="pg-k">Velocidad</span><span class="pg-v" id="pg-spd">--</span></div>
       </div>
@@ -169,8 +169,6 @@
     <button id="btn-simrate" class="btn-sq aj-btn" title="Velocidad de simulación"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 19a10 10 0 1 1 17.4 0"/><path d="M12 14l4-5"/></svg><span>Sim rate <b id="aj-sr-val">1×</b></span></button>
     <button id="btn-status" class="btn-sq aj-btn" title="Luces del avión"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.6h5.2l.1-.6c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/></svg><span>Luces</span></button>
     <button id="btn-time" class="btn-sq aj-btn" title="Hora del simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Hora</span></button>
-    <!-- Tráfico IA: mostrar/ocultar los estacionados apagados (ver static/js/traffic.js) -->
-    <button id="btn-parked" class="btn-sq aj-btn" title="Mostrar aviones estacionados y apagados"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7h3.5a3 3 0 0 1 0 6H10"/></svg><span>Mostrar parqueados</span></button>
     <!-- Centrado automático: volver solo al avión a los 5 s de soltarlo con el dedo
          (ver geo-utils.js). A veces molesta y se quiere mirar el mapa tranquilo. -->
     <button id="btn-autocentro" class="btn-sq aj-btn" title="Volver solo al avión a los 5 s de mover el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Centrado automático</span></button>
@@ -271,13 +269,31 @@
 <!-- Tabla de descenso completa. Se abre con el botón ▤ o manteniendo pulsada la fila de
      crucero/altura o la de velocidad del dock (que ya muestran el dato de esta tabla). -->
 <div id="tabla-modal" class="hidden">
-  <div class="st-card glass" id="tabla-card">
-    <div class="ed-head"><span>Tabla de descenso</span><span id="tabla-close">✕</span></div>
-    <div class="pg-tabla-perfiles" id="pg-perfiles"></div>
-    <div class="tabla-avion" id="pg-perfil-nom">--</div>
-    <div class="pg-tabla-cols"><span>NM</span><span>Altitud</span><span>Vel. IAS</span></div>
-    <div class="pg-tabla-body" id="pg-tabla-body"></div>
-    <div class="pg-tabla-pie" id="pg-tabla-pie"></div>
+  <!-- Rediseño 2026-12-02: dos columnas (tu estado + perfil dibujado | la tabla) y el
+       perfil del avión en un desplegable en vez de 8 chips sueltos arriba. -->
+  <div class="glass" id="tabla-card">
+    <div class="td-head">
+      <div class="td-tit">
+        <b>Descenso</b>
+        <span id="td-sub">--</span>
+      </div>
+      <label class="td-avion">
+        <span class="td-avion-k">Avión</span>
+        <select id="pg-perfil-sel"></select>
+        <span class="td-avion-det" id="pg-perfil-nom">--</span>
+      </label>
+      <button type="button" class="td-x" id="tabla-close" title="Cerrar">✕</button>
+    </div>
+    <div class="td-cuerpo">
+      <div class="td-lado">
+        <div class="td-estado" id="pg-tabla-pie"></div>
+        <svg class="td-graf" id="td-graf" viewBox="0 0 260 120" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="td-tabla">
+        <div class="pg-tabla-cols"><span>NM</span><span>Altitud</span><span>Velocidad</span></div>
+        <div class="pg-tabla-body" id="pg-tabla-body"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -287,6 +303,26 @@
     <div class="gw-title">Bajando tren de aterrizaje…</div>
     <div class="gw-pct" id="gw-pct">0%</div>
     <div class="gw-sub">Te teletransporto cuando esté abajo</div>
+  </div>
+</div>
+
+<!-- Crucero elegido a mano: se abre tocando la fila "Crucero" del dock (flight-progress.js) -->
+<div id="crucero-modal" class="hidden">
+  <div class="gw-card glass">
+    <div class="gw-title">Altura de crucero</div>
+    <div class="cr-fila">
+      <button class="lp-btn cr-paso" id="cr-menos5">−5000</button>
+      <button class="lp-btn cr-paso" id="cr-menos">−1000</button>
+      <div class="cr-valor" id="cr-valor">FL350</div>
+      <button class="lp-btn cr-paso" id="cr-mas">+1000</button>
+      <button class="lp-btn cr-paso" id="cr-mas5">+5000</button>
+    </div>
+    <div class="tm-actions">
+      <button class="lp-btn lp-tp-go" id="cr-ok">Usar esta</button>
+      <button class="lp-btn" id="cr-auto">Automático</button>
+      <button class="lp-btn lp-x" id="cr-cancel">Cancelar</button>
+    </div>
+    <div class="gw-sub">Manda sobre el plan de MSFS y el piloto automático para la subida y el punto de bajada.</div>
   </div>
 </div>
 
@@ -309,6 +345,12 @@
      viven en el ícono de punto del estante del dock (1 toque / 2 toques). -->
 
 <div id="eta-toast" class="glass hidden"><span id="eta-text"></span></div>
+<!-- Modo "Añadir puntos": barrita con Deshacer y Listo (flightplan.js, pintarBarraPuntos) -->
+<div id="wp-barra" class="glass hidden">
+  <span class="wp-dot"></span><span id="wp-n">Tocá el mapa para poner puntos</span>
+  <button type="button" id="wp-deshacer">↶ Deshacer</button>
+  <button type="button" id="wp-listo">Listo</button>
+</div>
 
 <!-- Tarjeta del avión de tráfico IA seleccionado: la arma static/js/traffic.js -->
 <div id="ac-card" class="glass hidden"></div>

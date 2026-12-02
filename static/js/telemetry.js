@@ -444,6 +444,7 @@ function aptMarker(a,byView){
 const aptPorIcao=new Map();
 function renderAirports(center){
   const rwFill={type:'FeatureCollection',features:[]}, rwCenter={type:'FeatureCollection',features:[]};
+  const rwEnds={type:'FeatureCollection',features:[]};
   const centers=navCenters(center), quedan=new Map();
   if(flags.apt && (centers.length || zoomedIn())){
     allAirports().forEach(a=>{
@@ -451,7 +452,14 @@ function renderAirports(center){
       if(quedan.size>=120) return;                    // tope para no ahogar el navegador
       (a.runways||[]).forEach(r=>{ if(!r.len_m) return; const rw=runwayShape(r.center[0],r.center[1],r.hdg,r.len_m,r.wid_m||45);
         rwFill.features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[[...rw.poly,rw.poly[0]]]}});
-        rwCenter.features.push({type:'Feature',geometry:{type:'LineString',coordinates:rw.center}}); });
+        rwCenter.features.push({type:'Feature',geometry:{type:'LineString',coordinates:rw.center}});
+        // Las dos cabeceras: end 0 = la que se aterriza con rumbo r.hdg (misma cuenta que irAPista)
+        const nm=(r.name||'/').split('/');
+        [0,1].forEach(end=>{
+          const hdg=end===0 ? r.hdg : (r.hdg+180)%360;
+          rwEnds.features.push({type:'Feature',geometry:{type:'Point',coordinates:dest(r.center[0],r.center[1],(hdg+180)%360,r.len_m/2)},
+            properties:{icao:a.icao, ri:a.runways.indexOf(r), end:end, label:nm[end]||'?'}});
+        }); });
       const porVista=!nearAnyCenter(centers,a.lat,a.lon);
       let m=aptPorIcao.get(a.icao);
       if(m) marcarPorVista(m.getElement(),porVista);
@@ -464,8 +472,10 @@ function renderAirports(center){
   aptMarkers=[...quedan.values()];
   if(map.getSource('rw-fill')) map.getSource('rw-fill').setData(rwFill);
   if(map.getSource('rw-center')) map.getSource('rw-center').setData(rwCenter);
+  if(map.getSource('rw-ends')) map.getSource('rw-ends').setData(rwEnds);
   const vis=flags.apt?'visible':'none';
-  if(map.getLayer('rw-fill')){ map.setLayoutProperty('rw-fill','visibility',vis); map.setLayoutProperty('rw-center','visibility',vis); }
+  if(map.getLayer('rw-fill')){ map.setLayoutProperty('rw-fill','visibility',vis); map.setLayoutProperty('rw-center','visibility',vis);
+    map.setLayoutProperty('rw-ends-pt','visibility',vis); map.setLayoutProperty('rw-ends-halo','visibility',vis); map.setLayoutProperty('rw-ends-lbl','visibility',vis); }
 }
 
 function rebuildNav(data){ navAirports=data.airports||[]; navVors=data.vors||[]; renderNav(cur||(navRef?{lng:navRef[1],lat:navRef[0]}:null)); }

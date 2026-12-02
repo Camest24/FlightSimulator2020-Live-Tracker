@@ -105,6 +105,20 @@ map.on('load',()=>{
     'fill-opacity':['interpolate',['linear'],['zoom'],7,0,9.5,0.85]}});
   map.addLayer({id:'rw-center',type:'line',source:'rw-center',paint:{'line-color':'#fff','line-width':1.4,'line-dasharray':[3,3.5],
     'line-opacity':['interpolate',['linear'],['zoom'],7,0,9.5,0.85]}});
+  // Puntito en cada cabecera (umbral, centrado a lo ancho): tocarlo abre "Aproximar" (ver
+  // aproxPopup en flightplan.js). Aparece recién cuando la pista ya se distingue.
+  map.addSource('rw-ends',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  // Blancos (pedido del usuario): aro translúcido de fondo + punto blanco con borde
+  // oscuro, para que se lea igual sobre el asfalto oscuro que sobre el pasto claro.
+  map.addLayer({id:'rw-ends-halo',type:'circle',source:'rw-ends',paint:{'circle-radius':['interpolate',['linear'],['zoom'],10,9,14,14],
+    'circle-color':'#ffffff','circle-blur':0.35,
+    'circle-opacity':['interpolate',['linear'],['zoom'],9.5,0,10.5,0.22]}});
+  map.addLayer({id:'rw-ends-pt',type:'circle',source:'rw-ends',paint:{'circle-radius':['interpolate',['linear'],['zoom'],10,4.5,14,7],
+    'circle-color':'#ffffff','circle-stroke-color':'rgba(15,23,42,0.85)','circle-stroke-width':['interpolate',['linear'],['zoom'],10,1.5,14,2.2],
+    'circle-opacity':['interpolate',['linear'],['zoom'],9.5,0,10.5,1],'circle-stroke-opacity':['interpolate',['linear'],['zoom'],9.5,0,10.5,1]}});
+  map.addLayer({id:'rw-ends-lbl',type:'symbol',source:'rw-ends',minzoom:11.5,layout:{'text-field':['get','label'],'text-font':FUENTE_NEGRITA,
+    'text-size':12,'text-offset':[0,1.3],'text-anchor':'top','text-allow-overlap':true,'text-ignore-placement':true},
+    paint:{'text-color':'#ffffff','text-halo-color':'rgba(10,10,20,0.9)','text-halo-width':2}});
   map.addSource('flown',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   map.addLayer({id:'flown',type:'line',source:'flown',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5}});
   // Ruta directa a un aeropuerto (plan de vuelo simple)
@@ -168,8 +182,30 @@ function unfollow(){ if(!followMode) return;
   followMode=false;
   document.getElementById('btn-center').classList.remove('active'); }
 map.on('dragstart',unfollow);
+// Si al apoyar el dedo había un popup abierto, ese toque es para cerrarlo (Mapbox lo cierra
+// solo en su propio click, que puede correr antes que el nuestro: por eso se mira al apoyar).
+// Igual con el menú de pulsación larga; y una pulsación larga (la que abre ese menú) no es
+// un toque para poner punto.
+let popupAlTocar=false, menuAlTocar=false, tocoDesde=0;
+['mousedown','touchstart'].forEach(ev=>map.on(ev,()=>{
+  popupAlTocar=!!document.querySelector('.mapboxgl-popup');
+  menuAlTocar=!!lpMarker; tocoDesde=Date.now();
+}));
 map.on('click',(e)=>{
   if(addWpMode && routeTarget){
+    // "Añadir puntos" más cómodo (pedido del usuario, 2026-12-02): antes CUALQUIER toque
+    // ponía un punto, también el que iba a un pin, a un punto de la ruta (para quitarlo) o
+    // a un botón de un popup. Ahora esos toques hacen lo suyo y no agregan nada.
+    const t=e.originalEvent && e.originalEvent.target;
+    if(t && t.closest && t.closest('.mapboxgl-marker, .mapboxgl-popup')) return;
+    if(Date.now()-tocoDesde>=600) return;                       // pulsación larga
+    if(popupAlTocar || menuAlTocar){ closePointMenu(); return; }
+    if(map.getZoom()>=10 && map.getLayer('rw-ends-pt')){
+      const tolP=14;
+      const hp=map.queryRenderedFeatures(
+        [[e.point.x-tolP,e.point.y-tolP],[e.point.x+tolP,e.point.y+tolP]], {layers:['rw-ends-pt']});
+      if(hp.length){ aproxPopup(hp[0].properties, hp[0].geometry.coordinates); return; }
+    }
     // Si el toque cae cerca de una marca del eje de pista (5/10/15/20 NM, toggle "Grids"),
     // el punto se agrega EXACTO ahí en vez de en el pixel bajo el dedo: a mano es casi
     // imposible acertarle a un círculo de 3px, sobre todo en el celular. El radio de
@@ -179,13 +215,21 @@ map.on('click',(e)=>{
       [[e.point.x-tol,e.point.y-tol],[e.point.x+tol,e.point.y+tol]], {layers:['rwyaxis-tick']});
     if(hits.length){
       const c=hits[0].geometry.coordinates;
-      addWaypoint(c[0], c[1], hits[0].properties.label);
+      anotarPuntoNuevo(addWaypoint(c[0], c[1], hits[0].properties.label));
     } else {
-      addWaypoint(e.lngLat.lng, e.lngLat.lat);
+      anotarPuntoNuevo(addWaypoint(e.lngLat.lng, e.lngLat.lat));
     }
     return;   // modo agregar punto
   }
   if(lpMarker){ closePointMenu(); return; }
+  // Puntito de cabecera de pista => menú "Aproximar". Con tolerancia en px como las marcas
+  // del eje: con el dedo es imposible acertarle justo. Solo con el puntito ya visible.
+  if(map.getZoom()>=10 && map.getLayer('rw-ends-pt')){
+    const tol=14;
+    const hits=map.queryRenderedFeatures(
+      [[e.point.x-tol,e.point.y-tol],[e.point.x+tol,e.point.y+tol]], {layers:['rw-ends-pt']});
+    if(hits.length){ unfollow(); aproxPopup(hits[0].properties, hits[0].geometry.coordinates); return; }
+  }
   // ↑ Antes esto era "return" a secas: el primer clic (el que ABRE el menú de pulsación
   // larga) queda absorbido acá para no encadenar un unfollow() de más. El problema era
   // que TODO clic siguiente, mientras el menú seguía abierto (si tocabas otro punto del
@@ -227,7 +271,7 @@ function haciendoAlgoEnElMapa(){
   const visible=id=>{ const el=document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
   return addWpMode || (typeof lpMarker!=='undefined' && lpMarker)
     || !!document.querySelector('.mapboxgl-popup')
-    || ['search-panel','ac-card','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal'].some(visible);
+    || ['search-panel','ac-card','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal','crucero-modal'].some(visible);
 }
 // Interruptor "Centrado automático" del engranaje: apagado, mover el mapa suelta el
 // seguimiento y queda así hasta tocar el botón de centrar. Se recuerda en el navegador.

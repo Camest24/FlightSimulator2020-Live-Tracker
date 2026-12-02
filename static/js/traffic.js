@@ -385,7 +385,9 @@ bindToggle(document.getElementById('tg-traffic'),'traffic',(on)=>{
 // "Mostrar parqueados" (en el menú del engranaje; antes era el botón "P" junto a la
 // brújula): mostrar u ocultar los estacionados apagados
 (()=>{
-  const b=document.getElementById('btn-parked'); if(!b) return;
+  // El botón se sacó del engranaje (pedido del usuario, 2026-12-02). Sin él no hay forma
+  // de apagarlos, así que si quedó guardado "mostrar" se vuelve a ocultarlos.
+  const b=document.getElementById('btn-parked'); if(!b){ flags.parked=false; return; }
   b.classList.toggle('on',flags.parked);
   b.addEventListener('click',()=>{
     flags.parked=!flags.parked;

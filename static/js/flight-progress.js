@@ -291,6 +291,8 @@ function updateVnav(nmLeft){
   if(s.alt==null){
     pgFila('pg-vnav-row','pg-vnav','Altura','—',PG_GRIS); return; }
   if(s.on_ground){
+    // En tierra se puede elegir el crucero antes de salir: que se vea que quedó puesto
+    if(cruceroManual){ pgFila('pg-vnav-row','pg-vnav','Crucero (tuyo)',fmtFL(cruceroManual)+' · tocá para cambiar'); return; }
     pgFila('pg-vnav-row','pg-vnav','Altura','se calcula al despegar',PG_GRIS); return; }
   if(!nmLeft){
     pgFila('pg-vnav-row','pg-vnav','Altura','—',PG_GRIS); return; }
@@ -305,7 +307,7 @@ function updateVnav(nmLeft){
   // (257 NM × 300 ft).
   const vn=calcVnav(nmLeft);
   if(vn && vn.tod!=null){
-    const de={ap:'Crucero (tu AP)', plan:'Crucero (plan)', nivelado:'Crucero', estimado:'Crucero estimado'}[vn.fuente]||'Crucero';
+    const de={tuyo:'Crucero (tuyo)', ap:'Crucero (tu AP)', plan:'Crucero (plan)', nivelado:'Crucero', estimado:'Crucero estimado'}[vn.fuente]||'Crucero';
     if(vn.toc!=null){
       pgFila('pg-vnav-row','pg-vnav', de+(vn.recortado?' · ruta corta':''),
         // Sin el "a 2.100 ft/min": ya está en el panel de datos y en el iPad partía la fila en dos
@@ -570,6 +572,10 @@ function perfilActivo(){ return PERFILES[perfilElegido||perfilAuto()]||PERFILES.
 // Si la ruta es tan corta que no alcanza para subir al crucero y bajar, el techo se baja
 // hasta donde se crucen la subida y la bajada.
 let cruceroPlan=null;   // ft: CruisingAlt del plan de MSFS (lo pone checkMsfsPlan en flightplan.js)
+// ft: la que elegiste vos tocando la fila del crucero. Manda sobre TODO (plan, AP,
+// estimación): el plan de MSFS a veces asigna otra y el que decide es el piloto
+// (pedido del usuario, 2026-12-02). Se borra con la ruta (clearRoute).
+let cruceroManual=null;
 const NM_POR_FT_BAJANDO=1/300;   // 3:1, igual que altEnNm()
 
 // Duración legible: "12 min", "1h 05m"
@@ -627,8 +633,11 @@ function calcVnav(nmLeft){
 
   const apAlt=altAP();
   let crucero=null, fuente='';
-  if(cruceroPlan){ crucero=cruceroPlan; fuente='plan'; }
-  if(apAlt && (!crucero || apAlt>=crucero || (s.max_alt||0)>=crucero-500)){ crucero=apAlt; fuente='ap'; }
+  if(cruceroManual){ crucero=cruceroManual; fuente='tuyo'; }
+  else {
+    if(cruceroPlan){ crucero=cruceroPlan; fuente='plan'; }
+    if(apAlt && (!crucero || apAlt>=crucero || (s.max_alt||0)>=crucero-500)){ crucero=apAlt; fuente='ap'; }
+  }
   if(!crucero){
     const viaje=(s.distance_nm||0)+nmLeft;          // largo total del vuelo, no lo que falta
     crucero=Math.min(p.crucero, Math.max(elevDest+3000, 10000+viaje*100));
@@ -784,61 +793,138 @@ function proximoCambio(p,nm){
   return null;
 }
 
+// Perfil del avión: un desplegable en la cabecera (antes eran 8 chips sueltos arriba de la
+// tabla, que ocupaban media tarjeta). La opción "Automático" dice qué detectó.
+const OPCIONES_PERFIL=[['ga','Avioneta / pistón'],['turboprop','Turbohélice'],['bizjet','Jet ejecutivo'],
+  ['regional','Regional (E-Jet, CRJ)'],['narrow','Narrow (A320, 737)'],['wide','Wide (A330, 787)'],['heavy','747 / heavy']];
 function pintarPerfiles(){
-  const cont=document.getElementById('pg-perfiles'); if(!cont) return;
-  if(cont.dataset.listo) return;                 // los botones se arman una sola vez
-  cont.dataset.listo='1';
-  const opciones=[['','Auto'],['ga','Avioneta'],['turboprop','Turbohélice'],['bizjet','Ejecutivo'],
-    ['regional','Regional'],['narrow','Narrow'],['wide','Wide'],['heavy','747']];
-  cont.innerHTML=opciones.map(function(o){
-    return '<button class="pg-perfil" data-p="'+o[0]+'">'+o[1]+'</button>';
-  }).join('');
-  cont.querySelectorAll('.pg-perfil').forEach(function(b){
-    b.onclick=function(e){
-      e.stopPropagation();
-      perfilElegido=b.dataset.p||null;
+  const sel=document.getElementById('pg-perfil-sel'); if(!sel) return;
+  if(!sel.dataset.listo){
+    sel.dataset.listo='1';
+    sel.innerHTML='<option value="">Automático</option>'
+      +OPCIONES_PERFIL.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('');
+    sel.addEventListener('change',function(){
+      perfilElegido=sel.value||null;
       try{ localStorage.setItem('perfilDescenso', perfilElegido||''); }catch(err){}
       updateTablaDescenso(lastNmLeft);
-    };
-  });
+    });
+  }
+  // El texto de "Automático" cambia con el avión cargado: se reescribe en cada vuelta
+  const det=deteccionAvion();
+  const nomAuto='Automático · '+(PERFILES[det.perfil]||PERFILES.narrow).nombre;
+  if(sel.options[0].textContent!==nomAuto) sel.options[0].textContent=nomAuto;
+  if(sel.value!==(perfilElegido||'')) sel.value=perfilElegido||'';
+  document.getElementById('pg-perfil-nom').textContent = perfilElegido ? 'a mano' : det.fuente;
+}
+
+// Lo de la columna izquierda: dónde estás contra dónde deberías estar, en grande.
+function estadoTabla(p,nm,filas){
+  const s=lastState||{};
+  if(s.alt==null || !nm) return '<div class="td-msg">Esperando datos del vuelo.</div>';
+  const dist='<div class="td-dist"><b>'+nm+'</b><span>NM al destino<br>'+nf(km(nm))+' km</span></div>';
+  if(s.on_ground) return dist+'<div class="td-msg">En tierra. La tabla se sigue sola en cuanto despegues.</div>';
+  if(nm>filas[0]){
+    const vn=calcVnav(nm);
+    const cuando=(vn && vn.todMin!=null) ? ('Empezás a bajar en <b>'+fmtMin(vn.todMin)+'</b>.') : '';
+    return dist+'<div class="td-msg">Todavía en crucero. La tabla arranca a <b>'+filas[0]+' NM</b>. '+cuando+'</div>';
+  }
+  const ideal=altEnNm(nm), dif=s.alt-ideal;
+  let em;
+  if(dif>600) em='<em class="alto">+'+nf(Math.round(dif/100)*100)+' alto</em>';
+  else if(dif<-1500) em='<em class="bajo">'+nf(Math.round(-dif/100)*100)+' bajo</em>';
+  else em='<em class="ok">en senda</em>';
+  let h=dist
+    +'<div class="td-kv"><span>Deberías</span><b>'+nf(ideal)+' ft</b><em>3:1</em></div>'
+    +'<div class="td-kv"><span>Vas</span><b>'+nf(Math.round(s.alt/100)*100)+' ft</b>'+em+'</div>';
+  const flap=flapsEnNm(nm,p);
+  if(nm<1){
+    h+='<div class="td-kv"><span>Final</span><b>VAPP '+p.vapp+'</b><em></em></div>';
+  } else if(flap){
+    h+='<div class="td-kv flap"><span>Config.</span><b>'+flap+'</b><em></em></div>';
+  } else {
+    const obj=velEnNm(p,nm), kt=parseInt(obj,10);
+    let e='<em></em>';
+    if(!isNaN(kt) && s.ias!=null){
+      const d=Math.round(s.ias-kt);
+      e = d>25 ? '<em class="alto">vas '+Math.round(s.ias)+'</em>'
+        : '<em class="ok">vas '+Math.round(s.ias)+'</em>';
+    }
+    h+='<div class="td-kv"><span>Velocidad</span><b>'+obj+'</b>'+e+'</div>';
+  }
+  const sig=proximoCambio(p,nm);
+  if(sig) h+='<div class="td-next">Después: <b>'+sig.texto+'</b> en '+sig.nm+' NM</div>';
+  return h;
+}
+
+// Perfil dibujado: la senda 3:1 de la tabla (de izquierda = lejos a derecha = pista) y tu
+// avión encima, en el color de cómo vas. SVG a mano: son 4 elementos, no vale Chart.js.
+function graficoTabla(nm,filas){
+  const svg=document.getElementById('td-graf'); if(!svg) return;
+  const s=lastState||{}, W=260, H=120, px=10, top=16, bot=18;
+  const maxD=filas[0], elev=destElevFt();
+  const maxA=Math.max(altEnNm(maxD), s.alt||0);
+  const x=d=>px+(1-Math.min(d,maxD)/maxD)*(W-2*px);
+  const y=a=>H-bot-(Math.max(elev,Math.min(a,maxA))-elev)/Math.max(1,maxA-elev)*(H-top-bot);
+  const x0=x(maxD), y0=y(altEnNm(maxD)), x1=x(0), y1=y(elev);
+  let h='<defs><linearGradient id="tdg" x1="0" y1="0" x2="0" y2="1">'
+    +'<stop offset="0" stop-color="#7dd3fc" stop-opacity="0.32"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></linearGradient></defs>'
+    +'<path d="M'+x0+','+y0+' L'+x1+','+y1+' L'+x1+','+(H-bot)+' L'+x0+','+(H-bot)+'Z" fill="url(#tdg)"/>'
+    +'<line x1="'+px+'" y1="'+(H-bot)+'" x2="'+(W-px)+'" y2="'+(H-bot)+'" stroke="rgba(255,255,255,0.15)"/>'
+    +'<line x1="'+x0+'" y1="'+y0+'" x2="'+x1+'" y2="'+y1+'" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>'
+    +'<text x="'+px+'" y="11">'+fmtFL(altEnNm(maxD))+'</text>'
+    +'<text x="'+px+'" y="'+(H-5)+'">'+maxD+' NM</text>'
+    +'<text x="'+(W-px)+'" y="'+(H-5)+'" text-anchor="end">'+((routeTarget&&routeTarget.icao)||'')+'</text>';
+  if(s.alt!=null && nm>0 && !s.on_ground){
+    const dif=s.alt-altEnNm(nm);
+    const col= dif>600 ? '#fb923c' : (dif<-1500 ? '#7dd3fc' : '#4ade80');
+    const ax=x(nm), ay=y(s.alt);
+    h+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ax+'" y2="'+(H-bot)+'" stroke="'+col+'" stroke-opacity="0.5" stroke-dasharray="2 3"/>'
+      +'<circle cx="'+ax+'" cy="'+ay+'" r="8" fill="'+col+'" fill-opacity="0.22"/>'
+      +'<circle cx="'+ax+'" cy="'+ay+'" r="4.5" fill="'+col+'" stroke="#0f172a" stroke-width="1.5"/>';
+  }
+  svg.innerHTML=h;
 }
 
 function updateTablaDescenso(nmLeft){
   const caja=document.getElementById('tabla-modal'); if(!caja) return;
   if(caja.classList.contains('hidden')) return;   // cerrada: no gastamos en redibujar
-  const s=lastState||{};
   pintarPerfiles();
-
+  const body=document.getElementById('pg-tabla-body');
+  const pie=document.getElementById('pg-tabla-pie');
+  if(!routeTarget){
+    document.getElementById('td-sub').textContent='Sin destino';
+    pie.innerHTML='<div class="td-msg">Poné un aeropuerto de destino para ver la tabla.</div>';
+    body.innerHTML=''; body.dataset.firma=''; return;
+  }
   const p=perfilActivo();
-  const auto=!perfilElegido;
-  document.getElementById('pg-perfil-nom').textContent=p.nombre+(auto?' · auto ('+deteccionAvion().fuente+')':'');
-  document.getElementById('pg-perfiles').querySelectorAll('.pg-perfil').forEach(function(b){
-    b.classList.toggle('on',(b.dataset.p||null)===perfilElegido);
-  });
+  const elev=destElevFt();
+  document.getElementById('td-sub').textContent=routeTarget.icao
+    +(routeTarget.pista?' · pista '+routeTarget.pista:'')+' · elev '+nf(Math.round(elev))+' ft · 300 ft por NM';
 
   // Hay una fila por milla, así que la activa es exactamente la milla que falta.
   const nm=Math.round(nmLeft||0);
   const filas=filasUtiles();
-  const activa=filas.indexOf(nm);
 
   // Redibujar 120 filas en cada vuelta rompería el scroll mientras la mirás, así que el
   // HTML solo se rehace cuando cambia algo estructural (perfil, cantidad de filas o
   // elevación del destino). El resto del tiempo solo se mueve el resaltado.
-  const body=document.getElementById('pg-tabla-body');
-  const firma=p.nombre+'|'+filas.length+'|'+filas[0]+'|'+destElevFt();
+  const firma=p.nombre+'|'+filas.length+'|'+filas[0]+'|'+elev;
   if(body.dataset.firma!==firma){
     body.dataset.firma=firma;
+    const altMax=Math.max(1, altEnNm(filas[0])-elev);
     body.innerHTML=filas.map(function(d){
       const flap=flapsEnNm(d,p);
-      const vel=flap?('<span class="fflap">'+flap+'</span>'):velEnNm(p,d);
+      const alt=altEnNm(d);
+      const ancho=Math.max(4, Math.round((alt-elev)/altMax*100));
       // Marcamos las millas donde cambia lo que hay que hacer: son las de decisión
       const cambia = accionEnNm(p,d)!==accionEnNm(p,d+1);
-      return '<div class="pg-fila'+(cambia?' hito':'')+'" data-nm="'+d+'">'
+      return '<div class="pg-fila'+(cambia?' hito':'')+(d%5===0?' c5':'')+'" data-nm="'+d+'">'
         +'<span class="fnm">'+d+'</span>'
-        +'<span>'+nf(altEnNm(d))+' ft</span><span>'+vel+'</span></div>';
+        +'<span class="falt"><i style="width:'+ancho+'%"></i><b>'+nf(alt)+'</b></span>'
+        +'<span class="fvel'+(flap?' flap':'')+'">'+(flap||velEnNm(p,d))+'</span></div>';
     }).join('')
-    +'<div class="pg-fila" data-nm="0"><span class="fnm">Final</span>'
-    +'<span>Senda ILS</span><span>VAPP '+p.vapp+'</span></div>';
+    +'<div class="pg-fila final hito" data-nm="0"><span class="fnm">0</span>'
+    +'<span class="falt"><b>Senda ILS</b></span><span class="fvel">VAPP '+p.vapp+'</span></div>';
     body.dataset.centrada='';        // tabla nueva: hay que volver a centrar
   }
 
@@ -861,19 +947,8 @@ function updateTablaDescenso(nmLeft){
     }
   }
 
-  // Pie: la comparación concreta entre dónde estás y dónde deberías estar
-  const pie=document.getElementById('pg-tabla-pie');
-  if(s.alt==null || !nm){ pie.innerHTML='Esperando datos del vuelo.'; return; }
-  if(s.on_ground){ pie.innerHTML='En tierra.'; return; }
-  if(nm>filas[0]){ pie.innerHTML='A <b>'+Math.round(nm)+' NM</b> · todavía en crucero.'; return; }
-  const ideal=altEnNm(nm);
-  const dif=s.alt-ideal;
-  if(dif>600) pie.innerHTML='A <b>'+Math.round(nm)+' NM</b> deberías ir por <b>'+nf(ideal)
-    +' ft</b> · <span class="alto">vas '+nf(Math.round(dif/100)*100)+' ft alto</span>';
-  else if(dif<-1500) pie.innerHTML='A <b>'+Math.round(nm)+' NM</b> deberías ir por <b>'+nf(ideal)
-    +' ft</b> · vas '+nf(Math.round(-dif/100)*100)+' ft bajo';
-  else pie.innerHTML='A <b>'+Math.round(nm)+' NM</b> · <span class="senda">en la senda</span> ('
-    +nf(ideal)+' ft)';
+  pie.innerHTML=estadoTabla(p,nm,filas);
+  graficoTabla(nm,filas);
 }
 
 // Abrir la tabla completa manteniendo pulsada la fila de altura o la de velocidad, que
@@ -886,6 +961,48 @@ function abrirTablaDescenso(){
 function cerrarTablaDescenso(){
   const m=document.getElementById('tabla-modal'); if(m) m.classList.add('hidden');
 }
+let largoHasta=0;   // hasta cuándo ignorar el click que sigue a una pulsación larga
+
+// ---- Crucero elegido a mano (ver cruceroManual) ----
+// Arranca en lo que la app venía usando (tu elección, el plan o la estimación), así
+// cambiarlo es un par de toques de ±1000.
+let cruceroBorrador=35000;
+function pintarCruceroBorrador(){
+  const el=document.getElementById('cr-valor');
+  if(el) el.innerHTML='<b>'+fmtFL(cruceroBorrador)+'</b><span>'+nf(cruceroBorrador)+' ft · '
+    +nf(Math.round(cruceroBorrador*0.3048))+' m</span>';
+}
+function abrirCrucero(){
+  const m=document.getElementById('crucero-modal'); if(!m) return;
+  if(!routeTarget || routeTarget.icao==='PUNTO'){ showToast('Primero poné un aeropuerto de destino'); return; }
+  const vn=(typeof lastNmLeft!=='undefined' && lastNmLeft>0) ? calcVnav(lastNmLeft) : null;
+  cruceroBorrador = cruceroManual || cruceroPlan || (vn && vn.techo) || perfilActivo().crucero || 35000;
+  cruceroBorrador = Math.round(cruceroBorrador/500)*500;
+  pintarCruceroBorrador();
+  document.getElementById('cr-auto').style.display = cruceroManual ? '' : 'none';
+  m.classList.remove('hidden');
+}
+(function(){
+  const m=document.getElementById('crucero-modal'); if(!m) return;
+  const cerrar=()=>m.classList.add('hidden');
+  const mover=d=>{ cruceroBorrador=Math.max(2000,Math.min(51000,cruceroBorrador+d)); pintarCruceroBorrador(); };
+  document.getElementById('cr-menos').onclick=()=>mover(-1000);
+  document.getElementById('cr-mas').onclick=()=>mover(1000);
+  document.getElementById('cr-menos5').onclick=()=>mover(-5000);
+  document.getElementById('cr-mas5').onclick=()=>mover(5000);
+  document.getElementById('cr-ok').onclick=()=>{
+    cruceroManual=cruceroBorrador; cerrar();
+    if(typeof drawRoute==='function') drawRoute();       // T/C y T/D se recalculan ya
+    showToast('Crucero: '+fmtFL(cruceroManual)+' · lo elegiste vos');
+  };
+  document.getElementById('cr-auto').onclick=()=>{
+    cruceroManual=null; cerrar();
+    if(typeof drawRoute==='function') drawRoute();
+    showToast('Crucero automático (plan, AP o estimado)');
+  };
+  document.getElementById('cr-cancel').onclick=cerrar;
+  m.addEventListener('click',e=>{ if(e.target.id==='crucero-modal') cerrar(); });
+})();
 (function(){
   try{
     const g=localStorage.getItem('perfilDescenso');
@@ -907,7 +1024,7 @@ function cerrarTablaDescenso(){
     const arrancar=function(x,y){
       x0=x; y0=y;
       clearTimeout(t);
-      t=setTimeout(function(){ t=null; abrirTablaDescenso(); }, LARGO_MS);
+      t=setTimeout(function(){ t=null; largoHasta=Date.now()+700; abrirTablaDescenso(); }, LARGO_MS);
     };
     const cancelar=function(){ clearTimeout(t); t=null; };
     const moverse=function(x,y){
@@ -923,6 +1040,18 @@ function cerrarTablaDescenso(){
     el.addEventListener('touchcancel',cancelar);
     // En el celular, dejar pulsado abre el menú del navegador: eso lo tapa
     el.addEventListener('contextmenu',e=>e.preventDefault());
+  });
+
+  // Toque corto en la fila del crucero: elegir tu altura de crucero. El click que llega
+  // al soltar una pulsación larga (la que abre la tabla) se ignora.
+  // Antes solo se abría tocando la fila y no había forma de saberlo: ahora también con el
+  // ✎ de la fila. (Estuvo también en el engranaje; el usuario lo pidió fuera, 2026-12-02.)
+  ['pg-crucero-btn'].forEach(id=>{ const b=document.getElementById(id);
+    if(b) b.addEventListener('click',e=>{ e.stopPropagation(); abrirCrucero(); }); });
+  const filaCrucero=document.getElementById('pg-vnav-row');
+  if(filaCrucero) filaCrucero.addEventListener('click',function(){
+    if(Date.now()<largoHasta) return;
+    abrirCrucero();
   });
 
   const cerrar=document.getElementById('tabla-close');

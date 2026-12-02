@@ -209,6 +209,7 @@ function addWaypoint(lng,lat,name,append){
     if(cost<bestCost){ bestCost=cost; best=i; } }
   routeWaypoints.splice(best,0,wp);
   drawRoute();
+  return wp;
 }
 // ---- Generador de rutas por VOR (backend: A* sobre las radioayudas reales) ----
 // Aplica una ruta ya calculada (lista de puntos con nombre) hacia un destino
@@ -369,19 +370,91 @@ window.irAPista=function(icao,ri,end){
   fijarDestino(thr[1], thr[0], icao, etiqueta, hdg);
   showToast('Ruta a '+icao+' · pista '+etiqueta+' · rumbo '+Math.round(hdg)+'°');
 };
+// ---- Aproximación: línea recta sobre el eje de la pista, a los km que digas ----
+// Alinear la ruta con la pista a ojo cuesta mucho (pedido del usuario, 2026-12-02). Se toca
+// el puntito blanco de la cabecera por la que vas a entrar, "Aproximar", y los km: la
+// ruta pasa a terminar en un punto sobre el eje extendido a esa distancia y de ahí derecho
+// al umbral. Los puntos que ya tenía la ruta se quedan; una aproximación nueva reemplaza
+// la anterior (los puntos de aproximación llevan `app`).
+let aproxPop=null;
+function cerrarAproxPop(){ if(aproxPop){ aproxPop.remove(); aproxPop=null; } }
+function aproxPopup(props, coords){
+  cerrarAproxPop();
+  const icao=props.icao, ri=+props.ri, end=+props.end;
+  const r=pistasDe(icao)[ri];
+  const hdg=r ? (end===0 ? r.hdg : (r.hdg+180)%360) : null;
+  aproxPop=new mapboxgl.Popup({offset:12,closeButton:false}).setLngLat(coords)
+    .setHTML('<b>'+icao+' · Pista '+props.label+'</b>'
+      +(hdg!=null?'<br><span class="pp-sub">Rumbo '+String(Math.round(hdg)).padStart(3,'0')+'°</span>':'')
+      +'<div class="pp-actions"><button class="pp-btn-route" onclick="aproxKms(this,\''+icao+'\','+ri+','+end+')">Aproximar</button></div>')
+    .addTo(map);
+  aproxPop.on('close',()=>{ aproxPop=null; });
+}
+window.aproxKms=function(btn,icao,ri,end){
+  const args="'"+icao+"',"+ri+","+end;
+  btn.parentNode.innerHTML='<span class="pp-sub">¿A cuántos km de la pista?</span>'
+    +'<div class="ap-kms">'+[10,15,20,30].map(k=>'<button class="pp-btn-route" onclick="aproximar('+args+','+k+')">'+k+' km</button>').join('')+'</div>'
+    +'<div class="ap-otro"><input type="number" class="lp-input" id="ap-km" min="3" max="100" step="1" placeholder="km">'
+    +'<button class="pp-btn-route" onclick="aproximar('+args+',parseFloat(document.getElementById(\'ap-km\').value))">Crear</button></div>';
+};
+window.aproximar=function(icao,ri,end,kmFinal){
+  if(!(kmFinal>=3 && kmFinal<=100)){ showToast('Poné entre 3 y 100 km'); return; }
+  if(!cur){ showToast('Esperando posición del avión'); return; }
+  const r=pistasDe(icao)[ri];
+  if(!r){ showToast('No tengo los datos de esa pista'); return; }
+  const nm=(r.name||'/').split('/');
+  const etiqueta=(end===0?nm[0]:nm[1])||'?';
+  const hdg=end===0 ? r.hdg : (r.hdg+180)%360;
+  const thr=dest(r.center[0], r.center[1], (hdg+180)%360, r.len_m/2);     // umbral [lng,lat]
+  const p=dest(thr[1], thr[0], (hdg+180)%360, kmFinal*1000);              // inicio de la final
+  // Fuera la aproximación anterior (si la había). El resto de la ruta no se toca.
+  routeWaypoints.filter(w=>w.app).forEach(w=>w.marker.remove());
+  routeWaypoints=routeWaypoints.filter(w=>!w.app);
+  // Destino = el umbral, como irAPista. Sin pasar por fijarDestino: ese borra el crucero
+  // del plan de MSFS, y acá seguís en el mismo vuelo.
+  routeTarget={lat:thr[1], lon:thr[0], icao:icao, pista:etiqueta, hdg:hdg};
+  msfsPlanAuto=false;                       // puesta a mano: el plan de MSFS no la pisa
+  const wp=addWaypoint(p[0], p[1], 'FINAL '+etiqueta+' · '+nf(kmFinal)+' km', true);
+  if(wp) wp.app=true;
+  drawRoute(); updateGrids(); cerrarAproxPop();
+  // A qué altura cruzar ese punto: la misma senda 3:1 que el resto de la app
+  const a=findApt(icao)||{}, elev=parseFloat(a.elev_ft)||0;
+  const altFt=Math.round((elev+kmFinal/KM_POR_NM*300)/100)*100;
+  showToast('Aproximación '+icao+' '+etiqueta+' · final de '+nf(kmFinal)+' km · cruzala a ~'+nf(altFt)+' ft');
+};
 window.clearRoute=function(){ routeTarget=null; routeWaypoints.forEach(w=>w.marker.remove()); routeWaypoints=[];
   if(map.getSource('planroute')) map.getSource('planroute').setData({type:'FeatureCollection',features:[]});
-  originApt=null; originRefKey=null; msfsPlanAuto=false; cruceroPlan=null;
+  originApt=null; originRefKey=null; msfsPlanAuto=false; cruceroPlan=null; cruceroManual=null;
   // Bloquea el botón y esconde lo del progreso; la próxima ruta se vuelve a ver sola
   progressUserOn=true; syncProgressButton();
   if(typeof closePointMenu==='function') closePointMenu();
   setAddWp(false); updateGrids(); };
 // Modo "agregar punto de ruta": se prende desde el engranaje. Mientras dura, el engranaje
 // y su botón quedan morados, y el botón dice "Terminar puntos".
+// Mientras se agregan puntos aparece una barrita arriba con Deshacer y Listo: antes había
+// que volver al engranaje para terminar, y un punto mal puesto había que tocarlo y
+// quitarlo (pedido del usuario, 2026-12-02).
+let wpDeshacer=[];          // ids de los puntos puestos a mano en esta tanda, en orden
+function anotarPuntoNuevo(wp){ if(wp) wpDeshacer.push(wp.id); pintarBarraPuntos(); }
+function pintarBarraPuntos(){
+  const bar=document.getElementById('wp-barra'); if(!bar) return;
+  bar.classList.toggle('hidden',!addWpMode);
+  wpDeshacer=wpDeshacer.filter(id=>routeWaypoints.some(w=>w.id===id));
+  const d=document.getElementById('wp-deshacer'); if(d) d.disabled=!wpDeshacer.length;
+  const n=document.getElementById('wp-n');
+  if(n) n.textContent = wpDeshacer.length ? (wpDeshacer.length+(wpDeshacer.length===1?' punto':' puntos')) : 'Tocá el mapa para poner puntos';
+}
+(function(){
+  const d=document.getElementById('wp-deshacer'), l=document.getElementById('wp-listo');
+  if(d) d.addEventListener('click',()=>{ const id=wpDeshacer.pop(); if(id!=null) removeWaypoint(id); pintarBarraPuntos(); });
+  if(l) l.addEventListener('click',()=>setAddWp(false));
+})();
 function setAddWp(on){ addWpMode=on;
+  if(on) wpDeshacer=[];
   const b=document.getElementById('btn-agregar-puntos'), g=document.getElementById('btn-ajustes');
   if(b){ b.classList.toggle('morado',on); b.querySelector('span').textContent=on?'Terminar puntos':'Añadir puntos'; }
-  if(g) g.classList.toggle('agregando',on); }
+  if(g) g.classList.toggle('agregando',on);
+  pintarBarraPuntos(); }
 function doTeleport(lat,lon,alt,hdg,spd,gear,waitGear,eng0){
   let q='/api/teleport?lat='+lat+'&lon='+lon;
   if(alt!=null && !isNaN(alt)) q+='&alt='+alt;
@@ -531,12 +604,12 @@ function guardarRuta(){
       if(rutaFirma!==''){ localStorage.removeItem(RUTA_KEY); rutaFirma=''; }
       return;
     }
-    const wps=routeWaypoints.map(w=>({lat:w.lat, lon:w.lon, name:w.name||null}));
-    const firma=JSON.stringify([routeTarget, wps, cruceroPlan, msfsPlanAuto, progressUserOn]);
+    const wps=routeWaypoints.map(w=>({lat:w.lat, lon:w.lon, name:w.name||null, app:!!w.app}));
+    const firma=JSON.stringify([routeTarget, wps, cruceroPlan, cruceroManual, msfsPlanAuto, progressUserOn]);
     if(firma===rutaFirma) return;
     rutaFirma=firma;
     localStorage.setItem(RUTA_KEY, JSON.stringify({t:Date.now(), target:routeTarget, wps:wps,
-      crucero:cruceroPlan, auto:msfsPlanAuto, planKey:msfsPlanKey, progreso2:progressUserOn}));
+      crucero:cruceroPlan, cruceroManual:cruceroManual, auto:msfsPlanAuto, planKey:msfsPlanKey, progreso2:progressUserOn}));
   }catch(e){}
 }
 function restaurarRuta(){
@@ -546,8 +619,8 @@ function restaurarRuta(){
   if(routeTarget) return;                    // ya hay otra (por ejemplo, el plan de MSFS)
   if(!(Date.now()-d.t < RUTA_VIGENCIA_MS)){ try{ localStorage.removeItem(RUTA_KEY); }catch(e){} return; }
   routeTarget=d.target;
-  cruceroPlan=d.crucero||null; msfsPlanAuto=!!d.auto; msfsPlanKey=d.planKey||null;
-  (d.wps||[]).forEach(w=>addWaypoint(w.lon, w.lat, w.name||null, true));
+  cruceroPlan=d.crucero||null; cruceroManual=d.cruceroManual||null; msfsPlanAuto=!!d.auto; msfsPlanKey=d.planKey||null;
+  (d.wps||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.name||null, true); if(wp && w.app) wp.app=true; });
   // "progreso2": con el dock el progreso arranca visible. Lo guardado antes con la clave
   // vieja ("progreso") casi siempre era false porque el panel arrancaba cerrado: se ignora.
   progressUserOn = d.progreso2!==undefined ? !!d.progreso2 : true;
