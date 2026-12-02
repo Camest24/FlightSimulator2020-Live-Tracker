@@ -276,11 +276,27 @@ def test_dos_vor_con_el_mismo_nombre_en_distinto_lugar_tienen_claves_distintas()
     assert _vor_key(a) != _vor_key(b)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: el índice por celdas no mira del otro lado del "
-                   "antimeridiano (lon 180/-180). Afecta rutas por el Pacífico.")
 def test_un_vor_cruzando_el_antimeridiano_tambien_aparece_cerca():
     armar_nav(aeropuertos=[], vors=[("FIJ", "Al otro lado", 0.0, -179.9, "110.00")])
     assert len(_vors_near(0.0, 179.9, 50)) == 1          # están a 12 NM
+
+
+def test_un_vor_justo_en_lon_180_aparece_desde_los_dos_lados():
+    armar_nav(aeropuertos=[], vors=[("ANT", "En el antimeridiano", 0.0, 180.0, "110.00")])
+    assert len(_vors_near(0.0, 179.9, 50)) == 1
+    assert len(_vors_near(0.0, -179.9, 50)) == 1
+
+
+def test_con_un_radio_enorme_no_se_repiten_vors():
+    armar_nav(aeropuertos=[], vors=[("POL", "Cerca del polo", 89.0, 10.0, "110.00")])
+    assert len(_vors_near(89.5, 0.0, 3000)) == 1         # el rango de celdas da la vuelta entera
+
+
+def test_un_punto_de_aerovia_cruzando_el_antimeridiano_tambien_aparece_cerca():
+    k = navdata._awy_key("PAC", 0.0, -179.9)
+    AWY.update({"graph": {k: []}, "pos": {k: ("PAC", 0.0, -179.9)},
+                "cells": {(0, navdata._celda_lon(-179.9)): [k]}, "ready": True})
+    assert [kk for _d, kk in _awy_near(0.0, 179.9, 50)] == [k]
 
 
 # ---------------------------------------------------------------------------

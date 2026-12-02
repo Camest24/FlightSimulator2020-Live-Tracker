@@ -212,12 +212,30 @@ def load_airways():
 
         cells = {}          # índice por celdas de 1 grado, para encontrar el punto más cercano
         for k, (_id, la, lo) in pos.items():
-            cells.setdefault((int(math.floor(la)), int(math.floor(lo))), []).append(k)
+            cells.setdefault((int(math.floor(la)), _celda_lon(lo)), []).append(k)
 
         AWY["graph"], AWY["pos"], AWY["cells"] = graph, pos, cells
         AWY["ready"] = len(graph) > 100
     except Exception:
         AWY["ready"] = False
+
+
+def _celda_lon(lon):
+    """Celda de 1° de una longitud, entre -180 y 179 (lon 180.0 cae en la de -180)."""
+    return ((int(math.floor(lon)) + 180) % 360) - 180
+
+
+def _celdas_lon(lon, dlon):
+    """Longitudes (enteras) de las celdas de 1° a revisar alrededor de `lon`. Dan la vuelta
+    por el antimeridiano: cerca de lon 179.9 también miran -180, -179... Sin esto un VOR a
+    -179.9 no aparecía cerca de un avión a 179.9 (12 NM), y fallaban las rutas por el
+    Pacífico. Sin repetir celdas aunque el radio sea enorme."""
+    vistas = []
+    for lo in range(int(math.floor(lon - dlon)), int(math.floor(lon + dlon)) + 1):
+        lo = _celda_lon(lo)
+        if lo not in vistas:
+            vistas.append(lo)
+    return vistas
 
 
 def _awy_near(lat, lon, radius_nm):
@@ -227,7 +245,7 @@ def _awy_near(lat, lon, radius_nm):
     dlon = radius_nm / 60.0 / max(0.15, math.cos(math.radians(lat))) + 1
     out = []
     for la in range(int(math.floor(lat - dlat)), int(math.floor(lat + dlat)) + 1):
-        for lo in range(int(math.floor(lon - dlon)), int(math.floor(lon + dlon)) + 1):
+        for lo in _celdas_lon(lon, dlon):
             for k in AWY["cells"].get((la, lo), ()):
                 _id, kla, klo = AWY["pos"][k]
                 d = _haversine_nm(lat, lon, kla, klo)
@@ -341,7 +359,7 @@ def _build_vor_grid():
     """Índice espacial por celdas de 1 grado: evita comparar contra los 11k navaids."""
     cells = {}
     for v in NAV["vors"]:
-        cells.setdefault((int(math.floor(v["lat"])), int(math.floor(v["lon"]))), []).append(v)
+        cells.setdefault((int(math.floor(v["lat"])), _celda_lon(v["lon"])), []).append(v)
     VOR_GRID["cells"] = cells
     VOR_GRID["built"] = True
 
@@ -358,7 +376,7 @@ def _vors_near(lat, lon, radius_nm):
     dlon = radius_nm / 60.0 / max(0.15, math.cos(math.radians(lat))) + 1
     out = []
     for la in range(int(math.floor(lat - dlat)), int(math.floor(lat + dlat)) + 1):
-        for lo in range(int(math.floor(lon - dlon)), int(math.floor(lon + dlon)) + 1):
+        for lo in _celdas_lon(lon, dlon):
             for v in VOR_GRID["cells"].get((la, lo), ()):
                 d = _haversine_nm(lat, lon, v["lat"], v["lon"])
                 if d <= radius_nm:

@@ -212,6 +212,12 @@ def _awy_key(ident, lat, lon):
     return "%s@%.2f,%.2f" % (ident, lat, lon)
 
 
+def _celda_lon(lon):
+    # Igual que _celda_lon de navdata.py: TIENE que dar la misma celda, o los puntos que
+    # suma esta conexión quedan en una celda que _awy_near nunca mira (lon 180.0).
+    return ((int(math.floor(lon)) + 180) % 360) - 180
+
+
 # ---------------------------------------------------------------------------
 # Búsqueda del DLL moderno
 # ---------------------------------------------------------------------------
@@ -490,7 +496,7 @@ def _merge_waypoint(awy, icao, lat, lon, routes):
     with _merge_lock:
         key_self = _awy_key(icao, lat, lon)
         awy["pos"].setdefault(key_self, (icao, lat, lon))
-        cell = (int(math.floor(lat)), int(math.floor(lon)))
+        cell = (int(math.floor(lat)), _celda_lon(lon))
         cell_list = awy["cells"].setdefault(cell, [])
         if key_self not in cell_list:
             cell_list.append(key_self)
@@ -501,7 +507,7 @@ def _merge_waypoint(awy, icao, lat, lon, routes):
                 continue
             key_nb = _awy_key(nb_icao, nb_lat, nb_lon)
             awy["pos"].setdefault(key_nb, (nb_icao, nb_lat, nb_lon))
-            nb_cell = (int(math.floor(nb_lat)), int(math.floor(nb_lon)))
+            nb_cell = (int(math.floor(nb_lat)), _celda_lon(nb_lon))
             nb_list = awy["cells"].setdefault(nb_cell, [])
             if key_nb not in nb_list:
                 nb_list.append(key_nb)
