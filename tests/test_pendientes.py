@@ -15,17 +15,6 @@ from server import core
 from simfalso import SimFalso, correr_telemetria, conectar_sin_bucle
 
 
-@pytest.mark.xfail(strict=True, reason="INCOMPLETO: la guía de vuelo (altAP() en flight-progress.js) usa "
-                   "la altura del piloto automático como crucero ('Crucero (tu AP)'), pero desde el commit "
-                   "95fae2b (30-oct) telemetry_loop ya no lee el AP: state['ap'] queda siempre en None. "
-                   "Opción A: leer AUTOPILOT_ALTITUDE_LOCK_VAR cada 3 s (SIMVARS_CADA_3S) y publicar "
-                   "state['ap'] = {'alt': ...}. Opción B: borrar altAP() y la fuente 'ap' del JS.")
-def test_la_altura_del_piloto_automatico_llega_a_la_guia_de_vuelo(monkeypatch, reloj):
-    sim = SimFalso(AUTOPILOT_ALTITUDE_LOCK_VAR=35000.0, SIM_ON_GROUND=0)
-    correr_telemetria(monkeypatch, reloj, sim, 40)
-    assert core.state["ap"] is not None and core.state["ap"].get("alt") == 35000.0
-
-
 @pytest.mark.xfail(strict=True, reason="BUG: /api/navdata?radius=abc revienta con error 500 "
                    "(float() sin try). Debería usar el radio por defecto (120).")
 @pytest.mark.parametrize("radio", ["abc", "", "1e"])

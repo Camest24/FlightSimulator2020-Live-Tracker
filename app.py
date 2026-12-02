@@ -435,8 +435,6 @@ def _debug_telemetry_loop():
         state["magvar"] = 0.0
         state["fplan"] = None
         state["lights"] = {"landing": False, "beacon": True, "strobe": False, "nav": True, "taxi": False}
-        state["ap"] = {"master": False, "hdg_lock": False, "alt_lock": False, "spd_lock": False,
-                        "hdg": 0.0, "alt": elev, "spd": 0.0}
         state["fuel_gal"] = 500.0
         state["fuel_capacity"] = 1000.0
         state["fuel_flow_gph"] = 0.0

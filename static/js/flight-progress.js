@@ -302,12 +302,12 @@ function updateVnav(nmLeft){
   // Va antes del chequeo de "ya venís a la altura de llegada": en un destino alto (Bogotá,
   // 8.360 ft) ese chequeo saltaba en pleno ascenso.
   // Antes del T/D la fila es la del CRUCERO: a qué altura vas y en cuánto llegás. La
-  // etiqueta dice de dónde sale esa altura (tu AP, el plan, o una estimación). Sin este
+  // etiqueta dice de dónde sale esa altura (la tuya, el plan, o una estimación). Sin este
   // tope, lejos del destino la regla 3:1 pedía cosas como "77,000 ft · vas 64,900 bajo"
   // (257 NM × 300 ft).
   const vn=calcVnav(nmLeft);
   if(vn && vn.tod!=null){
-    const de={tuyo:'Crucero (tuyo)', ap:'Crucero (tu AP)', plan:'Crucero (plan)', nivelado:'Crucero', estimado:'Crucero estimado'}[vn.fuente]||'Crucero';
+    const de={tuyo:'Crucero (tuyo)', plan:'Crucero (plan)', nivelado:'Crucero', estimado:'Crucero estimado'}[vn.fuente]||'Crucero';
     if(vn.toc!=null){
       pgFila('pg-vnav-row','pg-vnav', de+(vn.recortado?' · ruta corta':''),
         // Sin el "a 2.100 ft/min": ya está en el panel de datos y en el iPad partía la fila en dos
@@ -592,16 +592,6 @@ function vsSuavizado(){
   vsSuave = vsSuave==null ? s.vs : vsSuave+(s.vs-vsSuave)*Math.min(1,dt/6);
   return vsSuave;
 }
-// Altura del piloto automático como objetivo: tiene que estar a tu altura o arriba (si
-// está abajo es que ya estás bajando) y ser una altura de verdad (≥ 5.000 ft).
-// OJO: algunos aviones de terceros (Fenix, por ejemplo) no la publican en la SimVar
-// estándar; entonces no aparece y se usa el plan o la estimación.
-function altAP(){
-  const s=lastState||{}, ap=s.ap;
-  if(!ap || ap.alt==null || s.alt==null) return null;
-  if(ap.alt<5000 || ap.alt<s.alt-300) return null;
-  return Math.round(ap.alt/100)*100;
-}
 // Cuánto llevás nivelado a la misma altura (para tomarla como tu crucero)
 let nivelDesde=null, nivelAlt=null;
 function segundosNivelado(){
@@ -612,14 +602,16 @@ function segundosNivelado(){
 }
 
 // La altura de crucero es la que VOS vas a volar, no un número fijo. En orden:
-//   1. la del piloto automático (lo que pusiste en el FCU/MCP);
-//   2. la del plan de MSFS, si el AP está más abajo mientras subís (una restricción
-//      intermedia, tipo FL100) — una vez que llegaste al plan, vuelve a mandar el AP;
+//   1. la que elegiste a mano con el ✎ de la fila Crucero (cruceroManual);
+//   2. la del plan de MSFS;
 //   3. si no hay ninguna, una estimación por el largo del vuelo y el tipo de avión
 //      (un jet en un vuelo largo: FL330-FL410; en un salto corto, menos), y si ya llevás
 //      un minuto nivelado arriba, tu altura.
 // El T/C usa tu régimen real de subida (si estás subiendo) y tu velocidad: "si seguís así,
 // llegás a FL350 en 12 min".
+// Antes iba primero la altura del piloto automático (altAP, "Crucero (tu AP)"). Se sacó el
+// 2026-12-02: el servidor dejó de leer el AP el 30-oct (commit 95fae2b) y nunca llegaba,
+// y para fijar el crucero alcanza con el ✎.
 function calcVnav(nmLeft){
   const s=lastState||{}, p=perfilActivo();
   if(!routeTarget || routeTarget.icao==='PUNTO' || !(nmLeft>0)) return null;
@@ -631,13 +623,9 @@ function calcVnav(nmLeft){
   const margen=p.margenTod||0;
   const vs=vsSuavizado();
 
-  const apAlt=altAP();
   let crucero=null, fuente='';
   if(cruceroManual){ crucero=cruceroManual; fuente='tuyo'; }
-  else {
-    if(cruceroPlan){ crucero=cruceroPlan; fuente='plan'; }
-    if(apAlt && (!crucero || apAlt>=crucero || (s.max_alt||0)>=crucero-500)){ crucero=apAlt; fuente='ap'; }
-  }
+  else if(cruceroPlan){ crucero=cruceroPlan; fuente='plan'; }
   if(!crucero){
     const viaje=(s.distance_nm||0)+nmLeft;          // largo total del vuelo, no lo que falta
     crucero=Math.min(p.crucero, Math.max(elevDest+3000, 10000+viaje*100));

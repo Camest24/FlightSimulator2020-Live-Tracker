@@ -319,8 +319,6 @@ def fake_telemetry():
             s["lights"] = {"landing": agl < 10000 and gs > 30, "beacon": True,
                            "strobe": (not en_tierra) or gs > 30, "nav": True,
                            "taxi": en_tierra and 5 < gs < 40}
-            s["ap"] = {"master": (not en_tierra) and agl > 1000, "hdg_lock": True, "alt_lock": True,
-                       "spd_lock": True, "hdg": hdg, "alt": alt, "spd": gs}
             s["fuel_gal"] = 500.0
             s["fuel_capacity"] = 1000.0
             s["fuel_flow_gph"] = 150.0 if gs > 0 else 0.0
