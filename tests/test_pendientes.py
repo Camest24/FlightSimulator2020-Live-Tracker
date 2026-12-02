@@ -20,8 +20,6 @@ def test_navdata_con_radio_ilegible_usa_el_de_por_defecto(cliente, nav_colombia,
     assert r.status_code == 200 and r.get_json()["ready"] is True
 
 
-@pytest.mark.xfail(strict=True, reason="ROBUSTEZ: el teletransporte acepta latitudes y longitudes "
-                   "imposibles y se las manda al simulador.")
 @pytest.mark.parametrize("q", ["lat=95&lon=0", "lat=-91&lon=0", "lat=0&lon=181", "lat=0&lon=-200",
                                "lat=nan&lon=0", "lat=inf&lon=0"])
 def test_el_teletransporte_rechaza_coordenadas_imposibles(cliente, monkeypatch, q):
@@ -29,3 +27,14 @@ def test_el_teletransporte_rechaza_coordenadas_imposibles(cliente, monkeypatch, 
     conectar_sin_bucle(monkeypatch, sim)
     assert cliente.post("/api/teleport?" + q).get_json()["ok"] is False
     assert not any(n == "PLANE_LATITUDE" for n, _v in sim.escritos)
+
+
+@pytest.mark.parametrize("extra", ["hdg=nan", "alt=inf", "spd=nan"])
+def test_un_rumbo_altura_o_velocidad_no_finitos_se_ignoran(cliente, monkeypatch, extra):
+    """La posición sí se manda; el valor raro no llega al simulador."""
+    sim = SimFalso()
+    conectar_sin_bucle(monkeypatch, sim)
+    assert cliente.post("/api/teleport?lat=4.7&lon=-74.1&" + extra).get_json()["ok"] is True
+    assert any(n == "PLANE_LATITUDE" for n, _v in sim.escritos)
+    assert all(v == v and v not in (float("inf"), float("-inf"))
+               for _n, v in sim.escritos if isinstance(v, float))

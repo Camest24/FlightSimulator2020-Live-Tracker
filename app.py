@@ -314,6 +314,16 @@ def _revisar_fin_de_vuelo(on_ground, gs):
 def teleport_aircraft(lat, lon, alt=None, hdg=None, spd=None, gear=None, wait_gear=False, eng0=False):
     """Teletransporte (beta): setea posición del avión vía SimConnect.
     alt=pies MSL; hdg=rumbo grados; spd=nudos; gear=tren abajo; eng0=motores a 0."""
+    # Coordenadas imposibles (lat 95, lon 200, nan, inf) se le mandaban al sim tal cual.
+    # Se rechazan ANTES de tocar nada (ni siquiera el tren). Un alt/hdg/spd no finito se
+    # ignora, como si no hubiera venido.
+    try:
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return False
+    alt, hdg, spd = (v if v is None or math.isfinite(v) else None for v in (alt, hdg, spd))
     if sim_aq is None:
         return False
 
