@@ -1,11 +1,8 @@
-"""Fallos y funciones incompletas encontrados al escribir las pruebas.
+"""Fallos encontrados al escribir las pruebas. Nacieron como xfail(strict=True) y se
+arreglaron el 2026-12-02: ahora son pruebas normales que protegen esos arreglos.
 
-Cada prueba dice cómo DEBERÍA comportarse la app. Hoy fallan, por eso están marcadas
-`xfail(strict=True)`: pytest las cuenta como "falla esperada" y el conjunto sigue en verde.
-
-Cuando se arregla uno, su prueba empieza a pasar y pytest la marca como error ("XPASS
-strict"): eso es la señal para BORRAR la línea @pytest.mark.xfail de esa prueba. Así el
-arreglo queda protegido para siempre.
+La altura del piloto automático (altAP) también estaba acá: se sacó de la app en vez de
+arreglarse (el crucero se elige a mano con el ✎), y su prueba se fue con ella.
 
 (El del antimeridiano está en test_navdata.py, junto a las demás pruebas de VOR.)
 """

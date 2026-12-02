@@ -14,7 +14,7 @@ python -m pytest                         # servidor (Python)
 node --test "tests_js/*.test.js"         # página (JavaScript); Node 18 o más nuevo
 ```
 
-Resultado esperado hoy: `971 passed, 42 xfailed` en Python y `pass 280` en JavaScript.
+Resultado esperado hoy: `987 passed` en Python (ninguna pendiente) y `pass 280` en JavaScript.
 
 Para ver solo un tema: `python -m pytest tests/test_fin_de_vuelo.py -v`
 Para ver qué queda pendiente y por qué: `python -m pytest -rx`
@@ -25,15 +25,15 @@ Para ver qué queda pendiente y por qué: `python -m pytest -rx`
 |---|---|
 | `tests/test_geo.py` | Distancias, rumbos y desvío lateral, con valores exactos (1° = 60,04 NM...) y propiedades (A→B = B→A, desigualdad triangular) |
 | `tests/test_navdata.py` | Lectura de aeropuertos, pistas y VOR (CSV de OurAirports), aeropuerto más cercano, índice de VOR por celdas (comparado contra revisar uno por uno), intersecciones y red de aerovías |
-| `tests/test_routing.py` | Generador de rutas por VOR (pasillo, saltos máximos, desvío ≤ 15 %, sin volantazos) y lectura de rutas escritas (`SKRG DCT RNG UA321 ...`) |
+| `tests/test_routing.py` | Generador de rutas por VOR (pasillo, saltos máximos, desvío ≤ 15 %, sin volantazos) |
 | `tests/test_msfs_plan.py` | Lectura del `.PLN` de MSFS: coordenadas, filtro de TIMECLIMB/TIMECRUIS/TIMEDSCNT, crucero, archivos rotos |
 | `tests/test_flight_store.py` | Vuelo actual y historial en disco: guardar/cargar, archivos corruptos, regla de 5 puntos, teletransportes que no suman distancia |
 | `tests/test_fin_de_vuelo.py` | Cierre automático (45 s quieto, ≤ 25 kt), touch and go, nuevo despegue borra el rastro, nota del aterrizaje (peor VS del último segundo, rebotes) |
 | `tests/test_telemetria.py` | El bucle **real** de telemetría contra un simulador falso: unidades (radianes → grados), reconexión tras 5 fallos, rastro y tope de 6000 puntos, teletransporte vs sim rate alto, tiempo de vuelo con el reloj del sim y pausa, y un vuelo completo SKRG → SKBO que se guarda solo |
 | `tests/test_api.py` | Las direcciones `/api/...` que usa la página: historial, buscador, navdata, rutas, luces, hora, teletransporte, tren |
 | `tests/test_protecciones.py` | Lo que **no se puede romper**: botón 3D, la demo de Medellín, el orden de los scripts, que cada `fetch` del JS tenga su ruta en el servidor |
-| `tests/test_pendientes.py` | Fallos e incompletos encontrados (ver abajo) |
-| `tests/test_limpieza_pendiente.py` | Lista de chequeo de la limpieza del código muerto |
+| `tests/test_pendientes.py` | Los fallos que encontraron las pruebas, ya arreglados: radio ilegible en navdata, teletransporte con coordenadas imposibles |
+| `tests/test_limpieza_pendiente.py` | Lo que se borró en la limpieza (clima, tráfico, rutas sin botón...): que no vuelva |
 | `tests_js/carga.test.js` | Que la página cargue entera sin errores |
 | `tests_js/calculos.test.js` | ETA con el avión parado y en vuelo, regla 3:1 con elevación del destino, T/D, techo en rutas cortas, perfiles de avión (código ICAO > nombre > motor y peso), velocidades y flaps de la tabla de descenso, rumbo magnético |
 
@@ -43,7 +43,11 @@ limpio, reloj falso) y `tests/simfalso.py` (simulador falso para el bucle de tel
 
 ## Las pruebas marcadas `xfail` (pendientes)
 
-Algunas pruebas describen cómo **debería** ser la app pero hoy fallan. Están marcadas
+Hoy no queda ninguna: todas se resolvieron en la limpieza y los arreglos del 2026-12-02.
+El mecanismo sirve para la próxima vez que una prueba destape algo que no se arregla en
+el momento.
+
+Una prueba que describe cómo **debería** ser la app pero hoy falla se marca
 `@pytest.mark.xfail(strict=True, reason=...)` y pytest las cuenta como "xfailed" (falla
 esperada), así que el conjunto sigue en verde.
 

@@ -1,8 +1,7 @@
 """Lista de chequeo de la limpieza: cada prueba describe algo que tiene que DESAPARECER.
 
-Hoy fallan (todavía está todo), por eso van con xfail(strict=True). A medida que se borra
-cada cosa, su prueba pasa, pytest avisa "XPASS(strict)" y hay que borrar la línea
-@pytest.mark.xfail de esa prueba. Cuando no quede ningún xfail acá, la limpieza terminó.
+Nacieron como xfail(strict=True) y la limpieza terminó el 2026-12-02: ahora todas pasan y
+cuidan que nada de esto vuelva sin querer. _limpieza() queda por si hace falta otra vez.
 
 IMPORTANTE: el botón 3D NO se borra (ver test_protecciones.py).
 """
