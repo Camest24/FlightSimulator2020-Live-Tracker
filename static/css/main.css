@@ -614,7 +614,7 @@
      alineacion de "Radio" con las etiquetas de los toggles de arriba (8 + 34 + 12 = 54px). */
   #layers{ border-radius:22px; padding:9px; width:300px; }
   #layers.hidden{ display:none; }
-  /* Menú del engranaje: sim rate, luces, hora, parqueados y la ruta. Botones compactos
+  /* Menú del engranaje: sim rate, luces, hora, opciones del mapa y la ruta. Botones compactos
      (antes 96×76: el menú quedaba gigante), igual de cómodos para el dedo. */
   /* Flota debajo de la barra, fuera del flujo: es más ancho que la barra, y dentro del
      flujo la agrandaba al abrirse y la fila de botones se corría (se descentraba). */

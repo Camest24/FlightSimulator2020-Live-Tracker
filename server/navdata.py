@@ -122,7 +122,7 @@ def load_navdata():
                     airports.append({
                         "icao": ident,
                         "name": a.get("name") or ident,
-                        "city": a.get("municipality") or "",   # para la ruta del tráfico IA
+                        "city": a.get("municipality") or "",   # nombre corto en la barra de progreso
                         "lat": lat,
                         "lon": lon,
                         "elev_ft": a.get("elevation_ft") or "",
