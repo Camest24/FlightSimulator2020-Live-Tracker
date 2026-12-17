@@ -223,6 +223,15 @@ class Pasajeros:
         self.comentarios_t.append(t)
         return c
 
+    def decir(self, texto, tono, asiento):
+        """Comentario directo de un pasajero (la respuesta a un dilema): sin presupuesto."""
+        self.ultimo_id += 1
+        c = {"id": self.ultimo_id, "clave": "dilema", "texto": texto, "tono": tono,
+             "t": self.ult_t or 0.0, "asiento": asiento, "nombre": self.nombres.get(asiento)}
+        self.comentarios.append(c)
+        del self.comentarios[:-20]
+        return c
+
     # -- entrada principal --
     def paso(self, muestra, t, fase, eventos=(), vivos=(), ctx=None):
         """Una vuelta (1 por segundo). `eventos`: los del detector de fases; `vivos`:

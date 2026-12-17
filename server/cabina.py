@@ -18,7 +18,7 @@ import re
 import threading
 import time
 
-from server import core, crucero, despacho, flota, navdata, pasajeros
+from server import core, crucero, despacho, dilemas, flota, navdata, pasajeros
 from server.fases import DetectorFases
 
 # Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
@@ -47,6 +47,7 @@ cabina: dict = {
 _detector = DetectorFases()
 _crucero = crucero.CruceroVivo()
 _pasajeros = pasajeros.Pasajeros()
+_dilemas = dilemas.Dilemas()       # decisiones para el piloto (Fase 5), sobre _pasajeros
 _resultado = {"resena": None, "archivado": False}   # la reseña del último vuelo, para el historial
 _vuelo = {"embarque": False, "cinturones": False, "fase_desde": None,
           "senal": None, "senal_vista": False}   # señal de cinturones del avión (ver senal_cinturones)
@@ -341,6 +342,7 @@ def procesar(muestra, t, est_despacho=None):
     if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo")) for e in eventos):
         with lock_cabina:             # humor y puntaje de cero para el vuelo que viene
             _pasajeros.reiniciar()
+            _dilemas.reiniciar()
     if any(e["evento"] == "fase" and e["fase"] in ("rodaje_salida", "despegue") and not e.get("silencioso")
            for e in eventos):
         # La reseña del vuelo anterior se descarta recién cuando arranca el siguiente: la
@@ -354,6 +356,7 @@ def procesar(muestra, t, est_despacho=None):
     # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
     with lock_cabina:
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
+        _dilemas.paso(_pasajeros, _detector.fase, _pasajeros.t_sim - (_pasajeros.fase_desde or 0.0))
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
     if not claves and not vivos:
@@ -389,6 +392,7 @@ def reiniciar():
     _detector.reiniciar()
     _crucero.reiniciar()
     _pasajeros.reiniciar()
+    _dilemas.reiniciar()
     _pasajeros.modo = "auto"
     _resultado.update(resena=None, archivado=False)
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False)
@@ -445,9 +449,16 @@ def poner_manual(aerolinea, idioma):
 def resumen_pasajeros(desde=0):
     with lock_cabina:
         r = _pasajeros.resumen(desde)
+        r["dilema"] = _dilemas.resumen(_pasajeros)
         if r["resena"] is None:      # en la puerta, la del vuelo que acaba de terminar
             r["resena"] = _resultado["resena"]
         return r
+
+
+def elegir_dilema(did, opcion):
+    """Respuesta del piloto a un dilema (POST /api/cabina/dilema). ValueError si no se puede."""
+    with lock_cabina:
+        return _dilemas.elegir(_pasajeros, did, opcion)
 
 
 def resultado_para_archivar():

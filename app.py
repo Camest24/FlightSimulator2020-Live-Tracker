@@ -1538,6 +1538,17 @@ def api_cabina_audio(slug, archivo):
     return send_from_directory(carpeta, archivo, mimetype="audio/mpeg", max_age=3600)
 
 
+@app.route("/api/cabina/dilema", methods=["POST"])
+def api_cabina_dilema():
+    """El piloto contesta un dilema (Fase 5, server/dilemas.py)."""
+    d = request.get_json(silent=True) or {}
+    try:
+        c = cabina.elegir_dilema(int(d.get("id") or 0), d.get("opcion"))
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)})
+    return jsonify({"ok": True, "comentario": c, "pasajeros": cabina.resumen_pasajeros()})
+
+
 @app.route("/api/cabina/probar", methods=["POST"])
 def api_cabina_probar():
     """Dice un anuncio ya (botón "Probar" del menú), con la aerolínea y el destino de ahora."""

@@ -1,0 +1,77 @@
+{
+ "_nota": "Dilemas de la Fase 5: decisiones que le llegan al piloto en la pestaña Pasajeros. 'fases': en cuáles puede aparecer. Cada opción: humor (impulso al grupo), puntos (al puntaje del vuelo, con su motivo para la reseña) y lo que dice el pasajero ({nombre}, {asiento}). 'defecto': la opción que se aplica si no se contesta a tiempo. 'riesgo' (opcional): probabilidad de que salga mal, con su efecto aparte. Textos propios.",
+ "dilemas": [
+  {
+   "id": "conexion", "fases": ["puerta"], "defecto": "salir",
+   "es": "Tres pasajeros vienen corriendo de una conexión atrasada. La puerta cierra ya. ¿Los esperas?",
+   "en": "Three passengers are running from a late connection. The door is about to close. Do you wait for them?",
+   "opciones": [
+    {"id": "esperar", "es": "Esperarlos unos minutos", "en": "Wait a few minutes", "humor": 4, "puntos": 2,
+     "motivo": "Esperaste a pasajeros de una conexión",
+     "dice": {"es": "¡Gracias por esperarnos! Pensé que lo perdíamos.", "en": "Thanks for waiting! I thought we'd miss it."}},
+    {"id": "salir", "es": "Salir a horario", "en": "Leave on time", "humor": -2, "puntos": 0,
+     "motivo": "", "dice": {"es": "Qué pena con los que venían corriendo...", "en": "Poor people running for the gate..."}}
+   ]
+  },
+  {
+   "id": "cabina_nino", "fases": ["puerta", "llegada"], "defecto": "no",
+   "es": "{nombre} ({asiento}) viaja con su hijo de 7 años, que pregunta si puede conocer la cabina de mando.",
+   "en": "{nombre} ({asiento}) is traveling with a 7-year-old who asks to see the flight deck.",
+   "opciones": [
+    {"id": "si", "es": "Sí, que pase un momento", "en": "Sure, come on in", "humor": 6, "puntos": 2,
+     "motivo": "Un niño conoció la cabina", "dice": {"es": "¡Mi hijo no para de hablar de los botones! Gracias, capitán.", "en": "My son can't stop talking about the buttons! Thank you, captain."}},
+    {"id": "no", "es": "Ahora no, vamos con el tiempo justo", "en": "Not now, we're short on time", "humor": -1, "puntos": 0,
+     "motivo": "", "dice": {"es": "Bueno, será otro día...", "en": "Oh well, maybe next time..."}}
+   ]
+  },
+  {
+   "id": "enfermo", "fases": ["crucero"], "defecto": "tripulacion",
+   "es": "{nombre} ({asiento}) se siente mal: mareo y sudor frío. La tripulación pregunta qué hacer.",
+   "en": "{nombre} ({asiento}) is feeling unwell: dizzy and in a cold sweat. The crew asks what to do.",
+   "opciones": [
+    {"id": "medico", "es": "Preguntar por un médico a bordo", "en": "Ask for a doctor on board", "humor": 3, "puntos": 4,
+     "motivo": "Atendiste a un pasajero enfermo", "dice": {"es": "Había una doctora en la fila 9. Ya me siento mejor, gracias.", "en": "There was a doctor in row 9. I feel better now, thanks."}},
+    {"id": "prioridad", "es": "Pedir prioridad y ambulancia en destino", "en": "Request priority and an ambulance at destination", "humor": 2, "puntos": 3,
+     "motivo": "Pediste asistencia médica en destino", "dice": {"es": "Qué tranquilidad saber que nos esperan abajo.", "en": "Good to know someone will meet us on the ground."}},
+    {"id": "tripulacion", "es": "Que la tripulación lo atienda con el botiquín", "en": "Let the crew handle it with the first-aid kit", "humor": 0, "puntos": 0,
+     "motivo": "", "dice": {"es": "Me dieron agua y un caramelo. Algo es algo.", "en": "They gave me water and a candy. Better than nothing."}}
+   ]
+  },
+  {
+   "id": "mal_tiempo", "fases": ["crucero"], "defecto": "seguir",
+   "es": "Hay nubes de tormenta más adelante. La tripulación está en pleno servicio de bebidas. ¿Lo suspendes?",
+   "en": "There are storm clouds ahead and the crew is in the middle of the drink service. Do you stop it?",
+   "opciones": [
+    {"id": "suspender", "es": "Suspender el servicio y prender cinturones", "en": "Stop the service and turn on the seat belt sign", "humor": -2, "puntos": 3,
+     "motivo": "Suspendiste el servicio por mal tiempo", "dice": {"es": "Me quedé sin café, pero mejor así.", "en": "No coffee for me, but better safe."}},
+    {"id": "seguir", "es": "Seguir con el servicio", "en": "Keep the service going", "humor": 2, "puntos": 0,
+     "motivo": "", "dice": {"es": "Qué bien, alcancé a pedir mi jugo.", "en": "Nice, I got my juice."},
+     "riesgo": {"prob": 0.4, "humor": -10, "puntos": -6, "motivo": "Se derramaron bebidas con el mal tiempo",
+                "dice": {"es": "¡Se me cayó el café encima con ese salto!", "en": "That bump spilled coffee all over me!"}}}
+   ]
+  },
+  {
+   "id": "molesto", "fases": ["crucero", "ascenso"], "defecto": "nada",
+   "es": "{nombre} ({asiento}) está gritando y molestando a los de su fila. La tripulación pide apoyo.",
+   "en": "{nombre} ({asiento}) is shouting and bothering people in their row. The crew asks for support.",
+   "opciones": [
+    {"id": "aviso", "es": "Llamado de atención del capitán por los altavoces", "en": "Captain's warning over the PA", "humor": 4, "puntos": 2,
+     "motivo": "Pusiste orden en la cabina", "dice": {"es": "Por fin se calmó el de atrás. Gracias.", "en": "Finally the guy behind calmed down. Thanks."}},
+    {"id": "policia", "es": "Pedir policía al llegar", "en": "Request police on arrival", "humor": 2, "puntos": 3,
+     "motivo": "Pediste policía para un pasajero conflictivo", "dice": {"es": "Que lo esperen abajo, se lo merece.", "en": "Good, let them deal with him on the ground."}},
+    {"id": "nada", "es": "Dejar que la tripulación lo maneje", "en": "Let the crew handle it", "humor": -5, "puntos": -2,
+     "motivo": "Un pasajero conflictivo molestó todo el vuelo", "dice": {"es": "Nadie hace nada con este señor...", "en": "Nobody is doing anything about him..."}}
+   ]
+  },
+  {
+   "id": "cumpleanos", "fases": ["crucero"], "defecto": "no",
+   "es": "Hoy es el cumpleaños de {nombre} ({asiento}). Su familia pregunta si el capitán podría saludarla.",
+   "en": "Today is {nombre}'s birthday ({asiento}). The family asks if the captain could say something.",
+   "opciones": [
+    {"id": "si", "es": "Saludarla por los altavoces", "en": "Say happy birthday over the PA", "humor": 6, "puntos": 2,
+     "motivo": "Saludaste a una pasajera de cumpleaños", "dice": {"es": "¡Todo el avión me cantó! Qué lindo.", "en": "The whole plane sang for me! So nice."}},
+    {"id": "no", "es": "Mejor no", "en": "Better not", "humor": 0, "puntos": 0, "motivo": "", "dice": null}
+   ]
+  }
+ ]
+}

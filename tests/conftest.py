@@ -76,6 +76,9 @@ def datos_temporales(tmp_path, monkeypatch):
     monkeypatch.setattr(cabina, "AUDIO_DIR", str(d / "audio"))
     monkeypatch.setattr(perfiles, "PERFILES_FILE", str(d / "perfiles.json"))
     monkeypatch.setattr(perfiles, "AVATARES_DIR", str(d / "avatares"))
+    # Los dilemas (Fase 5) salen al azar: en las pruebas, solo donde se piden (test_dilemas)
+    from server import dilemas
+    monkeypatch.setattr(dilemas, "PROB_POR_MIN", 0.0)
     cabina.reiniciar()   # la cabina es estado de módulo: que no pase de una prueba a otra
     return d
 

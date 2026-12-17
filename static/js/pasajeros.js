@@ -35,6 +35,7 @@ function aeroQuitarPines() {
 
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
 let paxAsiento = null;         // asiento tocado en el mapa de la cabina
+let paxDilemaVisto = null;     // id del último dilema avisado en el globito
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
 
 const PAX_MODOS = [['auto', 'Auto'], ['chill', 'Chill'], ['estandar', 'Estándar'], ['exigente', 'Exigente']];
@@ -125,9 +126,21 @@ function paxHtmlResena(r) {
   return h + '</div>';
 }
 
+// Dilema pendiente (Fase 5): la pregunta y un botón por opción
+function paxHtmlDilema(d) {
+  if (!d) return '';
+  const min = Math.max(0, Math.round((d.quedan_s || 0) / 60));
+  let h = '<div class="pax-dilema"><small>Decisión del capitán' + (min ? ' · quedan ' + min + ' min de vuelo' : '') + '</small>'
+    + '<p>' + paxEsc(d.texto) + '</p><div class="pax-dil-btns">';
+  (d.opciones || []).forEach(o => {
+    h += '<button class="dsp-btn" data-dilema="' + d.id + '" data-op="' + paxEsc(o.id) + '">' + paxEsc(o.texto) + '</button>';
+  });
+  return h + '</div></div>';
+}
+
 function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
-  let h = '';
+  let h = paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
   if (p.sin_pasajeros) {
     h += '<div class="hist-empty">Vuelo de carga: no hay pasajeros a bordo.</div>';
@@ -192,6 +205,12 @@ function paxPedir() {
       paxResenaVista = '';
     }
     if (paxDatos && paxDatos.vuelo_n !== p.vuelo_n) paxAsiento = null;   // otro vuelo, otra gente
+    if (p.dilema && p.dilema.id !== paxDilemaVisto) {
+      if (paxDilemaVisto !== null || paxUltimoCom !== null) aeroAviso('Decisión · abre Pasajeros', p.dilema.texto, 12000);
+      paxDilemaVisto = p.dilema.id;
+    }
+    const ab = document.getElementById('aero-btn');
+    if (ab) ab.classList.toggle('dilema', !!p.dilema);
     paxDatos = p;
     paxPintar();
   }).catch(() => {});
@@ -211,6 +230,15 @@ function paxModo(modo) {
   body.addEventListener('click', e => {
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
+    const dil = e.target.closest && e.target.closest('[data-dilema]');
+    if (dil) {
+      dil.disabled = true;
+      fetch('/api/cabina/dilema', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: +dil.dataset.dilema, opcion: dil.dataset.op }) })
+        .then(r => r.json()).then(r => { if (!r.ok) aeroAviso('Pasajeros', r.motivo || 'No se pudo'); paxPedir(); })
+        .catch(() => {});
+      return;
+    }
     const as = e.target.closest && e.target.closest('[data-asiento]');
     if (as) { paxAsiento = as.dataset.asiento === paxAsiento ? null : as.dataset.asiento; paxPintar(); }
     if (e.target.closest && e.target.closest('[data-pax-pines]')) {
