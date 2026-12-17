@@ -1,0 +1,11 @@
+{
+ "_nota": "Nombres para los pasajeros del mapa de asientos (Fase 5). Inventados al azar: nombres y apellidos comunes, no personas reales. 'es' para aerolíneas de habla hispana, 'en' para el resto; cada vuelo mezcla un poco de los dos.",
+ "es": {
+  "nombres": ["María", "Camila", "Valentina", "Daniela", "Laura", "Sofía", "Isabella", "Mariana", "Juliana", "Natalia", "Paula", "Andrea", "Carolina", "Luisa", "Gabriela", "Ana", "Lucía", "Sara", "Manuela", "Diana", "Martha", "Gloria", "Patricia", "Claudia", "Rosa", "Juan", "Santiago", "Sebastián", "Andrés", "Carlos", "Felipe", "Mateo", "Nicolás", "Alejandro", "David", "Diego", "Daniel", "Julián", "Jorge", "Luis", "Miguel", "Óscar", "Ricardo", "Fernando", "Hernán", "Jaime", "Esteban", "Camilo", "Tomás", "Samuel"],
+  "apellidos": ["Gómez", "Rodríguez", "Martínez", "García", "López", "González", "Hernández", "Pérez", "Sánchez", "Ramírez", "Torres", "Díaz", "Restrepo", "Vargas", "Castro", "Ruiz", "Moreno", "Jiménez", "Rojas", "Muñoz", "Ortiz", "Álvarez", "Romero", "Suárez", "Mejía", "Cardona", "Osorio", "Zapata", "Arango", "Montoya", "Quintero", "Salazar", "Ríos", "Herrera", "Medina", "Castaño", "Ospina", "Valencia", "Correa", "Vélez"]
+ },
+ "en": {
+  "nombres": ["Emma", "Olivia", "Ava", "Sophia", "Mia", "Charlotte", "Amelia", "Harper", "Emily", "Grace", "Chloe", "Lily", "Hannah", "Sarah", "Megan", "James", "John", "Robert", "Michael", "William", "David", "Richard", "Thomas", "Daniel", "Matthew", "Andrew", "Joshua", "Ryan", "Noah", "Liam", "Ethan", "Lucas", "Henry", "Jack", "Oliver"],
+  "apellidos": ["Smith", "Johnson", "Williams", "Brown", "Jones", "Miller", "Davis", "Wilson", "Anderson", "Taylor", "Thomas", "Moore", "Martin", "Jackson", "Thompson", "White", "Harris", "Clark", "Lewis", "Walker", "Hall", "Young", "King", "Wright", "Scott", "Green", "Baker", "Adams", "Nelson", "Carter"]
+ }
+}

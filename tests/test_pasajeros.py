@@ -251,3 +251,19 @@ def test_asientos_del_vuelo_y_quien_comenta():
     quejas = [p._quien("mal") for _ in range(400)]
     prom = sum(p.asientos[a] for a in quejas) / len(quejas)
     assert prom < -3
+
+
+def test_pasajeros_con_nombre_segun_el_idioma():
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=5)
+    p.paso({"lat": 6.0, "lon": -75.0, "on_ground": True}, 0.0, "puerta", ctx={"idioma": "es"})
+    assert set(p.nombres) == set(p.asientos) and len(set(p.nombres.values())) == len(p.nombres)
+    hispanos = sum(n.split()[0] in pasajeros.NOMBRES["es"]["nombres"] for n in p.nombres.values())
+    assert hispanos > 0.7 * len(p.nombres)
+    c = p._comentar("despegue", 0.0, grande=True)
+    assert c["nombre"] == p.nombres[c["asiento"]]
+    assert p.resumen()["nombres"] == p.nombres
+    # De carga: nadie
+    q = pasajeros.Pasajeros()
+    q.paso({"lat": 6.0, "lon": -75.0}, 0.0, "puerta", ctx={"estilo": "carga"})
+    assert q.nombres == {}

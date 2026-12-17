@@ -63,3 +63,12 @@ test('mapa de asientos: colores, libres, el que habla y el tocado', () => {
   assert.equal(js('paxHtmlAsientos({ sin_pasajeros: true, asientos: {} })'), '');
   assert.ok(js('paxHtml(__p)').includes('<span class="pax-quien">1A</span>'));
 });
+
+test('nombres: corto en los comentarios y completo al tocar el asiento', () => {
+  assert.equal(js('paxCorto("María José Gómez")'), 'María G.');
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 1, letras: 'ABCDEF', asientos: { '1A': 0 }, nombres: { '1A': 'Laura Ríos' },
+    todos: [{ texto: 'Bien', tono: 'bien', asiento: '1A', nombre: 'Laura Ríos' }] };
+  assert.ok(js('paxHtml(__p)').includes('Laura R. · 1A'));
+  assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('<b>Laura Ríos</b> · 1A'));
+});

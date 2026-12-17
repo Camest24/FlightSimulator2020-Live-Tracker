@@ -82,7 +82,8 @@ function paxHtmlAsientos(p, elegido) {
   if (elegido && p.asientos[elegido] != null) {
     const humor = Math.max(0, Math.min(100, p.humor + p.asientos[elegido]));
     const car = p.asientos[elegido];
-    info = '<b>' + paxEsc(elegido) + '</b> · ' + paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
+    const nom = p.nombres && p.nombres[elegido];
+    info = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>') + ' · ' + paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
       + (ultimo[elegido] ? ' · «' + paxEsc(ultimo[elegido].texto) + '»' : ' · no ha dicho nada');
   }
   return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + '</div></div>';
@@ -90,6 +91,13 @@ function paxHtmlAsientos(p, elegido) {
 // Mismos cortes que server/pasajeros.py (ESTADOS)
 function paxEstadoDe(h) {
   return h < 20 ? 'Furioso' : h < 40 ? 'Molesto' : h < 55 ? 'Inquieto' : h < 70 ? 'Tranquilo' : h < 85 ? 'Contento' : 'Encantado';
+}
+
+// "María Gómez" -> "María G."
+function paxCorto(nombre) {
+  if (!nombre) return '';
+  const partes = String(nombre).split(' ');
+  return partes.length > 1 ? partes[0] + ' ' + partes[partes.length - 1].charAt(0) + '.' : nombre;
 }
 
 function paxEstrellas(n) {
@@ -141,7 +149,8 @@ function paxHtml(p) {
   if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
   coms.forEach(c => {
     h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
-      + (c.asiento ? '<span class="pax-quien">' + paxEsc(c.asiento) + '</span>' : '') + '«' + paxEsc(c.texto) + '»</div>';
+      + (c.asiento ? '<span class="pax-quien">' + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
+      + '«' + paxEsc(c.texto) + '»</div>';
   });
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
@@ -170,7 +179,7 @@ function paxPedir() {
     } else {
       if (p.ultimo_comentario < paxUltimoCom) { p.todos = p.comentarios; }   // reinició el server
       else p.todos = previos.concat(p.comentarios).slice(-20);
-      p.comentarios.forEach(c => { aeroAviso(c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros', '«' + c.texto + '»', 6000); aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto); });
+      p.comentarios.forEach(c => { aeroAviso(c.nombre ? paxCorto(c.nombre) + ' · ' + c.asiento : c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros', '«' + c.texto + '»', 6000); aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto); });
     }
     paxUltimoCom = p.ultimo_comentario;
     if (p.resena) {

@@ -27,6 +27,9 @@ import random
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
     FRASES = json.load(_f)
+with open(os.path.join(os.path.dirname(__file__), "datos", "nombres.json"), encoding="utf-8") as _f:
+    NOMBRES = json.load(_f)
+MEZCLA_NOMBRES = 0.15        # parte de los pasajeros con nombres del otro idioma
 
 MODOS = {"chill": 0.5, "estandar": 1.0, "exigente": 1.5}
 NOMBRE_MODO = {"auto": "Auto", "chill": "Chill", "estandar": "Estándar", "exigente": "Exigente"}
@@ -100,6 +103,7 @@ class Pasajeros:
     def reiniciar(self, semilla=None):
         self._rng = random.Random(semilla)
         self.asientos = self._llenar()   # {"14C": carácter}
+        self.nombres = {}                # {"14C": "María Gómez"}; se ponen al saber el idioma
         self.vuelo_n = getattr(self, "vuelo_n", 0) + 1   # la página rearma el mapa al cambiar
         self.humor = HUMOR_BASE
         self.humor_suma, self.humor_n = 0.0, 0   # para el promedio del vuelo
@@ -130,6 +134,21 @@ class Pasajeros:
         todos = ["%d%s" % (f, l) for f in range(1, FILAS + 1) for l in LETRAS]
         n = int(len(todos) * rng.uniform(*OCUPACION))
         return {a: rng.randint(-CARACTER, CARACTER) for a in sorted(rng.sample(todos, n), key=todos.index)}
+
+    def _bautizar(self, idioma):
+        """Nombre para cada pasajero (Fase 5), según el idioma de la aerolínea. Con la misma
+        semilla, los mismos nombres; nunca dos iguales en un vuelo."""
+        rng = random.Random(self._rng.random())
+        otro = "en" if idioma == "es" else "es"
+        usados = set()
+        for a in self.asientos:
+            lista = NOMBRES[otro if rng.random() < MEZCLA_NOMBRES else idioma]
+            for _ in range(20):
+                n = "%s %s" % (rng.choice(lista["nombres"]), rng.choice(lista["apellidos"]))
+                if n not in usados:
+                    break
+            usados.add(n)
+            self.nombres[a] = n
 
     def _quien(self, tono):
         """Qué asiento lo dice: las quejas, más los nerviosos; lo bueno, más los tranquilos."""
@@ -197,6 +216,7 @@ class Pasajeros:
         tono = "bien" if clave in FRASES.get("_buenas", []) else "mal"
         c = {"id": self.ultimo_id, "clave": clave, "texto": frases[n % len(frases)],
              "tono": tono, "t": t, "asiento": self._quien(tono)}
+        c["nombre"] = self.nombres.get(c["asiento"])
         self.comentarios.append(c)
         del self.comentarios[:-20]
         self.ult_comentario_t = t
@@ -212,6 +232,8 @@ class Pasajeros:
         self.categoria = ctx.get("categoria") or self.categoria
         self.sin_pasajeros = ctx.get("estilo") == "carga"
         self.idioma = ctx.get("idioma") or "es"
+        if not self.nombres and not self.sin_pasajeros:
+            self._bautizar(self.idioma if self.idioma in NOMBRES else "es")
         nuevos = []
         if _num(muestra.get("lat")) is None or muestra.get("pausado"):
             return nuevos
@@ -366,6 +388,6 @@ class Pasajeros:
                 "comentarios": [c for c in self.comentarios if c["id"] > desde],
                 "ultimo_comentario": self.ultimo_id,
                 # Mapa de asientos: ~2 KB, va siempre (la página lo pide cada 2,5 s en la LAN)
-                "vuelo_n": self.vuelo_n, "asientos": self.asientos,
+                "vuelo_n": self.vuelo_n, "asientos": self.asientos, "nombres": self.nombres,
                 "filas": FILAS, "letras": LETRAS,
                 "resena": self.resena}
