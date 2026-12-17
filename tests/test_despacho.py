@@ -316,6 +316,11 @@ def test_archivar_un_vuelo_avanza_el_despacho(mi_flota, nav_colombia, reloj):
     entrada = flight_store.read_history()[-1]
     assert entrada["despacho"]["vuelo"] == t["vuelo"]
     assert despacho.cargar()["posicion"] == t["destino"]
+    # Y queda en la hoja de servicio (Etapa D), con el tipo de avión del viaje
+    from server import servicio
+    hoja = servicio.hoja(flight_store.read_history())
+    assert hoja["totales"]["vuelos"] == 1 and hoja["ultimos"][0]["vuelo"] == t["vuelo"]
+    assert entrada["despacho"]["tipo"] and hoja["aviones"][0]["tipo"] == entrada["despacho"]["tipo"]
     assert os.path.dirname(despacho.ESTADO_FILE) != os.path.join(os.getcwd(), "data")
 
 

@@ -394,6 +394,7 @@ def al_archivar(est, vuelo):
         retraso = _dif_reloj_min(llegada, t["sta"])
         a_tiempo = retraso <= MARGEN_A_TIEMPO_MIN
     info = {"aerolinea": v["aerolinea"], "aerolinea_nombre": v["aerolinea_nombre"],
+            "tipo": v.get("tipo"),   # para las horas por avión de la hoja de servicio
             "vuelo": t["vuelo"], "tramo": "%d/%d" % (i + 1, len(v["tramos"])),
             "a_tiempo": a_tiempo, "retraso_min": retraso, "desviado": not llego}
     t["estado"] = "hecho" if llego else "desviado"

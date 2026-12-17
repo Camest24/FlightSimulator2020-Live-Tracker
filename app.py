@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, despacho, flota
+from server import cabina, despacho, flota, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1312,6 +1312,12 @@ def api_despacho_flota():
         return jsonify({"ok": False, "motivo": "No reconocí ninguna librea de aerolínea."})
     flota.escribir(despacho.FLOTA_FILE, entradas)
     return _despacho_respuesta(generada=len(entradas), libreas=n)
+
+
+@app.route("/api/servicio")
+def api_servicio():
+    """Hoja de servicio (server/servicio.py): lo volado para las aerolíneas del despacho."""
+    return jsonify(servicio.hoja(read_history()))
 
 
 @app.route("/api/cabina")
