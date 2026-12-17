@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, despacho, flota, perfiles, servicio, simbrief
+from server import cabina, carrera, despacho, flota, perfiles, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1256,11 +1256,10 @@ def _despacho_respuesta(est=None, **extra):
     return jsonify(dict({
         "ok": True,
         "perfil": {"id": p["id"], "nombre": p["nombre"], "aerolinea": p.get("aerolinea"),
-                   "aerolinea_nombre": p.get("aerolinea_nombre")},
+                   "aerolinea_nombre": p.get("aerolinea_nombre"), "con_foto": bool(perfiles.ruta_avatar(p))},
         "flota": {"existe": existe, "errores": errores[:20], "aerolineas": aerolineas},
         "estado": est,
         "posicion_detectada": cerca["icao"] if cerca else None,
-        "simbrief_usuario": simbrief.usuario_guardado(),
         "hora_sim": hora,
     }, **extra))
 
@@ -1306,43 +1305,6 @@ def api_despacho_asignar():
         despacho.guardar(est)
         perfiles.guardar(datos_pf)
     return _despacho_respuesta(est)
-
-
-@app.route("/api/simbrief", methods=["POST"])
-def api_simbrief():
-    """Trae el último plan de SimBrief (Fase 5) y lo deja como viaje de un tramo. La
-    aerolínea: la del piloto si ya trabaja para una; si no, la elegida en el formulario."""
-    datos = request.get_json(silent=True) or {}
-    usuario = (datos.get("usuario") or "").strip()
-    try:
-        plan = simbrief.convertir(simbrief.pedir(usuario))     # fuera de los locks: tarda
-    except simbrief.SimbriefError as e:
-        return jsonify({"ok": False, "motivo": str(e)})
-    simbrief.guardar_usuario(usuario)
-    with lock:
-        hora = state.get("local_time")
-    indice = despacho.indice_nav(NAV["airports"])
-    hoy = time.strftime("%Y-%m-%d")
-    with perfiles.lock_perfiles, despacho.lock_despacho:
-        datos_pf = _perfiles_cargados()
-        slug = perfiles.activo(datos_pf).get("aerolinea") or (datos.get("aerolinea") or "").strip()
-        if not slug:
-            return jsonify({"ok": False, "motivo": "Elige la aerolínea para la que vas a volar."})
-        resumen, _, _ = despacho.flota_actual()
-        nombre = (resumen.get(slug) or {}).get("nombre")
-        try:
-            datos_pf = perfiles.contratar_si_libre(datos_pf, slug, nombre or flota.nombre_aerolinea(slug), hoy)
-            viaje = despacho.viaje_desde_plan(slug, plan, hora_sim=hora, nombre=nombre,
-                                              buscar_ap=lambda i: despacho.aeropuerto(i, indice))
-            est = despacho.poner_viaje(despacho.cargar(), viaje, hoy)
-        except (perfiles.PerfilError, despacho.DespachoError) as e:
-            return jsonify({"ok": False, "motivo": str(e)})
-        despacho.guardar(est)
-        perfiles.guardar(datos_pf)
-    t = viaje["tramos"][0]
-    return _despacho_respuesta(est, simbrief={
-        "destino": t["destino"], "lat": t["destino_lat"], "lon": t["destino_lon"],
-        "waypoints": plan["waypoints"], "crucero_ft": plan["crucero_ft"], "ruta": plan["ruta"]})
 
 
 @app.route("/api/despacho/cancelar", methods=["POST"])

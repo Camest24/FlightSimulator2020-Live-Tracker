@@ -563,7 +563,7 @@ PANEL_JS = r"""
     + '<div class="prb-t">Tutorial</div><div class="prb-g">'
     + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'
     + '<div class="prb-msg" id="prb-msg"></div></div>';
-  panel.querySelector('.aero-card').appendChild(d);
+  (panel.querySelector('.aero-contenido') || panel.querySelector('.aero-card')).appendChild(d);
   d.querySelector('[data-a=auto]').classList.add('prb-go');
   const msg = t => { document.getElementById('prb-msg').textContent = t || ''; };
   d.addEventListener('click', e => {

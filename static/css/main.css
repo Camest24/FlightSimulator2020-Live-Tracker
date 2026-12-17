@@ -197,16 +197,7 @@
   #aero-aviso small{ display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; opacity:.65; margin-bottom:2px; }
   #aero-modal{ position:absolute; inset:0; z-index:2100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); }
   #aero-modal.hidden{ display:none; }
-  .aero-card{ width:min(94vw,560px); }
-  .aero-panel{ overflow-y:auto; min-height:0; }
-  .aero-panel.hidden{ display:none; }
-  #aero-tabs{ flex-wrap:wrap; }
-  .cab-sw{ display:flex; align-items:center; gap:14px; padding:6px 2px 12px; }
-  .cab-sw b{ display:block; font-size:15px; }
-  .cab-sw span{ display:block; font-size:12.5px; opacity:.7; margin-top:2px; }
-  .cab-oir{ display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
-  .cab-oir button{ border:none; border-radius:10px; padding:8px 11px; font-size:13px; color:var(--text); background:rgba(255,255,255,0.08); cursor:pointer; touch-action:manipulation; }
-  .cab-oir button:active{ background:rgba(255,255,255,0.18); }
+  /* Panel del modo aerolínea: ver "PANEL DEL MODO AEROLÍNEA" al final del archivo */
   .desp-card{ width:min(94vw,600px); max-height:86vh; }
   #desp-body{ overflow-y:auto; margin-right:-6px; padding-right:6px; }
   .dsp-viaje{ border-radius:16px; background:rgba(255,255,255,0.06); padding:12px 14px; margin-bottom:14px; }
@@ -970,6 +961,112 @@
 .pax-carga b{ font-size:17px; }
 .pax-carga span{ color:var(--text-dim); font-size:13px; }
 
-/* SimBrief en la pestaña Viaje (Fase 5) */
-.dsp-simbrief{ display:flex; gap:8px; margin:10px 0; }
-.dsp-simbrief input{ flex:1; height:44px; border-radius:12px; border:1px solid var(--row-border); background:rgba(0,0,0,0.25); color:inherit; font:inherit; padding:0 12px; }
+
+
+/* ===========================================================================
+   PANEL DEL MODO AEROLÍNEA (rehecho el 2026-12-17: ventana grande al centro)
+   Tamaño fijo para que no salte al cambiar de sección; secciones con icono en una
+   columna a la izquierda; cada menú en tarjetas (.aero-sec). La navegación (ámbar)
+   se distingue de las opciones (.seg, control segmentado en gris claro).
+   =========================================================================== */
+.aero-card{ width:min(94vw,880px); height:min(88vh,660px); max-height:none; padding:0; overflow:hidden; }
+.aero-head{ display:flex; align-items:center; gap:14px; padding:12px 12px 12px 22px; border-bottom:1px solid var(--row-border); flex:none; }
+.aero-titulo{ font:600 17px/1.2 'Archivo',sans-serif; letter-spacing:-0.2px; }
+#aero-piloto{ flex:1; display:flex; justify-content:flex-end; min-width:0; }
+#aero-close{ flex:none; width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+  cursor:pointer; color:var(--text-dim); font-size:16px; background:rgba(255,255,255,0.06); }
+.aero-quien{ display:flex; align-items:center; gap:10px; padding:4px 14px 4px 4px; border-radius:22px; background:rgba(255,255,255,0.06); min-width:0; }
+.aero-cara{ width:34px; height:34px; border-radius:50%; overflow:hidden; flex:none; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(160deg,#64748b,#334155); font-weight:600; font-size:15px; }
+.aero-cara img{ width:100%; height:100%; object-fit:cover; }
+.aero-quien b{ display:block; font-size:14px; line-height:1.15; }
+.aero-quien small{ display:block; font-size:11.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.aero-cuerpo{ flex:1; min-height:0; display:flex; }
+#aero-tabs{ flex:0 0 190px; flex-direction:column; gap:3px; margin:0; padding:14px 10px; border-right:1px solid var(--row-border); overflow-y:auto; }
+#aero-tabs .hist-tab{ display:flex; align-items:center; gap:11px; height:46px; padding:0 12px; flex:none; background:none;
+  color:var(--text-dim); font-size:14.5px; font-weight:600; text-align:left; border-radius:12px; position:relative; touch-action:manipulation; }
+#aero-tabs .hist-tab svg{ width:21px; height:21px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#aero-tabs .hist-tab:active{ background:rgba(255,255,255,0.06); }
+#aero-tabs .hist-tab.on{ background:rgba(251,191,36,0.14); color:var(--amber); }
+#aero-tabs .hist-tab.on::before{ content:''; position:absolute; left:-10px; top:11px; bottom:11px; width:3px; border-radius:0 3px 3px 0; background:var(--amber); }
+#aero-tabs .hist-tab[data-p="prueba"]{ margin-top:auto; border:1px dashed rgba(255,255,255,0.16); }
+.aero-contenido{ flex:1; min-width:0; display:flex; flex-direction:column; }
+#aero-modal .aero-panel{ flex:1; min-height:0; overflow-y:auto; margin:0; padding:18px 22px 24px; }
+#aero-modal .aero-panel.hidden{ display:none; }
+
+/* Tarjetas de sección */
+.aero-sec{ background:rgba(255,255,255,0.045); border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:14px 16px; margin-bottom:14px; }
+.aero-sec-t{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; font-size:11.5px; font-weight:700;
+  letter-spacing:.07em; text-transform:uppercase; color:var(--text-dim); margin-bottom:12px; }
+.aero-sec-t em{ font-style:normal; text-transform:none; letter-spacing:0; font-weight:500; }
+.aero-sec > .dsp-nota:last-child{ margin-bottom:0; }
+#aero-modal .hn-titulo{ font-size:11.5px; letter-spacing:.07em; text-transform:uppercase; margin:18px 0 8px; }
+.aero-2col{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.aero-2col > .aero-sec{ margin-bottom:14px; }
+
+/* Opciones: control segmentado */
+.dsp-tiempo{ display:grid; grid-template-columns:76px 1fr; align-items:center; gap:10px; margin:12px 0 0; }
+.dsp-tiempo > span{ margin:0; font-size:12.5px; }
+.seg{ display:flex; gap:2px; padding:3px; border-radius:12px; background:rgba(0,0,0,0.28); }
+.seg .dsp-chip{ flex:1; height:36px; padding:0 8px; border-radius:9px; background:none; white-space:nowrap; }
+.seg .dsp-chip.on{ background:rgba(255,255,255,0.9); color:#0f172a; box-shadow:0 1px 3px rgba(0,0,0,0.3); }
+
+/* Interruptor (anuncios, pines) */
+.cab-toggle{ flex:none; width:52px; height:31px; border-radius:16px; border:none; padding:0; background:rgba(120,130,145,0.45);
+  position:relative; cursor:pointer; transition:background .2s; touch-action:manipulation; }
+.cab-toggle i{ position:absolute; top:3px; left:3px; width:25px; height:25px; border-radius:50%; background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
+.cab-toggle.on{ background:#34c759; }
+.cab-toggle.on i{ transform:translateX(21px); }
+.cab-sw{ display:flex; align-items:center; gap:16px; }
+.cab-sw > div{ flex:1; min-width:0; }
+.cab-sw b{ display:block; font-size:15px; }
+.cab-sw span{ display:block; font-size:12.5px; color:var(--text-dim); margin-top:3px; line-height:1.4; }
+.cab-principal{ padding:16px 18px; }
+
+/* Anuncios: botones agrupados por momento del vuelo */
+.cab-oir{ display:flex; flex-direction:column; gap:12px; }
+.cab-grupo{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.cab-grupo small{ flex:0 0 100%; font-size:12px; color:var(--text-dim); }
+.cab-oir button{ border:none; border-radius:10px; height:38px; padding:0 13px; font:600 13px inherit; font-family:inherit; color:var(--text);
+  background:rgba(255,255,255,0.08); cursor:pointer; touch-action:manipulation; }
+.cab-oir button::before{ content:'▶'; font-size:9px; margin-right:7px; opacity:.55; }
+.cab-oir button:active{ background:rgba(255,255,255,0.18); }
+.cab-audio{ margin-top:12px; font-size:12px; color:var(--text-dim); }
+.cab-audio summary{ cursor:pointer; color:#7dd3fc; }
+.cab-audio p{ margin:8px 0 0; line-height:1.45; }
+.cab-audio code{ font-family:var(--mono); font-size:11.5px; color:var(--text); }
+
+/* Viaje */
+#aero-modal .dsp-viaje{ background:rgba(255,255,255,0.045); border:1px solid rgba(255,255,255,0.07); padding:14px 16px; }
+.dsp-form{ align-items:flex-end; }
+.dsp-asignar{ margin-top:16px; }
+.dsp-nota.car-quien{ margin:10px 0 0; }
+
+/* Pasajeros */
+.pax-cifra{ display:flex; flex-direction:column; justify-content:space-between; }
+.pax-cifra b{ font:600 30px/1.1 'Archivo',sans-serif; letter-spacing:-0.5px; }
+.pax-cifra small{ font-size:12.5px; color:var(--text-dim); }
+#aero-modal .pax-humor i{ margin-top:12px; }
+#aero-modal .pax-carga{ background:none; padding:0; margin:0 0 10px; }
+#aero-modal .pax-puntaje{ padding:14px 16px; }
+.pax-mapa{ margin-top:0; }
+.pax-com{ margin:6px 0 0; }
+.pax-pines{ margin-top:14px; padding-top:14px; border-top:1px solid var(--row-border); }
+
+/* Hoja de servicio y carrera */
+#aero-modal .hn-grid{ grid-template-columns:repeat(3,1fr); }
+.aero-vacio{ text-align:center; padding:56px 30px; color:var(--text-dim); font-size:14px; line-height:1.5; }
+.aero-vacio svg{ width:44px; height:44px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; opacity:.6; margin-bottom:10px; }
+.aero-vacio b{ display:block; color:var(--text); font-size:16px; margin-bottom:4px; }
+.car-yo{ display:flex; align-items:center; gap:16px; flex-wrap:nowrap; background:rgba(255,255,255,0.045); border:1px solid rgba(255,255,255,0.07); padding:16px 18px; margin-bottom:14px; }
+.car-yo .aero-cara{ width:64px; height:64px; font-size:26px; }
+.car-yo-txt{ flex:1; min-width:0; }
+.car-nombre{ font:600 22px/1.15 'Archivo',sans-serif; }
+.car-emp{ margin-top:4px; }
+.car-nivel{ display:inline-block; margin-top:8px; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:10px; background:rgba(251,191,36,0.16); color:var(--amber); }
+.car-renunciar{ height:38px; font-size:13px; flex:none; }
+.car-oferta{ margin:0 0 14px; }
+.aero-sec .dsp-fila:last-child, .aero-sec .car-rep:last-child{ border-bottom:none; }
+.aero-sec .car-mas{ margin-top:12px; }
+.car-req-tit{ margin-bottom:6px; }

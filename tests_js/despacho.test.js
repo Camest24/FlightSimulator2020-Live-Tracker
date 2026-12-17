@@ -75,7 +75,3 @@ test('formulario: chips de vuelos nacionales / internacionales', () => {
   assert.ok(h.includes('data-alc="nacional"') && h.includes('data-alc="internacional"') && h.includes('class="dsp-chip on" data-acc="alcance" data-alc=""'));
 });
 
-test('formulario: SimBrief con el usuario guardado', () => {
-  const h = js(`dspHtmlForm({ estado: {}, simbrief_usuario: 'camilo', flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
-  assert.ok(h.includes('id="dsp-sb"') && h.includes('value="camilo"') && h.includes('data-acc="simbrief"'));
-});

@@ -125,7 +125,7 @@ def contexto(estado_sim, est_despacho=None):
         ctx.update(slug=v.get("aerolinea"), aerolinea=v.get("aerolinea_nombre"),
                    vuelo=t.get("vuelo"), origen=t.get("origen_nombre"),
                    destino=t.get("destino_nombre"), llegada=hora_txt(t.get("sta")),
-                   sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"), pax=t.get("pax"))
+                   sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"))
         if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
             ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
     else:

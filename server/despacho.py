@@ -361,46 +361,6 @@ def viaje_activo(est):
     return bool(v) and est.get("tramo", 0) < len(v["tramos"])
 
 
-def viaje_desde_plan(slug, plan, hora_sim=None, buscar_ap=aeropuerto, nombre=None):
-    """Viaje de un tramo a partir de un plan de SimBrief (server/simbrief.convertir)."""
-    a, b = buscar_ap(plan["origen"]), buscar_ap(plan["destino"])
-    if not a or not b:
-        raise DespachoError("No conozco el aeropuerto %s." % (plan["origen"] if not a else plan["destino"]))
-    dist = plan.get("dist_nm") or distancia_nm(a, b)
-    tipo = plan.get("tipo")
-    blq = plan.get("bloque_min") or (bloque_min(dist, tipo) if tipo in TIPOS else round(dist / 7.0 + 25))
-    hora = None if hora_sim is None else _redondear5(hora_sim + 45 * 60)
-    codigo = AEROLINEAS.get(slug, {}).get("codigo") or slug[:2].upper()
-    tramo = {
-        "vuelo": plan.get("vuelo") or "%s %d" % (codigo, 100),
-        "origen": plan["origen"], "destino": plan["destino"],
-        "origen_nombre": a.get("ciudad") or a.get("nombre"), "destino_nombre": b.get("ciudad") or b.get("nombre"),
-        "destino_lat": b["lat"], "destino_lon": b["lon"],
-        "dist_nm": round(dist), "bloque_min": blq,
-        "std": hora, "sta": None if hora is None else (hora + blq * 60) % 86400,
-        "estado": "pendiente",
-    }
-    if plan.get("pax") is not None:
-        tramo["pax"] = plan["pax"]
-    return {"aerolinea": slug, "aerolinea_nombre": nombre_aerolinea(slug, nombre),
-            "tipo": tipo, "tipo_nombre": plan.get("tipo_nombre") or tipo or "", "librea": "",
-            "semilla": None, "tramos": [tramo], "sin_red": slug not in REDES, "simbrief": True}
-
-
-def poner_viaje(est, viaje, hoy):
-    """Deja `viaje` como el del día (mismas reglas de cambios que asignar)."""
-    est = dict(est)
-    if est.get("dia") != hoy:
-        est["dia"], est["cambios_usados"] = hoy, 0
-    if viaje_activo(est):
-        if est.get("cambios_usados", 0) >= est.get("limite_cambios", LIMITE_CAMBIOS):
-            raise DespachoError("Ya usaste el cambio de hoy: termina el viaje que tienes "
-                                "(o cancélalo).")
-        est["cambios_usados"] = est.get("cambios_usados", 0) + 1
-    est.update(aerolinea=viaje["aerolinea"], posicion=viaje["tramos"][0]["origen"], viaje=viaje, tramo=0)
-    return est
-
-
 def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=None,
             buscar_ap=aeropuerto, respaldo=None, alcance=None):
     """Pide un viaje nuevo. Si hay uno a medias, cuenta como "cambio" (LIMITE_CAMBIOS por

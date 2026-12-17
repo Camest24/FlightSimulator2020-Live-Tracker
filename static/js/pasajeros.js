@@ -141,11 +141,11 @@ function paxHtmlDilema(d) {
 // Vuelo de carga (Fase 5): el manifiesto del tramo y cómo va llegando
 function paxHtmlCarga(p) {
   const c = p.carga;
-  if (!c) return '<div class="hist-empty">Vuelo de carga: no hay pasajeros a bordo.</div>';
+  if (!c) return '<div class="aero-sec-t">Carga a bordo</div><div class="pax-vacio">Vuelo de carga: no hay pasajeros a bordo.</div>';
   const t = (c.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 });
   const flags = [c.fragil ? 'frágil: cuidado con los golpes' : '', c.perecedero ? 'perecedera: no llegues tarde' : ''].filter(Boolean);
   const color = p.puntaje >= 95 ? '#4ade80' : p.puntaje >= 80 ? '#a3e635' : p.puntaje >= 60 ? '#fbbf24' : '#ef4444';
-  return '<div class="pax-carga"><small>Manifiesto de carga</small><b>' + paxEsc(c.nombre) + '</b><span>' + t + ' t'
+  return '<div class="aero-sec-t">Carga a bordo</div><div class="pax-carga"><b>' + paxEsc(c.nombre) + '</b><span>' + t + ' t'
     + (flags.length ? ' · ' + paxEsc(flags.join(' · ')) : '') + '</span></div>'
     + '<div class="pax-fila"><span>Estado de la carga</span><b style="color:' + color + '">' + paxEsc(p.estado_carga || '—') + '</b></div>';
 }
@@ -154,32 +154,38 @@ function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
   let h = paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
+  // Arriba, lado a lado: cómo van (o la carga) y el puntaje del vuelo
+  h += '<div class="aero-2col">';
   if (p.sin_pasajeros) {
-    h += paxHtmlCarga(p);
+    h += '<div class="aero-sec">' + paxHtmlCarga(p) + '</div>';
   } else {
-    h += '<div class="pax-humor"><div class="pax-fila"><span>Pasajeros</span><b style="color:' + paxColor(p.humor) + '">'
+    h += '<div class="aero-sec pax-humor"><div class="aero-sec-t">Ánimo a bordo</div><div class="pax-cifra"><b style="color:' + paxColor(p.humor) + '">'
       + paxEsc(p.estado) + (p.nervios ? ' · nerviosos' : '') + '</b></div>'
       + '<i><em style="width:' + Math.max(3, p.humor) + '%;background:' + paxColor(p.humor) + '"></em></i></div>';
   }
-  h += '<div class="pax-fila pax-puntaje"><span>Puntaje del vuelo</span><b>' + p.puntaje + ' · ' + paxEsc(p.nota) + '</b></div>';
-  h += '<div class="dsp-tiempo pax-modos"><span>Exigencia</span>';
-  PAX_MODOS.forEach(([v, txt]) => {
-    const auto = v === 'auto' && p.modo === 'auto' ? ' (' + (PAX_MODOS.find(m => m[0] === p.modo_efectivo) || [0, ''])[1] + ')' : '';
-    h += '<button class="dsp-chip' + (p.modo === v ? ' on' : '') + '" data-pax-modo="' + v + '">' + txt + auto + '</button>';
-  });
-  h += '</div>';
-  h += paxHtmlAsientos(p, paxAsiento);
+  h += '<div class="aero-sec pax-puntaje"><div class="aero-sec-t">Puntaje del vuelo</div><div class="pax-cifra"><b>'
+    + p.puntaje + ' · ' + paxEsc(p.nota) + '</b><small>Sale de cómo vuelas: suavidad, horario y procedimientos</small></div></div></div>';
+  if (!p.sin_pasajeros && p.asientos) {
+    h += '<div class="aero-sec"><div class="aero-sec-t">Cabina<em>A320 · 30 filas</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+  }
   const coms = (p.todos || []).slice().reverse();
-  h += '<div class="hn-titulo">Lo que dicen</div>';
+  h += '<div class="aero-sec"><div class="aero-sec-t">Lo que dicen</div>';
   if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
   coms.forEach(c => {
     h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
       + (c.asiento ? '<span class="pax-quien">' + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
       + '«' + paxEsc(c.texto) + '»</div>';
   });
+  h += '</div><div class="aero-sec"><div class="aero-sec-t">Ajustes</div>';
+  h += '<div class="dsp-tiempo pax-modos"><span>Exigencia</span><div class="seg">';
+  PAX_MODOS.forEach(([v, txt]) => {
+    const auto = v === 'auto' && p.modo === 'auto' ? ' (' + (PAX_MODOS.find(m => m[0] === p.modo_efectivo) || [0, ''])[1] + ')' : '';
+    h += '<button class="dsp-chip' + (p.modo === v ? ' on' : '') + '" data-pax-modo="' + v + '">' + txt + auto + '</button>';
+  });
+  h += '</div></div>';
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
-    + '<button class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div>';
+    + '<button class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div></div>';
   return h;
 }
 

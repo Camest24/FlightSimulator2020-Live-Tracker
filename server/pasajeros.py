@@ -250,12 +250,6 @@ class Pasajeros:
         self.sin_pasajeros = ctx.get("estilo") == "carga"
         self.carga = ctx.get("carga") if self.sin_pasajeros else None   # manifiesto del despacho
         self.idioma = ctx.get("idioma") or "es"
-        # Con un plan de SimBrief se sabe cuántos van: se vuelve a llenar la cabina con ese
-        # número, mientras nadie haya dicho nada todavía.
-        pax = ctx.get("pax")
-        if pax is not None and pax != len(self.asientos) and not self.comentarios and not self.sin_pasajeros:
-            self.asientos = self._llenar(int(pax))
-            self.nombres = {}
         if not self.nombres and not self.sin_pasajeros:
             self._bautizar(self.idioma if self.idioma in NOMBRES else "es")
         nuevos = []

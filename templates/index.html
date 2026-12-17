@@ -247,38 +247,55 @@
      (pasajeros.js), Anuncios (cabina.js); con tools/prueba_cabina.py, también "Prueba". -->
 <button id="aero-btn" class="glass" title="Modo aerolínea: viaje, pasajeros, anuncios y hoja de servicio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 21l1.5-1.2 1.5 1.2v-1.8l-1-1V13l7 2.5v-1.8L12.5 9.6V4.5a.5.5 0 0 0-1 0v5.1L4.5 13.7v1.8l7-2.5v5.2l-1 1z"/></svg><i id="pax-punto"></i></button>
 <div id="aero-modal" class="hidden">
+  <!-- Ventana grande al centro, de tamaño fijo (no salta al cambiar de sección): cabecera
+       con el piloto, secciones en una columna a la izquierda y el contenido a la derecha.
+       Las secciones siguen siendo .hist-tab con data-p (aeroPestana en despacho.js y la
+       pestaña Prueba de tools/prueba_cabina.py cuentan con eso). Rehecho el 2026-12-17. -->
   <div class="hist-card glass aero-card">
-    <div class="ed-head"><span>Modo aerolínea</span><span id="aero-close">✕</span></div>
-    <div class="hist-tabs" id="aero-tabs">
-      <button class="hist-tab on" data-acc="pestana" data-p="viaje">Viaje</button>
-      <button class="hist-tab" data-acc="pestana" data-p="pasajeros">Pasajeros</button>
-      <button class="hist-tab" data-acc="pestana" data-p="anuncios">Anuncios</button>
-      <button class="hist-tab" data-acc="pestana" data-p="hoja">Hoja de servicio</button>
-      <button class="hist-tab" data-acc="pestana" data-p="carrera">Carrera</button>
+    <div class="aero-head">
+      <div class="aero-titulo">Modo aerolínea</div>
+      <div id="aero-piloto"></div>
+      <span id="aero-close" title="Cerrar">✕</span>
     </div>
-    <div id="desp-body" class="aero-panel"></div>
-    <!-- Carrera (Etapa F/G): pilotos, empleador e historial de empleos. Lo pinta perfiles.js. -->
-    <div id="aero-p-carrera" class="aero-panel hidden"></div>
-    <div id="pax-body" class="aero-panel hidden"></div>
-    <div id="cab-body" class="aero-panel hidden">
-      <div class="cab-sw">
-        <div><b>Anuncios de cabina</b><span>Campanita y voz de la tripulación y del capitán según la fase del vuelo. Prenderlo también activa el sonido del iPad.</span></div>
-        <button id="btn-anuncios" class="cab-toggle" title="Prender o apagar los anuncios"><i></i></button>
+    <div class="aero-cuerpo">
+      <nav class="hist-tabs" id="aero-tabs">
+        <button class="hist-tab on" data-acc="pestana" data-p="viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z"/><path d="m10.3 13.7 4-4"/></svg><span>Viaje</span></button>
+        <button class="hist-tab" data-acc="pestana" data-p="pasajeros"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-5.8 6.2-5.8s6.2 2.3 6.2 5.8"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4M17.8 14.6c2 .7 3.4 2.6 3.4 5.4"/></svg><span>Pasajeros</span></button>
+        <button class="hist-tab" data-acc="pestana" data-p="anuncios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10v4h3l7 5V5l-7 5z"/><path d="M17 8.6a5 5 0 0 1 0 6.8M19.6 6.2a8.5 8.5 0 0 1 0 11.6"/></svg><span>Anuncios</span></button>
+        <button class="hist-tab" data-acc="pestana" data-p="hoja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></svg><span>Hoja de servicio</span></button>
+        <button class="hist-tab" data-acc="pestana" data-p="carrera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8l-5.3 2.8 1-6-4.4-4.2 6-.9z"/></svg><span>Carrera</span></button>
+      </nav>
+      <div class="aero-contenido">
+        <div id="desp-body" class="aero-panel"></div>
+        <!-- Carrera (Etapa F/G): pilotos, empleador e historial de empleos. Lo pinta perfiles.js. -->
+        <div id="aero-p-carrera" class="aero-panel hidden"></div>
+        <div id="pax-body" class="aero-panel hidden"></div>
+        <div id="cab-body" class="aero-panel hidden">
+          <div class="aero-sec cab-sw cab-principal">
+            <div><b>Anuncios de cabina</b><span>Campanita y voz de la tripulación y del capitán en cada fase del vuelo. Prenderlo también activa el sonido del iPad.</span></div>
+            <button id="btn-anuncios" class="cab-toggle" title="Prender o apagar los anuncios"><i></i></button>
+          </div>
+          <div class="aero-sec">
+            <div class="aero-sec-t">Escuchar uno ahora</div>
+            <div class="cab-oir">
+              <div class="cab-grupo"><small>En tierra</small>
+                <button data-oir="embarque">Bienvenida</button><button data-oir="seguridad">Seguridad</button>
+                <button data-oir="rodaje_llegada">Bienvenida destino</button><button data-oir="llegada">Despedida</button></div>
+              <div class="cab-grupo"><small>Despegue y crucero</small>
+                <button data-oir="despegue">Despegue</button><button data-oir="cinturones">Cinturones</button>
+                <button data-oir="crucero">Crucero</button><button data-oir="servicio">Servicio a bordo</button>
+                <button data-oir="capitan_vuelo">Capitán en ruta</button><button data-oir="frontera">Frontera</button></div>
+              <div class="cab-grupo"><small>Imprevistos</small>
+                <button data-oir="turbulencia">Turbulencia</button><button data-oir="turbulencia_fin">Fin turbulencia</button>
+                <button data-oir="motor_y_al_aire">Motor y al aire</button></div>
+              <div class="cab-grupo"><small>Llegada</small>
+                <button data-oir="descenso">Descenso</button><button data-oir="aproximacion">Aproximación</button></div>
+            </div>
+          </div>
+          <!-- Aerolínea e idioma a mano, por si la detección falla (cabHtmlManual en cabina.js) -->
+          <div id="cab-manual" class="aero-sec"></div>
+        </div>
       </div>
-      <!-- Aerolínea e idioma a mano, por si la detección falla (cabHtmlManual en cabina.js) -->
-      <div id="cab-manual"></div>
-      <div class="hn-titulo">Escuchar uno ahora</div>
-      <div class="cab-oir">
-        <button data-oir="embarque">Bienvenida</button><button data-oir="seguridad">Seguridad</button>
-        <button data-oir="despegue">Despegue</button><button data-oir="cinturones">Cinturones</button>
-        <button data-oir="crucero">Crucero</button><button data-oir="servicio">Servicio a bordo</button>
-        <button data-oir="capitan_vuelo">Capitán en ruta</button><button data-oir="turbulencia">Turbulencia</button>
-        <button data-oir="turbulencia_fin">Fin turbulencia</button><button data-oir="frontera">Frontera</button>
-        <button data-oir="descenso">Descenso</button><button data-oir="aproximacion">Aproximación</button>
-        <button data-oir="motor_y_al_aire">Motor y al aire</button><button data-oir="rodaje_llegada">Bienvenida destino</button>
-        <button data-oir="llegada">Despedida</button>
-      </div>
-      <div class="dsp-nota">Usan la aerolínea y el destino del viaje del despacho (sin viaje, la aerolínea del avión cargado).</div>
     </div>
   </div>
 </div>

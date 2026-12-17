@@ -91,27 +91,32 @@ function carHtml(d, armado, editando, creando) {
   if (!d) return '<div class="hist-empty">Cargando…</div>';
   const p = (d.perfiles || []).find(x => x.id === d.activo) || (d.perfiles || [])[0];
   if (!p) return '<div class="hist-empty">No hay pilotos.</div>';
-  let h = '<div class="car-yo"><div class="car-nombre">' + perfEsc(p.nombre) + '</div>';
+  // Arriba, el piloto: foto, nombre, empleador y nivel; Renunciar a un lado
+  const cara = p.con_foto ? '<img src="/api/perfiles/avatar/' + encodeURIComponent(p.id) + '" alt="">'
+    : perfEsc((p.nombre || '?').trim().charAt(0).toUpperCase());
+  let h = '<div class="car-yo"><div class="aero-cara">' + cara + '</div><div class="car-yo-txt"><div class="car-nombre">' + perfEsc(p.nombre) + '</div>';
   if (p.aerolinea) {
     const emp = (p.empleos || []).filter(e => !e.hasta).pop();
     h += '<div class="car-emp">Piloto de <b>' + perfEsc(p.aerolinea_nombre || p.aerolinea) + '</b>'
       + (emp ? ' desde el ' + perfEsc(carFecha(emp.desde)) : '') + '</div>'
+      + (d.carrera && d.carrera.nivel ? '<span class="car-nivel">Nivel ' + perfEsc(d.carrera.nivel) + '</span>' : '') + '</div>'
       + '<button class="dsp-btn car-renunciar" data-car="renunciar">'
       + (armado === 'renunciar' ? 'Toca otra vez para renunciar' : 'Renunciar') + '</button>';
   } else {
-    h += '<div class="car-emp">Sin aerolínea. El primer viaje que pidas en <b>Viaje</b> te deja contratado.</div>';
+    h += '<div class="car-emp">Sin aerolínea. El primer viaje que pidas en <b>Viaje</b> te deja contratado.</div></div>';
   }
   h += '</div>';
   h += carHtmlCarrera(d.carrera, p, armado) + carHtmlReputacion(d.carrera);
   const viejos = (p.empleos || []).filter(e => e.hasta);
   if (viejos.length) {
-    h += '<div class="hn-titulo">Empleos anteriores</div>';
+    h += '<div class="aero-sec"><div class="aero-sec-t">Empleos anteriores</div>';
     viejos.slice().reverse().forEach(e => {
       h += '<div class="dsp-fila"><b>' + perfEsc(e.nombre || e.aerolinea) + '</b><span>'
         + perfEsc(carFecha(e.desde)) + ' – ' + perfEsc(carFecha(e.hasta)) + '</span></div>';
     });
+    h += '</div>';
   }
-  h += '<div class="hn-titulo">Pilotos</div>';
+  h += '<div class="aero-sec"><div class="aero-sec-t">Pilotos</div>';
   (d.perfiles || []).forEach(x => {
     const esActivo = x.id === d.activo;
     if (editando === x.id) {
@@ -131,19 +136,19 @@ function carHtml(d, armado, editando, creando) {
     ? '<div class="car-piloto"><input id="car-nuevo" maxlength="30" placeholder="Nombre del piloto" autocomplete="off">'
       + '<button class="dsp-btn dsp-prim" data-car="crear">Crear</button></div>'
     : '<button class="dsp-btn car-mas" data-car="nuevo">+ Agregar piloto</button>';
-  return h;
+  return h + '</div>';
 }
 
 // Reputación con cada aerolínea para la que voló (Fase 5): barrita de 0 a 100
 function carHtmlReputacion(c) {
   if (!c || !c.reputaciones || !c.reputaciones.length) return '';
-  let h = '<div class="hn-titulo">Reputación</div>';
+  let h = '<div class="aero-sec"><div class="aero-sec-t">Reputación</div>';
   c.reputaciones.forEach(r => {
     const color = r.valor >= 70 ? '#4ade80' : r.valor >= 50 ? '#a3e635' : r.valor >= 35 ? '#fbbf24' : '#ef4444';
     h += '<div class="car-rep"><b>' + perfEsc(r.nombre) + '</b><i><em style="width:' + Math.max(3, r.valor) + '%;background:' + color + '"></em></i>'
       + '<span>' + perfEsc(r.palabra) + ' · ' + r.vuelos + ' vuelo' + (r.vuelos === 1 ? '' : 's') + '</span></div>';
   });
-  return h;
+  return h + '</div>';
 }
 
 // Ofertas y requisitos (Etapa G, /api/carrera). armado 'aceptar:<id>': segundo toque.
@@ -160,12 +165,12 @@ function carHtmlCarrera(c, p, armado) {
       + '<button class="dsp-btn" data-car="rechazar:' + perfEsc(o.id) + '">No, gracias</button></div></div>';
   });
   if (!p.aerolinea) return h;
-  h += '<div class="hn-titulo">Tu nivel: ' + perfEsc(c.nivel || '—') + '</div>';
   if (!c.siguiente) {
-    h += '<div class="dsp-nota">Ya estás en el nivel más alto. Igual pueden llegar ofertas de otras aerolíneas grandes de tu flota.</div>';
-    return h;
+    return h + '<div class="aero-sec"><div class="aero-sec-t">Próximo nivel</div><div class="dsp-nota">Ya estás en el nivel más alto. '
+      + 'Igual pueden llegar ofertas de otras aerolíneas grandes de tu flota.</div></div>';
   }
-  h += '<div class="car-req-tit">Para que te llame una aerolínea de <b>' + perfEsc(c.siguiente) + '</b>:</div>';
+  h += '<div class="aero-sec"><div class="aero-sec-t">Próximo nivel<em>' + perfEsc(c.siguiente) + '</em></div>'
+    + '<div class="car-req-tit">Para que te llame una aerolínea de <b>' + perfEsc(c.siguiente) + '</b>:</div>';
   const filas = (c.requisitos || []).concat([{ texto: 'Vuelos con tu aerolínea actual', pide: String(c.en_empresa_pide),
     tiene: c.en_empresa, ok: c.en_empresa >= c.en_empresa_pide }]);
   if (c.reputacion_pide != null) {
@@ -175,7 +180,7 @@ function carHtmlCarrera(c, p, armado) {
     h += '<div class="dsp-fila car-req' + (r.ok ? ' ok' : '') + '"><b>' + (r.ok ? '✓ ' : '· ') + perfEsc(r.texto) + '</b><span>'
       + (r.tiene == null ? '—' : perfEsc(String(r.tiene).replace('.', ','))) + ' / ' + perfEsc(r.pide) + '</span></div>';
   });
-  h += '<div class="dsp-nota">Las ofertas solo llegan de aerolíneas de tu flota, como mucho una por día, y vencen a los pocos días. Se revisan al abrir esta pestaña.</div>';
+  h += '<div class="dsp-nota">Las ofertas solo llegan de aerolíneas de tu flota, como mucho una por día, y vencen a los pocos días. Se revisan al abrir esta pestaña.</div></div>';
   return h;
 }
 

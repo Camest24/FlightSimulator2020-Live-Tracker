@@ -188,19 +188,20 @@ function cabProbar(clave) {
 // ---- Aerolínea e idioma a mano (/api/cabina/manual) ----
 function cabHtmlManual(d) {
   if (!d || !d.opciones) return '';
-  let h = '<div class="hn-titulo">Aerolínea e idioma de los anuncios</div><div class="dsp-form">'
-    + '<label class="dsp-campo"><span>Aerolínea</span><select id="cab-aero">'
+  let h = '<div class="aero-sec-t">Aerolínea e idioma</div><div class="dsp-form">'
+    + '<label class="dsp-campo"><span>Aerolínea de los anuncios</span><select id="cab-aero">'
     + '<option value="">Automática (viaje o librea)</option>';
   d.opciones.forEach(o => {
     h += '<option value="' + dspEsc(o.slug) + '"' + (o.slug === d.aerolinea ? ' selected' : '') + '>' + dspEsc(o.nombre) + '</option>';
   });
-  h += '</select></label></div><div class="dsp-tiempo"><span>Idioma</span>';
+  h += '</select></label></div><div class="dsp-tiempo"><span>Idioma</span><div class="seg">';
   [['', 'Automático'], ['es', 'Español'], ['en', 'English']].forEach(([v, t]) => {
     h += '<button class="dsp-chip' + ((d.idioma || '') === v ? ' on' : '') + '" data-idioma="' + v + '">' + t + '</button>';
   });
-  return h + '</div><div class="dsp-nota">Con un viaje del despacho, la aerolínea es la del viaje. '
-    + 'Si pones tus propias grabaciones en <code>data/audio/&lt;aerolínea&gt;/&lt;anuncio&gt;.mp3</code> '
-    + '(por ejemplo <code>avianca/despegue.mp3</code>), suenan en vez de la voz del iPad.</div>';
+  return h + '</div></div><div class="dsp-nota">Con un viaje del despacho, la aerolínea es la del viaje.</div>'
+    + '<details class="cab-audio"><summary>Usar mis propias grabaciones</summary><p>Pon archivos '
+    + '<code>data/audio/&lt;aerolínea&gt;/&lt;anuncio&gt;.mp3</code> (por ejemplo <code>avianca/despegue.mp3</code>, '
+    + 'y <code>despegue_2.mp3</code> para alternar) y suenan en vez de la voz del iPad.</p></details>';
 }
 
 (function cabEnganchar() {

@@ -114,9 +114,9 @@ function dspHtmlForm(d) {
   const activo = est.viaje && (est.tramo || 0) < est.viaje.tramos.length;
   const posicion = (activo ? est.viaje.tramos[est.tramo].origen : null)
     || d.posicion_detectada || est.posicion || '';
-  let h = (d.perfil ? '<div class="dsp-nota car-quien">' + dspEsc(d.perfil.nombre)
-      + (suya ? ', piloto de ' + dspEsc(d.perfil.aerolinea_nombre || suya) + '. Para cambiar de aerolínea, ve a <b>Carrera</b>.'
-        : ': el primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>' : '')
+  const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
+  const hora = d.hora_sim != null ? '<em>Hora del sim ' + dspHora(d.hora_sim) + '</em>' : '';
+  let h = '<div class="aero-sec"><div class="aero-sec-t">' + (activo ? 'Pedir otro viaje' : 'Nuevo viaje') + hora + '</div>'
     + '<div class="dsp-form">'
     + '<label class="dsp-campo"><span>Aerolínea</span><select id="dsp-aero">';
   let separado = false;
@@ -129,22 +129,23 @@ function dspHtmlForm(d) {
   h += '</select></label>'
     + '<label class="dsp-campo dsp-pos"><span>Estás en' + (d.posicion_detectada ? ' <i>(detectado)</i>' : '') + '</span>'
     + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(posicion) + '"></label>'
-    + '</div><div class="dsp-tiempo"><span>Tiempo</span>';
+    + '</div>';
+  if (d.perfil) {
+    h += '<div class="dsp-nota car-quien">' + (suya
+      ? 'Como piloto de ' + dspEsc(d.perfil.aerolinea_nombre || suya) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
+      : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
+  }
+  h += '<div class="dsp-tiempo"><span>Tiempo</span><div class="seg">';
   [['', 'Sin límite'], ['60', '1 h'], ['120', '2 h'], ['180', '3 h'], ['300', '5 h']].forEach(([v, txt]) => {
     h += '<button class="dsp-chip' + (dspMinutos === v ? ' on' : '') + '" data-acc="min" data-min="' + v + '">' + txt + '</button>';
   });
-  h += '</div><div class="dsp-tiempo"><span>Vuelos</span>';
+  h += '</div></div><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
   [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
     h += '<button class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
   });
-  h += '</div>';
-  // SimBrief (Fase 5): trae tu último plan como viaje de un tramo, con la ruta al mapa
-  h += '<div class="dsp-simbrief"><input id="dsp-sb" placeholder="Usuario de SimBrief" autocomplete="off" autocapitalize="off" value="'
-    + dspEsc(d.simbrief_usuario || '') + '"><button class="dsp-btn dsp-sec" data-acc="simbrief">Traer de SimBrief</button></div>';
-  const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
-  h += '<button class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
+  h += '</div></div><button class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
     + (activo ? 'Pedir otro viaje (te ' + (quedan === 1 ? 'queda 1 cambio' : 'quedan ' + quedan + ' cambios') + ' hoy)' : 'Asignar vuelo')
-    + '</button>';
+    + '</button></div>';
   return h;
 }
 
@@ -152,15 +153,27 @@ function dspHtml(d, error) {
   if (!d) return '<div class="hist-empty">Cargando…</div>';
   const err = error ? '<div class="dsp-error">' + dspEsc(error) + '</div>' : '';
   if (!d.flota.existe || !d.flota.aerolineas.length) {
-    return err + '<div class="dsp-vacio"><p>Para asignarte vuelos, la app necesita saber qué aviones y '
+    return err + '<div class="aero-vacio dsp-vacio">' + AERO_ICONO_AVION + '<b>Primero, tu flota</b><p>Para asignarte vuelos, la app necesita saber qué aviones y '
       + 'aerolíneas tienes. Los busca en tus libreas de MSFS (Community y oficiales) y los guarda '
       + 'en <code>data/flota.txt</code>, que puedes corregir a mano.</p>'
       + '<button class="dsp-btn dsp-prim" data-acc="flota">Buscar mis aviones</button></div>';
   }
-  const hora = d.hora_sim != null ? '<div class="dsp-hora">Hora del sim ' + dspHora(d.hora_sim) + '</div>' : '';
-  return err + dspHtmlViaje(d.estado) + dspHtmlForm(d) + hora
+  return err + dspHtmlViaje(d.estado) + dspHtmlForm(d)
     + (d.flota.errores && d.flota.errores.length
       ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
+}
+
+// Iconos de los estados vacíos (mismo trazo que los de la columna de secciones)
+const AERO_ICONO_AVION = '<svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z"/><path d="m10.3 13.7 4-4"/></svg>';
+const AERO_ICONO_HOJA = '<svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></svg>';
+
+// Cabecera del panel: el piloto activo con su foto (o inicial) y su aerolínea
+function aeroHtmlPiloto(p) {
+  if (!p) return '';
+  const cara = p.con_foto ? '<img src="/api/perfiles/avatar/' + encodeURIComponent(p.id) + '" alt="">'
+    : dspEsc((p.nombre || '?').trim().charAt(0).toUpperCase());
+  return '<div class="aero-quien"><div class="aero-cara">' + cara + '</div><div><b>' + dspEsc(p.nombre) + '</b><small>'
+    + (p.aerolinea ? 'Piloto de ' + dspEsc(p.aerolinea_nombre || p.aerolinea) : 'Sin aerolínea') + '</small></div></div>';
 }
 
 // ---- Hoja de servicio (Etapa D) ----
@@ -174,8 +187,8 @@ function dspHtmlHoja(h) {
   if (!h) return '<div class="hist-empty">Cargando…</div>';
   const t = h.totales;
   if (!t.vuelos) {
-    return '<div class="hist-empty">Todavía no hay vuelos de aerolínea.<br>Pide un viaje en la pestaña '
-      + '<b>Viaje</b> y vuela el primer tramo: al aterrizar y quedarte quieto, queda acá.</div>';
+    return '<div class="aero-vacio">' + AERO_ICONO_HOJA + '<b>Todavía no hay vuelos de aerolínea</b>Pide un viaje en '
+      + '<b style="display:inline;font-size:inherit">Viaje</b> y vuela el primer tramo: al aterrizar y quedarte quieto, queda acá.</div>';
   }
   const r = h.rango;
   const pct = r.siguiente ? Math.max(4, Math.min(100, 100 * (1 - r.faltan_h / (t.horas + r.faltan_h)))) : 100;
@@ -240,6 +253,8 @@ function dspPedir(url, cuerpo, btn) {
     dspCancelarArmado = false;
     if (d.ok) {
       dspDatos = d; dspPintar();
+      const pil = document.getElementById('aero-piloto');
+      if (pil && d.perfil) pil.innerHTML = aeroHtmlPiloto(d.perfil);
       // El botón de la esquina en ámbar mientras hay un viaje asignado
       const ab = document.getElementById('aero-btn');
       if (ab) ab.classList.toggle('on', !!(d.estado && d.estado.viaje));
@@ -304,20 +319,6 @@ function dspAccion(btn) {
     dspAlcance = btn.dataset.alc;
     try { localStorage.setItem('dsp-alcance', dspAlcance); } catch (e) {}
     document.querySelectorAll('#desp-body [data-acc="alcance"]').forEach(b => b.classList.toggle('on', b === btn));
-  } else if (acc === 'simbrief') {
-    const sel = document.getElementById('dsp-aero');
-    const usuario = (document.getElementById('dsp-sb').value || '').trim();
-    dspPedir('/api/simbrief', { usuario, aerolinea: sel ? sel.value : null }, btn).then(d => {
-      if (!d || !d.ok || !d.simbrief) return;
-      const s = d.simbrief;
-      // La ruta del plan al mapa, como "Generar ruta" (flightplan.js); el crucero del plan
-      // es la base del T/C y el T/D
-      if (typeof aplicarRuta === 'function') {
-        aplicarRuta(s.destino, s.lat, s.lon, s.waypoints);
-        if (s.crucero_ft) cruceroPlan = s.crucero_ft;
-      }
-      aeroAviso('SimBrief', 'Plan a ' + s.destino + ' cargado' + (s.waypoints.length ? ' con ' + s.waypoints.length + ' puntos' : ''));
-    });
   } else if (acc === 'asignar') {
     const sel = document.getElementById('dsp-aero');
     dspAerolinea = sel ? sel.value : null;
