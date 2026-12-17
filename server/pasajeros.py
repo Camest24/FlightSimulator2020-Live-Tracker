@@ -22,6 +22,7 @@
 import json
 import math
 import os
+import random
 
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
@@ -49,6 +50,13 @@ ESTADOS = [(20, "Furiosos"), (40, "Molestos"), (55, "Inquietos"), (70, "Tranquil
 
 NOTAS = [(103, "S+"), (95, "S"), (88, "A"), (78, "B"), (65, "C"), (0, "D")]
 T_ESPERA_FPM = 10.0          # s reales que se espera el fpm del toque (la app lo publica al rato)
+# Cabina vista desde arriba (idea del usuario, por ahora solo la de un A320): 30 filas de
+# 3+3. Cada vuelo llena entre OCUPACION de los asientos, y cada pasajero tiene su carácter
+# (cuánto más nervioso o tranquilo que el promedio): su humor es el del grupo más eso. Los
+# comentarios los dice alguien con asiento, y las quejas salen más de los nerviosos.
+FILAS, LETRAS = 30, "ABCDEF"
+OCUPACION = (0.72, 0.96)
+CARACTER = 18                # ± puntos de humor de cada pasajero respecto del grupo
 T_RODAJE_GRACIA = 20.0       # s de sim al empezar un rodaje: el frenado tras aterrizar no cuenta
 
 
@@ -89,7 +97,10 @@ class Pasajeros:
         self.modo = "auto"
         self.reiniciar()
 
-    def reiniciar(self):
+    def reiniciar(self, semilla=None):
+        self._rng = random.Random(semilla)
+        self.asientos = self._llenar()   # {"14C": carácter}
+        self.vuelo_n = getattr(self, "vuelo_n", 0) + 1   # la página rearma el mapa al cambiar
         self.humor = HUMOR_BASE
         self.humor_suma, self.humor_n = 0.0, 0   # para el promedio del vuelo
         self.nervios_hasta = None    # t_sim
@@ -113,6 +124,23 @@ class Pasajeros:
         self.idioma = "es"
         self._rot = {}
         self._ult_clave = {}         # clave -> t real del último comentario de ese tipo
+
+    def _llenar(self):
+        rng = self._rng
+        todos = ["%d%s" % (f, l) for f in range(1, FILAS + 1) for l in LETRAS]
+        n = int(len(todos) * rng.uniform(*OCUPACION))
+        return {a: rng.randint(-CARACTER, CARACTER) for a in sorted(rng.sample(todos, n), key=todos.index)}
+
+    def _quien(self, tono):
+        """Qué asiento lo dice: las quejas, más los nerviosos; lo bueno, más los tranquilos."""
+        if not self.asientos:
+            return None
+        lista = list(self.asientos.items())
+        if tono == "mal":
+            pesos = [CARACTER + 1 - c for _, c in lista]
+        else:
+            pesos = [CARACTER + 1 + c for _, c in lista]
+        return self._rng.choices([a for a, _ in lista], weights=pesos)[0]
 
     # -- configuración --
     def modo_efectivo(self):
@@ -166,8 +194,9 @@ class Pasajeros:
         n = self._rot.get(clave, 0)
         self._rot[clave] = n + 1
         self.ultimo_id += 1
+        tono = "bien" if clave in FRASES.get("_buenas", []) else "mal"
         c = {"id": self.ultimo_id, "clave": clave, "texto": frases[n % len(frases)],
-             "tono": "bien" if clave in FRASES.get("_buenas", []) else "mal", "t": t}
+             "tono": tono, "t": t, "asiento": self._quien(tono)}
         self.comentarios.append(c)
         del self.comentarios[:-20]
         self.ult_comentario_t = t
@@ -336,4 +365,7 @@ class Pasajeros:
                 "sin_pasajeros": self.sin_pasajeros,
                 "comentarios": [c for c in self.comentarios if c["id"] > desde],
                 "ultimo_comentario": self.ultimo_id,
+                # Mapa de asientos: ~2 KB, va siempre (la página lo pide cada 2,5 s en la LAN)
+                "vuelo_n": self.vuelo_n, "asientos": self.asientos,
+                "filas": FILAS, "letras": LETRAS,
                 "resena": self.resena}

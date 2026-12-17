@@ -932,3 +932,20 @@
 .aero-pin-bien{ filter:drop-shadow(0 0 3px rgba(134,239,172,0.9)); }
 .aero-pin-txt{ font-size:13px; line-height:1.35; }
 .pax-pines{ margin-top:14px; }
+
+/* Mapa de asientos de la pestaña Pasajeros (paxHtmlAsientos en pasajeros.js) */
+.pax-mapa{ margin-top:12px; }
+.pax-avion{ width:100%; height:auto; display:block; }
+.pax-fuselaje{ fill:rgba(255,255,255,0.07); stroke:rgba(255,255,255,0.25); stroke-width:1.5; }
+.pax-cabina{ fill:rgba(56,189,248,0.18); }
+.pax-fila-n{ fill:var(--text-dim); font-size:8px; font-family:inherit; }
+.pax-libre{ fill:rgba(255,255,255,0.08); }
+.pax-ocupado{ cursor:pointer; stroke:rgba(0,0,0,0.35); stroke-width:0.8; }
+.pax-ocupado.dijo{ stroke:#fff; stroke-width:1; }
+.pax-ocupado.sel{ stroke:#fff; stroke-width:2.4; }
+.pax-ocupado.habla{ animation:pax-habla 1.2s ease-in-out infinite; }
+@keyframes pax-habla{ 50%{ opacity:0.35; } }
+.pax-asiento-info{ font-size:13px; color:var(--text-dim); margin-top:6px; min-height:18px; }
+.pax-asiento-info b{ color:var(--text); }
+.pax-quien{ display:inline-block; font-size:11px; font-weight:700; background:rgba(255,255,255,0.12); border-radius:6px; padding:1px 6px; margin-right:8px; font-style:normal; }
+.pax-com[data-asiento]{ cursor:pointer; }

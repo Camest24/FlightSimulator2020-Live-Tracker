@@ -34,12 +34,62 @@ function aeroQuitarPines() {
 }
 
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
+let paxAsiento = null;         // asiento tocado en el mapa de la cabina
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
 
 const PAX_MODOS = [['auto', 'Auto'], ['chill', 'Chill'], ['estandar', 'Estándar'], ['exigente', 'Exigente']];
 
 function paxColor(h) {
   return h >= 70 ? '#4ade80' : h >= 55 ? '#a3e635' : h >= 40 ? '#fbbf24' : h >= 20 ? '#fb923c' : '#ef4444';
+}
+
+// ---- Mapa de asientos (idea del usuario; por ahora la cabina de un A320) ----
+// Vista desde arriba con la nariz a la izquierda: mirando hacia la nariz, la ventanilla A
+// queda abajo y la F arriba. Cada asiento con el color del humor de quien va sentado (el
+// del grupo más su carácter); el que habló hace poco brilla, y tocarlo muestra qué dijo.
+const PAX_PASO = 15.5, PAX_X0 = 58;
+const PAX_Y = { F: 10, E: 24, D: 38, C: 72, B: 86, A: 100 };
+function paxHtmlAsientos(p, elegido) {
+  if (!p || !p.asientos || p.sin_pasajeros) return '';
+  const filas = p.filas || 30, letras = p.letras || 'ABCDEF';
+  const ultimo = {};
+  (p.todos || []).forEach(c => { if (c.asiento) ultimo[c.asiento] = c; });
+  const reciente = (p.todos || []).length ? (p.todos[p.todos.length - 1].asiento || null) : null;
+  const ancho = PAX_X0 + filas * PAX_PASO + 34;
+  let h = '<svg class="pax-avion" viewBox="0 0 ' + ancho + ' 122" xmlns="http://www.w3.org/2000/svg">'
+    + '<path class="pax-fuselaje" d="M8 61 C 8 22, 40 3, 70 3 L ' + (ancho - 30) + ' 3 Q ' + (ancho - 4) + ' 3, ' + (ancho - 4) + ' 61 Q '
+    + (ancho - 4) + ' 119, ' + (ancho - 30) + ' 119 L 70 119 C 40 119, 8 100, 8 61 Z"/>'
+    + '<path class="pax-cabina" d="M14 61 C 14 40, 26 28, 40 28 L 40 94 C 26 94, 14 82, 14 61 Z"/>';
+  for (let f = 1; f <= filas; f++) {
+    const x = PAX_X0 + (f - 1) * PAX_PASO;
+    if (f === 1 || f % 5 === 0) h += '<text class="pax-fila-n" x="' + (x + 6) + '" y="64">' + f + '</text>';
+    letras.split('').forEach(l => {
+      const id = f + l, car = p.asientos[id];
+      const y = PAX_Y[l] != null ? PAX_Y[l] : 10;
+      if (car == null) {
+        h += '<rect class="pax-libre" x="' + x + '" y="' + y + '" width="12" height="12" rx="3"/>';
+        return;
+      }
+      const humor = Math.max(0, Math.min(100, p.humor + car));
+      const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '');
+      h += '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="12" height="12" rx="3" fill="'
+        + paxColor(humor) + '"/>';
+    });
+  }
+  h += '</svg>';
+  const n = Object.keys(p.asientos).length;
+  let info = n + ' pasajeros a bordo de ' + filas * letras.length + '. Toca un asiento.';
+  if (elegido && p.asientos[elegido] != null) {
+    const humor = Math.max(0, Math.min(100, p.humor + p.asientos[elegido]));
+    const car = p.asientos[elegido];
+    info = '<b>' + paxEsc(elegido) + '</b> · ' + paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
+      + (ultimo[elegido] ? ' · «' + paxEsc(ultimo[elegido].texto) + '»' : ' · no ha dicho nada');
+  }
+  return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + '</div></div>';
+}
+// Mismos cortes que server/pasajeros.py (ESTADOS)
+function paxEstadoDe(h) {
+  return h < 20 ? 'Furioso' : h < 40 ? 'Molesto' : h < 55 ? 'Inquieto' : h < 70 ? 'Tranquilo' : h < 85 ? 'Contento' : 'Encantado';
 }
 
 function paxEstrellas(n) {
@@ -85,11 +135,13 @@ function paxHtml(p) {
     h += '<button class="dsp-chip' + (p.modo === v ? ' on' : '') + '" data-pax-modo="' + v + '">' + txt + auto + '</button>';
   });
   h += '</div>';
+  h += paxHtmlAsientos(p, paxAsiento);
   const coms = (p.todos || []).slice().reverse();
   h += '<div class="hn-titulo">Lo que dicen</div>';
   if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
   coms.forEach(c => {
-    h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '">«' + paxEsc(c.texto) + '»</div>';
+    h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
+      + (c.asiento ? '<span class="pax-quien">' + paxEsc(c.asiento) + '</span>' : '') + '«' + paxEsc(c.texto) + '»</div>';
   });
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
@@ -118,7 +170,7 @@ function paxPedir() {
     } else {
       if (p.ultimo_comentario < paxUltimoCom) { p.todos = p.comentarios; }   // reinició el server
       else p.todos = previos.concat(p.comentarios).slice(-20);
-      p.comentarios.forEach(c => { aeroAviso('Pasajeros', '«' + c.texto + '»', 6000); aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto); });
+      p.comentarios.forEach(c => { aeroAviso(c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros', '«' + c.texto + '»', 6000); aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto); });
     }
     paxUltimoCom = p.ultimo_comentario;
     if (p.resena) {
@@ -130,6 +182,7 @@ function paxPedir() {
     } else if (paxResenaVista === null) {
       paxResenaVista = '';
     }
+    if (paxDatos && paxDatos.vuelo_n !== p.vuelo_n) paxAsiento = null;   // otro vuelo, otra gente
     paxDatos = p;
     paxPintar();
   }).catch(() => {});
@@ -149,6 +202,8 @@ function paxModo(modo) {
   body.addEventListener('click', e => {
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
+    const as = e.target.closest && e.target.closest('[data-asiento]');
+    if (as) { paxAsiento = as.dataset.asiento === paxAsiento ? null : as.dataset.asiento; paxPintar(); }
     if (e.target.closest && e.target.closest('[data-pax-pines]')) {
       aeroPines = !aeroPines;
       try { localStorage.setItem('aero.pines', aeroPines ? '1' : '0'); } catch (err) {}

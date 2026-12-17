@@ -50,3 +50,16 @@ test('pines en el mapa: interruptor apagado por defecto en la pestaña', () => {
   js('aeroPin("bien", "hola")');      // apagado: no hace nada (ni rompe sin mapa)
   assert.equal(js('aeroMarcas.length'), 0);
 });
+
+test('mapa de asientos: colores, libres, el que habla y el tocado', () => {
+  app.ctx.__p = { humor: 60, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 2, letras: 'ABCDEF', asientos: { '1A': -15, '1C': 10, '2F': 0 },
+    todos: [{ texto: 'Qué curva', tono: 'mal', asiento: '1A' }] };
+  const h = js('paxHtmlAsientos(__p, "1A")');
+  assert.equal((h.match(/pax-libre/g) || []).length, 9);
+  assert.ok(h.includes('data-asiento="1A"') && /class="pax-ocupado sel habla dijo"/.test(h));
+  assert.ok(h.includes('3 pasajeros') === false && h.includes('<b>1A</b> · Inquieto · de los nerviosos · «Qué curva»'));
+  assert.ok(js('paxHtmlAsientos(__p, null)').includes('3 pasajeros a bordo de 12'));
+  assert.equal(js('paxHtmlAsientos({ sin_pasajeros: true, asientos: {} })'), '');
+  assert.ok(js('paxHtml(__p)').includes('<span class="pax-quien">1A</span>'));
+});

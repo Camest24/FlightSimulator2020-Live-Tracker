@@ -227,3 +227,27 @@ def test_a_sim_rate_alto_la_resena_espera_al_archivado():
     assert cabina._detector.fase == "puerta"
     assert cabina.resumen_pasajeros()["resena"]["estrellas"] == 5    # el panel la sigue mostrando
     assert cabina.resultado_para_archivar()["estrellas"] == 5
+
+
+# ---------------------------------------------------------------------------
+# Mapa de asientos y quién dice cada comentario (idea del usuario)
+# ---------------------------------------------------------------------------
+
+def test_asientos_del_vuelo_y_quien_comenta():
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=3)
+    n = len(p.asientos)
+    assert 0.72 * 180 - 1 <= n <= 0.96 * 180
+    assert all(-pasajeros.CARACTER <= c <= pasajeros.CARACTER for c in p.asientos.values())
+    q = pasajeros.Pasajeros()
+    q.reiniciar(semilla=3)
+    assert q.asientos == p.asientos                          # misma semilla, mismo avión
+    c = p._comentar("despegue", 0.0, grande=True)
+    assert c["asiento"] in p.asientos
+    r = p.resumen()
+    assert r["asientos"] == p.asientos and r["filas"] == 30 and r["letras"] == "ABCDEF"
+    # Las quejas salen sobre todo de los nerviosos
+    p._rng.seed(1)
+    quejas = [p._quien("mal") for _ in range(400)]
+    prom = sum(p.asientos[a] for a in quejas) / len(quejas)
+    assert prom < -3
