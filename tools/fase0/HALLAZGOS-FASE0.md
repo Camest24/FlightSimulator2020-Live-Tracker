@@ -4,15 +4,22 @@ Respuesta de cada prueba de la Fase 0 de `PLAN-CABINA.md`. Todo lo de esta fase 
 `tools/fase0/` y no cambia nada de la app. Las grabaciones e informes van a
 `tools/fase0/salidas/` (fuera de git).
 
+**Estado general (2026-12-17):** el usuario no tiene tiempo de abrir el juego ahora y acepta
+arreglar bugs después. Por eso lo que necesita MSFS se reemplaza provisionalmente:
+vuelos **simulados** (marcados `SIMULADO-`) para el detector de fases, la aerolínea leída
+**del disco** (datos reales) y, para lo que no se puede simular con honestidad (variables de
+cabina, GSX, FPS), se diseña con el Plan B y se confirma cuando juegue. Los scripts para
+medir de verdad ya están listos.
+
 | # | Prueba | Estado | Resultado |
 |---|---|---|---|
 | 0.1 | FPS sin la app | pendiente (a mano, usuario) | procedimiento en `PROCEDIMIENTO-FPS.md` |
 | 0.2 | FPS con la app | pendiente (a mano, usuario) | mismo procedimiento |
-| 0.3a | Grabador desde `/api/state` | **listo**, falta un vuelo real | ver abajo |
+| 0.3a | Grabador desde `/api/state` | **listo**; mientras tanto, vuelos simulados | ver abajo |
 | 0.3b | Grabador con variables extra | no empezado | |
-| 0.4 | Variables en tus aviones | **script listo**, falta correrlo con MSFS | ver abajo |
-| 0.5 | ¿Se detecta la aerolínea? | **script listo** (el mismo), falta correrlo | ver abajo |
-| 0.6 | Vuelo a 1x y a 4x | no empezado (usa 0.3a) | |
+| 0.4 | Variables en tus aviones | **script listo**; se diseña con Plan B hasta correrlo | ver abajo |
+| 0.5 | ¿Se detecta la aerolínea? | **hecho desde el disco** (964 libreas) | sí, con tabla de apodos + título |
+| 0.6 | Vuelo a 1x y a 4x | **simulado** (provisional) | `SIMULADO-cartagena-1x/4x` |
 | 0.7 | Voz en el iPad | **hecho** | sirve: voz, campanitas y pantalla bloqueada |
 | 0.8 | Muestreador por frame | no empezado (opcional) | |
 | 0.9 | Turbulencia medida | no empezado | |
@@ -134,3 +141,66 @@ Los mide el usuario a mano con `tools/fase0/PROCEDIMIENTO-FPS.md` (3 escenas, mi
 3 minutos por tramo, sin app → con app → sin app).
 
 **Resultados:** _pendiente._
+
+---
+
+## Vuelos simulados (reemplazo provisional de 0.3a y 0.6)
+
+**Herramienta:** `python tools/fase0/simular_vuelo.py --todos` → 5 CSV en
+`salidas/simulados/`, con las mismas columnas que el grabador más `fase_verdad` (la fase
+real en cada fila, para comparar contra el detector). Física muy simple; los números
+finos se ajustan con grabaciones reales.
+
+| Archivo | Qué es |
+|---|---|
+| `SIMULADO-normal-1x` | SKRG → SKBO (115 NM, FL240), toque −160 fpm |
+| `SIMULADO-cartagena-1x` | SKRG → SKCG (260 NM, FL330), crucero de ~7 min |
+| `SIMULADO-cartagena-4x` | lo mismo con el crucero a 4x (~1,75 min reales) |
+| `SIMULADO-motor_y_al_aire` | go-around a 200 ft, se aleja y hace una segunda aproximación |
+| `SIMULADO-rebote-duro` | toque −480 fpm con rebote (en tierra → aire → tierra) |
+
+Fases: parqueado, taxi_salida, despegue, ascenso, crucero, descenso, aproximacion,
+motor_y_al_aire, toque, frenado, taxi_llegada, parqueado_llegada. Probado en
+`tests/test_fase0.py` (orden de fases, fpm del toque, 4x solo en crucero, rebote, que
+siempre salga igual con la misma semilla).
+
+---
+
+## 0.5 desde el disco — qué aerolínea dice cada librea
+
+**Herramienta:** `python tools/fase0/libreas_disco.py [--oficial]` lee los `aircraft.cfg`
+(`atc_airline`, `atc_flight_number`, `atc_id`, `title`) → `salidas/libreas.md` y `.json`.
+
+**Resultados (2026-12-17):**
+- **964 libreas** en total: 673 en Community y 291 oficiales.
+- **Community: 564 de 673 (84 %) traen `atc_airline` usable.** De las oficiales (Asobo),
+  casi ninguna: 290 vienen vacías.
+- Escrito de muchas formas: nombre ("Avianca", "AVIANCA"), apodo de radio ("AIRFRANS",
+  "BAW", "ROCKSMART"), nombre viejo ("TAM", "LAN" para LATAM) o el de la empresa dueña
+  ("AEROREPUBLICA" = Wingo, "Aeroenlaces" = Viva Aerobus). 280 valores distintos.
+- Tus aerolíneas:
+  - **Avianca:** 21 libreas, 20 con dato ("Avianca", "AVIANCA", "Avianca Cargo").
+  - **LATAM:** 7 libreas: "LATAM", "LAN", "TAM", y 2 vacías.
+  - **JetSMART:** 3 libreas: una dice "Rocksmart" (su apodo de radio), 2 vacías.
+  - **Satena:** 6 libreas: "Satena", "SATENA", una "SATENA72" (todo igual, sospechosa) y 1 vacía.
+  - Viva Air / Viva Aerobus, Wingo, Clic: pocas, mezcladas.
+
+**Conclusión para el plan (paso 1.7b y 3.5):** la detección automática sirve, pero con
+tres capas: (1) `atc_airline` en minúsculas pasado por una **tabla de apodos** (ROCKSMART →
+JetSMART, LAN/TAM → LATAM, AEROREPUBLICA → Wingo...); (2) si viene vacío, buscar el nombre
+de la aerolínea en el **título** de la librea (casi siempre lo tiene: "FBW A320NX JetSMART
+CC-AWX"); (3) si nada, el **selector manual**. Falta confirmar con el juego que ATC AIRLINE
+en vivo devuelve lo mismo que el cfg (se puede cambiar al armar el vuelo).
+
+---
+
+## Qué queda para cuando se juegue (no se puede simular con honestidad)
+
+- **0.4 variables de cabina:** si cada avión expone cinturones, luces, freno, etc. depende del
+  avión (PMDG y FBW usan sus propias variables). Mientras tanto se diseña con el **Plan B**:
+  si los cinturones no se leen, botón propio en el iPad; las fases salen de lo que ya da
+  `/api/state`, que no depende del avión.
+- **0.10 GSX:** cuando esté instalado, `variables_avion.py --buscar-gsx` y una prueba pidiendo
+  embarque y pushback.
+- **0.1 / 0.2 FPS:** `PROCEDIMIENTO-FPS.md`. Mientras tanto se respeta la Regla 0 por diseño:
+  nada nuevo se pide al sim.
