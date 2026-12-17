@@ -1309,10 +1309,32 @@ def api_despacho_asignar():
 
 @app.route("/api/despacho/cancelar", methods=["POST"])
 def api_despacho_cancelar():
-    with despacho.lock_despacho:
+    historial = read_history()
+    with perfiles.lock_perfiles, despacho.lock_despacho:
         est = despacho.cancelar(despacho.cargar())
         despacho.guardar(est)
+        # Si el viaje cancelado fue el que lo contrató y no voló nada, queda libre otra vez
+        datos_pf = _perfiles_cargados()
+        p = perfiles.activo(datos_pf)
+        if p.get("aerolinea"):
+            nuevo = perfiles.soltar_si_no_volo(datos_pf, _vuelos_con(historial, datos_pf, p))
+            if nuevo is not datos_pf:
+                perfiles.guardar(nuevo)
     return _despacho_respuesta(est)
+
+
+def _vuelos_con(historial, datos_pf, p):
+    """Vuelos del despacho del piloto con su aerolínea actual desde que entró a ella."""
+    abierto = [e for e in p.get("empleos") or [] if e.get("hasta") is None]
+    desde = abierto[-1]["desde"] if abierto else ""
+    n = 0
+    for v in historial:
+        d = v.get("despacho") or {}
+        if (d and not v.get("duplicado") and d.get("aerolinea") == p["aerolinea"]
+                and d.get("perfil", datos_pf.get("primero")) == p["id"]
+                and time.strftime("%Y-%m-%d", time.localtime(v.get("end_time") or 0)) >= desde):
+            n += 1
+    return n
 
 
 @app.route("/api/despacho/flota", methods=["POST"])

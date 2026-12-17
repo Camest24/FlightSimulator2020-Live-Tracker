@@ -354,8 +354,11 @@ def test_api_asignar_y_cancelar(cliente):
     assert os.path.exists(despacho.ESTADO_FILE)
     r = cliente.post("/api/despacho/cancelar").get_json()
     assert r["estado"]["viaje"] is None
-    # El primer viaje dejó al piloto contratado por Satena (Etapa F): ya no vuela para otra
-    assert r["perfil"]["aerolinea"] == "satena"
+    # Cancelado sin volar ningún tramo, el viaje no lo dejó contratado (2026-12-17)
+    assert r["perfil"]["aerolinea"] is None
+    # El viaje deja al piloto contratado por Satena (Etapa F): ya no vuela para otra
+    r = cliente.post("/api/despacho/asignar", json={"aerolinea": "satena", "posicion": "SKBO"}).get_json()
+    assert r["ok"] and r["perfil"]["aerolinea"] == "satena"
     r = cliente.post("/api/despacho/asignar", json={"aerolinea": "avianca", "posicion": "SKBO"}).get_json()
     assert r["ok"] is False and "solo le asignan vuelos de su aerolínea" in r["motivo"]
     # Renunciando, sí

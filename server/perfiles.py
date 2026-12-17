@@ -172,6 +172,23 @@ def contratar_si_libre(datos, slug, nombre, hoy):
     return datos
 
 
+def soltar_si_no_volo(datos, vuelos_con_ella):
+    """Al cancelar el viaje: si al piloto lo contrató un viaje (no una oferta aceptada) y
+    todavía no voló ningún tramo con esa aerolínea, el contrato se deshace como si nunca
+    hubiera pedido el viaje. Si no, el piloto quedaba atado a una aerolínea que eligió
+    de pasada y solo podía cambiar renunciando (lo encontró el usuario el 2026-12-17).
+    Los empleos de antes no tienen la marca `oferta`: cuentan como contratados por viaje."""
+    p = activo(datos)
+    abierto = [e for e in p.get("empleos") or [] if e.get("hasta") is None]
+    if not p.get("aerolinea") or not abierto or abierto[-1].get("oferta") or vuelos_con_ella:
+        return datos
+    datos = _copia(datos)
+    p = activo(datos)
+    p["empleos"] = [e for e in p["empleos"] if e.get("hasta") is not None]
+    p["aerolinea"] = p["aerolinea_nombre"] = None
+    return datos
+
+
 def renunciar(datos, hoy):
     datos = _copia(datos)
     p = activo(datos)

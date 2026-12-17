@@ -170,6 +170,7 @@ def aceptar(datos, oid, hoy):
         if e.get("hasta") is None:
             e["hasta"] = hoy
     _contratar(p, oferta["aerolinea"], oferta["nombre"], hoy)
+    p["empleos"][-1]["oferta"] = True        # este no se deshace al cancelar un viaje
     # Otra oferta de la misma aerolínea ya no tiene sentido
     p["ofertas"] = [o for o in p["ofertas"] if o["aerolinea"] != oferta["aerolinea"]]
     return datos, oferta

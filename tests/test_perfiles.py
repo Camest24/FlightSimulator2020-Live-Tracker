@@ -175,3 +175,25 @@ def test_reputacion_por_aerolinea():
     assert carrera.al_dia(_contratado(), nums, ["latam"], "2026-12-17", _Siempre(1))[1] is None
     r = carrera.resumen(_contratado(), dict(BUENO, reputacion=80), rep)
     assert r["reputaciones"][0]["slug"] == "satena" and r["reputaciones"][0]["palabra"] in ("Muy buena", "Excelente")
+
+
+# ---- Cancelar el viaje que contrató al piloto (2026-12-17) ----
+
+def test_cancelar_sin_volar_deshace_el_contrato_del_viaje():
+    datos = perfiles.contratar_si_libre(perfiles.migrar({}, "2026-12-01"), "avianca", "Avianca", "2026-12-17")
+    libre = perfiles.soltar_si_no_volo(datos, 0)
+    p = perfiles.activo(libre)
+    assert p["aerolinea"] is None and not [e for e in p["empleos"] if e["hasta"] is None]
+    # con un tramo volado, sigue contratado
+    assert perfiles.activo(perfiles.soltar_si_no_volo(datos, 1))["aerolinea"] == "avianca"
+
+
+def test_cancelar_no_deshace_una_oferta_aceptada():
+    datos = perfiles.contratar_si_libre(perfiles.migrar({}, "2026-12-01"), "satena", "Satena", "2026-12-01")
+    datos = perfiles.renunciar(datos, "2026-12-10")
+    datos = perfiles._copia(datos)
+    p = perfiles.activo(datos)
+    perfiles._contratar(p, "avianca", "Avianca", "2026-12-17")
+    p["empleos"][-1]["oferta"] = True
+    assert perfiles.activo(perfiles.soltar_si_no_volo(datos, 0))["aerolinea"] == "avianca"
+
