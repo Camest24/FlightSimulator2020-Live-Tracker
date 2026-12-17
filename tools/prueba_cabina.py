@@ -363,7 +363,7 @@ class AvionPrueba:
             elif accion in ("colocar", "auto"):
                 t = self.tramo()
                 if not t:
-                    return "Primero pide un viaje en el despacho (maletín)."
+                    return "Primero pide un viaje en la pestaña Viaje."
                 self.colocar(self.origen)
                 if accion == "auto":
                     self.auto = True
@@ -391,6 +391,12 @@ class AvionPrueba:
                 self.rodaje_rapido = not self.rodaje_rapido
             elif accion == "v300":
                 self.v300 = not self.v300
+            elif accion == "reiniciar":     # "Empezar de cero" del tutorial: avión quieto en la puerta
+                self.auto = self.pausado = self.rodaje_rapido = self.v300 = False
+                self.rate, self.toque, self.ya_al_aire = 1.0, "suave", False
+                self.turb_hasta = self.curva_hasta = 0.0
+                self.poner_modo("puerta")
+                self.gs = self.vs = 0.0
             else:
                 return "Acción desconocida: %s" % accion
         return None
@@ -447,6 +453,8 @@ PANEL_JS = r"""
     + '<div class="prb-t">Eventos</div><div class="prb-g">'
     + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+'</div>'
     + '<div class="prb-t">Hora del sim</div><div class="prb-g">'+B('hora','−1 h',-1)+B('hora','+1 h',1)+'</div>'
+    + '<div class="prb-t">Tutorial</div><div class="prb-g">'
+    + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'
     + '<div class="prb-msg" id="prb-msg"></div></div>';
   panel.querySelector('.aero-card').appendChild(d);
   d.querySelector('[data-a=auto]').classList.add('prb-go');
@@ -456,8 +464,10 @@ PANEL_JS = r"""
     fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json()).then(r => { msg(r.motivo); pedir(); });
   });
+  let ultimo = null;   // último /prueba/estado (lo usa el tutorial)
   function pedir(){
     fetch('/prueba/estado').then(r => r.json()).then(s => {
+      ultimo = s;
       document.getElementById('prb-est').innerHTML = s.modo + (s.auto ? ' · auto' : '') + (s.pausado ? ' · PAUSA' : '')
         + '<br>' + s.alt.toLocaleString('es') + ' ft (' + s.agl.toLocaleString('es') + ' AGL) · ' + s.gs + ' kt · ' + s.vs + ' fpm'
         + '<br>' + (s.destino ? s.destino + ' a ' + s.dist + ' NM · ' : 'sin despacho · ') + s.hora + ' · cabina: ' + (s.fase_cabina || '—');
@@ -469,6 +479,152 @@ PANEL_JS = r"""
     }).catch(() => {});
   }
   pedir(); setInterval(pedir, 1000);
+
+  // ------------------------------------------------------------------------
+  // Tutorial: un vuelo normal contado paso a paso. Tarjetita en la esquina, al lado del
+  // botón del modo (nada en el medio del mapa). Cada paso marca qué tocar y avanza solo
+  // cuando lo hiciste o cuando el vuelo llegó a esa fase. Se guarda en localStorage
+  // ('prb-tuto'), así sobrevive a recargar la página.
+  // ------------------------------------------------------------------------
+  const tcss = `
+  #tuto{position:absolute;top:96px;right:16px;z-index:2300;width:290px;border-radius:16px;padding:12px 14px 12px;
+    color:var(--text);font-size:13.5px;line-height:1.45;background:rgba(10,14,22,.86);
+    -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(251,191,36,.45)}
+  #tuto.hidden{display:none}
+  #tuto .tu-n{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--amber)}
+  #tuto b.tu-t{display:block;font-size:15.5px;margin:3px 0 5px}
+  #tuto .tu-pie{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px}
+  #tuto .tu-pie span{font-size:11.5px;opacity:.6}
+  #tuto button{border:none;border-radius:10px;height:34px;padding:0 12px;font:600 13px inherit;font-family:inherit;cursor:pointer;
+    color:var(--text);background:rgba(255,255,255,.1)}
+  #tuto button.tu-ok{background:var(--amber);color:#1a1204}
+  .tu-marca{outline:3px solid #fbbf24 !important;outline-offset:2px;animation:tuPulso 1.1s ease-in-out infinite}
+  @keyframes tuPulso{50%{outline-color:rgba(251,191,36,.25)}}
+  body.tu-con-aviso #aero-aviso{right:322px}`;
+  const tst = document.createElement('style'); tst.textContent = tcss; document.head.appendChild(tst);
+
+  const ORDEN = ['puerta','rodaje_salida','despegue','ascenso','crucero','descenso','aproximacion','aterrizaje','rodaje_llegada','llegada'];
+  let faseMax = -1;          // fase más avanzada vista desde que arrancó el vuelo del tutorial
+  let vuelosBase = null;     // vuelos en la hoja de servicio al empezar
+  let vuelosAhora = null;
+  let faseVieja = null;      // fase que quedó del vuelo anterior: no cuenta hasta que cambie
+  const pest = p => '#aero-tabs .hist-tab[data-p="' + p + '"]';
+  const abierto = () => typeof aeroAbierto === 'function' && aeroAbierto();
+  const enPest = p => abierto() && dspPestana === p;
+  const conViaje = () => !!(dspDatos && dspDatos.estado && dspDatos.estado.viaje);
+  const fase = n => faseMax >= ORDEN.indexOf(n);
+
+  const PASOS = [
+    { t: 'Un vuelo normal con el modo aerolínea',
+      x: 'Te muestro cómo se usa en un día cualquiera, de principio a fin. Todo el modo vive en el avioncito de la esquina (el que está marcado). Tócalo.',
+      marca: () => '#aero-btn', listo: abierto },
+    { t: 'Prende los anuncios',
+      x: 'Ve a la pestaña <b>Anuncios</b> y prende el interruptor. Ese toque también activa el sonido del iPad (Safari lo pide). Si quieres, toca <b>Bienvenida</b> para oír cómo suena.',
+      marca: () => enPest('anuncios') ? '#btn-anuncios' : (abierto() ? pest('anuncios') : '#aero-btn'),
+      listo: () => typeof cabPrendido !== 'undefined' && cabPrendido },
+    { t: 'Pide tu viaje del día',
+      x: 'Pestaña <b>Viaje</b>: elige la aerolínea, escribe el aeropuerto donde estás (por ejemplo <b>SKBO</b>) y toca <b>Asignar</b>. Te toca un viaje de 2 o 3 tramos con avión, librea y horarios, como en una aerolínea.',
+      marca: () => enPest('viaje') ? '[data-acc="asignar"]' : (abierto() ? pest('viaje') : '#aero-btn'),
+      listo: conViaje },
+    { t: 'Prepara el avión',
+      x: 'En un vuelo de verdad, ahora abres MSFS con el avión y la librea que dice la tarjeta, en el aeropuerto de salida. Con <b>Ruta</b> te dibuja el camino en el mapa.<br>Aquí no hay juego: el avión de prueba hace de MSFS.',
+      boton: 'Entendido' },
+    { t: 'Despega (de mentira)',
+      x: 'Pestaña <b>🧪 Prueba</b>: toca <b>16x</b> para que vaya rápido y después <b>▶ Volar el tramo del despacho</b>. Con el juego, esto lo harías tú volando.',
+      marca: () => enPest('prueba') ? (ultimo && ultimo.rate < 16 ? '#prb-rates [data-v="16"]' : '#prb [data-a="auto"]') : (abierto() ? pest('prueba') : '#aero-btn'),
+      listo: () => ultimo && ultimo.auto, alListo: () => { faseMax = 0; faseVieja = ultimo && ultimo.fase_cabina; } },
+    { t: 'Embarque y rodaje',
+      x: 'Cierra el panel con la <b>✕</b> y mira el mapa. En la puerta suena la bienvenida y, al rodar, la demostración de seguridad. Los subtítulos salen en el globito de arriba (tocarlo corta el anuncio).',
+      marca: () => abierto() ? '#aero-close' : null, listo: () => fase('ascenso') },
+    { t: 'En el aire',
+      x: 'Despegaste. A los 10.000 ft suena lo de los cinturones. El <b>puntito</b> del avioncito es el humor de los pasajeros: abre la pestaña <b>Pasajeros</b> y mira cómo van.',
+      marca: () => enPest('pasajeros') ? null : (abierto() ? pest('pasajeros') : '#aero-btn'), listo: () => fase('crucero') },
+    { t: 'Crucero',
+      x: 'Ahora viene el servicio a bordo y el capitán cuenta por dónde van y a qué hora llegan.<br>Haz algo mal a propósito: en <b>🧪 Prueba</b> toca <b>Turbulencia</b> o <b>Curva 50°</b> y mira en <b>Pasajeros</b> cómo se quejan.',
+      marca: () => abierto() && !enPest('prueba') && !enPest('pasajeros') ? pest('prueba') : null, listo: () => fase('descenso') },
+    { t: 'Descenso y aterrizaje',
+      x: 'Anuncio de descenso, después el de aproximación, y el avión aterriza solo con el tipo de toque elegido en Prueba (Suave por defecto). Los pasajeros califican ese aterrizaje.',
+      listo: () => fase('llegada') },
+    { t: 'En la puerta: la reseña',
+      x: 'Llegaste. En <b>Pasajeros</b> está la reseña del vuelo: estrellas, nota (D a S+) y por qué. Unos 45 segundos después de quedar quieto, la app guarda el vuelo.',
+      marca: () => enPest('pasajeros') ? null : (abierto() ? pest('pasajeros') : '#aero-btn'),
+      listo: () => vuelosBase !== null && vuelosAhora > vuelosBase },
+    { t: 'Hoja de servicio',
+      x: 'El vuelo quedó en tu <b>Hoja de servicio</b>: horas, puntualidad, racha y rango. El despacho ya te puso en el destino: el próximo tramo del viaje sale de ahí.<br>Eso es todo. Para repetir: Prueba → ↺ Empezar de cero.',
+      marca: () => enPest('hoja') ? null : (abierto() ? pest('hoja') : '#aero-btn'), boton: 'Terminar' },
+  ];
+
+  const card = document.createElement('div'); card.id = 'tuto'; card.className = 'hidden';
+  document.body.appendChild(card);
+  let paso = (() => { try { return localStorage.getItem('prb-tuto'); } catch (e) { return null; } })();
+  const guardar = v => { try { localStorage.setItem('prb-tuto', String(v)); } catch (e) {} };
+
+  function empezarDeCero() {
+    // Lo que se haya tocado antes: anuncios, aerolínea elegida, viaje y avión de prueba
+    ['cabina.anuncios', 'dsp-minutos', 'dsp-aerolinea'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    guardar(0);
+    const post = (u, b) => fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b || {})});
+    Promise.all([post('/api/despacho/cancelar'), post('/prueba/accion', {accion:'reiniciar'})])
+      .catch(() => {}).then(() => location.reload());
+  }
+  document.getElementById('prb-tuto-otra').onclick = empezarDeCero;
+  if (paso === null) { empezarDeCero(); return; }   // primera vez en este iPad
+  paso = paso === 'fin' ? 'fin' : (+paso || 0);
+
+  let marcado = null, pintado = null;
+  function marcar(sel) {
+    const el = sel ? document.querySelector(sel) : null;
+    if (el === marcado) return;
+    if (marcado) marcado.classList.remove('tu-marca');
+    marcado = el;
+    if (el) el.classList.add('tu-marca');
+  }
+  function pintar() {
+    if (paso === 'fin') { card.classList.add('hidden'); document.body.classList.remove('tu-con-aviso'); marcar(null); return; }
+    const P = PASOS[paso];
+    card.classList.remove('hidden'); document.body.classList.add('tu-con-aviso');
+    if (pintado !== paso) {
+      pintado = paso;
+      card.innerHTML = '<div class="tu-n">Tutorial · paso ' + (paso + 1) + ' de ' + PASOS.length + '</div>'
+        + '<b class="tu-t">' + P.t + '</b><div>' + P.x + '</div><div class="tu-pie">'
+        + '<button data-tu="salir">Salir</button>'
+        + (P.boton ? '<button class="tu-ok" data-tu="ok">' + P.boton + '</button>' : '<span>sigue solo cuando lo hagas</span>')
+        + '</div>';
+    }
+    marcar(P.marca ? P.marca() : null);
+  }
+  function avanzar() {
+    const P = PASOS[paso];
+    if (P.alListo) P.alListo();
+    paso = paso + 1 >= PASOS.length ? 'fin' : paso + 1;
+    guardar(paso); pintar();
+  }
+  card.addEventListener('click', e => {
+    const b = e.target.closest('[data-tu]'); if (!b) return;
+    if (b.dataset.tu === 'salir') { paso = 'fin'; guardar('fin'); pintar(); }
+    else avanzar();
+  });
+  function revisar() {
+    if (ultimo && faseVieja !== null && ultimo.fase_cabina !== faseVieja) faseVieja = null;
+    if (ultimo && faseMax >= 0 && faseVieja === null) {
+      const i = ORDEN.indexOf(ultimo.fase_cabina);
+      if (i > faseMax) faseMax = i;
+    }
+    if (paso !== 'fin') {
+      const P = PASOS[paso];
+      if (P.listo && P.listo()) avanzar(); else pintar();
+    }
+  }
+  function pedirHoja() {
+    fetch('/api/servicio').then(r => r.json()).then(h => {
+      vuelosAhora = (h.totales && h.totales.vuelos) || 0;
+      if (vuelosBase === null || paso === 0 || (typeof paso === 'number' && paso <= 4)) vuelosBase = vuelosAhora;
+    }).catch(() => {});
+  }
+  // Si se recargó a mitad de vuelo, la fase ya vista cuenta
+  if (typeof paso === 'number' && paso >= 5) faseMax = 0;
+  pedirHoja(); setInterval(pedirHoja, 3000);
+  pintar(); setInterval(revisar, 500);
 })();
 """
 
