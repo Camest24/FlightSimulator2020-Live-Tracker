@@ -71,3 +71,23 @@ def test_rutas_del_selector(cliente):
     assert cliente.get("/api/perfiles/avatar/" + pid).status_code == 404     # sin foto
     assert not cliente.post("/api/perfiles/elegir", json={"id": "nada"}).get_json()["ok"]
     assert json.load(open(perfiles.PERFILES_FILE, encoding="utf-8"))["activo"] == pid
+
+
+def test_hoja_de_servicio_por_piloto():
+    from server import servicio
+    vuelos = [{"despacho": {"vuelo": "A1"}, "end_time": 1},                 # de antes: del primero
+              {"despacho": {"vuelo": "A2", "perfil": "p2"}, "end_time": 2}]
+    assert servicio.hoja(vuelos, perfil="p1", primero="p1")["totales"]["vuelos"] == 1
+    assert servicio.hoja(vuelos, perfil="p2", primero="p1")["ultimos"][0]["vuelo"] == "A2"
+
+
+def test_api_renombrar_borrar_y_renunciar(cliente):
+    assert cliente.post("/api/perfiles/crear", json={"nombre": "Esteban"}).get_json()["ok"]
+    r = cliente.post("/api/perfiles/renombrar", json={"id": "p2", "nombre": "Esteban M"}).get_json()
+    assert [p["nombre"] for p in r["perfiles"]] == ["Piloto", "Esteban M"]
+    r = cliente.post("/api/perfiles/renunciar").get_json()
+    assert r["ok"] is False and "no trabaja" in r["motivo"]
+    assert cliente.post("/api/perfiles/borrar", json={"id": "p1"}).get_json()["ok"] is False
+    r = cliente.post("/api/perfiles/borrar", json={"id": "p2"}).get_json()
+    assert r["ok"] and len(r["perfiles"]) == 1
+    assert cliente.get("/api/servicio").get_json()["piloto"] == "Piloto"

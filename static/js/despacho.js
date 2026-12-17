@@ -101,13 +101,19 @@ function dspHtmlViaje(est) {
 // Formulario: aerolínea, dónde estás y cuánto tiempo tienes
 function dspHtmlForm(d) {
   const est = d.estado || {};
-  const aero = d.flota.aerolineas;
+  // El piloto contratado solo vuela para su aerolínea (Etapa F): el selector ofrece esa.
+  const suya = d.perfil && d.perfil.aerolinea;
+  const aero = suya && d.flota.aerolineas.some(a => a.slug === suya)
+    ? d.flota.aerolineas.filter(a => a.slug === suya) : d.flota.aerolineas;
   const elegida = aero.some(a => a.slug === dspAerolinea) ? dspAerolinea
     : (est.aerolinea && aero.some(a => a.slug === est.aerolinea) ? est.aerolinea : (aero[0] && aero[0].slug));
   const activo = est.viaje && (est.tramo || 0) < est.viaje.tramos.length;
   const posicion = (activo ? est.viaje.tramos[est.tramo].origen : null)
     || d.posicion_detectada || est.posicion || '';
-  let h = '<div class="dsp-form">'
+  let h = (d.perfil ? '<div class="dsp-nota car-quien">' + dspEsc(d.perfil.nombre)
+      + (suya ? ', piloto de ' + dspEsc(d.perfil.aerolinea_nombre || suya) + '. Para cambiar de aerolínea, ve a <b>Carrera</b>.'
+        : ': el primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>' : '')
+    + '<div class="dsp-form">'
     + '<label class="dsp-campo"><span>Aerolínea</span><select id="dsp-aero">';
   let separado = false;
   aero.forEach(a => {
@@ -162,7 +168,7 @@ function dspHtmlHoja(h) {
   }
   const r = h.rango;
   const pct = r.siguiente ? Math.max(4, Math.min(100, 100 * (1 - r.faltan_h / (t.horas + r.faltan_h)))) : 100;
-  let html = '<div class="dsp-rango"><span>Tu rango</span><b>' + dspEsc(r.nombre) + '</b>'
+  let html = '<div class="dsp-rango"><span>' + (h.piloto ? 'Rango de ' + dspEsc(h.piloto) : 'Tu rango') + '</span><b>' + dspEsc(r.nombre) + '</b>'
     + '<i><em style="width:' + pct.toFixed(0) + '%"></em></i>'
     + '<small>' + (r.siguiente ? 'Faltan ' + r.faltan_h + ' h para ' + dspEsc(r.siguiente) : 'El rango más alto') + '</small></div>';
   const celda = (tit, val, sub, color) => '<div><span>' + tit + '</span><b' + (color ? ' style="color:' + color + '"' : '')

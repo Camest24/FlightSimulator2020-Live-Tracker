@@ -898,3 +898,21 @@
     color:#fff; padding:0 14px; font-size:16px; }
   .pf-nuevo button{ height:42px; border:none; border-radius:12px; padding:0 18px; font-size:15px; font-weight:600; background:#fff; color:#0f172a; }
   #pf-msg{ min-height:20px; margin-top:18px; color:#fca5a5; font-size:14px; }
+
+/* Pestaña Carrera del modo aerolínea (Etapa F, perfiles.js). Prefijo car- (pf- ya lo usa
+   la barrita del vuelo). Botones de 44 px de alto: se toca con el dedo en el iPad. */
+.car-yo{ background:rgba(255,255,255,0.06); border-radius:14px; padding:14px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+.car-nombre{ font-size:20px; font-weight:800; flex-basis:100%; }
+.car-emp{ flex:1; font-size:14px; color:var(--text-dim); }
+.car-emp b{ color:var(--amber); }
+.car-renunciar, .car-borrar{ background:rgba(239,68,68,0.18); color:#fecaca; }
+.car-piloto{ display:flex; align-items:center; gap:8px; padding:6px 2px; border-bottom:1px solid var(--row-border); }
+.car-piloto.on b{ color:var(--amber); }
+.car-piloto .dsp-btn{ background:rgba(255,255,255,0.1); color:inherit; }
+.car-piloto .car-borrar{ background:rgba(239,68,68,0.18); color:#fecaca; }
+.car-piloto .dsp-prim{ background:var(--amber); color:#1a1204; flex:0 0 auto; }
+.car-p-main{ flex:1; display:flex; flex-direction:column; min-width:0; }
+.car-p-main small{ color:var(--text-dim); font-size:12.5px; }
+.car-piloto input{ flex:1; height:44px; border-radius:12px; border:1px solid var(--row-border); background:rgba(0,0,0,0.25); color:inherit; font:inherit; padding:0 12px; }
+.car-mas{ width:100%; margin-top:10px; background:rgba(255,255,255,0.08); color:inherit; }
+.car-quien{ margin-bottom:10px; }

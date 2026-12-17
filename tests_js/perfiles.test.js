@@ -21,3 +21,26 @@ test('muestra cada piloto con foto o inicial, y el botón de agregar', () => {
 test('escapa los nombres', () => {
   assert.ok(!js(`perfHtml({ perfiles: [{ id: 'x', nombre: '<b>' }] })`).includes('<b>'));
 });
+
+test('carrera: empleador, renunciar con dos toques y la lista de pilotos', () => {
+  const d = `{ activo: 'p1', perfiles: [
+    { id: 'p1', nombre: 'Camilo', aerolinea: 'satena', aerolinea_nombre: 'Satena',
+      empleos: [{ aerolinea: 'latam', nombre: 'LATAM', desde: '2026-12-01', hasta: '2026-12-10' },
+                { aerolinea: 'satena', nombre: 'Satena', desde: '2026-12-10', hasta: null }] },
+    { id: 'p2', nombre: 'Esteban', aerolinea: null, empleos: [] }] }`;
+  const h = js(`carHtml(${d})`);
+  assert.ok(h.includes('Piloto de <b>Satena</b> desde el 10 dic 2026'));
+  assert.ok(h.includes('LATAM') && h.includes('data-car="usar:p2"') && !h.includes('data-car="usar:p1"'));
+  assert.ok(!h.includes('data-car="borrar:p1"'));             // el activo no se borra
+  assert.ok(js(`carHtml(${d}, 'renunciar')`).includes('Toca otra vez'));
+  assert.ok(js(`carHtml(${d}, 'borrar:p2')`).includes('¿Borrar?'));
+  assert.ok(js(`carHtml(${d}, null, 'p2')`).includes('id="car-nombre"'));
+  assert.ok(js(`carHtml(${d}, null, null, true)`).includes('id="car-nuevo"'));
+});
+
+test('formulario de viaje: el piloto contratado solo ve su aerolínea', () => {
+  const h = js(`dspHtmlForm({ estado: {}, perfil: { nombre: 'Camilo', aerolinea: 'satena', aerolinea_nombre: 'Satena' },
+    flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] },
+                          { slug: 'satena', nombre: 'Satena', red: true, tipos: [] }] } })`);
+  assert.ok(h.includes('value="satena"') && !h.includes('value="avianca"') && h.includes('piloto de Satena'));
+});

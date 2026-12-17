@@ -321,6 +321,10 @@ def test_archivar_un_vuelo_avanza_el_despacho(mi_flota, nav_colombia, reloj):
     hoja = servicio.hoja(flight_store.read_history())
     assert hoja["totales"]["vuelos"] == 1 and hoja["ultimos"][0]["vuelo"] == t["vuelo"]
     assert entrada["despacho"]["tipo"] and hoja["aviones"][0]["tipo"] == entrada["despacho"]["tipo"]
+    # Lleva de qué piloto es, y la hoja de otro piloto no lo cuenta (Etapa F)
+    assert entrada["despacho"]["perfil"] == "p1"
+    assert servicio.hoja(flight_store.read_history(), perfil="p2", primero="p1")["totales"]["vuelos"] == 0
+    assert servicio.hoja(flight_store.read_history(), perfil="p1", primero="p1")["totales"]["vuelos"] == 1
     assert os.path.dirname(despacho.ESTADO_FILE) != os.path.join(os.getcwd(), "data")
 
 
@@ -350,6 +354,14 @@ def test_api_asignar_y_cancelar(cliente):
     assert os.path.exists(despacho.ESTADO_FILE)
     r = cliente.post("/api/despacho/cancelar").get_json()
     assert r["estado"]["viaje"] is None
+    # El primer viaje dejó al piloto contratado por Satena (Etapa F): ya no vuela para otra
+    assert r["perfil"]["aerolinea"] == "satena"
+    r = cliente.post("/api/despacho/asignar", json={"aerolinea": "avianca", "posicion": "SKBO"}).get_json()
+    assert r["ok"] is False and "solo le asignan vuelos de su aerolínea" in r["motivo"]
+    # Renunciando, sí
+    assert cliente.post("/api/perfiles/renunciar").get_json()["ok"]
+    r = cliente.post("/api/despacho/asignar", json={"aerolinea": "avianca", "posicion": "SKBO"}).get_json()
+    assert r["ok"] and r["perfil"]["aerolinea"] == "avianca"
 
 
 def test_api_flota_no_pisa_la_existente(cliente):

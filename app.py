@@ -1247,8 +1247,13 @@ def _despacho_respuesta(est=None, **extra):
     if est is None:
         with despacho.lock_despacho:
             est = despacho.cargar()
+    # El piloto activo (Etapa F): si ya trabaja para una aerolínea, la página solo ofrece esa.
+    with perfiles.lock_perfiles:
+        p = perfiles.activo(_perfiles_cargados())
     return jsonify(dict({
         "ok": True,
+        "perfil": {"id": p["id"], "nombre": p["nombre"], "aerolinea": p.get("aerolinea"),
+                   "aerolinea_nombre": p.get("aerolinea_nombre")},
         "flota": {"existe": existe, "errores": errores[:20], "aerolineas": aerolineas},
         "estado": est,
         "posicion_detectada": cerca["icao"] if cerca else None,
@@ -1274,7 +1279,16 @@ def api_despacho_asignar():
     with lock:
         hora = state.get("local_time")
     indice = despacho.indice_nav(NAV["airports"])
-    with despacho.lock_despacho:
+    hoy = time.strftime("%Y-%m-%d")
+    # Mismo orden de locks que /api/perfiles/elegir: perfiles y después despacho.
+    with perfiles.lock_perfiles, despacho.lock_despacho:
+        # El piloto solo vuela para su aerolínea; si no trabaja para nadie, el primer viaje
+        # lo deja contratado (Etapa F). Se guarda solo si el viaje sale.
+        try:
+            datos_pf = perfiles.contratar_si_libre(
+                _perfiles_cargados(), slug, (resumen.get(slug) or {}).get("nombre") or slug, hoy)
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
         est = despacho.cargar()
         try:
             est = despacho.asignar(
@@ -1285,6 +1299,7 @@ def api_despacho_asignar():
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         despacho.guardar(est)
+        perfiles.guardar(datos_pf)
     return _despacho_respuesta(est)
 
 
@@ -1363,10 +1378,42 @@ def api_perfiles_crear():
         return jsonify(dict(perfiles.resumen(datos), ok=True))
 
 
+def _perfiles_cambio(fn):
+    """Aplica un cambio de server/perfiles.py al archivo y responde como /api/perfiles."""
+    with perfiles.lock_perfiles:
+        try:
+            datos = fn(_perfiles_cargados())
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        perfiles.guardar(datos)
+        return jsonify(dict(perfiles.resumen(datos), ok=True))
+
+
+@app.route("/api/perfiles/borrar", methods=["POST"])
+def api_perfiles_borrar():
+    pid = (request.get_json(silent=True) or {}).get("id")
+    return _perfiles_cambio(lambda d: perfiles.borrar(d, pid))
+
+
+@app.route("/api/perfiles/renombrar", methods=["POST"])
+def api_perfiles_renombrar():
+    datos = request.get_json(silent=True) or {}
+    return _perfiles_cambio(lambda d: perfiles.renombrar(d, datos.get("id"), datos.get("nombre")))
+
+
+@app.route("/api/perfiles/renunciar", methods=["POST"])
+def api_perfiles_renunciar():
+    return _perfiles_cambio(lambda d: perfiles.renunciar(d, time.strftime("%Y-%m-%d")))
+
+
 @app.route("/api/servicio")
 def api_servicio():
     """Hoja de servicio (server/servicio.py): lo volado para las aerolíneas del despacho."""
-    return jsonify(servicio.hoja(read_history()))
+    with perfiles.lock_perfiles:
+        datos = _perfiles_cargados()
+    p = perfiles.activo(datos)
+    return jsonify(dict(servicio.hoja(read_history(), perfil=p["id"], primero=datos.get("primero")),
+                        piloto=p["nombre"]))
 
 
 @app.route("/api/cabina")

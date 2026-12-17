@@ -48,8 +48,11 @@ def _pct(a, b):
     return round(100.0 * a / b) if b else None
 
 
-def hoja(historial, ultimos=12):
-    vuelos = [v for v in historial if v.get("despacho") and not v.get("duplicado")]
+def hoja(historial, ultimos=12, perfil=None, primero=None):
+    """perfil: solo los vuelos de ese piloto (Etapa F). Los vuelos sin `perfil`, de antes
+    de los perfiles, son del primero."""
+    vuelos = [v for v in historial if v.get("despacho") and not v.get("duplicado")
+              and (perfil is None or v["despacho"].get("perfil", primero) == perfil)]
     vuelos.sort(key=lambda v: v.get("end_time") or 0)
     tot = {"vuelos": len(vuelos), "horas": 0.0, "nm": 0.0, "a_tiempo": 0, "con_horario": 0,
            "desviados": 0, "aterrizajes": 0, "suaves": 0, "duros": 0, "fpm_prom": None,

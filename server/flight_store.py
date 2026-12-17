@@ -369,7 +369,13 @@ def archive_flight_to_history():
     # Despacho de aerolínea: si este vuelo era el tramo asignado, queda hecho y se guarda
     # con qué vuelo era y si llegó a tiempo. Una copia repetida no vuelve a avanzar el
     # viaje (su origen ya no es el del tramo que sigue): hereda lo que tenía la anterior.
-    info = registrar_vuelo(entry)
+    # De qué piloto es (Etapa F): la hoja de servicio y la carrera cuentan por perfil. Bajo
+    # el lock de perfiles para que nadie cambie de piloto (y de despacho.json) en el medio.
+    from server import perfiles
+    with perfiles.lock_perfiles:
+        info = registrar_vuelo(entry)
+        if info:
+            info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
     if info:
         entry["despacho"] = info
     elif viejo and viejo.get("despacho"):

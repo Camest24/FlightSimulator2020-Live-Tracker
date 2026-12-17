@@ -72,3 +72,120 @@ function perfHtml(d, creando) {
     if (e.key === 'Enter' && e.target.id === 'pf-input') cuerpo.querySelector('[data-pf="crear"]').click();
   });
 })();
+
+// ---- Pestaña Carrera del panel del modo aerolínea (Etapa F) ----
+// El piloto activo, para quién trabaja (y Renunciar), su historial de empleos y la lista
+// de pilotos (usar, renombrar, borrar, crear). La Etapa G suma requisitos y ofertas.
+// Lo que borra o renuncia pide un segundo toque (sin confirm(): traba la página).
+// carHtml es pura (tests_js/perfiles.test.js).
+
+function carFecha(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return iso || '';
+  return +m[3] + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+m[2] - 1] + ' ' + m[1];
+}
+
+// armado: 'renunciar' | 'borrar:<id>' (esperando el segundo toque); editando: id renombrando
+function carHtml(d, armado, editando, creando) {
+  if (!d) return '<div class="hist-empty">Cargando…</div>';
+  const p = (d.perfiles || []).find(x => x.id === d.activo) || (d.perfiles || [])[0];
+  if (!p) return '<div class="hist-empty">No hay pilotos.</div>';
+  let h = '<div class="car-yo"><div class="car-nombre">' + perfEsc(p.nombre) + '</div>';
+  if (p.aerolinea) {
+    const emp = (p.empleos || []).filter(e => !e.hasta).pop();
+    h += '<div class="car-emp">Piloto de <b>' + perfEsc(p.aerolinea_nombre || p.aerolinea) + '</b>'
+      + (emp ? ' desde el ' + perfEsc(carFecha(emp.desde)) : '') + '</div>'
+      + '<button class="dsp-btn car-renunciar" data-car="renunciar">'
+      + (armado === 'renunciar' ? 'Toca otra vez para renunciar' : 'Renunciar') + '</button>';
+  } else {
+    h += '<div class="car-emp">Sin aerolínea. El primer viaje que pidas en <b>Viaje</b> te deja contratado.</div>';
+  }
+  h += '</div>';
+  const viejos = (p.empleos || []).filter(e => e.hasta);
+  if (viejos.length) {
+    h += '<div class="hn-titulo">Empleos anteriores</div>';
+    viejos.slice().reverse().forEach(e => {
+      h += '<div class="dsp-fila"><b>' + perfEsc(e.nombre || e.aerolinea) + '</b><span>'
+        + perfEsc(carFecha(e.desde)) + ' – ' + perfEsc(carFecha(e.hasta)) + '</span></div>';
+    });
+  }
+  h += '<div class="hn-titulo">Pilotos</div>';
+  (d.perfiles || []).forEach(x => {
+    const esActivo = x.id === d.activo;
+    if (editando === x.id) {
+      h += '<div class="car-piloto"><input id="car-nombre" maxlength="30" value="' + perfEsc(x.nombre) + '" autocomplete="off">'
+        + '<button class="dsp-btn" data-car="guardar:' + perfEsc(x.id) + '">Guardar</button></div>';
+      return;
+    }
+    h += '<div class="car-piloto' + (esActivo ? ' on' : '') + '"><span class="car-p-main"><b>' + perfEsc(x.nombre) + '</b>'
+      + '<small>' + (esActivo ? 'en uso · ' : '') + perfEsc(x.aerolinea_nombre || 'sin aerolínea') + '</small></span>'
+      + (esActivo ? '' : '<button class="dsp-btn" data-car="usar:' + perfEsc(x.id) + '">Usar</button>')
+      + '<button class="dsp-btn" data-car="editar:' + perfEsc(x.id) + '" title="Cambiar el nombre">✎</button>'
+      + (esActivo ? '' : '<button class="dsp-btn car-borrar" data-car="borrar:' + perfEsc(x.id) + '">'
+        + (armado === 'borrar:' + x.id ? '¿Borrar?' : 'Borrar') + '</button>')
+      + '</div>';
+  });
+  h += creando
+    ? '<div class="car-piloto"><input id="car-nuevo" maxlength="30" placeholder="Nombre del piloto" autocomplete="off">'
+      + '<button class="dsp-btn dsp-prim" data-car="crear">Crear</button></div>'
+    : '<button class="dsp-btn car-mas" data-car="nuevo">+ Agregar piloto</button>';
+  return h;
+}
+
+(function carEnganchar() {
+  const cuerpo = document.getElementById('aero-p-carrera');
+  if (!cuerpo) return;
+  let datos = null, armado = null, editando = null, creando = false, error = '';
+  const pintar = () => {
+    cuerpo.innerHTML = (error ? '<div class="dsp-error">' + perfEsc(error) + '</div>' : '')
+      + carHtml(datos, armado, editando, creando);
+  };
+  const tomar = d => {
+    if (!d.ok) { error = d.motivo || 'No se pudo'; pintar(); return false; }
+    datos = d; error = ''; armado = null; editando = null; creando = false; pintar(); return true;
+  };
+  const pedir = (url, json) => (json === undefined ? fetch(url)
+    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }))
+    .then(r => r.json()).then(tomar)
+    .catch(() => { error = 'Sin conexión con la app'; pintar(); return false; });
+
+  document.addEventListener('aero-pestana', e => {
+    if (e.detail !== 'carrera') return;
+    armado = null; editando = null; creando = false; error = '';
+    pintar(); pedir('/api/perfiles');
+  });
+  cuerpo.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-car]');
+    if (!b) return;
+    const [acc, id] = b.dataset.car.split(':');
+    error = '';
+    if (acc === 'renunciar') {
+      if (armado !== 'renunciar') { armado = 'renunciar'; pintar(); return; }
+      pedir('/api/perfiles/renunciar', {}).then(ok => { if (ok && typeof dspPedir === 'function') dspPedir('/api/despacho'); });
+    } else if (acc === 'borrar') {
+      if (armado !== 'borrar:' + id) { armado = 'borrar:' + id; pintar(); return; }
+      pedir('/api/perfiles/borrar', { id });
+    } else if (acc === 'usar') {
+      // Cambia también el despacho (cada piloto tiene el suyo): que Viaje lo vuelva a pedir
+      pedir('/api/perfiles/elegir', { id }).then(ok => { if (ok && typeof dspPedir === 'function') dspPedir('/api/despacho'); });
+    } else if (acc === 'editar') {
+      editando = id; armado = null; pintar();
+      const inp = document.getElementById('car-nombre');
+      if (inp) inp.focus();
+    } else if (acc === 'guardar') {
+      pedir('/api/perfiles/renombrar', { id, nombre: (document.getElementById('car-nombre').value || '').trim() });
+    } else if (acc === 'nuevo') {
+      creando = true; armado = null; pintar();
+      const inp = document.getElementById('car-nuevo');
+      if (inp) inp.focus();
+    } else if (acc === 'crear') {
+      pedir('/api/perfiles/crear', { nombre: (document.getElementById('car-nuevo').value || '').trim() });
+    }
+  });
+  cuerpo.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const btn = e.target.id === 'car-nuevo' ? cuerpo.querySelector('[data-car="crear"]')
+      : e.target.id === 'car-nombre' ? cuerpo.querySelector('[data-car^="guardar:"]') : null;
+    if (btn) btn.click();
+  });
+})();
