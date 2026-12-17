@@ -246,6 +246,31 @@
     display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
   #cab-sub.hidden{ display:none; }
   .dsp-oir{ flex:none; }
+  /* Pasajeros (pasajeros.js) */
+  #btn-pasajeros{ position:relative; }
+  #pax-punto{ position:absolute; top:7px; right:7px; width:9px; height:9px; border-radius:50%; background:transparent; }
+  #pax-modal{ position:absolute; inset:0; z-index:2100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); }
+  #pax-modal.hidden{ display:none; }
+  #pax-body{ overflow-y:auto; margin-right:-6px; padding-right:6px; }
+  .pax-humor{ border-radius:16px; background:rgba(255,255,255,0.06); padding:12px 14px; margin-bottom:8px; }
+  .pax-humor i{ display:block; height:9px; border-radius:5px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:8px; }
+  .pax-humor em{ display:block; height:100%; border-radius:5px; transition:width .6s; }
+  .pax-fila{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:13px; color:var(--text-dim); }
+  .pax-fila b{ font-size:16px; color:var(--text); }
+  .pax-puntaje{ padding:8px 2px; }
+  .pax-puntaje b{ font-family:var(--mono); }
+  .pax-modos{ margin:6px 0 4px; }
+  .pax-com{ font-size:14px; padding:8px 12px; margin:6px 0; border-radius:12px; background:rgba(255,255,255,0.06); border-left:3px solid; }
+  .pax-bien{ border-color:#4ade80; } .pax-mal{ border-color:#fb923c; }
+  .pax-vacio{ font-size:13px; color:var(--text-dim); padding:8px 2px; }
+  .pax-resena{ border-radius:16px; background:rgba(251,191,36,0.1); padding:12px 14px; margin-bottom:10px; text-align:center; }
+  .pax-est{ font-size:28px; letter-spacing:3px; color:var(--amber); }
+  .pax-nota{ display:flex; justify-content:center; align-items:baseline; gap:10px; margin:2px 0 6px; }
+  .pax-nota b{ font:600 26px 'Archivo',sans-serif; } .pax-nota span{ font-size:13px; color:var(--text-dim); }
+  .pax-resena p{ font-size:13.5px; margin:4px 0 8px; line-height:1.4; }
+  .pax-motivos div{ display:flex; justify-content:space-between; gap:10px; font-size:12.5px; padding:4px 0; border-top:1px solid var(--row-border); text-align:left; }
+  .pax-motivos span{ color:var(--text-dim); }
+  .rs-pax{ grid-column:span 2; }
   /* Hoja de servicio (pestaña del despacho) */
   .dsp-rango{ border-radius:16px; background:rgba(255,255,255,0.06); padding:12px 14px; margin-bottom:10px; }
   .dsp-rango span{ display:block; font-size:12px; color:var(--text-dim); }

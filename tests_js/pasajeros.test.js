@@ -1,0 +1,41 @@
+// Pasajeros (static/js/pasajeros.js): panel de humor, puntaje y reseña.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { cargarApp } = require('./entorno');
+
+const app = cargarApp();
+const js = app.js;
+
+test('paxEstrellas y paxColor', () => {
+  assert.equal(js('paxEstrellas(3)'), '★★★☆☆');
+  assert.equal(js('paxColor(90)'), '#4ade80');
+  assert.equal(js('paxColor(10)'), '#ef4444');
+});
+
+test('panel en vuelo: humor, puntaje, modo Auto con el efectivo y comentarios', () => {
+  app.ctx.__p = { humor: 62, estado: 'Tranquilos', nervios: true, puntaje: 92, nota: 'A', modo: 'auto',
+    modo_efectivo: 'estandar', sin_pasajeros: false, resena: null,
+    todos: [{ texto: '¡Allá vamos!', tono: 'bien' }, { texto: 'Uy, esa curva', tono: 'mal' }] };
+  const h = js('paxHtml(__p)');
+  assert.match(h, /Tranquilos · nerviosos/);
+  assert.match(h, /92 · A/);
+  assert.match(h, /Auto \(Estándar\)/);
+  assert.ok(h.indexOf('Uy, esa curva') < h.indexOf('¡Allá vamos!'));   // lo último arriba
+});
+
+test('reseña al final con motivos', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 75, nota: 'C', modo: 'chill', modo_efectivo: 'chill',
+    resena: { estrellas: 3, nota: 'C', puntaje: 75, texto: 'Un vuelo normal.', motivos: [
+      { motivo: 'Aterrizaje duro (-480 ft/min)', puntos: -20 }, { motivo: 'Llegada a tiempo', puntos: 5 }] },
+    todos: [] };
+  const h = js('paxHtml(__p)');
+  assert.match(h, /★★★☆☆/);
+  assert.match(h, /Aterrizaje duro \(-480 ft\/min\)/);
+  assert.match(h, /\+5/);
+});
+
+test('vuelo de carga', () => {
+  app.ctx.__p = { humor: 75, puntaje: 100, nota: 'S', modo: 'auto', modo_efectivo: 'estandar', sin_pasajeros: true, todos: [] };
+  assert.match(js('paxHtml(__p)'), /no hay pasajeros/);
+});

@@ -599,6 +599,11 @@ function mostrarResumen(f, titulo){
     html+='<div class="rs-aterrizaje"><span>Aterrizaje</span><b style="color:'+c.color+'">'+nf(f.landing_fpm)
       +' ft/min</b><small>'+c.txt+'</small></div>';
   }
+  if(f.cabina){   // pasajeros (Etapa E): estrellas, nota y puntaje
+    html+='<div class="rs-pax"><span>Pasajeros</span><b style="color:var(--amber)">'+'★★★★★'.slice(0,f.cabina.estrellas)
+      +'☆☆☆☆☆'.slice(0,5-f.cabina.estrellas)+' · '+f.cabina.nota+'</b><small>'+f.cabina.puntaje+' puntos'
+      +(f.cabina.texto?' · '+f.cabina.texto:'')+'</small></div>';
+  }
   document.getElementById('rs-body').innerHTML=html+'</div>';
   document.getElementById('rs-titulo').textContent=titulo||'Vuelo terminado';
   document.getElementById('resumen-modal').classList.remove('hidden');

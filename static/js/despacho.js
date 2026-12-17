@@ -175,6 +175,7 @@ function dspHtmlHoja(h) {
     + celda('Aterrizaje promedio', t.fpm_prom != null ? t.fpm_prom + ' ft/min' : '—',
       t.aterrizajes ? t.suaves + ' suaves · ' + t.duros + ' duros' : '', c && c.color)
     + celda('Aeropuertos', t.aeropuertos, 'distintos')
+    + (t.estrellas_prom != null ? celda('Reseña promedio', String(t.estrellas_prom).replace('.', ',') + ' ★', 'de los pasajeros', '#fbbf24') : '')
     + '</div>';
   html += '<div class="hn-titulo">Por aerolínea</div>';
   h.aerolineas.forEach(a => {
@@ -193,7 +194,9 @@ function dspHtmlHoja(h) {
     html += '<div class="dsp-tramo"><span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(v.vuelo) + ' · '
       + dspEsc(v.origen || '?') + ' → ' + dspEsc(v.destino || '?') + '</span><span class="dsp-t-sub">'
       + dspEsc(dspFecha(v.fecha)) + ' · ' + dspEsc(v.aerolinea || '') + (v.min ? ' · ' + dspDuracion(Math.round(v.min)) : '')
-      + '</span></span><span class="dsp-t-hora">' + punt + toque + '</span></div>';
+      + '</span></span><span class="dsp-t-hora">' + punt + toque
+      + (v.estrellas ? '<span style="color:#fbbf24">' + '★'.repeat(v.estrellas) + ' ' + dspEsc(v.nota || '') + '</span>' : '')
+      + '</span></div>';
   });
   return html;
 }
