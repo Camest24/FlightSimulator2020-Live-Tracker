@@ -1,0 +1,41 @@
+{
+ "aerolinea": "latam",
+ "_nota": "Red aproximada, armada a mano el 2026-12-17 con conocimiento general de las rutas (no es un horario oficial). Formato: bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = ruta fuerte, 1 = normal. Corregir o agregar a gusto.",
+ "bases": {
+  "SKBO": {
+   "SKRG": 3,
+   "SKCL": 3,
+   "SKCG": 3,
+   "SKBQ": 2,
+   "SKSM": 2,
+   "SKSP": 2,
+   "SKBG": 2,
+   "SKCC": 2,
+   "SKPE": 1,
+   "SKMR": 1,
+   "SKVP": 1,
+   "SKAR": 1,
+   "SKYP": 1,
+   "SKRH": 1,
+   "SPJC": 3,
+   "SEQM": 1,
+   "KMIA": 2,
+   "KMCO": 1,
+   "SBGR": 1,
+   "SCEL": 1
+  },
+  "SKRG": {
+   "SKCG": 2,
+   "SKBQ": 1,
+   "SKSM": 1,
+   "SKSP": 1,
+   "SPJC": 2,
+   "KMIA": 1
+  },
+  "SKCL": {
+   "SKCG": 1,
+   "SKSP": 1,
+   "SPJC": 1
+  }
+ }
+}

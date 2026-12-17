@@ -1,0 +1,106 @@
+{
+  "_nota": "Cómo reconocer cada aerolínea en las libreas instaladas (atc_airline y título del aircraft.cfg). 'apodos' se comparan ya normalizados (minúsculas, sin tildes ni signos); 'titulo' son palabras que se buscan en el título de la librea. 'codigo' es solo para mostrar el número de vuelo. Armado el 2026-12-17 con lo que traen las libreas del usuario (tools/fase0/salidas/libreas.md); agregar acá las que falten.",
+  "avianca": {
+    "nombre": "Avianca", "codigo": "AV", "pais": "CO", "idioma": "es", "estilo": "completo",
+    "apodos": ["avianca", "avianca colombia"],
+    "titulo": ["avianca"],
+    "excluir_titulo": ["cargo"]
+  },
+  "avianca_cargo": {
+    "nombre": "Avianca Cargo", "codigo": "AV", "pais": "CO", "idioma": "es", "estilo": "carga",
+    "apodos": ["avianca cargo", "tampa", "tampa cargo"],
+    "titulo": ["avianca cargo", "tampa cargo"]
+  },
+  "latam": {
+    "nombre": "LATAM", "codigo": "LA", "pais": "CO", "idioma": "es", "estilo": "completo",
+    "apodos": ["latam", "lan", "lan colombia", "aires", "tam", "latam airlines"],
+    "titulo": ["latam", "lan colombia"]
+  },
+  "jetsmart": {
+    "nombre": "JetSMART", "codigo": "JA", "pais": "CO", "idioma": "es", "estilo": "bajo_costo",
+    "apodos": ["jetsmart", "jet smart", "rocksmart"],
+    "titulo": ["jetsmart", "jet smart"]
+  },
+  "satena": {
+    "nombre": "Satena", "codigo": "9R", "pais": "CO", "idioma": "es", "estilo": "regional",
+    "apodos": ["satena", "satena72"],
+    "titulo": ["satena"]
+  },
+  "wingo": {
+    "nombre": "Wingo", "codigo": "P5", "pais": "CO", "idioma": "es", "estilo": "bajo_costo",
+    "apodos": ["wingo", "aerorepublica"],
+    "titulo": ["wingo"]
+  },
+  "clic": {
+    "nombre": "Clic", "codigo": "VE", "pais": "CO", "idioma": "es", "estilo": "regional",
+    "apodos": ["clic", "easyfly", "easy fly"],
+    "titulo": ["clic", "easyfly"]
+  },
+  "viva_air": {
+    "nombre": "Viva Air", "codigo": "VH", "pais": "CO", "idioma": "es", "estilo": "bajo_costo",
+    "apodos": ["viva air", "vivaair"],
+    "titulo": ["viva air", "vivaair"]
+  },
+  "viva_aerobus": {
+    "nombre": "Viva Aerobus", "codigo": "VB", "pais": "MX", "idioma": "es", "estilo": "bajo_costo",
+    "apodos": ["viva aerobus", "vivaaerobus", "aeroenlaces"],
+    "titulo": ["viva aerobus", "vivaaerobus"]
+  },
+  "copa": {
+    "nombre": "Copa Airlines", "codigo": "CM", "pais": "PA", "idioma": "es", "estilo": "completo",
+    "apodos": ["copa", "copa airlines"],
+    "titulo": ["copa"]
+  },
+  "aces": {
+    "nombre": "ACES Colombia", "codigo": "VX", "pais": "CO", "idioma": "es", "estilo": "completo",
+    "apodos": ["aces", "aces colombia"],
+    "titulo": ["aces colombia", "aerolineas centrales de colombia"]
+  },
+  "sam": {
+    "nombre": "SAM Colombia", "codigo": "MM", "pais": "CO", "idioma": "es", "estilo": "completo",
+    "apodos": ["sam", "sam colombia"],
+    "titulo": ["sam colombia"]
+  },
+  "aerolineas_argentinas": {
+    "nombre": "Aerolíneas Argentinas", "codigo": "AR", "pais": "AR", "idioma": "es", "estilo": "completo",
+    "apodos": ["aerolineas argentinas", "argentina"],
+    "titulo": ["aerolineas argentinas"]
+  },
+  "american": {
+    "nombre": "American Airlines", "codigo": "AA", "pais": "US", "idioma": "en", "estilo": "completo",
+    "apodos": ["american", "american airlines"],
+    "titulo": ["american airlines"]
+  },
+  "united": {
+    "nombre": "United Airlines", "codigo": "UA", "pais": "US", "idioma": "en", "estilo": "completo",
+    "apodos": ["united", "united airlines"],
+    "titulo": ["united airlines"]
+  },
+  "delta": {
+    "nombre": "Delta", "codigo": "DL", "pais": "US", "idioma": "en", "estilo": "completo",
+    "apodos": ["delta", "dal", "delta air lines", "delta airlines"],
+    "titulo": ["delta"]
+  },
+  "iberia": {
+    "nombre": "Iberia", "codigo": "IB", "pais": "ES", "idioma": "es", "estilo": "completo",
+    "apodos": ["iberia"],
+    "titulo": ["iberia"]
+  },
+  "air_france": {
+    "nombre": "Air France", "codigo": "AF", "pais": "FR", "idioma": "fr", "estilo": "completo",
+    "apodos": ["air france", "airfrans"],
+    "titulo": ["air france"],
+    "excluir_titulo": ["cargo"]
+  },
+  "lufthansa": {
+    "nombre": "Lufthansa", "codigo": "LH", "pais": "DE", "idioma": "de", "estilo": "completo",
+    "apodos": ["lufthansa"],
+    "titulo": ["lufthansa"],
+    "excluir_titulo": ["cargo"]
+  },
+  "british_airways": {
+    "nombre": "British Airways", "codigo": "BA", "pais": "GB", "idioma": "en", "estilo": "completo",
+    "apodos": ["british", "british airways", "speedbird", "baw"],
+    "titulo": ["british airways"]
+  }
+}

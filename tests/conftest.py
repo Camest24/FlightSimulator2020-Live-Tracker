@@ -28,7 +28,7 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
 import app as appmod                      # noqa: E402
-from server import core, flight_store, navdata, msfs_plan   # noqa: E402
+from server import core, despacho, flight_store, navdata, msfs_plan   # noqa: E402
 
 # Foto del estado tal como queda al importar app.py: cada prueba vuelve a esto.
 _STATE_INICIAL = copy.deepcopy(core.state)
@@ -69,6 +69,9 @@ def datos_temporales(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "HISTORY_FILE", historial, raising=False)
     for mod in (core, navdata, appmod):
         monkeypatch.setattr(mod, "DATA_DIR", str(d), raising=False)
+    # El despacho de aerolínea (rotación y flota) también va a la carpeta temporal.
+    monkeypatch.setattr(despacho, "ESTADO_FILE", str(d / "despacho.json"))
+    monkeypatch.setattr(despacho, "FLOTA_FILE", str(d / "flota.txt"))
     return d
 
 

@@ -17,122 +17,18 @@ Guarda tools/fase0/salidas/libreas.json y libreas.md.
 import argparse
 import json
 import os
-import re
 import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(AQUI)))  # raíz del repo
+from server.libreas import CAMPOS, buscar, clasificar, leer_cfg, libreas_de_cfg  # noqa: E402
+
+# Se re-exportan: las pruebas de la Fase 0 los usan desde acá.
+__all__ = ["CAMPOS", "buscar", "clasificar", "leer_cfg", "libreas_de_cfg"]
+
 SALIDAS = os.path.join(AQUI, "salidas")
 COMMUNITY = r"D:\FS2020\Community"
 OFICIAL = r"D:\FS2020\Official"
-
-CAMPOS = ["title", "atc_airline", "atc_flight_number", "atc_id", "icao_airline",
-          "ui_variation", "ui_type", "ui_manufacturer"]
-
-
-# ----------------------------------------------------------------------------
-# Lectura de aircraft.cfg
-# ----------------------------------------------------------------------------
-
-def _texto(datos):
-    for cod in ("utf-8-sig", "cp1252", "latin-1"):
-        try:
-            return datos.decode(cod)
-        except UnicodeDecodeError:
-            continue
-    return datos.decode("latin-1", "ignore")
-
-
-def leer_cfg(texto):
-    """Parser tolerante: {sección en minúsculas: {clave: valor}}.
-
-    Los aircraft.cfg traen claves repetidas, comentarios con ';' o '//' y comillas: el
-    configparser de Python se queja de todo eso, por eso uno propio."""
-    secciones = {}
-    actual = None
-    for linea in texto.splitlines():
-        linea = linea.strip()
-        if not linea or linea.startswith((";", "//", "#")):
-            continue
-        if linea.startswith("[") and "]" in linea:
-            actual = linea[1:linea.index("]")].strip().lower()
-            secciones.setdefault(actual, {})
-            continue
-        if actual is None or "=" not in linea:
-            continue
-        clave, valor = linea.split("=", 1)
-        # Comentario al final de la línea (fuera de comillas).
-        valor = valor.strip()
-        if valor.startswith((";", "//")):
-            valor = ""  # "atc_airline = ; airline name": vacío con un comentario
-        elif valor.startswith('"'):
-            fin = valor.find('"', 1)
-            valor = valor[1:fin] if fin > 0 else valor[1:]
-        else:
-            valor = re.split(r"\s;|\s//", valor, maxsplit=1)[0].strip()
-        secciones[actual].setdefault(clave.strip().lower(), valor.strip())
-    return secciones
-
-
-def libreas_de_cfg(texto):
-    """Lista de dicts, uno por [FLTSIM.N], con los CAMPOS (vacío si no está)."""
-    sec = leer_cfg(texto)
-    general = sec.get("general", {})
-    salida = []
-    for nombre in sorted(sec, key=lambda n: (len(n), n)):
-        if not re.fullmatch(r"fltsim\.\d+", nombre):
-            continue
-        d = sec[nombre]
-        fila = {c: d.get(c, "") for c in CAMPOS}
-        for c in ("ui_type", "ui_manufacturer"):
-            if not fila[c]:
-                fila[c] = general.get(c, "")  # suelen ir en [GENERAL], no en cada librea
-        salida.append(fila)
-    return salida
-
-
-def clasificar(l):
-    """¿Sirve el dato de aerolínea de esta librea para detectarla?
-
-    ok        : trae atc_airline con pinta de nombre de aerolínea.
-    sospechosa: lo trae, pero repetido en todos los campos (p. ej. "SATENA72" en
-                aerolínea, vuelo y matrícula) o con pinta de código interno.
-    sin_dato  : vacío."""
-    a = (l.get("atc_airline") or "").strip()
-    if not a:
-        return "sin_dato"
-    if a.startswith(("TT:", "$$:")):
-        return "sospechosa"  # clave de traducción: el texto real lo pone el sim
-    iguales = a == (l.get("atc_id") or "").strip() == (l.get("atc_flight_number") or "").strip()
-    if iguales or re.search(r"\d", a):
-        return "sospechosa"
-    return "ok"
-
-
-def buscar(carpetas):
-    libreas = []
-    for base in carpetas:
-        if not os.path.isdir(base):
-            continue
-        # followlinks: en esta PC Community son enlaces a D:\MSFS_Addons.
-        for raiz, _dirs, archivos in os.walk(base, followlinks=True):
-            for nombre in archivos:
-                if nombre.lower() != "aircraft.cfg":
-                    continue
-                ruta = os.path.join(raiz, nombre)
-                try:
-                    with open(ruta, "rb") as f:
-                        texto = _texto(f.read())
-                except OSError:
-                    continue
-                rel = os.path.relpath(ruta, base)
-                paquete = rel.split(os.sep, 1)[0]
-                for l in libreas_de_cfg(texto):
-                    l["paquete"] = paquete
-                    l["archivo"] = ruta
-                    l["origen"] = os.path.basename(base.rstrip("\\/"))
-                    l["calidad"] = clasificar(l)
-                    libreas.append(l)
-    return libreas
 
 
 def informe_markdown(libreas):

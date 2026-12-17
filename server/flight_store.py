@@ -10,6 +10,7 @@ import time
 from .core import CURRENT_FILE, HISTORY_FILE, DATA_DIR, state, route, lock
 from .geo import _haversine_nm
 from .navdata import nearest_airport, NAV
+from .despacho import registrar_vuelo
 
 # Trazas de los vuelos del historial, un archivo por vuelo (data/vuelos/<id>.json). Van
 # aparte de flights_history.json a propósito: la lista del historial sigue liviana (unos
@@ -360,10 +361,19 @@ def archive_flight_to_history():
     # Si el último vuelo guardado salió a la misma hora, es el mismo vuelo archivado otra vez
     # (pasó: tres entradas con la misma salida y 3,4 / 5,1 / 6,8 NM, y dos SKEJ -> SKMD
     # guardados con medio segundo de diferencia). Se reemplaza en vez de sumar otro.
+    viejo = None
     if history and _mismo_vuelo(history[-1], entry):
         viejo = history.pop()
         if viejo.get("id") is not None:
             borrar_traza(viejo["id"])
+    # Despacho de aerolínea: si este vuelo era el tramo asignado, queda hecho y se guarda
+    # con qué vuelo era y si llegó a tiempo. Una copia repetida no vuelve a avanzar el
+    # viaje (su origen ya no es el del tramo que sigue): hereda lo que tenía la anterior.
+    info = registrar_vuelo(entry)
+    if info:
+        entry["despacho"] = info
+    elif viejo and viejo.get("despacho"):
+        entry["despacho"] = viejo["despacho"]
     history.append(entry)
     write_history(history)
     if os.path.exists(CURRENT_FILE):

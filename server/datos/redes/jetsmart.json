@@ -1,0 +1,34 @@
+{
+ "aerolinea": "jetsmart",
+ "_nota": "Red aproximada, armada a mano el 2026-12-17 con conocimiento general de las rutas (no es un horario oficial). Formato: bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = ruta fuerte, 1 = normal. Corregir o agregar a gusto.",
+ "bases": {
+  "SKBO": {
+   "SKRG": 3,
+   "SKCL": 2,
+   "SKCG": 3,
+   "SKBQ": 2,
+   "SKSM": 2,
+   "SKSP": 2,
+   "SKPE": 1,
+   "SKBG": 1,
+   "SKCC": 1,
+   "SKMR": 1,
+   "SPJC": 2
+  },
+  "SKRG": {
+   "SKCG": 2,
+   "SKBQ": 2,
+   "SKSM": 2,
+   "SKSP": 1,
+   "SKCL": 1,
+   "SPJC": 2,
+   "SCEL": 1
+  },
+  "SKCL": {
+   "SKCG": 1,
+   "SKBQ": 1,
+   "SKSP": 1,
+   "SPJC": 1
+  }
+ }
+}

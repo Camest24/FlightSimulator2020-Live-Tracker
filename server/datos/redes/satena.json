@@ -1,0 +1,49 @@
+{
+ "aerolinea": "satena",
+ "_nota": "Red aproximada, armada a mano el 2026-12-17 con conocimiento general de las rutas (no es un horario oficial). Formato: bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = ruta fuerte, 1 = normal. Corregir o agregar a gusto.",
+ "bases": {
+  "SKBO": {
+   "SKUI": 2,
+   "SKAS": 2,
+   "SKPC": 1,
+   "SKMU": 1,
+   "SKLT": 1,
+   "SKSJ": 1,
+   "SKPD": 1,
+   "SKUC": 1,
+   "SKCO": 1,
+   "SKFL": 1,
+   "SKPS": 1,
+   "SKPP": 1,
+   "SKIP": 1,
+   "SKEJ": 1,
+   "SKCC": 1,
+   "SKMR": 1,
+   "SKCZ": 1,
+   "SKYP": 1,
+   "SKTM": 1,
+   "SKSA": 1,
+   "SKRH": 1,
+   "SKVP": 1,
+   "SKMD": 2
+  },
+  "SKMD": {
+   "SKUI": 2,
+   "SKBS": 1,
+   "SKNQ": 1,
+   "SKLC": 1,
+   "SKMR": 1,
+   "SKCZ": 1,
+   "SKEJ": 1
+  },
+  "SKCL": {
+   "SKGP": 1,
+   "SKCO": 1,
+   "SKIP": 1,
+   "SKPS": 1
+  },
+  "SKSP": {
+   "SKPV": 2
+  }
+ }
+}

@@ -12,6 +12,7 @@ import threading
 import time
 import os
 import math
+import random
 import re
 import subprocess
 import sys
@@ -57,6 +58,9 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
+from server import despacho, flota
+from server.libreas import carpeta_paquetes
+from server.navdata import nearest_airport
 
 app = Flask(__name__)
 
@@ -1220,6 +1224,94 @@ def api_airport():
         if a["icao"].upper() == icao:
             return jsonify(a)
     return jsonify({})
+
+
+# ---------------------------------------------------------------------------
+# Despacho de aerolínea (Etapa A del plan de cabina). La lógica vive en server/despacho.py;
+# acá solo se juntan los datos de la app (posición, hora del sim, NAV) y se responde.
+# ---------------------------------------------------------------------------
+def _despacho_respuesta(est=None, **extra):
+    resumen, errores, existe = despacho.flota_actual()
+    with lock:
+        lat, lon, hora = state.get("lat"), state.get("lon"), state.get("local_time")
+    cerca = nearest_airport(lat, lon, max_nm=5.0) if lat is not None else None
+    aerolineas = []
+    for slug, d in resumen.items():
+        tipos = [{"tipo": t, "nombre": flota.TIPOS[t]["nombre"], "libreas": len(ls)}
+                 for t, ls in sorted(d["tipos"].items()) if t in flota.TIPOS]
+        if tipos:
+            aerolineas.append({"slug": slug, "nombre": d["nombre"],
+                               "red": slug in despacho.REDES, "tipos": tipos})
+    # Primero las que tienen red de rutas cargada (las "de verdad"), después el resto.
+    aerolineas.sort(key=lambda a: (not a["red"], a["nombre"].lower()))
+    if est is None:
+        with despacho.lock_despacho:
+            est = despacho.cargar()
+    return jsonify(dict({
+        "ok": True,
+        "flota": {"existe": existe, "errores": errores[:20], "aerolineas": aerolineas},
+        "estado": est,
+        "posicion_detectada": cerca["icao"] if cerca else None,
+        "hora_sim": hora,
+    }, **extra))
+
+
+@app.route("/api/despacho")
+def api_despacho():
+    return _despacho_respuesta()
+
+
+@app.route("/api/despacho/asignar", methods=["POST"])
+def api_despacho_asignar():
+    datos = request.get_json(silent=True) or {}
+    slug = (datos.get("aerolinea") or "").strip()
+    posicion = (datos.get("posicion") or "").strip().upper()
+    try:
+        minutos = int(datos["minutos"]) if datos.get("minutos") else None
+    except (TypeError, ValueError):
+        minutos = None
+    resumen, _, _ = despacho.flota_actual()
+    with lock:
+        hora = state.get("local_time")
+    indice = despacho.indice_nav(NAV["airports"])
+    with despacho.lock_despacho:
+        est = despacho.cargar()
+        try:
+            est = despacho.asignar(
+                est, slug, posicion, resumen, time.strftime("%Y-%m-%d"),
+                random.randrange(1, 10 ** 9), minutos=minutos, hora_sim=hora,
+                buscar_ap=lambda i: despacho.aeropuerto(i, indice),
+                respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]))
+        except despacho.DespachoError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        despacho.guardar(est)
+    return _despacho_respuesta(est)
+
+
+@app.route("/api/despacho/cancelar", methods=["POST"])
+def api_despacho_cancelar():
+    with despacho.lock_despacho:
+        est = despacho.cancelar(despacho.cargar())
+        despacho.guardar(est)
+    return _despacho_respuesta(est)
+
+
+@app.route("/api/despacho/flota", methods=["POST"])
+def api_despacho_flota():
+    """Arma data/flota.txt leyendo las libreas instaladas (paso A2). Si ya existe, solo la
+    reemplaza con {"reemplazar": true}: el usuario la puede haber corregido a mano."""
+    datos = request.get_json(silent=True) or {}
+    if os.path.exists(despacho.FLOTA_FILE) and not datos.get("reemplazar"):
+        return jsonify({"ok": False, "motivo": "Ya tienes una flota guardada."})
+    base = carpeta_paquetes()
+    if not base:
+        return jsonify({"ok": False, "motivo": "No encontré la carpeta de MSFS (UserCfg.opt)."})
+    entradas, n = flota.generar_desde_disco([os.path.join(base, "Community"),
+                                             os.path.join(base, "Official")])
+    if not entradas:
+        return jsonify({"ok": False, "motivo": "No reconocí ninguna librea de aerolínea."})
+    flota.escribir(despacho.FLOTA_FILE, entradas)
+    return _despacho_respuesta(generada=len(entradas), libreas=n)
 
 
 @app.route("/api/live_airways_status")
