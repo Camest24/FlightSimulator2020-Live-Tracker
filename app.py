@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, despacho, flota, servicio
+from server import cabina, despacho, flota, perfiles, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1312,6 +1312,55 @@ def api_despacho_flota():
         return jsonify({"ok": False, "motivo": "No reconocí ninguna librea de aerolínea."})
     flota.escribir(despacho.FLOTA_FILE, entradas)
     return _despacho_respuesta(generada=len(entradas), libreas=n)
+
+
+# ---------------------------------------------------------------------------
+# Perfiles de piloto (Etapa F, empezada): el selector de la entrada (perfiles.js) los pide
+# acá. La lógica vive en server/perfiles.py.
+# ---------------------------------------------------------------------------
+def _perfiles_cargados():
+    return perfiles.cargar(despacho.cargar(), time.strftime("%Y-%m-%d"))
+
+
+@app.route("/api/perfiles")
+def api_perfiles():
+    with perfiles.lock_perfiles:
+        return jsonify(dict(perfiles.resumen(_perfiles_cargados()), ok=True))
+
+
+@app.route("/api/perfiles/avatar/<pid>")
+def api_perfiles_avatar(pid):
+    from flask import send_file, abort
+    with perfiles.lock_perfiles:
+        ruta = perfiles.ruta_avatar(perfiles.buscar(_perfiles_cargados(), pid))
+    if not ruta:
+        abort(404)
+    return send_file(ruta, max_age=3600)
+
+
+@app.route("/api/perfiles/elegir", methods=["POST"])
+def api_perfiles_elegir():
+    pid = (request.get_json(silent=True) or {}).get("id")
+    with perfiles.lock_perfiles, despacho.lock_despacho:
+        try:
+            datos, est = perfiles.elegir(_perfiles_cargados(), pid, despacho.cargar(), despacho.estado_vacio)
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        despacho.guardar(est)       # despacho.json es siempre el del perfil activo
+        perfiles.guardar(datos)
+        return jsonify(dict(perfiles.resumen(datos), ok=True))
+
+
+@app.route("/api/perfiles/crear", methods=["POST"])
+def api_perfiles_crear():
+    nombre = (request.get_json(silent=True) or {}).get("nombre")
+    with perfiles.lock_perfiles:
+        try:
+            datos, _ = perfiles.crear(_perfiles_cargados(), nombre, time.strftime("%Y-%m-%d"))
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        perfiles.guardar(datos)
+        return jsonify(dict(perfiles.resumen(datos), ok=True))
 
 
 @app.route("/api/servicio")
