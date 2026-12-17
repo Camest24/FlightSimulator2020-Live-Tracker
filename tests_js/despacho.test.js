@@ -69,3 +69,8 @@ test('formulario: aerolíneas con red primero, posición detectada y cambios que
   assert.match(h, /te queda 1 cambio hoy/);
   assert.match(h, /Hora del sim 10:00/);
 });
+
+test('formulario: chips de vuelos nacionales / internacionales', () => {
+  const h = js(`dspHtmlForm({ estado: {}, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
+  assert.ok(h.includes('data-alc="nacional"') && h.includes('data-alc="internacional"') && h.includes('class="dsp-chip on" data-acc="alcance" data-alc=""'));
+});

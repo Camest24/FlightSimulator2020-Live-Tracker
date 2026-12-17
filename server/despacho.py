@@ -85,7 +85,7 @@ def aeropuerto(icao, nav_indice=None):
     x = (nav_indice or {}).get(icao)
     if x:
         return {"icao": icao, "nombre": x["name"], "ciudad": x.get("city", ""),
-                "lat": x["lat"], "lon": x["lon"], "tipo": x.get("type"),
+                "lat": x["lat"], "lon": x["lon"], "tipo": x.get("type"), "pais": x.get("pais") or "",
                 "pista_max_m": max([r.get("len_m", 0) for r in x.get("runways", [])] or [0])}
     return None
 
@@ -189,14 +189,25 @@ def _redondear5(seg):
     return int(math.ceil(seg / 300.0) * 300)
 
 
+ALCANCES = (None, "nacional", "internacional")
+_ALCANCE_TXT = {"nacional": "nacionales", "internacional": "internacionales"}
+
+
+def _pais(ap):
+    """País de un aeropuerto; sin dato, la región ICAO (SK = Colombia), que casi siempre es lo mismo."""
+    return (ap or {}).get("pais") or (ap or {}).get("icao", "")[:2]
+
+
 def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_POR_DIA,
-                  hora_sim=None, buscar_ap=aeropuerto, respaldo=None):
+                  hora_sim=None, buscar_ap=aeropuerto, respaldo=None, alcance=None):
     """Arma el viaje del día. Devuelve un dict; si no se puede, DespachoError con el motivo.
 
     flota:     resumen de server/flota.resumen() ({slug: {"nombre", "tipos": {ICAO: [libreas]}}})
     minutos:   tiempo disponible (bloques + escalas); None = sin límite.
     hora_sim:  hora local del sim en segundos desde medianoche, para el horario.
     respaldo:  función icao -> {destino: peso} para aerolíneas sin red.
+    alcance:   None (todos), "nacional" (todos los tramos en el país de salida) o
+               "internacional" (el primer tramo sale del país; los demás, libres).
     Misma semilla (y mismos datos) = mismo viaje."""
     rnd = random.Random(semilla)
     posicion = (posicion or "").strip().upper()
@@ -212,11 +223,22 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
             return destinos_red(slug, icao)
         return respaldo(icao) if respaldo else {}
 
-    def opciones(tipo, icao, disponible):
+    pais_salida = _pais(origen)
+
+    def vale(i, dap):
+        if alcance == "nacional":
+            return _pais(dap) == pais_salida
+        if alcance == "internacional" and i == 0:
+            return _pais(dap) != pais_salida
+        return True
+
+    def opciones(tipo, icao, disponible, i=0):
         ap = buscar_ap(icao)
         out = {}
         for d, w in destinos(icao).items():
             dap = buscar_ap(d)
+            if not dap or not vale(i, dap):
+                continue
             ok, _ = puede_volar(tipo, ap, dap)
             if ok and (disponible is None or bloque_min(distancia_nm(ap, dap), tipo) <= disponible):
                 out[d] = w
@@ -230,6 +252,10 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
             cerca = ", ".join(bases(slug)) or "—"
             raise DespachoError("%s no opera desde %s. Sus bases: %s."
                                 % (nombre_aerolinea(slug), posicion, cerca))
+        if alcance:
+            raise DespachoError("No hay vuelos %s de %s desde %s%s."
+                                % (_ALCANCE_TXT[alcance], nombre_aerolinea(slug), posicion,
+                                   " que quepan en %d min" % minutos if minutos is not None else ""))
         if minutos is not None:
             raise DespachoError("No hay vuelos de %s desde %s que quepan en %d min."
                                 % (nombre_aerolinea(slug), posicion, minutos))
@@ -248,7 +274,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
     actual, anterior = posicion, None
     lista = []
     for i in range(tramos):
-        ops = opciones(tipo, actual, disponible)
+        ops = opciones(tipo, actual, disponible, i)
         if not ops:
             break
         pesos = {}
@@ -287,7 +313,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
     return {
         "aerolinea": slug, "aerolinea_nombre": nombre_aerolinea(slug, mia.get("nombre")),
         "tipo": tipo, "tipo_nombre": TIPOS[tipo]["nombre"], "librea": librea,
-        "semilla": semilla, "tramos": lista, "sin_red": slug not in REDES,
+        "semilla": semilla, "tramos": lista, "sin_red": slug not in REDES, "alcance": alcance,
     }
 
 
@@ -328,7 +354,7 @@ def viaje_activo(est):
 
 
 def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=None,
-            buscar_ap=aeropuerto, respaldo=None):
+            buscar_ap=aeropuerto, respaldo=None, alcance=None):
     """Pide un viaje nuevo. Si hay uno a medias, cuenta como "cambio" (LIMITE_CAMBIOS por
     día). Devuelve el estado nuevo (no lo guarda); DespachoError si no se puede."""
     est = dict(est)
@@ -338,8 +364,10 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
     if cambio and est.get("cambios_usados", 0) >= est.get("limite_cambios", LIMITE_CAMBIOS):
         raise DespachoError("Ya usaste el cambio de hoy: termina el viaje que tienes "
                             "(o cancélalo).")
+    if alcance not in ALCANCES:
+        raise DespachoError("Alcance desconocido: %s." % alcance)
     viaje = generar_viaje(slug, posicion, flota, semilla, minutos=minutos, hora_sim=hora_sim,
-                          buscar_ap=buscar_ap, respaldo=respaldo)
+                          buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance)
     if not viaje["tramos"]:
         raise DespachoError("No salió ningún tramo desde %s." % posicion)
     if cambio:

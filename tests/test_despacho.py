@@ -369,3 +369,21 @@ def test_api_flota_no_pisa_la_existente(cliente):
         f.write(FLOTA_TXT)
     r = cliente.post("/api/despacho/flota", json={}).get_json()
     assert r["ok"] is False and "Ya tienes" in r["motivo"]
+
+
+# ---------------------------------------------------------------------------
+# Nacionales / internacionales (idea del usuario)
+# ---------------------------------------------------------------------------
+
+def test_alcance_nacional_e_internacional(mi_flota):
+    pais = lambda icao: despacho._pais(despacho.aeropuerto(icao))   # noqa: E731
+    for semilla in range(1, 9):
+        v = despacho.generar_viaje("avianca", "SKBO", mi_flota, semilla, alcance="nacional")
+        assert v["tramos"] and all(pais(t["destino"]) == "CO" for t in v["tramos"])
+        v = despacho.generar_viaje("avianca", "SKBO", mi_flota, semilla, alcance="internacional")
+        assert pais(v["tramos"][0]["destino"]) != "CO" and v["alcance"] == "internacional"
+    with pytest.raises(despacho.DespachoError, match="internacionales"):
+        despacho.generar_viaje("satena", "SKBO", mi_flota, 1, alcance="internacional")
+    with pytest.raises(despacho.DespachoError):
+        despacho.asignar(despacho.estado_vacio(), "avianca", "SKBO", mi_flota, "h", 1,
+                         alcance="lunar")

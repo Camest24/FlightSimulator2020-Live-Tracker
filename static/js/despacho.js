@@ -16,6 +16,7 @@
 let dspDatos = null;          // última respuesta de /api/despacho
 let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
+let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea del usuario)
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
 let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
@@ -23,6 +24,7 @@ let dspHoja = null;           // última respuesta de /api/servicio
 try {
   dspMinutos = localStorage.getItem('dsp-minutos') || '';
   dspAerolinea = localStorage.getItem('dsp-aerolinea');
+  dspAlcance = localStorage.getItem('dsp-alcance') || '';
 } catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
 
 function dspEsc(s) {
@@ -128,6 +130,10 @@ function dspHtmlForm(d) {
     + '</div><div class="dsp-tiempo"><span>Tiempo</span>';
   [['', 'Sin límite'], ['60', '1 h'], ['120', '2 h'], ['180', '3 h'], ['300', '5 h']].forEach(([v, txt]) => {
     h += '<button class="dsp-chip' + (dspMinutos === v ? ' on' : '') + '" data-acc="min" data-min="' + v + '">' + txt + '</button>';
+  });
+  h += '</div><div class="dsp-tiempo"><span>Vuelos</span>';
+  [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
+    h += '<button class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
   });
   h += '</div>';
   const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
@@ -289,12 +295,16 @@ function dspAccion(btn) {
     dspMinutos = btn.dataset.min;
     try { localStorage.setItem('dsp-minutos', dspMinutos); } catch (e) {}
     document.querySelectorAll('#desp-body .dsp-chip').forEach(b => b.classList.toggle('on', b === btn));
+  } else if (acc === 'alcance') {
+    dspAlcance = btn.dataset.alc;
+    try { localStorage.setItem('dsp-alcance', dspAlcance); } catch (e) {}
+    document.querySelectorAll('#desp-body [data-acc="alcance"]').forEach(b => b.classList.toggle('on', b === btn));
   } else if (acc === 'asignar') {
     const sel = document.getElementById('dsp-aero');
     dspAerolinea = sel ? sel.value : null;
     try { localStorage.setItem('dsp-aerolinea', dspAerolinea || ''); } catch (e) {}
     const pos = (document.getElementById('dsp-pos').value || '').trim().toUpperCase();
-    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, posicion: pos, minutos: dspMinutos || null }, btn);
+    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, posicion: pos, minutos: dspMinutos || null, alcance: dspAlcance || null }, btn);
   } else if (acc === 'cancelar') {
     if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
     dspPedir('/api/despacho/cancelar', {}, btn);

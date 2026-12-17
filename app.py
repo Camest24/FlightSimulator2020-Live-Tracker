@@ -1278,6 +1278,7 @@ def api_despacho_asignar():
         minutos = int(datos["minutos"]) if datos.get("minutos") else None
     except (TypeError, ValueError):
         minutos = None
+    alcance = datos.get("alcance") or None      # nacional / internacional (None = todos)
     resumen, _, _ = despacho.flota_actual()
     with lock:
         hora = state.get("local_time")
@@ -1298,7 +1299,7 @@ def api_despacho_asignar():
                 est, slug, posicion, resumen, time.strftime("%Y-%m-%d"),
                 random.randrange(1, 10 ** 9), minutos=minutos, hora_sim=hora,
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
-                respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]))
+                respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]), alcance=alcance)
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         despacho.guardar(est)
