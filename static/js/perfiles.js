@@ -102,7 +102,7 @@ function carHtml(d, armado, editando, creando) {
     h += '<div class="car-emp">Sin aerolínea. El primer viaje que pidas en <b>Viaje</b> te deja contratado.</div>';
   }
   h += '</div>';
-  h += carHtmlCarrera(d.carrera, p, armado);
+  h += carHtmlCarrera(d.carrera, p, armado) + carHtmlReputacion(d.carrera);
   const viejos = (p.empleos || []).filter(e => e.hasta);
   if (viejos.length) {
     h += '<div class="hn-titulo">Empleos anteriores</div>';
@@ -134,6 +134,18 @@ function carHtml(d, armado, editando, creando) {
   return h;
 }
 
+// Reputación con cada aerolínea para la que voló (Fase 5): barrita de 0 a 100
+function carHtmlReputacion(c) {
+  if (!c || !c.reputaciones || !c.reputaciones.length) return '';
+  let h = '<div class="hn-titulo">Reputación</div>';
+  c.reputaciones.forEach(r => {
+    const color = r.valor >= 70 ? '#4ade80' : r.valor >= 50 ? '#a3e635' : r.valor >= 35 ? '#fbbf24' : '#ef4444';
+    h += '<div class="car-rep"><b>' + perfEsc(r.nombre) + '</b><i><em style="width:' + Math.max(3, r.valor) + '%;background:' + color + '"></em></i>'
+      + '<span>' + perfEsc(r.palabra) + ' · ' + r.vuelos + ' vuelo' + (r.vuelos === 1 ? '' : 's') + '</span></div>';
+  });
+  return h;
+}
+
 // Ofertas y requisitos (Etapa G, /api/carrera). armado 'aceptar:<id>': segundo toque.
 function carHtmlCarrera(c, p, armado) {
   if (!c) return '';
@@ -156,6 +168,9 @@ function carHtmlCarrera(c, p, armado) {
   h += '<div class="car-req-tit">Para que te llame una aerolínea de <b>' + perfEsc(c.siguiente) + '</b>:</div>';
   const filas = (c.requisitos || []).concat([{ texto: 'Vuelos con tu aerolínea actual', pide: String(c.en_empresa_pide),
     tiene: c.en_empresa, ok: c.en_empresa >= c.en_empresa_pide }]);
+  if (c.reputacion_pide != null) {
+    filas.push({ texto: 'Reputación con tu aerolínea', pide: String(c.reputacion_pide), tiene: c.reputacion, ok: c.reputacion >= c.reputacion_pide });
+  }
   filas.forEach(r => {
     h += '<div class="dsp-fila car-req' + (r.ok ? ' ok' : '') + '"><b>' + (r.ok ? '✓ ' : '· ') + perfEsc(r.texto) + '</b><span>'
       + (r.tiene == null ? '—' : perfEsc(String(r.tiene).replace('.', ','))) + ' / ' + perfEsc(r.pide) + '</span></div>';

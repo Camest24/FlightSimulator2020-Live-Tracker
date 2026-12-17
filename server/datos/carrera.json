@@ -9,6 +9,7 @@
   "completo":   {"horas": 25, "vuelos": 15, "puntualidad_pct": 80, "fpm_max": 350, "estrellas_min": 3.5}
  },
  "vuelos_en_la_empresa": 3,
+ "reputacion_min": 55,
  "probabilidad_por_dia": 0.6,
  "vence_dias": 3
 }

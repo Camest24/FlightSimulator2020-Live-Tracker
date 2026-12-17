@@ -949,3 +949,9 @@
 .pax-asiento-info b{ color:var(--text); }
 .pax-quien{ display:inline-block; font-size:11px; font-weight:700; background:rgba(255,255,255,0.12); border-radius:6px; padding:1px 6px; margin-right:8px; font-style:normal; }
 .pax-com[data-asiento]{ cursor:pointer; }
+
+/* Reputación por aerolínea (pestaña Carrera, Fase 5) */
+.car-rep{ display:grid; grid-template-columns:1fr 1.2fr auto; align-items:center; gap:10px; padding:7px 2px; border-bottom:1px solid var(--row-border); font-size:13.5px; }
+.car-rep i{ display:block; height:6px; border-radius:3px; background:rgba(255,255,255,0.1); overflow:hidden; }
+.car-rep em{ display:block; height:100%; border-radius:3px; }
+.car-rep span{ color:var(--text-dim); white-space:nowrap; font-size:12.5px; }

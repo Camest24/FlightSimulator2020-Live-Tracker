@@ -157,3 +157,21 @@ def test_api_carrera_aceptar_cancela_el_viaje_de_la_anterior(cliente):
     assert r["ok"] and r["perfiles"][0]["aerolinea"] == "latam"
     assert despacho.cargar()["viaje"] is None
     assert cliente.post("/api/carrera/rechazar", json={"id": "x"}).get_json()["ok"] is False
+
+
+def test_reputacion_por_aerolinea():
+    bueno = {"despacho": {"aerolinea": "satena", "aerolinea_nombre": "Satena", "a_tiempo": True, "perfil": "p1"},
+             "cabina": {"estrellas": 5}, "landing_fpm": -150}
+    malo = {"despacho": {"aerolinea": "latam", "aerolinea_nombre": "LATAM", "a_tiempo": False},
+            "cabina": {"estrellas": 1}, "landing_fpm": -700}
+    assert carrera.nota_vuelo(bueno) == 100 and carrera.nota_vuelo(malo) < 5
+    hist = [dict(bueno, end_time=i) for i in range(4)] + [dict(malo, end_time=9)]
+    rep = carrera.reputacion(hist, "p1", "p1")          # el malo no tiene perfil: es del primero
+    assert rep["satena"]["valor"] > 75 and rep["satena"]["vuelos"] == 4
+    assert rep["latam"]["valor"] < 50
+    assert carrera.reputacion(hist, "p2", "p1") == {}
+    # Con mala reputación en la actual no llegan ofertas
+    nums = dict(BUENO, reputacion=30)
+    assert carrera.al_dia(_contratado(), nums, ["latam"], "2026-12-17", _Siempre(1))[1] is None
+    r = carrera.resumen(_contratado(), dict(BUENO, reputacion=80), rep)
+    assert r["reputaciones"][0]["slug"] == "satena" and r["reputaciones"][0]["palabra"] in ("Muy buena", "Excelente")

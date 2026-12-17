@@ -55,3 +55,9 @@ test('carrera: ofertas con aceptar en dos toques y requisitos del siguiente nive
   assert.ok(h.includes('✓ Horas de vuelo') && h.includes('9,5 / 8 h') && h.includes('1 / 3'));
   assert.ok(js(`carHtml(${d}, 'aceptar:2026-12-17-latam')`).includes('Toca otra vez'));
 });
+
+test('carrera: reputación con cada aerolínea', () => {
+  const h = js(`carHtml({ activo: 'p1', perfiles: [{ id: 'p1', nombre: 'Camilo', aerolinea: null, empleos: [] }],
+    carrera: { reputaciones: [{ slug: 'satena', nombre: 'Satena', valor: 82, vuelos: 4, palabra: 'Muy buena' }] } })`);
+  assert.ok(h.includes('Reputación') && h.includes('Muy buena · 4 vuelos') && h.includes('width:82%'));
+});

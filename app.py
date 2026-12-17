@@ -1414,15 +1414,19 @@ def api_perfiles_renunciar():
 # Carrera (Etapa G): ofertas de otras aerolíneas según la hoja del piloto. La lógica vive
 # en server/carrera.py; las ofertas se ponen al día al abrir la pestaña Carrera.
 # ---------------------------------------------------------------------------
-def _carrera_numeros(datos):
+def _carrera_numeros(datos, con_rep=False):
     p = perfiles.activo(datos)
-    h = servicio.hoja(read_history(), perfil=p["id"], primero=datos.get("primero"))
-    return carrera.numeros(h, p.get("aerolinea"))
+    historial = read_history()
+    h = servicio.hoja(historial, perfil=p["id"], primero=datos.get("primero"))
+    rep = carrera.reputacion(historial, p["id"], datos.get("primero"))
+    nums = carrera.numeros(h, p.get("aerolinea"), rep)
+    return (nums, rep) if con_rep else nums
 
 
 def _carrera_respuesta(datos, **extra):
+    nums, rep = _carrera_numeros(datos, con_rep=True)
     return jsonify(dict(perfiles.resumen(datos), ok=True,
-                        carrera=carrera.resumen(datos, _carrera_numeros(datos)), **extra))
+                        carrera=carrera.resumen(datos, nums, rep), **extra))
 
 
 @app.route("/api/carrera")
