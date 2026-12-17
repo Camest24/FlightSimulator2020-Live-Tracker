@@ -49,6 +49,7 @@ def test_cada_script_de_la_pagina_existe():
     ("map-setup.js", "plane-3d.js"), ("plane-3d.js", "geo-utils.js"), ("geo-utils.js", "flight-progress.js"),
     ("flight-progress.js", "flightplan.js"), ("flightplan.js", "telemetry.js"),
     ("telemetry.js", "graph-panel.js"), ("graph-panel.js", "tools-ui.js"),
+    ("tools-ui.js", "despacho.js"),   # usa genRoute, cur y showToast de los de antes
 ])
 def test_los_scripts_se_cargan_en_el_orden_de_siempre(antes, despues):
     """Si se renombra un archivo (ej. plane-3d.js), actualizar esta lista también."""

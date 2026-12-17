@@ -1,0 +1,209 @@
+// ---- Despacho de aerolínea (Etapa A del plan de cabina) ----
+// "Soy piloto de X y estoy en Y": el servidor (server/despacho.py) asigna el viaje del día
+// por la red de esa aerolínea, con un avión de tu flota. Acá solo se muestra y se piden
+// cosas (/api/despacho*). El avión y la librea los cargas tú en MSFS: la app te dice cuál.
+//
+// Va último en index.html: usa genRoute() (flightplan.js), cur (telemetry.js) y
+// showToast() (flightplan.js). Las funciones dsp* que arman el HTML son puras (no tocan
+// el DOM), así se prueban en Node (tests_js/despacho.test.js).
+
+let dspDatos = null;          // última respuesta de /api/despacho
+let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
+let dspAerolinea = null;      // slug elegido en el selector
+let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
+
+try {
+  dspMinutos = localStorage.getItem('dsp-minutos') || '';
+  dspAerolinea = localStorage.getItem('dsp-aerolinea');
+} catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
+
+function dspEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Segundos desde medianoche (hora del sim) -> "07:05"
+function dspHora(seg) {
+  if (seg == null || !isFinite(seg)) return '—';
+  const m = Math.round(((seg % 86400) + 86400) % 86400 / 60);
+  return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+
+function dspDuracion(min) {
+  if (min == null) return '—';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? (h + ' h' + (m ? ' ' + String(m).padStart(2, '0') : '')) : (m + ' min');
+}
+
+// Lo que dice la columna de la derecha de un tramo ya hecho
+function dspPuntualidad(t) {
+  if (t.estado === 'desviado') return '<b class="dsp-mal">desviado</b>';
+  if (t.estado === 'cancelado') return '<b class="dsp-gris">cancelado</b>';
+  if (t.a_tiempo == null) return '<b class="dsp-bien">hecho</b>';
+  if (t.a_tiempo) return '<b class="dsp-bien">a tiempo</b>' + (t.retraso_min < -5 ? '<span>' + (-t.retraso_min) + ' min antes</span>' : '');
+  return '<b class="dsp-mal">+' + t.retraso_min + ' min</b>';
+}
+
+function dspIconoTramo(t, i, actual) {
+  if (t.estado === 'hecho') return '<i class="dsp-ic dsp-ic-ok">✓</i>';
+  if (t.estado === 'desviado' || t.estado === 'cancelado') return '<i class="dsp-ic dsp-ic-no">✕</i>';
+  if (i === actual) return '<i class="dsp-ic dsp-ic-ya">✈</i>';
+  return '<i class="dsp-ic">' + (i + 1) + '</i>';
+}
+
+// Tarjeta del viaje del día
+function dspHtmlViaje(est) {
+  const v = est && est.viaje;
+  if (!v) return '';
+  const actual = est.tramo || 0;
+  const terminado = actual >= v.tramos.length;
+  const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea de ' + dspEsc(v.aerolinea_nombre);
+  let h = '<div class="dsp-viaje">'
+    + '<div class="dsp-quien">Piloto de <b>' + dspEsc(v.aerolinea_nombre) + '</b>'
+    + (v.sin_red ? '<span class="dsp-etq">sin red: vuelos de la región</span>' : '') + '</div>'
+    + '<div class="dsp-avion"><b>' + dspEsc(v.tipo_nombre) + '</b><span>Carga en MSFS: ' + librea + '</span></div>'
+    + '<div class="dsp-tramos">';
+  v.tramos.forEach((t, i) => {
+    const hecho = i < actual || t.estado !== 'pendiente';
+    h += '<div class="dsp-tramo' + (i === actual && !terminado ? ' dsp-actual' : '') + (hecho ? ' dsp-hecho' : '') + '">'
+      + dspIconoTramo(t, i, actual)
+      + '<span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</span>'
+      + '<span class="dsp-t-sub">' + dspEsc(t.origen_nombre) + ' → ' + dspEsc(t.destino_nombre) + ' · '
+      + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</span></span>'
+      + '<span class="dsp-t-hora">' + (hecho ? dspPuntualidad(t)
+        : '<b>' + dspHora(t.std) + '</b><span>llega ' + dspHora(t.sta) + '</span>') + '</span>'
+      + '</div>';
+  });
+  h += '</div>';
+  if (terminado) {
+    h += '<div class="dsp-fin">Viaje terminado. Pide el siguiente cuando quieras.</div>';
+  } else {
+    const t = v.tramos[actual];
+    h += '<div class="dsp-acciones">'
+      + '<button class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
+      + '<button class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
+      + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button></div>'
+      + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
+      + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
+  }
+  return h + '</div>';
+}
+
+// Formulario: aerolínea, dónde estás y cuánto tiempo tienes
+function dspHtmlForm(d) {
+  const est = d.estado || {};
+  const aero = d.flota.aerolineas;
+  const elegida = aero.some(a => a.slug === dspAerolinea) ? dspAerolinea
+    : (est.aerolinea && aero.some(a => a.slug === est.aerolinea) ? est.aerolinea : (aero[0] && aero[0].slug));
+  const activo = est.viaje && (est.tramo || 0) < est.viaje.tramos.length;
+  const posicion = (activo ? est.viaje.tramos[est.tramo].origen : null)
+    || d.posicion_detectada || est.posicion || '';
+  let h = '<div class="dsp-form">'
+    + '<label class="dsp-campo"><span>Aerolínea</span><select id="dsp-aero">';
+  let separado = false;
+  aero.forEach(a => {
+    if (!a.red && !separado) { h += '<option disabled>── sin red de rutas ──</option>'; separado = true; }
+    h += '<option value="' + dspEsc(a.slug) + '"' + (a.slug === elegida ? ' selected' : '') + '>'
+      + dspEsc(a.nombre) + ' · ' + a.tipos.map(t => dspEsc(t.nombre.replace(/^(Airbus|Boeing|Embraer) /, ''))).join(', ')
+      + '</option>';
+  });
+  h += '</select></label>'
+    + '<label class="dsp-campo dsp-pos"><span>Estás en' + (d.posicion_detectada ? ' <i>(detectado)</i>' : '') + '</span>'
+    + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(posicion) + '"></label>'
+    + '</div><div class="dsp-tiempo"><span>Tiempo</span>';
+  [['', 'Sin límite'], ['60', '1 h'], ['120', '2 h'], ['180', '3 h'], ['300', '5 h']].forEach(([v, txt]) => {
+    h += '<button class="dsp-chip' + (dspMinutos === v ? ' on' : '') + '" data-acc="min" data-min="' + v + '">' + txt + '</button>';
+  });
+  h += '</div>';
+  const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
+  h += '<button class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
+    + (activo ? 'Pedir otro viaje (te ' + (quedan === 1 ? 'queda 1 cambio' : 'quedan ' + quedan + ' cambios') + ' hoy)' : 'Asignar vuelo')
+    + '</button>';
+  return h;
+}
+
+function dspHtml(d, error) {
+  if (!d) return '<div class="hist-empty">Cargando…</div>';
+  const err = error ? '<div class="dsp-error">' + dspEsc(error) + '</div>' : '';
+  if (!d.flota.existe || !d.flota.aerolineas.length) {
+    return err + '<div class="dsp-vacio"><p>Para asignarte vuelos, la app necesita saber qué aviones y '
+      + 'aerolíneas tienes. Los busca en tus libreas de MSFS (Community y oficiales) y los guarda '
+      + 'en <code>data/flota.txt</code>, que puedes corregir a mano.</p>'
+      + '<button class="dsp-btn dsp-prim" data-acc="flota">Buscar mis aviones</button></div>';
+  }
+  const hora = d.hora_sim != null ? '<div class="dsp-hora">Hora del sim ' + dspHora(d.hora_sim) + '</div>' : '';
+  return err + dspHtmlViaje(d.estado) + dspHtmlForm(d) + hora
+    + (d.flota.errores && d.flota.errores.length
+      ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
+}
+
+// ---- DOM ----
+function dspPintar(error) {
+  const body = document.getElementById('desp-body');
+  if (body) body.innerHTML = dspHtml(dspDatos, error);
+}
+
+function dspPedir(url, cuerpo, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Un momento…'; }
+  const op = cuerpo === undefined ? fetch(url)
+    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  return op.then(r => r.json()).then(d => {
+    dspCancelarArmado = false;
+    if (d.ok) { dspDatos = d; dspPintar(); }
+    else dspPintar(d.motivo || 'No se pudo');
+    return d;
+  }).catch(() => dspPintar('Sin conexión con la app'));
+}
+
+function abrirDespacho() {
+  document.getElementById('desp-modal').classList.remove('hidden');
+  dspPintar();
+  dspPedir('/api/despacho');
+}
+function cerrarDespacho() {
+  dspCancelarArmado = false;
+  document.getElementById('desp-modal').classList.add('hidden');
+}
+
+function dspAccion(btn) {
+  const acc = btn.dataset.acc;
+  if (acc === 'min') {
+    dspMinutos = btn.dataset.min;
+    try { localStorage.setItem('dsp-minutos', dspMinutos); } catch (e) {}
+    document.querySelectorAll('#desp-body .dsp-chip').forEach(b => b.classList.toggle('on', b === btn));
+  } else if (acc === 'asignar') {
+    const sel = document.getElementById('dsp-aero');
+    dspAerolinea = sel ? sel.value : null;
+    try { localStorage.setItem('dsp-aerolinea', dspAerolinea || ''); } catch (e) {}
+    const pos = (document.getElementById('dsp-pos').value || '').trim().toUpperCase();
+    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, posicion: pos, minutos: dspMinutos || null }, btn);
+  } else if (acc === 'cancelar') {
+    if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
+    dspPedir('/api/despacho/cancelar', {}, btn);
+  } else if (acc === 'flota') {
+    dspPedir('/api/despacho/flota', {}, btn).then(d => {
+      if (d && d.ok && d.generada) showToast('Flota armada: ' + d.generada + ' libreas de ' + d.flota.aerolineas.length + ' aerolíneas');
+    });
+  } else if (acc === 'ruta') {
+    const est = dspDatos && dspDatos.estado;
+    const t = est && est.viaje && est.viaje.tramos[est.tramo];
+    if (!t) return;
+    cerrarDespacho();
+    // Misma ruta que "Generar ruta" desde el popup de un aeropuerto: por aerovías si se
+    // puede, si no por radioayudas. Sale desde donde está el avión ahora.
+    genRoute(null, t.destino_lat, t.destino_lon, t.destino);
+  }
+}
+
+(function dspEnganchar() {
+  const btn = document.getElementById('btn-despacho');
+  if (btn) btn.onclick = abrirDespacho;
+  const cerrar = document.getElementById('desp-close');
+  if (cerrar) cerrar.onclick = cerrarDespacho;
+  const modal = document.getElementById('desp-modal');
+  if (modal) modal.addEventListener('click', e => {
+    if (e.target.id === 'desp-modal') { cerrarDespacho(); return; }
+    const b = e.target.closest && e.target.closest('[data-acc]');
+    if (b) dspAccion(b);
+  });
+})();

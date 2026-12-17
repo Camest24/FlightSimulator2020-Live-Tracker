@@ -185,6 +185,61 @@
   #traza-cerrar{ border:none; cursor:pointer; background:rgba(255,255,255,0.12); color:var(--text); width:40px; height:40px;
     border-radius:12px; font-size:16px; flex:none; }
 
+  /* Despacho de aerolínea (despacho.js). Usa la tarjeta del historial (.hist-card). */
+  #desp-modal{ position:absolute; inset:0; z-index:2100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); }
+  #desp-modal.hidden{ display:none; }
+  .desp-card{ width:min(94vw,600px); max-height:86vh; }
+  #desp-body{ overflow-y:auto; margin-right:-6px; padding-right:6px; }
+  .dsp-viaje{ border-radius:16px; background:rgba(255,255,255,0.06); padding:12px 14px; margin-bottom:14px; }
+  .dsp-quien{ font-size:13px; color:var(--text-dim); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .dsp-quien b{ color:var(--text); font-size:15px; }
+  .dsp-etq{ font-size:11px; padding:2px 8px; border-radius:8px; background:rgba(255,255,255,0.1); }
+  .dsp-avion{ margin:6px 0 10px; }
+  .dsp-avion b{ display:block; font:600 19px/1.2 'Archivo',sans-serif; letter-spacing:-0.3px; }
+  .dsp-avion span{ display:block; font-size:12.5px; color:var(--text-dim); margin-top:3px; overflow-wrap:anywhere; }
+  .dsp-tramo{ display:flex; align-items:center; gap:11px; padding:9px 0; border-top:1px solid var(--row-border); }
+  .dsp-tramo.dsp-actual .dsp-t-ruta{ color:var(--amber); }
+  .dsp-tramo.dsp-hecho{ opacity:.72; }
+  .dsp-ic{ font-style:normal; flex:none; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:700; background:rgba(255,255,255,0.1); color:var(--text-dim); }
+  .dsp-ic-ok{ background:rgba(34,197,94,0.2); color:#86efac; }
+  .dsp-ic-no{ background:rgba(239,68,68,0.2); color:#fca5a5; }
+  .dsp-ic-ya{ background:var(--amber); color:#1a1204; }
+  .dsp-t-main{ flex:1; min-width:0; }
+  .dsp-t-ruta{ display:block; font-size:14.5px; font-weight:700; letter-spacing:-0.2px; }
+  .dsp-t-sub{ display:block; font-size:12px; color:var(--text-dim); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dsp-t-hora{ text-align:right; white-space:nowrap; }
+  .dsp-t-hora b{ display:block; font:600 15px var(--mono); }
+  .dsp-t-hora span{ display:block; font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+  .dsp-bien{ color:#86efac; } .dsp-mal{ color:#fca5a5; } .dsp-gris{ color:var(--text-dim); }
+  .dsp-t-hora b.dsp-bien, .dsp-t-hora b.dsp-mal, .dsp-t-hora b.dsp-gris{ font-family:inherit; font-size:13px; }
+  .dsp-acciones{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .dsp-btn{ border:none; cursor:pointer; font-family:inherit; font-weight:700; font-size:14px; border-radius:12px; padding:0 16px; height:44px; }
+  .dsp-btn:disabled{ opacity:.6; }
+  .dsp-prim{ background:var(--amber); color:#1a1204; flex:1; }
+  .dsp-sec{ background:rgba(255,255,255,0.1); color:var(--text); }
+  .dsp-sec.dsp-peligro{ background:rgba(239,68,68,0.25); color:#fecaca; }
+  .dsp-nota{ font-size:11.5px; color:var(--text-dim); margin-top:10px; line-height:1.4; }
+  .dsp-fin{ margin-top:10px; font-size:13.5px; color:#86efac; }
+  .dsp-form{ display:flex; gap:10px; }
+  .dsp-campo{ display:flex; flex-direction:column; gap:5px; flex:1; min-width:0; font-size:12px; color:var(--text-dim); }
+  .dsp-campo i{ font-style:normal; color:#86efac; }
+  .dsp-pos{ flex:0 0 108px; }
+  .dsp-campo select, .dsp-campo input{ height:44px; border-radius:12px; border:1px solid var(--glass-brd); background:rgba(0,0,0,0.25);
+    color:var(--text); font-weight:600; font-size:15px; font-family:inherit; padding:0 10px; min-width:0; }
+  .dsp-campo input{ font-family:var(--mono); text-transform:uppercase; letter-spacing:1px; }
+  .dsp-tiempo{ display:flex; align-items:center; gap:6px; margin:12px 0; flex-wrap:wrap; font-size:12px; color:var(--text-dim); }
+  .dsp-tiempo > span{ margin-right:4px; }
+  .dsp-chip{ border:none; cursor:pointer; font-family:inherit; font-weight:600; font-size:13px; color:var(--text-dim);
+    background:rgba(255,255,255,0.08); border-radius:10px; padding:0 12px; height:36px; }
+  .dsp-chip.on{ background:rgba(56,189,248,0.2); color:#7dd3fc; }
+  .dsp-asignar{ width:100%; }
+  .dsp-hora{ font-size:11.5px; color:var(--text-dim); text-align:center; margin-top:8px; }
+  .dsp-error{ background:rgba(239,68,68,0.16); color:#fecaca; border-radius:12px; padding:10px 12px; font-size:13.5px; margin-bottom:12px; }
+  .dsp-vacio p{ font-size:14px; line-height:1.45; color:var(--text-dim); margin:4px 0 14px; }
+  .dsp-vacio code{ font-family:var(--mono); font-size:12.5px; color:var(--text); }
+  .dsp-vacio .dsp-btn{ width:100%; }
+
   /* Cabecera común de los modales: título a la izquierda y la ✕ a la derecha, con un área
      de toque de 40px (antes la ✕ quedaba pegada al título y era un blanco de 12px). */
   .ed-head{ display:flex; align-items:center; justify-content:space-between; gap:12px;
