@@ -95,7 +95,26 @@ def buscar_aeropuerto(icao):
         elev = float(elev)
     except (TypeError, ValueError):
         elev = 0.0
-    return {"icao": icao.upper(), "lat": a["lat"], "lon": a["lon"], "elev": elev}
+    pistas = []
+    if navdata.NAV.get("ready"):
+        x = despacho.indice_nav(navdata.NAV["airports"]).get(icao.upper()) or {}
+        pistas = [r for r in (x.get("runways") or []) if r.get("center") and r.get("len_m")]
+    return {"icao": icao.upper(), "lat": a["lat"], "lon": a["lon"], "elev": elev,
+            "pista": max(pistas, key=lambda r: r["len_m"]) if pistas else None}
+
+
+def cabecera(ap, rumbo_deseado):
+    """Sentido de la pista más larga más parecido a `rumbo_deseado`: (lat, lon, rumbo,
+    largo_nm) de la cabecera desde donde se despega o donde se toca. None sin pistas."""
+    r = ap and ap.get("pista")
+    if not r:
+        return None
+    hdg = r["hdg"]
+    if abs((rumbo_deseado - hdg + 540) % 360 - 180) > 90:
+        hdg = (hdg + 180) % 360
+    largo = r["len_m"] / 1852.0
+    lat, lon = avanzar(r["center"][0], r["center"][1], (hdg + 180) % 360, largo / 2)
+    return lat, lon, hdg, largo
 
 
 # ----------------------------------------------------------------------------
@@ -128,6 +147,10 @@ class AvionPrueba:
         self.cat_kt, self.crucero_ft = 450.0, 30000.0
         self.origen = self.destino = None
         self.fuel = 6000.0
+        self.camino = []              # puntos (lat, lon) del rodaje en tierra
+        self.pista_dep = self.pista_arr = None   # cabeceras (lat, lon, rumbo, largo_nm)
+        self.hablando_hasta = 0.0     # la página avisa que suena un anuncio: va a 1x
+        self.sync_anuncios = True
         self.colocar(buscar_aeropuerto("SKRG") or {"icao": "SKRG", "lat": 6.1645, "lon": -75.4231, "elev": 7025.0})
 
     # -- datos del tramo del despacho --
@@ -163,6 +186,15 @@ class AvionPrueba:
         self.hdg = rumbo(ap["lat"], ap["lon"], *(self.destino and (self.destino["lat"], self.destino["lon"]) or (0, 0)))
         self.auto = False
         self.ya_al_aire = False
+        self.camino, self.pista_arr = [], None
+        # Con pista: en la plataforma, a 0,15 NM del medio de la pista más larga (antes
+        # aparecía en el centro del aeropuerto y rodaba derecho a cualquier lado)
+        self.pista_dep = cabecera(ap, self.hdg) if ap is self.origen else None
+        r = ap.get("pista")
+        if r:
+            lado = (r["hdg"] + 90) % 360
+            self.lat, self.lon = avanzar(r["center"][0], r["center"][1], lado, 0.15)
+            self.hdg = (lado + 180) % 360         # mirando a la pista
 
     # -- suelo debajo del avión: entre la elevación del origen y la del destino --
     def suelo(self):
@@ -190,9 +222,22 @@ class AvionPrueba:
         m = self.modo
         acercar = lambda v, obj, tasa: obj if abs(obj - v) <= tasa * dt else v + math.copysign(tasa * dt, obj - v)  # noqa: E731
 
-        # Rumbo hacia el destino en el aire (no durante el motor y al aire ni encima de la pista)
-        if not self.en_tierra and self.destino and m != "al_aire" and dd is not None and dd > 0.6:
-            obj = rumbo(self.lat, self.lon, self.destino["lat"], self.destino["lon"])
+        # Pista de llegada: la cabecera del sentido que más se parece al de la llegada
+        if self.destino and self.pista_arr is None and dd is not None and dd < 40 and not self.en_tierra:
+            self.pista_arr = cabecera(self.destino, rumbo(self.lat, self.lon, self.destino["lat"], self.destino["lon"]))
+        d_umbral = dd
+        if self.pista_arr and dd is not None:
+            d_umbral = dist_nm(self.lat, self.lon, self.pista_arr[0], self.pista_arr[1])
+        # Rumbo en el aire: al destino y, cerca, a un punto del eje extendido de la pista
+        # que se va acercando a la cabecera (así entra alineado). Nada hasta 800 ft AGL.
+        if not self.en_tierra and self.destino and m != "al_aire" and dd is not None and dd > 0.6 and agl > 800 \
+                and not (self.pista_arr and d_umbral < 0.6):
+            if self.pista_arr and d_umbral < 25:
+                plat, plon, phdg, _ = self.pista_arr
+                atras = max(0.0, d_umbral - 2.0)
+                obj = rumbo(self.lat, self.lon, *avanzar(plat, plon, (phdg + 180) % 360, atras))
+            else:
+                obj = rumbo(self.lat, self.lon, self.destino["lat"], self.destino["lon"])
             dif = (obj - self.hdg + 540) % 360 - 180
             self.hdg = (self.hdg + max(-3 * dt, min(3 * dt, dif))) % 360
             self.bank = max(-25, min(25, dif)) if abs(dif) > 2 else 0.0
@@ -207,9 +252,22 @@ class AvionPrueba:
                 self.poner_modo("rodar")
         elif m == "rodar":
             self.gs = acercar(self.gs, 40.0 if self.rodaje_rapido else 15.0, 3)
-            if self.t_modo > 90 and self.auto:
+            if self.pista_dep and not self.camino and self.t_modo < dt * 1.5:
+                # Plataforma -> calle paralela a la altura de la cabecera -> cabecera
+                plat, plon, phdg, _ = self.pista_dep
+                r = self.origen["pista"]
+                lado = (r["hdg"] + 90) % 360
+                self.camino = [avanzar(plat, plon, lado, 0.15), (plat, plon)]
+            if self.camino:
+                if self.rodar_camino(dt):
+                    self.hdg = self.pista_dep[2]
+                    if self.auto:
+                        self.poner_modo("despegar")
+            elif self.t_modo > 90 and self.auto:
                 self.poner_modo("despegar")
         elif m == "despegar":
+            if self.pista_dep:
+                self.hdg = self.pista_dep[2]
             self.gs += 3.0 * dt
             if self.gs >= 140:
                 self.en_tierra, self.vs = False, 1800.0
@@ -245,18 +303,16 @@ class AvionPrueba:
             if self.destino and dd is not None:
                 # Senda de 3° a la pista (318 ft por NM), como un ILS: bajar a ritmo fijo
                 # dejaba el avión en el suelo a 10 NM de la pista.
-                senda = self.destino["elev"] + dd * 318.0
+                senda = self.destino["elev"] + d_umbral * 318.0
                 # Por debajo de la senda: nivelado hasta cortarla (como un ILS de verdad)
-                self.vs = max(-1800.0, min(0.0, -self.gs * 5.3 + (senda - self.alt) * 0.5))
-                # Los últimos 300 ft al ritmo del toque elegido: la app toma la peor vs del
-                # último 1,2 s REAL antes de tocar, y a 64x eso es más de un minuto de sim
-                # (con -700 de la senda, un "suave" salía "muy duro").
-                if agl < 300:
-                    self.vs = max(self.vs, float(TOQUES.get(self.toque, -150)))
+                self.vs = max(-1800.0, min(0.0, -self.gs * 5.3 + (senda - self.alt) * 2.5))
+                # El toque elegido se fija recién en el flare (40 ft): los últimos 400 ft van
+                # a 1x (rate_efectivo), así la peor vs del último 1,2 s REAL que mide la app
+                # es la del toque. Antes bajaba a -130 desde 300 ft y flotaba 2 NM.
             if self.toque == "motor_y_al_aire" and not self.ya_al_aire and agl < 200:
                 self.ya_al_aire = True
                 self.poner_modo("al_aire")
-            elif agl < 30 or (dd is not None and dd < 0.15):
+            elif agl < 40 or (d_umbral is not None and d_umbral < 0.05):
                 self.poner_modo("flare")
         elif m == "al_aire":
             self.vs = acercar(self.vs, 1800.0, 600)
@@ -266,6 +322,8 @@ class AvionPrueba:
                 if self.t_modo > 150:
                     self.poner_modo("aproximar")   # vuelve: el rumbo apunta otra vez a la pista
         elif m in ("flare", "rebote"):
+            if self.pista_arr:
+                self.hdg = self.pista_arr[2]
             self.vs = float(TOQUES.get(self.toque, -150) if m == "flare" else -200)
             self.gs = acercar(self.gs, 130.0, 2)
             if self.alt + self.vs / 60.0 * dt <= suelo + 0.5:   # toca en este paso
@@ -280,12 +338,19 @@ class AvionPrueba:
             if self.t_modo > 2.5:
                 self.poner_modo("rebote")
         elif m == "frenar":
+            if self.pista_arr:
+                self.hdg = self.pista_arr[2]
             self.gs = acercar(self.gs, 15.0, 4)
             if self.gs <= 15.5:
                 self.poner_modo("rodar_llegada")
+                r = self.destino and self.destino.get("pista")
+                if r:   # sale de la pista por el costado y va a la plataforma
+                    lado = (r["hdg"] + 90) % 360
+                    salida = avanzar(self.lat, self.lon, lado, 0.08)
+                    self.camino = [salida, avanzar(r["center"][0], r["center"][1], lado, 0.15)]
         elif m == "rodar_llegada":
             self.gs = acercar(self.gs, 40.0 if self.rodaje_rapido else 15.0, 3)
-            if self.t_modo > 60:
+            if (self.rodar_camino(dt) if self.camino else self.t_modo > 60):
                 self.gs = 0.0
                 self.poner_modo("puerta")
                 self.auto = False
@@ -307,6 +372,30 @@ class AvionPrueba:
             self.lat, self.lon = avanzar(self.lat, self.lon, self.hdg, self.gs * dt / 3600.0)
         self.fuel = max(0.0, self.fuel - (0.0 if self.modo == "puerta" else 0.25 * dt))
 
+    def rodar_camino(self, dt):
+        """Gira hacia el próximo punto del camino y lo descarta al llegar. True al terminar."""
+        while self.camino and dist_nm(self.lat, self.lon, *self.camino[0]) < 0.012:
+            self.camino.pop(0)
+        if not self.camino:
+            return True
+        obj = rumbo(self.lat, self.lon, *self.camino[0])
+        dif = (obj - self.hdg + 540) % 360 - 180
+        self.hdg = (self.hdg + max(-25 * dt, min(25 * dt, dif))) % 360
+        if abs(dif) > 60:
+            self.gs = min(self.gs, 8.0)       # curva cerrada: despacio
+        return False
+
+    def rate_efectivo(self):
+        # Mientras la página dice un anuncio, 1x: si no, a 16x la seguridad sonaba con el
+        # avión ya subiendo y los anuncios atrasados se descartaban
+        if self.sync_anuncios and time.time() < self.hablando_hasta:
+            return min(self.rate, 1.0)
+        # Los últimos 400 ft y el toque, a 1x (ver "aproximar")
+        if self.modo in ("flare", "rebote", "rebote_sube") or (
+                self.modo == "aproximar" and self.alt - self.suelo() < 400):
+            return min(self.rate, 1.0)
+        return self.rate
+
     def escribir(self):
         """Vuelca el avión en las SimVars del SimConnect falso (mismas unidades que MSFS)."""
         v = self.sim.v
@@ -322,7 +411,7 @@ class AvionPrueba:
             "GEAR_CENTER_POSITION": 1.0 if (self.en_tierra or self.alt - suelo < 2000) else 0.0,
             "TITLE": self.titulo.encode("utf-8"), "ATC_MODEL": self.icao_tipo.encode("utf-8"),
             "MAX_GROSS_WEIGHT": float(self.mtow), "AIRSPEED_MACH": round(self.gs / 660.0, 3),
-            "SIMULATION_RATE": self.rate,
+            "SIMULATION_RATE": self.rate_efectivo(),
             "LOCAL_TIME": self.local % 86400, "ZULU_TIME": (self.local + 5 * 3600) % 86400,
             "ABSOLUTE_TIME": self.abs,
             "LIGHT_LANDING": 1 if (self.alt - suelo < 10000 and self.modo not in ("puerta", "rodar", "rodar_llegada")) else 0,
@@ -340,7 +429,7 @@ class AvionPrueba:
             dt_real, ult = min(0.5, ahora - ult), ahora
             with self.lock:
                 if not self.pausado:
-                    dt = dt_real * self.rate
+                    dt = dt_real * self.rate_efectivo()
                     self.local += dt
                     self.abs += dt
                     # Pasos chicos: a 16x el avión hace 1,6 s de sim por vuelta
@@ -391,6 +480,10 @@ class AvionPrueba:
                 self.rodaje_rapido = not self.rodaje_rapido
             elif accion == "v300":
                 self.v300 = not self.v300
+            elif accion == "hablando":      # la página: suena un anuncio (se renueva cada 1 s)
+                self.hablando_hasta = time.time() + 3.0 if valor else 0.0
+            elif accion == "sync":
+                self.sync_anuncios = not self.sync_anuncios
             elif accion == "reiniciar":     # "Empezar de cero" del tutorial: avión quieto en la puerta
                 self.auto = self.pausado = self.rodaje_rapido = self.v300 = False
                 self.rate, self.toque, self.ya_al_aire = 1.0, "suave", False
@@ -410,6 +503,7 @@ class AvionPrueba:
                     "toque": self.toque, "hora": "%d:%02d" % (int(self.local // 3600) % 24, int(self.local % 3600 // 60)),
                     "destino": self.destino and self.destino["icao"], "dist": round(dd) if dd is not None else None,
                     "rodaje_rapido": self.rodaje_rapido, "v300": self.v300,
+                    "sync": self.sync_anuncios, "rate_ef": self.rate_efectivo(),
                     "fase_cabina": cabina.cabina.get("fase")}
 
 
@@ -447,6 +541,7 @@ PANEL_JS = r"""
     + '<div style="margin-top:8px">'+B('auto','▶ Volar el tramo del despacho')+'</div>'
     + '<div class="prb-t">Sim rate</div><div class="prb-g" id="prb-rates">'
     + B('rate','1x',1)+B('rate','4x',4)+B('rate','16x',16)+B('rate','32x',32)+B('rate','64x',64)+B('pausa','⏸')+'</div>'
+    + '<div class="prb-g" style="margin-top:5px">'+B('sync','🔊 1x mientras suena un anuncio')+'</div>'
     + '<div class="prb-t">Paso a paso</div><div class="prb-g">'
     + B('colocar','Puerta en origen')+B('paso','Rodar','rodar')+B('paso','Despegar','despegar')
     + B('paso','Descender','descender')+B('paso','Aterrizar','aterrizar')+B('paso','Parar','puerta')+'</div>'
@@ -469,6 +564,7 @@ PANEL_JS = r"""
     fetch('/prueba/estado').then(r => r.json()).then(s => {
       ultimo = s;
       document.getElementById('prb-est').innerHTML = s.modo + (s.auto ? ' · auto' : '') + (s.pausado ? ' · PAUSA' : '')
+        + (s.rate_ef < s.rate ? ' · 1x (anuncio)' : '')
         + '<br>' + s.alt.toLocaleString('es') + ' ft (' + s.agl.toLocaleString('es') + ' AGL) · ' + s.gs + ' kt · ' + s.vs + ' fpm'
         + '<br>' + (s.destino ? s.destino + ' a ' + s.dist + ' NM · ' : 'sin despacho · ') + s.hora + ' · cabina: ' + (s.fase_cabina || '—');
       document.querySelectorAll('#prb-toques button').forEach(b => b.classList.toggle('on', b.dataset.v === s.toque));
@@ -476,9 +572,17 @@ PANEL_JS = r"""
       document.querySelector('#prb [data-a=pausa]').classList.toggle('on', s.pausado);
       document.querySelector('#prb [data-a=rodaje_rapido]').classList.toggle('on', s.rodaje_rapido);
       document.querySelector('#prb [data-a=v300]').classList.toggle('on', s.v300);
+      document.querySelector('#prb [data-a=sync]').classList.toggle('on', s.sync);
     }).catch(() => {});
   }
   pedir(); setInterval(pedir, 1000);
+  // Avisar al avión de prueba que suena un anuncio (cabHablando es de cabina.js)
+  setInterval(() => {
+    if (typeof cabHablando !== 'undefined' && cabHablando) {
+      fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({accion:'hablando', valor:1})}).catch(() => {});
+    }
+  }, 1000);
 
   // ------------------------------------------------------------------------
   // Tutorial: un vuelo normal contado paso a paso. Tarjetita en la esquina, al lado del
@@ -534,7 +638,7 @@ PANEL_JS = r"""
       marca: () => enPest('prueba') ? (ultimo && ultimo.rate < 16 ? '#prb-rates [data-v="16"]' : '#prb [data-a="auto"]') : (abierto() ? pest('prueba') : '#aero-btn'),
       listo: () => ultimo && ultimo.auto, alListo: () => { faseMax = 0; faseVieja = ultimo && ultimo.fase_cabina; } },
     { t: 'Embarque y rodaje',
-      x: 'Cierra el panel con la <b>✕</b> y mira el mapa. En la puerta suena la bienvenida y, al rodar, la demostración de seguridad. Los subtítulos salen en el globito de arriba (tocarlo corta el anuncio).',
+      x: 'Cierra el panel con la <b>✕</b> y mira el mapa. En la puerta suena la bienvenida y, al rodar, la demostración de seguridad. Los subtítulos salen en el globito de arriba (tocarlo corta el anuncio).<br>Mientras suena un anuncio el avión va a 1x, para que no se adelante a la voz.',
       marca: () => abierto() ? '#aero-close' : null, listo: () => fase('ascenso') },
     { t: 'En el aire',
       x: 'Despegaste. A los 10.000 ft suena lo de los cinturones. El <b>puntito</b> del avioncito es el humor de los pasajeros: abre la pestaña <b>Pasajeros</b> y mira cómo van.',
