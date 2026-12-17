@@ -80,6 +80,12 @@ def estado_humor(h):
     return ESTADOS[-1][1]
 
 
+def estado_carga(puntaje):
+    """Cómo llega la carga, del puntaje del vuelo (vuelos de carga, Fase 5)."""
+    return ("Intacta" if puntaje >= 95 else "Bien, algún golpe" if puntaje >= 80
+            else "Con daños menores" if puntaje >= 60 else "Dañada")
+
+
 def nota(puntaje):
     for corte, n in NOTAS:
         if puntaje >= corte:
@@ -125,6 +131,7 @@ class Pasajeros:
         self.fase_desde = 0.0        # t_sim en que empezó la fase actual
         self.categoria = None
         self.sin_pasajeros = False
+        self.carga = None
         self.idioma = "es"
         self._rot = {}
         self._ult_clave = {}         # clave -> t real del último comentario de ese tipo
@@ -168,7 +175,8 @@ class Pasajeros:
         return "chill" if self.categoria == "privado" else "estandar"
 
     def factor(self):
-        return MODOS[self.modo_efectivo()]
+        # Carga frágil (Fase 5): los golpes pesan más
+        return MODOS[self.modo_efectivo()] * (1.5 if (self.carga or {}).get("fragil") else 1.0)
 
     # -- piezas --
     def _impulso(self, d):
@@ -240,6 +248,7 @@ class Pasajeros:
         ctx = ctx or {}
         self.categoria = ctx.get("categoria") or self.categoria
         self.sin_pasajeros = ctx.get("estilo") == "carga"
+        self.carga = ctx.get("carga") if self.sin_pasajeros else None   # manifiesto del despacho
         self.idioma = ctx.get("idioma") or "es"
         if not self.nombres and not self.sin_pasajeros:
             self._bautizar(self.idioma if self.idioma in NOMBRES else "es")
@@ -363,6 +372,9 @@ class Pasajeros:
             else:
                 self._puntos("puntualidad", "Llegada %d min tarde" % retraso,
                              -min(15, math.ceil((retraso - 15) / 5.0)))
+                if (self.carga or {}).get("perecedero"):
+                    self._puntos("puntualidad", "Carga perecedera con retraso",
+                                 -min(15, math.ceil((retraso - 15) / 5.0)))
                 self._impulso(-min(20, retraso / 3.0))
         self.resena = self.calcular_resena(retraso)
         return self.resena
@@ -397,6 +409,7 @@ class Pasajeros:
                 "comentarios": [c for c in self.comentarios if c["id"] > desde],
                 "ultimo_comentario": self.ultimo_id,
                 # Mapa de asientos: ~2 KB, va siempre (la página lo pide cada 2,5 s en la LAN)
+                "carga": self.carga, "estado_carga": estado_carga(puntaje) if self.sin_pasajeros else None,
                 "vuelo_n": self.vuelo_n, "asientos": self.asientos, "nombres": self.nombres,
                 "filas": FILAS, "letras": LETRAS,
                 "resena": self.resena}

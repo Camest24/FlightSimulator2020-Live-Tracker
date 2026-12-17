@@ -66,6 +66,8 @@ def _cargar_aeropuertos():
         return json.load(f)
 
 
+with open(os.path.join(DATOS, "carga.json"), encoding="utf-8") as _f:
+    CARGA = json.load(_f)      # vuelos de carga (Fase 5): qué lleva cada tramo
 REDES = _cargar_redes()
 AEROPUERTOS = _cargar_aeropuertos()
 
@@ -302,6 +304,12 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
             "std": hora, "sta": None if hora is None else (hora + blq * 60) % 86400,
             "estado": "pendiente",
         }
+        if AEROLINEAS.get(slug, {}).get("estilo") == "carga":
+            c = rnd.choice(CARGA["tipos"])
+            lo, hi = CARGA["toneladas"].get(TIPOS[tipo]["categoria"], [5, 15])
+            tramo["carga"] = {"tipo": c["id"], "nombre": c["es"], "nombre_en": c["en"],
+                              "kg": int(round(rnd.uniform(lo, hi) * 10)) * 100,
+                              "fragil": c["fragil"], "perecedero": c["perecedero"]}
         lista.append(tramo)
         if disponible is not None:
             disponible -= blq + escala_min(slug, tipo)

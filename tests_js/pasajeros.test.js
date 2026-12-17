@@ -81,3 +81,11 @@ test('dilema pendiente arriba de todo, con un botón por opción', () => {
   assert.ok(h.includes('data-dilema="3" data-op="si"') && h.includes('quedan 4 min') && !h.includes('<años>'));
   assert.equal(js('paxHtmlDilema(null)'), '');
 });
+
+test('vuelo de carga: manifiesto y estado de la carga', () => {
+  app.ctx.__p = { humor: 75, estado: 'Tranquilos', puntaje: 82, nota: 'B', modo: 'auto', modo_efectivo: 'estandar', resena: null, todos: [],
+    sin_pasajeros: true, estado_carga: 'Bien, algún golpe', carga: { nombre: 'Flores frescas', kg: 15300, fragil: false, perecedero: true } };
+  const h = js('paxHtml(__p)');
+  assert.ok(h.includes('Flores frescas') && h.includes('15,3 t') && h.includes('perecedera') && h.includes('Bien, algún golpe'));
+  assert.ok(!h.includes('pax-avion'));
+});

@@ -1,0 +1,14 @@
+{
+ "_nota": "Vuelos de carga (Fase 5): qué lleva cada tramo de una aerolínea de estilo 'carga'. 'fragil': los golpes (aterrizaje duro, turbulencia, curvas) pesan 1,5 veces. 'perecedero': llegar tarde pesa el doble. 'toneladas': rango por categoría de avión.",
+ "tipos": [
+  {"id": "flores", "es": "Flores frescas", "en": "Fresh flowers", "fragil": false, "perecedero": true},
+  {"id": "frutas", "es": "Frutas y verduras", "en": "Fruit and vegetables", "fragil": false, "perecedero": true},
+  {"id": "farmaceuticos", "es": "Medicamentos refrigerados", "en": "Refrigerated medicines", "fragil": true, "perecedero": true},
+  {"id": "electronica", "es": "Electrónica", "en": "Electronics", "fragil": true, "perecedero": false},
+  {"id": "correo", "es": "Correo y paquetería", "en": "Mail and parcels", "fragil": false, "perecedero": false},
+  {"id": "repuestos", "es": "Repuestos de maquinaria", "en": "Machinery parts", "fragil": false, "perecedero": false},
+  {"id": "cafe", "es": "Café de exportación", "en": "Export coffee", "fragil": false, "perecedero": false},
+  {"id": "animales", "es": "Animales vivos", "en": "Live animals", "fragil": true, "perecedero": true}
+ ],
+ "toneladas": {"turbohelice": [3, 7], "regional": [5, 9], "narrowbody": [12, 21], "widebody": [45, 100], "privado": [0.5, 2]}
+}

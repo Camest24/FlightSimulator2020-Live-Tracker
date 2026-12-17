@@ -387,3 +387,36 @@ def test_alcance_nacional_e_internacional(mi_flota):
     with pytest.raises(despacho.DespachoError):
         despacho.asignar(despacho.estado_vacio(), "avianca", "SKBO", mi_flota, "h", 1,
                          alcance="lunar")
+
+
+# ---------------------------------------------------------------------------
+# Vuelos de carga (Fase 5)
+# ---------------------------------------------------------------------------
+
+def test_carga_lleva_manifiesto_y_los_de_pasajeros_no():
+    entradas, _ = flota.leer_texto("Avianca Cargo | A330-300 | PMP A330 Avianca Cargo\nAvianca | A320neo | FBW\n")
+    mia = flota.resumen(entradas)
+    v = despacho.generar_viaje("avianca_cargo", "SKBO", mia, 3, respaldo=lambda i: {k: 1 for k in ("KMIA", "MMMX", "SPJC", "SKBO") if k != i})
+    assert v["tramos"]
+    for t in v["tramos"]:
+        c = t["carga"]
+        assert c["nombre"] and 45000 <= c["kg"] <= 100000 and isinstance(c["fragil"], bool)
+    v = despacho.generar_viaje("avianca", "SKBO", mia, 3)
+    assert all("carga" not in t for t in v["tramos"])
+
+
+def test_carga_fragil_y_perecedera_en_el_puntaje():
+    from server import pasajeros
+    fragil = {"nombre": "Electrónica", "kg": 15000, "fragil": True, "perecedero": False}
+    p = pasajeros.Pasajeros()
+    p.paso({"lat": 6.0, "lon": -75.0}, 0.0, "puerta", ctx={"estilo": "carga", "carga": fragil})
+    assert p.carga == fragil and p.factor() == 1.5
+    p._puntos("suavidad", "golpe", -10)
+    r = p.resumen()
+    assert r["puntaje"] == 85 and r["estado_carga"] == "Bien, algún golpe" and r["carga"]["nombre"] == "Electrónica"
+    q = pasajeros.Pasajeros()
+    q.paso({"lat": 6.0, "lon": -75.0}, 0.0, "puerta", ctx={"estilo": "carga", "carga": dict(fragil, fragil=False, perecedero=True)})
+    q._llegada({"local_time": 12 * 3600 + 45 * 60}, {"sta": 12 * 3600})
+    assert sum(1 for _, m, _ in q.puntos if m == "Carga perecedera con retraso") == 1
+    # De pasajeros: sin manifiesto ni estado de carga
+    assert pasajeros.Pasajeros().resumen()["estado_carga"] is None

@@ -138,12 +138,24 @@ function paxHtmlDilema(d) {
   return h + '</div></div>';
 }
 
+// Vuelo de carga (Fase 5): el manifiesto del tramo y cómo va llegando
+function paxHtmlCarga(p) {
+  const c = p.carga;
+  if (!c) return '<div class="hist-empty">Vuelo de carga: no hay pasajeros a bordo.</div>';
+  const t = (c.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 });
+  const flags = [c.fragil ? 'frágil: cuidado con los golpes' : '', c.perecedero ? 'perecedera: no llegues tarde' : ''].filter(Boolean);
+  const color = p.puntaje >= 95 ? '#4ade80' : p.puntaje >= 80 ? '#a3e635' : p.puntaje >= 60 ? '#fbbf24' : '#ef4444';
+  return '<div class="pax-carga"><small>Manifiesto de carga</small><b>' + paxEsc(c.nombre) + '</b><span>' + t + ' t'
+    + (flags.length ? ' · ' + paxEsc(flags.join(' · ')) : '') + '</span></div>'
+    + '<div class="pax-fila"><span>Estado de la carga</span><b style="color:' + color + '">' + paxEsc(p.estado_carga || '—') + '</b></div>';
+}
+
 function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
   let h = paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
   if (p.sin_pasajeros) {
-    h += '<div class="hist-empty">Vuelo de carga: no hay pasajeros a bordo.</div>';
+    h += paxHtmlCarga(p);
   } else {
     h += '<div class="pax-humor"><div class="pax-fila"><span>Pasajeros</span><b style="color:' + paxColor(p.humor) + '">'
       + paxEsc(p.estado) + (p.nervios ? ' · nerviosos' : '') + '</b></div>'

@@ -963,3 +963,9 @@
 .pax-dil-btns{ display:flex; flex-direction:column; gap:8px; }
 .pax-dil-btns .dsp-btn{ background:rgba(255,255,255,0.1); color:inherit; text-align:left; height:auto; min-height:44px; padding:8px 14px; }
 #aero-btn.dilema{ box-shadow:0 0 0 3px rgba(251,191,36,0.8); }
+
+/* Vuelos de carga (Fase 5, pestaña Pasajeros) */
+.pax-carga{ background:rgba(255,255,255,0.06); border-radius:14px; padding:12px 14px; margin-bottom:10px; display:flex; flex-direction:column; gap:2px; }
+.pax-carga small{ color:var(--text-dim); font-size:12px; }
+.pax-carga b{ font-size:17px; }
+.pax-carga span{ color:var(--text-dim); font-size:13px; }

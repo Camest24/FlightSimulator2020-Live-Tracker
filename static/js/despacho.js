@@ -79,7 +79,9 @@ function dspHtmlViaje(est) {
       + dspIconoTramo(t, i, actual)
       + '<span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</span>'
       + '<span class="dsp-t-sub">' + dspEsc(t.origen_nombre) + ' → ' + dspEsc(t.destino_nombre) + ' · '
-      + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</span></span>'
+      + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min)
+      + (t.carga ? ' · 📦 ' + dspEsc(t.carga.nombre) + ' ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t' : '')
+      + '</span></span>'
       + '<span class="dsp-t-hora">' + (hecho ? dspPuntualidad(t)
         : '<b>' + dspHora(t.std) + '</b><span>llega ' + dspHora(t.sta) + '</span>') + '</span>'
       + '</div>';
