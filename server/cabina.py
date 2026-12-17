@@ -13,6 +13,7 @@
 # desde otro módulo (ver la cabecera de server/core.py).
 
 import json
+import math
 import os
 import re
 import threading
@@ -50,6 +51,7 @@ _pasajeros = pasajeros.Pasajeros()
 _dilemas = dilemas.Dilemas()       # decisiones para el piloto (Fase 5), sobre _pasajeros
 _resultado = {"resena": None, "archivado": False}   # la reseña del último vuelo, para el historial
 _vuelo = {"embarque": False, "cinturones": False, "fase_desde": None,
+          "en_pista": False, "bienvenida_aire": False,   # vuelo empezado en la pista
           "senal": None, "senal_vista": False}   # señal de cinturones del avión (ver senal_cinturones)
 # Elegidos a mano en la pestaña Anuncios ("por si la detección falla"). La aerolínea a mano
 # solo vale sin viaje del despacho (el despacho sabe con quién vuelas); el idioma, siempre.
@@ -135,6 +137,8 @@ def contexto(estado_sim, est_despacho=None):
     # Categoría del avión (para el modo Auto y los cortes del aterrizaje): el del despacho,
     # si no el ICAO que trae el avión cargado, si no por el peso máximo.
     tipo = ctx["tipo"] or flota.normalizar_tipo(estado_sim.get("ac_icao") or "", estado_sim.get("aircraft") or "")
+    ctx["tipo"] = tipo or None   # cabina del mapa de asientos
+    ctx["carga_util_lb"] = estado_sim.get("carga_util_lb")
     if tipo in flota.TIPOS:
         ctx["categoria"] = flota.TIPOS[tipo]["categoria"]
     else:
@@ -154,6 +158,7 @@ def contexto(estado_sim, est_despacho=None):
         ctx["voz"] = "en-GB" if pais == "GB" else "en-US"
     seg = estado_sim.get("local_time")
     ctx["hora_local"] = hora_txt(seg)
+    ctx["hora_seg"] = seg        # la ocupación depende de la hora de salida
     ctx["saludo"] = saludo(seg, ctx["idioma"])
     ctx["altitud"] = altitud_hablada(estado_sim.get("alt"), ctx["idioma"])
     return ctx
@@ -218,14 +223,23 @@ def claves_de_eventos(eventos, t, vuelo=None):   # t: reloj de sim del detector
     for e in eventos:
         if e["evento"] == "fase":
             vuelo["fase_desde"] = t
-            if e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"):
+            if e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo") or e.get("en_pista"):
                 vuelo["cinturones"] = False
                 vuelo["senal_vista"] = False
+                vuelo["en_pista"] = vuelo["bienvenida_aire"] = False
+            if e.get("en_pista"):
+                # Empezó en la pista: no hay embarque ni seguridad; solo el "tripulación,
+                # asientos para el despegue" al momento, y la bienvenida ya en el aire.
+                vuelo["embarque"] = vuelo["en_pista"] = True
+                claves.append("despegue")
+                continue
             if e["fase"] == "puerta":
                 vuelo["embarque"] = False
             if e.get("silencioso"):
                 continue
             clave = _POR_FASE.get(e["fase"])
+            if clave == "despegue" and vuelo.get("en_pista"):
+                clave = None             # ya se dijo al empezar en la pista
             if clave == "crucero" and not vuelo["cinturones"] and not vuelo.get("senal_vista"):
                 vuelo["cinturones"] = True
                 claves.append("cinturones")
@@ -322,6 +336,35 @@ def _agregar(clave, ctx, t):
     return a
 
 
+# ----------------------------------------------------------------------------
+# ¿Sobre una pista? (vuelos empezados en la pista)
+# ----------------------------------------------------------------------------
+M_POR_GRADO = 111320.0
+
+
+def en_pista(lat, lon, margen_m=15.0):
+    """¿(lat, lon) cae sobre alguna pista de OurAirports? Rectángulo de la pista (largo ×
+    ancho, con su rumbo) más un margen. Solo la llama el detector al deducir la fase."""
+    for a in navdata.NAV.get("airports") or []:
+        if abs(a["lat"] - lat) > 0.06 or abs(a["lon"] - lon) > 0.06 or not a.get("runways"):
+            continue
+        for r in a["runways"]:
+            c = r.get("center")
+            if not c:
+                continue
+            dy = (lat - c[0]) * M_POR_GRADO
+            dx = (lon - c[1]) * M_POR_GRADO * math.cos(math.radians(lat))
+            h = math.radians(r.get("hdg") or 0.0)
+            largo = dx * math.sin(h) + dy * math.cos(h)        # sobre el eje
+            ancho = dx * math.cos(h) - dy * math.sin(h)        # de lado
+            if abs(largo) <= (r.get("len_m") or 0) / 2 + margen_m and abs(ancho) <= (r.get("wid_m") or 45) / 2 + margen_m:
+                return True
+    return False
+
+
+_detector.en_pista = en_pista
+
+
 def procesar(muestra, t, est_despacho=None):
     """Una vuelta: muestra de `state` -> detector -> anuncios nuevos. Devuelve la lista
     de anuncios agregados (para las pruebas)."""
@@ -332,19 +375,25 @@ def procesar(muestra, t, est_despacho=None):
         cabina["fase"] = _detector.fase
     claves = claves_de_eventos(eventos, _detector.t_sim)
     claves += senal_cinturones(muestra.get("cinturones"), not muestra.get("on_ground"), _detector.fase)
-    if any(e["evento"] == "fase" and (e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"))
+    if _vuelo.get("en_pista") and "cinturones" in claves and not _vuelo.get("bienvenida_aire"):
+        # Empezó en la pista: la bienvenida que no hubo en la puerta, del capitán, al
+        # apagar la señal de cinturones (o a los 10.000 ft)
+        _vuelo["bienvenida_aire"] = True
+        claves.append("bienvenida_aire")
+    if any(e["evento"] == "fase" and (e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo") or e.get("en_pista"))
            for e in eventos):
         _crucero.reiniciar()
     if (_detector.fase == "puerta" and not _vuelo["embarque"] and _vuelo["fase_desde"] is not None
             and _detector.t_sim - _vuelo["fase_desde"] >= T_EMBARQUE):   # segundos de sim
         _vuelo["embarque"] = True
         claves.append("embarque")
-    if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo")) for e in eventos):
+    if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo") or e.get("en_pista"))
+           for e in eventos):
         with lock_cabina:             # humor y puntaje de cero para el vuelo que viene
             _pasajeros.reiniciar()
             _dilemas.reiniciar()
-    if any(e["evento"] == "fase" and e["fase"] in ("rodaje_salida", "despegue") and not e.get("silencioso")
-           for e in eventos):
+    if any(e["evento"] == "fase" and e["fase"] in ("rodaje_salida", "despegue")
+           and (not e.get("silencioso") or e.get("en_pista")) for e in eventos):
         # La reseña del vuelo anterior se descarta recién cuando arranca el siguiente: la
         # app archiva ~45 s reales después de quedar quieto, y a 4x o más la cabina ya
         # había pasado a "puerta" (180 s de sim) y la borraba antes.
@@ -395,7 +444,8 @@ def reiniciar():
     _dilemas.reiniciar()
     _pasajeros.modo = "auto"
     _resultado.update(resena=None, archivado=False)
-    _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False)
+    _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False,
+                  en_pista=False, bienvenida_aire=False)
     manual.update(aerolinea=None, idioma=None)
     _rotacion.clear()
     with lock_cabina:

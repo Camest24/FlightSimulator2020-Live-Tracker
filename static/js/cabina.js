@@ -47,23 +47,72 @@ function cabEncolar(cola, nuevos, ahora) {
 }
 
 // ---- Sonido ----
+// Sonidos de cabina alrededor de cada locución, limpios (sin el filtro de radio): la
+// campanita antes (1 = ding, 2 = ding-dong, según el anuncio) y un clic de micrófono al
+// final. Ajustes en CAB_RADIO (sonidosAmbiente, volChime, volClick, archivos). Si hay un
+// archivo, suena ese; si no existe o no carga, se genera con Web Audio.
+const cabSonidos = {};   // url -> AudioBuffer | false (falló: no se vuelve a pedir)
+function cabCargarSonido(url) {
+  if (!url || !cabAudio) return Promise.resolve(null);
+  if (url in cabSonidos) return Promise.resolve(cabSonidos[url] || null);
+  return fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(b => new Promise((ok, mal) => cabAudio.decodeAudioData(b, ok, mal)))
+    .then(buf => (cabSonidos[url] = buf))
+    .catch(() => { cabSonidos[url] = false; return null; });
+}
+// Suena un buffer a cierto volumen; devuelve cuánto dura (ms)
+function cabSonarBuffer(buf, vol) {
+  const src = cabAudio.createBufferSource(), g = cabAudio.createGain();
+  src.buffer = buf; g.gain.value = vol;
+  src.connect(g); g.connect(cabAudio.destination);
+  src.start();
+  return buf.duration * 1000;
+}
+function cabChimeSintetico(n, vol) {
+  const t0 = cabAudio.currentTime + 0.05;
+  // Ding (agudo) y, si son dos, dong (más grave): como las campanitas de cabina
+  const notas = n >= 2 ? [[1046.5, 0], [784, 0.62]] : [[880, 0]];
+  notas.forEach(([f, d]) => {
+    const o = cabAudio.createOscillator(), g = cabAudio.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0 + d);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + d + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 1.4);
+    o.connect(g); g.connect(cabAudio.destination);
+    o.start(t0 + d); o.stop(t0 + d + 1.5);
+  });
+  return n >= 2 ? 1900 : 1300;
+}
+function cabClickSintetico(vol) {
+  // Clic + cola de squelch: 60 ms de ruido agudo que se apaga rápido
+  const t0 = cabAudio.currentTime + 0.02, dur = 0.06;
+  const buf = cabAudio.createBuffer(1, Math.ceil(cabAudio.sampleRate * dur), cabAudio.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (d.length / 6));
+  const src = cabAudio.createBufferSource(), hp = cabAudio.createBiquadFilter(), g = cabAudio.createGain();
+  src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 1500; g.gain.value = vol;
+  src.connect(hp); hp.connect(g); g.connect(cabAudio.destination);
+  src.start(t0);
+  return 120;
+}
 function cabCampana(n, luego) {
-  if (!n || !cabAudio) { luego(); return; }
-  try {
-    const t0 = cabAudio.currentTime + 0.05;
-    // Ding (agudo) y, si son dos, dong (más grave): como las campanitas de cabina
-    const notas = n >= 2 ? [[1046.5, 0], [784, 0.62]] : [[880, 0]];
-    notas.forEach(([f, d]) => {
-      const o = cabAudio.createOscillator(), g = cabAudio.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + d);
-      g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 1.4);
-      o.connect(g); g.connect(cabAudio.destination);
-      o.start(t0 + d); o.stop(t0 + d + 1.5);
-    });
-    setTimeout(luego, (n >= 2 ? 1900 : 1300));
-  } catch (e) { luego(); }
+  if (!n || !cabAudio || !CAB_RADIO.sonidosAmbiente) { luego(); return; }
+  let hecho = false;
+  const seguir = ms => setTimeout(() => { if (!hecho) { hecho = true; luego(); } }, ms);
+  cabCargarSonido(n >= 2 ? CAB_RADIO.archivoChime2 : CAB_RADIO.archivoChime1).then(buf => {
+    try {
+      seguir((buf ? cabSonarBuffer(buf, CAB_RADIO.volChime) : cabChimeSintetico(n, CAB_RADIO.volChime)) + 250);
+    } catch (e) { seguir(0); }
+  });
+}
+// Clic de micrófono al soltar el botón, después de cortar el ruido de radio
+function cabClick(luego) {
+  if (!cabAudio || !CAB_RADIO.sonidosAmbiente || !CAB_RADIO.volClick) { luego(); return; }
+  cabCargarSonido(CAB_RADIO.archivoClick).then(buf => {
+    let ms = 0;
+    try { ms = buf ? cabSonarBuffer(buf, CAB_RADIO.volClick) : cabClickSintetico(CAB_RADIO.volClick); } catch (e) {}
+    setTimeout(luego, ms);
+  });
 }
 
 function cabDecir(texto, lang, quien, fin) {
@@ -83,6 +132,75 @@ function cabDecir(texto, lang, quien, fin) {
   ss.speak(u);
 }
 
+// ---- Efecto de radio / intercomunicador de cabina (idea del usuario, 2026-12-17) ----
+// Solo para las locuciones. La campanita no pasa por acá. Ajustes en CAB_RADIO; con
+// activo:false todo suena como antes. La voz del navegador (speechSynthesis) no se puede
+// meter en Web Audio: a ella solo le llega el ruidito de fondo, no el filtro.
+const CAB_RADIO = {
+  activo: true,
+  centro: 1300,     // Hz, frecuencia central del pasabanda (1000-1500)
+  q: 0.9,           // ancho de banda: más alto = más "telefónico"
+  saturacion: 12,   // 0 = limpio; ~10-20 = saturación leve de micrófono
+  ruido: 0.012,     // volumen del ruido de fondo mientras habla (0 = sin ruido)
+  // Sonidos de cabina alrededor de la locución (limpios, sin el filtro): ver cabCampana
+  sonidosAmbiente: true,
+  volChime: 0.35,
+  volClick: 0.08,   // muy sutil
+  // Archivos opcionales; si no existen, se generan con Web Audio
+  archivoChime1: '/static/audio/chime1.mp3',   // ding (un toque)
+  archivoChime2: '/static/audio/chime2.mp3',   // ding-dong
+  archivoClick: '/static/audio/click.mp3',
+};
+function cabCurva(k) {
+  const n = 1024, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i * 2 / n - 1;
+    c[i] = (1 + k) * x / (1 + k * Math.abs(x));
+  }
+  return c;
+}
+// Devuelve el nodo de entrada de la cadena (fuente -> pasabanda -> saturación ->
+// compresor -> salida); sin el efecto, la salida directa.
+function cabCadenaRadio(ctx) {
+  if (!CAB_RADIO.activo) return ctx.destination;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass'; bp.frequency.value = CAB_RADIO.centro; bp.Q.value = CAB_RADIO.q;
+  const ws = ctx.createWaveShaper();
+  ws.curve = cabCurva(CAB_RADIO.saturacion); ws.oversample = '2x';
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -24; comp.knee.value = 10; comp.ratio.value = 6;
+  comp.attack.value = 0.003; comp.release.value = 0.2;
+  const sube = ctx.createGain();
+  sube.gain.value = 1.6;   // el pasabanda le quita volumen
+  bp.connect(ws); ws.connect(comp); comp.connect(sube); sube.connect(ctx.destination);
+  return bp;
+}
+// Ruido de fondo de la radio (blanco filtrado), mientras suena la locución. Devuelve la
+// función que lo apaga.
+let cabRuidoBuf = null;
+function cabRuido(ctx) {
+  if (!CAB_RADIO.activo || !CAB_RADIO.ruido || !ctx) return () => {};
+  try {
+    if (!cabRuidoBuf) {
+      cabRuidoBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = cabRuidoBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = cabRuidoBuf; src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 2000; bp.Q.value = 0.7;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setTargetAtTime(CAB_RADIO.ruido, ctx.currentTime, 0.05);
+    src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+    src.start();
+    return () => {
+      try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); src.stop(ctx.currentTime + 0.3); } catch (e) {}
+    };
+  } catch (e) { return () => {}; }
+}
+
 // Audio propio de la aerolínea (data/audio/<slug>/, ver cabina.audio_para). Va por el
 // mismo AudioContext de la campanita, que ya quedó desbloqueado con el toque. Si no se
 // puede bajar o decodificar, se dice con la voz del navegador.
@@ -94,7 +212,7 @@ function cabReproducir(url, siFalla, fin) {
     .then(b => new Promise((ok, mal) => cabAudio.decodeAudioData(b, ok, mal)))
     .then(buf => {
       const src = cabAudio.createBufferSource();
-      src.buffer = buf; src.connect(cabAudio.destination);
+      src.buffer = buf; src.connect(cabCadenaRadio(cabAudio));
       src.onended = terminar;
       cabFuente = src;
       setTimeout(terminar, buf.duration * 1000 + 2000);   // por si no avisa el final
@@ -113,13 +231,21 @@ function cabSiguiente() {
   const a = cabCola.shift();
   cabHablando = true;
   cabSubtitulo(a);
+  let apagarRuido = () => {};
   const fin = () => {
-    cabHablando = false;
-    cabSubtitulo(null);
-    setTimeout(cabSiguiente, 1200);
+    apagarRuido();
+    // Clic de micrófono cuando ya se cortó el ruido, y después el siguiente anuncio
+    setTimeout(() => cabClick(() => {
+      cabHablando = false;
+      cabSubtitulo(null);
+      setTimeout(cabSiguiente, 1200);
+    }), 250);
   };
   const voz = () => cabDecir(a.texto, a.voz || 'es-MX', a.quien, fin);
-  cabCampana(a.campana, () => (a.audio ? cabReproducir(a.audio, voz, fin) : voz()));
+  cabCampana(a.campana, () => {
+    apagarRuido = cabRuido(cabAudio);   // el ruido de la radio, solo mientras habla
+    return a.audio ? cabReproducir(a.audio, voz, fin) : voz();
+  });
 }
 
 function cabCallar() {
@@ -189,7 +315,7 @@ function cabProbar(clave) {
 function cabHtmlManual(d) {
   if (!d || !d.opciones) return '';
   let h = '<div class="aero-sec-t">Aerolínea e idioma</div><div class="dsp-form">'
-    + '<label class="dsp-campo"><span>Aerolínea de los anuncios</span><select id="cab-aero">'
+    + '<label class="dsp-campo"><span>Aerolínea de los anuncios <i class="dsp-logo-sel">' + (d.aerolinea ? aeroLogo(d.aerolinea, (d.opciones.find(o => o.slug === d.aerolinea) || {}).nombre) : '') + '</i></span><select id="cab-aero">'
     + '<option value="">Automática (viaje o librea)</option>';
   d.opciones.forEach(o => {
     h += '<option value="' + dspEsc(o.slug) + '"' + (o.slug === d.aerolinea ? ' selected' : '') + '>' + dspEsc(o.nombre) + '</option>';

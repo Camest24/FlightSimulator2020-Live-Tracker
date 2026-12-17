@@ -16,6 +16,7 @@
 let dspDatos = null;          // última respuesta de /api/despacho
 let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
+let dspTipo = '';             // tipo de avión elegido ('' = cualquiera de la aerolínea)
 let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea del usuario)
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
 let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
@@ -25,7 +26,32 @@ try {
   dspMinutos = localStorage.getItem('dsp-minutos') || '';
   dspAerolinea = localStorage.getItem('dsp-aerolinea');
   dspAlcance = localStorage.getItem('dsp-alcance') || '';
+  dspTipo = localStorage.getItem('dsp-tipo') || '';
 } catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
+
+// ---- Logos de aerolínea (static/logos, /api/logos): en la página van en vez del nombre
+// (lo pidió el usuario el 2026-12-17). El nombre queda en alt/title. Sin logo, un avioncito
+// genérico con el nombre al lado (solo el ícono no dejaba saber cuál era).
+let AERO_LOGOS = {};
+fetch('/api/logos').then(r => r.json()).then(d => {
+  AERO_LOGOS = d || {};
+  if (typeof dspPintar === 'function') dspPintar();
+}).catch(() => {});
+function aeroSlug(s) {
+  return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/ /g, '_');
+}
+function aeroLogoUrl(slug, nombre) {
+  return AERO_LOGOS[slug] || AERO_LOGOS[aeroSlug(nombre)] || AERO_LOGOS[aeroSlug(slug)] || null;
+}
+function aeroLogo(slug, nombre, grande) {
+  const n = String(nombre || slug || '');
+  const t = n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const url = aeroLogoUrl(slug, nombre);
+  if (url) return '<img class="aero-logo' + (grande ? ' grande' : '') + '" src="' + url + '" alt="' + t + '" title="' + t + '">';
+  return '<span class="aero-logo-gen' + (grande ? ' grande' : '') + '" title="' + t + '"><svg viewBox="0 0 24 24" aria-hidden="true">'
+    + '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>' + t + '</span>';
+}
 
 function dspEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
@@ -67,9 +93,9 @@ function dspHtmlViaje(est) {
   if (!v) return '';
   const actual = est.tramo || 0;
   const terminado = actual >= v.tramos.length;
-  const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea de ' + dspEsc(v.aerolinea_nombre);
+  const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea de ' + aeroLogo(v.aerolinea, v.aerolinea_nombre);
   let h = '<div class="dsp-viaje">'
-    + '<div class="dsp-quien">Piloto de <b>' + dspEsc(v.aerolinea_nombre) + '</b>'
+    + '<div class="dsp-quien">Piloto de ' + aeroLogo(v.aerolinea, v.aerolinea_nombre, true)
     + (v.sin_red ? '<span class="dsp-etq">sin red: vuelos de la región</span>' : '') + '</div>'
     + '<div class="dsp-avion"><b>' + dspEsc(v.tipo_nombre) + '</b><span>Carga en MSFS: ' + librea + '</span></div>'
     + '<div class="dsp-tramos">';
@@ -102,7 +128,18 @@ function dspHtmlViaje(est) {
   return h + '</div>';
 }
 
-// Formulario: aerolínea, dónde estás y cuánto tiempo tienes
+// Opciones del selector de avión: los tipos de la aerolínea elegida
+function dspOpcionesTipo(a) {
+  const tipos = (a && a.tipos) || [];
+  let h = '<option value="">Cualquiera</option>';
+  tipos.forEach(t => {
+    h += '<option value="' + dspEsc(t.tipo) + '"' + (t.tipo === dspTipo ? ' selected' : '') + '>'
+      + dspEsc(t.nombre) + (t.libreas ? ' (' + t.libreas + ')' : '') + '</option>';
+  });
+  return h;
+}
+
+// Formulario: aerolínea, avión, dónde estás y cuánto tiempo tienes
 function dspHtmlForm(d) {
   const est = d.estado || {};
   // El piloto contratado solo vuela para su aerolínea (Etapa F): el selector ofrece esa.
@@ -118,21 +155,22 @@ function dspHtmlForm(d) {
   const hora = d.hora_sim != null ? '<em>Hora del sim ' + dspHora(d.hora_sim) + '</em>' : '';
   let h = '<div class="aero-sec"><div class="aero-sec-t">' + (activo ? 'Pedir otro viaje' : 'Nuevo viaje') + hora + '</div>'
     + '<div class="dsp-form">'
-    + '<label class="dsp-campo"><span>Aerolínea</span><select id="dsp-aero">';
+    + '<label class="dsp-campo"><span>Aerolínea <i class="dsp-logo-sel" id="dsp-aero-logo">' + (elegida ? aeroLogo(elegida, (aero.find(a => a.slug === elegida) || {}).nombre) : '') + '</i></span><select id="dsp-aero">';
   let separado = false;
   aero.forEach(a => {
     if (!a.red && !separado) { h += '<option disabled>── sin red de rutas ──</option>'; separado = true; }
     h += '<option value="' + dspEsc(a.slug) + '"' + (a.slug === elegida ? ' selected' : '') + '>'
-      + dspEsc(a.nombre) + ' · ' + a.tipos.map(t => dspEsc(t.nombre.replace(/^(Airbus|Boeing|Embraer) /, ''))).join(', ')
-      + '</option>';
+      + dspEsc(a.nombre) + '</option>';
   });
   h += '</select></label>'
+    + '<label class="dsp-campo"><span>Avión</span><select id="dsp-tipo">'
+    + dspOpcionesTipo(aero.find(a => a.slug === elegida)) + '</select></label>'
     + '<label class="dsp-campo dsp-pos"><span>Estás en' + (d.posicion_detectada ? ' <i>(detectado)</i>' : '') + '</span>'
     + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(posicion) + '"></label>'
     + '</div>';
   if (d.perfil) {
     h += '<div class="dsp-nota car-quien">' + (suya
-      ? 'Como piloto de ' + dspEsc(d.perfil.aerolinea_nombre || suya) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
+      ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
       : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
   }
   h += '<div class="dsp-tiempo"><span>Tiempo</span><div class="seg">';
@@ -173,7 +211,7 @@ function aeroHtmlPiloto(p) {
   const cara = p.con_foto ? '<img src="/api/perfiles/avatar/' + encodeURIComponent(p.id) + '" alt="">'
     : dspEsc((p.nombre || '?').trim().charAt(0).toUpperCase());
   return '<div class="aero-quien"><div class="aero-cara">' + cara + '</div><div><b>' + dspEsc(p.nombre) + '</b><small>'
-    + (p.aerolinea ? 'Piloto de ' + dspEsc(p.aerolinea_nombre || p.aerolinea) : 'Sin aerolínea') + '</small></div></div>';
+    + (p.aerolinea ? 'Piloto de ' + aeroLogo(p.aerolinea, p.aerolinea_nombre) : 'Sin aerolínea') + '</small></div></div>';
 }
 
 // ---- Hoja de servicio (Etapa D) ----
@@ -211,7 +249,7 @@ function dspHtmlHoja(h) {
     + '</div>';
   html += '<div class="hn-titulo">Por aerolínea</div>';
   h.aerolineas.forEach(a => {
-    html += '<div class="dsp-fila"><b>' + dspEsc(a.nombre) + '</b><span>' + a.vuelos + ' vuelo' + (a.vuelos > 1 ? 's' : '')
+    html += '<div class="dsp-fila"><b>' + aeroLogo(a.slug, a.nombre) + '</b><span>' + a.vuelos + ' vuelo' + (a.vuelos > 1 ? 's' : '')
       + ' · ' + String(a.horas).replace('.', ',') + ' h' + (a.puntualidad_pct != null ? ' · ' + a.puntualidad_pct + '% a tiempo' : '') + '</span></div>';
   });
   html += '<div class="hn-titulo">Por avión</div>';
@@ -225,7 +263,7 @@ function dspHtmlHoja(h) {
     const toque = v.fpm != null ? '<span style="color:' + calificarAterrizaje(v.fpm).color + '">' + v.fpm + ' ft/min</span>' : '';
     html += '<div class="dsp-tramo"><span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(v.vuelo) + ' · '
       + dspEsc(v.origen || '?') + ' → ' + dspEsc(v.destino || '?') + '</span><span class="dsp-t-sub">'
-      + dspEsc(dspFecha(v.fecha)) + ' · ' + dspEsc(v.aerolinea || '') + (v.min ? ' · ' + dspDuracion(Math.round(v.min)) : '')
+      + dspEsc(dspFecha(v.fecha)) + (v.aerolinea ? ' · ' + aeroLogo(null, v.aerolinea) : '') + (v.min ? ' · ' + dspDuracion(Math.round(v.min)) : '')
       + '</span></span><span class="dsp-t-hora">' + punt + toque
       + (v.estrellas ? '<span style="color:#fbbf24">' + '★'.repeat(v.estrellas) + ' ' + dspEsc(v.nota || '') + '</span>' : '')
       + '</span></div>';
@@ -324,7 +362,10 @@ function dspAccion(btn) {
     dspAerolinea = sel ? sel.value : null;
     try { localStorage.setItem('dsp-aerolinea', dspAerolinea || ''); } catch (e) {}
     const pos = (document.getElementById('dsp-pos').value || '').trim().toUpperCase();
-    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, posicion: pos, minutos: dspMinutos || null, alcance: dspAlcance || null }, btn);
+    const st = document.getElementById('dsp-tipo');
+    dspTipo = st ? st.value : '';
+    try { localStorage.setItem('dsp-tipo', dspTipo); } catch (e) {}
+    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, tipo: dspTipo || null, posicion: pos, minutos: dspMinutos || null, alcance: dspAlcance || null }, btn);
   } else if (acc === 'cancelar') {
     if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
     dspPedir('/api/despacho/cancelar', {}, btn);
@@ -356,5 +397,23 @@ function dspAccion(btn) {
     if (e.target.id === 'aero-modal') { cerrarDespacho(); return; }
     const b = e.target.closest && e.target.closest('[data-acc]');
     if (b) dspAccion(b);
+  });
+  // Lo elegido se guarda al momento (si no, un repintado volvía a lo de antes). Al cambiar
+  // de aerolínea, el avión vuelve a "Cualquiera": antes quedaba el tipo de la otra
+  // aerolínea si esta también lo tenía (bug: E170 de Satena → Aeroméxico salía en E170).
+  if (modal) modal.addEventListener('change', e => {
+    if (e.target.id === 'dsp-tipo') {
+      dspTipo = e.target.value;
+      try { localStorage.setItem('dsp-tipo', dspTipo); } catch (err) {}
+      return;
+    }
+    if (e.target.id !== 'dsp-aero' || !dspDatos || !dspDatos.flota) return;
+    dspAerolinea = e.target.value;
+    dspTipo = '';
+    const lg = document.getElementById('dsp-aero-logo');
+    if (lg) lg.innerHTML = aeroLogo(dspAerolinea, e.target.selectedOptions[0] && e.target.selectedOptions[0].textContent);
+    try { localStorage.setItem('dsp-aerolinea', dspAerolinea); localStorage.setItem('dsp-tipo', ''); } catch (err) {}
+    const st = document.getElementById('dsp-tipo');
+    if (st) st.innerHTML = dspOpcionesTipo(dspDatos.flota.aerolineas.find(a => a.slug === e.target.value));
   });
 })();

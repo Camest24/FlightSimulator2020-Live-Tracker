@@ -64,7 +64,7 @@ test('formulario: aerolíneas con red primero, posición detectada y cambios que
     posicion_detectada: 'SKBO', hora_sim: 36000,
   };
   const h = js('dspHtml(__d)');
-  assert.match(h, /Satena · ATR 72-600[^]*sin red de rutas[^]*Copa Airlines · 737-800/);
+  assert.match(h, />Satena<\/option>[^]*sin red de rutas[^]*>Copa Airlines<\/option>[^]*id="dsp-tipo"><option value="">Cualquiera<\/option><option value="AT76">ATR 72-600/);
   assert.match(h, /value="SKUI"/);                    // con viaje activo: el origen del tramo
   assert.match(h, /te queda 1 cambio hoy/);
   assert.match(h, /Hora del sim 10:00/);

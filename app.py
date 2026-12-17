@@ -493,7 +493,9 @@ SIMVARS_CADA_3S = (
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
-                    "TITLE", "ATC_MODEL", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR")
+                    "TITLE", "ATC_MODEL", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR",
+                    # Carga útil (total − vacío − combustible): cuántos pasajeros van (modo aerolínea)
+                    "TOTAL_WEIGHT", "EMPTY_WEIGHT", "FUEL_TOTAL_QUANTITY_WEIGHT")
 FRECUENCIA_S = dict([(n, 1) for n in SIMVARS_CADA_1S] + [(n, 3) for n in SIMVARS_CADA_3S]
                     + [(n, 10) for n in SIMVARS_CADA_10S])
 FUEL_FLOW_CADA = 10   # s. ENG_FUEL_FLOW_GPH:n comparte UN Request para todos los motores y la
@@ -586,6 +588,9 @@ def telemetry_loop():
             titulo = _texto_sim(_safe_get(aq, "TITLE"))
             modelo_atc = _texto_sim(_safe_get(aq, "ATC_MODEL"))
             mtow_lb = _safe_get(aq, "MAX_GROSS_WEIGHT")
+            peso_total = _safe_get(aq, "TOTAL_WEIGHT")
+            peso_vacio = _safe_get(aq, "EMPTY_WEIGHT")
+            peso_comb = _safe_get(aq, "FUEL_TOTAL_QUANTITY_WEIGHT")
             mach = _safe_get(aq, "AIRSPEED_MACH")
             sim_rate = _safe_get(aq, "SIMULATION_RATE")
             local_time = _safe_get(aq, "LOCAL_TIME")   # para saber si es de día o de noche
@@ -681,6 +686,8 @@ def telemetry_loop():
                     state["ac_icao"] = _icao_de_modelo_atc(modelo_atc)
                 if mtow_lb:
                     state["ac_mtow_lb"] = int(mtow_lb)
+                if peso_total and peso_vacio is not None and peso_comb is not None:
+                    state["carga_util_lb"] = max(0, int(peso_total - peso_vacio - peso_comb))
                 state["mach"] = mach
                 state["sim_rate"] = sim_rate
                 state["local_time"] = local_time
@@ -830,6 +837,7 @@ def telemetry_loop():
                     state["aircraft"] = None   # al reconectar puede haber otro avión cargado
                     state["ac_icao"] = None
                     state["ac_mtow_lb"] = None
+                    state["carga_util_lb"] = None
                 sm = None
                 aq = None
                 sim_aq = None
@@ -1264,6 +1272,13 @@ def _despacho_respuesta(est=None, **extra):
     }, **extra))
 
 
+@app.route("/api/logos")
+def api_logos():
+    """Logo de cada aerolínea ({slug: url}); la página los pone en vez del nombre."""
+    resumen, _, _ = despacho.flota_actual()
+    return jsonify(flota.mapa_logos({s: d.get("nombre") for s, d in resumen.items()}))
+
+
 @app.route("/api/despacho")
 def api_despacho():
     return _despacho_respuesta()
@@ -1280,6 +1295,17 @@ def api_despacho_asignar():
         minutos = None
     alcance = datos.get("alcance") or None      # nacional / internacional (None = todos)
     resumen, _, _ = despacho.flota_actual()
+    # Tipo de avión elegido a mano (selector partido en dos, idea del usuario): el viaje
+    # sale solo con ese tipo; sin elegir, el despacho elige entre todos los de la aerolínea.
+    tipo = (datos.get("tipo") or "").strip().upper()
+    if not tipo:
+        # "Cualquiera": si el avión cargado en el sim es de un tipo que la aerolínea tiene,
+        # el viaje sale con ese (no tiene sentido asignar un E170 con un 787 en la pista)
+        with lock:
+            cargado = flota.normalizar_tipo(state.get("ac_icao") or "", state.get("aircraft") or "")
+        tipo = cargado or ""
+    if tipo and tipo in (resumen.get(slug) or {}).get("tipos", {}):
+        resumen = dict(resumen, **{slug: dict(resumen[slug], tipos={tipo: resumen[slug]["tipos"][tipo]})})
     with lock:
         hora = state.get("local_time")
     indice = despacho.indice_nav(NAV["airports"])
@@ -1425,6 +1451,12 @@ def api_perfiles_borrar():
 def api_perfiles_renombrar():
     datos = request.get_json(silent=True) or {}
     return _perfiles_cambio(lambda d: perfiles.renombrar(d, datos.get("id"), datos.get("nombre")))
+
+
+@app.route("/api/perfiles/borrar_empleo", methods=["POST"])
+def api_perfiles_borrar_empleo():
+    i = (request.get_json(silent=True) or {}).get("indice")
+    return _perfiles_cambio(lambda d: perfiles.borrar_empleo(d, i))
 
 
 @app.route("/api/perfiles/renunciar", methods=["POST"])

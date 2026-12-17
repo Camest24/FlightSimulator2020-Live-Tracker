@@ -197,3 +197,16 @@ def test_cancelar_no_deshace_una_oferta_aceptada():
     p["empleos"][-1]["oferta"] = True
     assert perfiles.activo(perfiles.soltar_si_no_volo(datos, 0))["aerolinea"] == "avianca"
 
+
+
+def test_borrar_empleo_anterior():
+    d = {"activo": "a", "perfiles": [{"id": "a", "nombre": "Juan", "aerolinea": "latam",
+         "empleos": [{"aerolinea": "avianca", "desde": "2026-12-01", "hasta": "2026-12-05"},
+                     {"aerolinea": "latam", "desde": "2026-12-05", "hasta": None}]}]}
+    with pytest.raises(perfiles.PerfilError):
+        perfiles.borrar_empleo(d, 1)                 # el actual no: para eso está Renunciar
+    with pytest.raises(perfiles.PerfilError):
+        perfiles.borrar_empleo(d, 7)
+    n = perfiles.borrar_empleo(d, 0)
+    assert [e["aerolinea"] for e in n["perfiles"][0]["empleos"]] == ["latam"]
+    assert len(d["perfiles"][0]["empleos"]) == 2     # no toca el original

@@ -44,6 +44,33 @@ def _cargar_aerolineas():
 AEROLINEAS = _cargar_aerolineas()
 
 
+# ----------------------------------------------------------------------------
+# Logos (static/logos/<IATA>.png): en la página van en vez del nombre de la aerolínea
+# ----------------------------------------------------------------------------
+LOGOS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "logos")
+
+
+def mapa_logos(extra=None):
+    """{slug: "/static/logos/XX.png"} de las aerolíneas con logo: las de aerolineas.json
+    (por su "codigo") y las de server/datos/logos.json (por nombre). `extra`: {slug: nombre}
+    de la flota, por si alguna tiene un slug que no sale del nombre de la tabla."""
+    try:
+        with open(os.path.join(DATOS, "logos.json"), encoding="utf-8") as f:
+            tabla = {normalizar(n): c for n, c in json.load(f).get("nombres", {}).items()}
+    except (OSError, ValueError):
+        tabla = {}
+    codigos = {slug_de_nombre(n): c for n, c in tabla.items()}
+    for slug, a in AEROLINEAS.items():
+        if a.get("codigo"):
+            codigos.setdefault(slug, a["codigo"])
+    for slug, nombre in (extra or {}).items():
+        c = tabla.get(normalizar(nombre or ""))
+        if c:
+            codigos.setdefault(slug, c)
+    return {slug: "/static/logos/%s.png" % c for slug, c in codigos.items()
+            if os.path.isfile(os.path.join(LOGOS_DIR, "%s.png" % c))}
+
+
 def slug_de_nombre(nombre):
     return normalizar(nombre).replace(" ", "_") or "desconocida"
 

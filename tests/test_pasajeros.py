@@ -9,7 +9,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, "tools", "fase0"))
 import simular_vuelo as sv  # noqa: E402
 
-from server import cabina, pasajeros  # noqa: E402
+from server import cabina, flota, pasajeros  # noqa: E402
 
 VIAJE = {"viaje": {"aerolinea": "satena", "aerolinea_nombre": "Satena", "tipo": "AT76", "tramos": [
     {"vuelo": "9R 1132", "origen": "SKRG", "destino": "SKBO", "origen_nombre": "Rionegro",
@@ -256,9 +256,10 @@ def test_asientos_del_vuelo_y_quien_comenta():
 def test_pasajeros_con_nombre_segun_el_idioma():
     p = pasajeros.Pasajeros()
     p.reiniciar(semilla=5)
-    p.paso({"lat": 6.0, "lon": -75.0, "on_ground": True}, 0.0, "puerta", ctx={"idioma": "es"})
+    p.paso({"lat": 6.0, "lon": -75.0, "on_ground": True}, 0.0, "puerta",
+           ctx={"idioma": "es", "slug": "avianca", "aerolinea": "Avianca"})
     assert set(p.nombres) == set(p.asientos) and len(set(p.nombres.values())) == len(p.nombres)
-    hispanos = sum(n.split()[0] in pasajeros.NOMBRES["es"]["nombres"] for n in p.nombres.values())
+    hispanos = sum(n.split()[0] in pasajeros.NOMBRES["es_latam"]["nombres"] for n in p.nombres.values())
     assert hispanos > 0.7 * len(p.nombres)
     c = p._comentar("despegue", 0.0, grande=True)
     assert c["nombre"] == p.nombres[c["asiento"]]
@@ -267,3 +268,34 @@ def test_pasajeros_con_nombre_segun_el_idioma():
     q = pasajeros.Pasajeros()
     q.paso({"lat": 6.0, "lon": -75.0}, 0.0, "puerta", ctx={"estilo": "carga"})
     assert q.nombres == {}
+
+
+def test_cabina_por_tipo_hora_y_peso():
+    # Cada tipo de la flota tiene su cabina
+    assert [t for t in flota.TIPOS if t not in pasajeros.CABINAS] == []
+    assert len(pasajeros.asientos_de("AT76")) == 72 and len(pasajeros.asientos_de("B77W")) == 10 * 4 + 38 * 10
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=1)
+    p.paso({"lat": None}, 0.0, "embarque", ctx={"tipo": "AT76", "hora_seg": 3 * 3600})
+    assert p.tipo == "AT76" and all(a[-1] in "ABCD" for a in p.asientos)
+    assert len(p.asientos) <= 0.55 * 72                       # de madrugada, medio vacío
+    assert p.resumen()["zonas"][0]["letras"] == "AB_CD" and p.resumen()["cabina"] == "ATR 72-600"
+    # Con carga útil, manda el peso
+    p.paso({"lat": None}, 1.0, "embarque", ctx={"tipo": "AT76", "hora_seg": 3 * 3600, "carga_util_lb": 60 * 230})
+    assert len(p.asientos) == 60 and set(p.nombres) == set(p.asientos)
+    p.paso({"lat": None}, 2.0, "embarque", ctx={"tipo": "AT76", "carga_util_lb": 999 * 230})
+    assert len(p.asientos) == 72                              # no más que los asientos
+    # En el aire ya no se cambia a nadie
+    p.en_el_aire = True
+    p.paso({"lat": None}, 3.0, "crucero", ctx={"tipo": "B738", "carga_util_lb": 10 * 230})
+    assert p.tipo == "AT76" and len(p.asientos) == 72
+    assert pasajeros.ocupacion_para(7 * 3600) == (0.85, 1.00)
+
+
+def test_region_de_los_nombres_segun_la_aerolinea():
+    r = pasajeros.region_de
+    assert r("latam", "LATAM") == "es_latam" and r(None, "Iberia") == "es_es" and r("azul") == "pt_br"
+    assert r(None, "TAP") == "pt_br" and r(None, "Air France Cargo") == "fr" and r(None, "SWISS") == "de"
+    assert r(None, "China Eastern") == "asia" and r(None, "Eastern") == "en" and r(None, "Turkish Airlines") == "mena"
+    assert r(None, "KLM") == "eu_other" and r(None, "Airbus") == "default" and r(None, None) == "default"
+    assert set(pasajeros.NOMBRES) == {"es_latam", "es_es", "pt_br", "en", "fr", "de", "it", "eu_other", "mena", "asia"}

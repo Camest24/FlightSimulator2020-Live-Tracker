@@ -23,13 +23,50 @@ import json
 import math
 import os
 import random
+import re
+
+from . import flota
 
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
     FRASES = json.load(_f)
 with open(os.path.join(os.path.dirname(__file__), "datos", "nombres.json"), encoding="utf-8") as _f:
-    NOMBRES = json.load(_f)
-MEZCLA_NOMBRES = 0.15        # parte de los pasajeros con nombres del otro idioma
+    NOMBRES = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
+MEZCLA_NOMBRES = 0.15        # parte de los pasajeros con nombres de otra región
+# Región de los nombres según la aerolínea (palabras del nombre o slug, normalizados). Se
+# revisa en este orden: "china eastern" es de asia antes de que "eastern" diga en. Las
+# que no aparecen (fabricantes, carga, libreas genéricas) van con "default": cada
+# pasajero de una región al azar.
+REGIONES_AEROLINEA = [
+    ("asia", "air china|china|cathay|hong kong|hainan|sichuan|shenzhen|tianjin|tibet|lucky air|"
+             "capital airlines|japan air|all nippon|ana|nh|asiana|korean|t way|eva|singapore|thai|"
+             "viet ?nam|vietjet|garuda|batik|lion air|airasia|cebu|philippine|srilankan|nepal|bangla|bauhinia"),
+    ("mena", "emirates|etihad|qatar|qatari|turkish|saudia|sva|flynas|flyadeal|gulf air|oman|egyptair|"
+             "middle east|iran ?air|mahan ?air|jordan|tunisair|pegasus|azal|sunexpress"),
+    ("es_latam", "latam|avianca|satena|jetsmart|aces|aerolineas argentinas|aeromexico|austral|boliviana|"
+                 "conviasa|copa|viva air|viva aerobus|wingo|volaris|sam colombia|lloydaereo|viasa|clic|ceiba"),
+    ("es_es", "iberia|iberojet|wamos|spanish"),
+    ("pt_br", "azul|tap|air portugal"),
+    ("fr", "air france|corsair|french|air tahiti|saint pierre|air belgium|sabena|brussels|afrijet|air mauritius"),
+    ("de", "lufthansa|swiss|austrian|condor|eurowings|discover"),
+    ("it", "alitalia"),
+    ("eu_other", "klm|martinair|aeroflot|rossiya|nordwind|air serbia|belavia|estonian|lituanica|lot|"
+                 "scandinavian|finnair|atlantic airways|air greenland|flying bulgaria|wizz ?air|air crete|"
+                 "heston|hisky|fly oya"),
+    ("en", "american|delta|united airlines|alaska|southwest|frontier|hawaiian|aloha|air canada|air transat|"
+           "british|virgin|easyjet|ryanair|qantas|new ?zealand|fiji|eastern|northwest|skywest|horizon|"
+           "empire|airnorth|south ?african|springbo?c?k|ethiopian|rwandair|world travel|tomjet"),
+]
+_REGIONES_RE = [(r, re.compile(r"\b(?:%s)\b" % pal)) for r, pal in REGIONES_AEROLINEA]
+
+
+def region_de(*textos):
+    """Región de nombres de la aerolínea (slug o nombre); "default" si no se reconoce."""
+    t = flota.normalizar(" ".join(x for x in textos if x).replace("_", " ").replace("-", " "))
+    for region, rx in _REGIONES_RE:
+        if t and rx.search(t):
+            return region
+    return "default"
 
 MODOS = {"chill": 0.5, "estandar": 1.0, "exigente": 1.5}
 NOMBRE_MODO = {"auto": "Auto", "chill": "Chill", "estandar": "Estándar", "exigente": "Exigente"}
@@ -53,12 +90,79 @@ ESTADOS = [(20, "Furiosos"), (40, "Molestos"), (55, "Inquietos"), (70, "Tranquil
 
 NOTAS = [(103, "S+"), (95, "S"), (88, "A"), (78, "B"), (65, "C"), (0, "D")]
 T_ESPERA_FPM = 10.0          # s reales que se espera el fpm del toque (la app lo publica al rato)
-# Cabina vista desde arriba (idea del usuario, por ahora solo la de un A320): 30 filas de
-# 3+3. Cada vuelo llena entre OCUPACION de los asientos, y cada pasajero tiene su carácter
+# Cabina vista desde arriba (idea del usuario). Cada tipo de avión tiene la suya (CABINAS,
+# aproximadas: solo la cubierta principal, filas seguidas sin saltarse la 13); sin tipo
+# conocido, la de un A320. Cada vuelo llena entre OCUPACION de los asientos (según la hora
+# local de salida, OCUPACION_HORA), y cada pasajero tiene su carácter
 # (cuánto más nervioso o tranquilo que el promedio): su humor es el del grupo más eso. Los
 # comentarios los dice alguien con asiento, y las quejas salen más de los nerviosos.
-FILAS, LETRAS = 30, "ABCDEF"
+FILAS, LETRAS = 30, "ABCDEF"   # los de la cabina por defecto (A320)
 OCUPACION = (0.72, 0.96)
+# Zonas de adelante hacia atrás: (filas, letras, clase); "_" es un pasillo.
+_J1 = "A_DG_K"            # business 1-2-1 de los widebody
+_E242, _E333, _E343 = "AC_DEFG_HK", "ABC_DEF_GHK", "ABC_DEFG_HJK"
+CABINAS = {
+    "A20N": [(3, "AC_DF", "j"), (27, "ABC_DEF", "y")],
+    "A320": [(3, "AC_DF", "j"), (27, "ABC_DEF", "y")],
+    "A321": [(4, "AC_DF", "j"), (33, "ABC_DEF", "y")],
+    "B738": [(4, "AC_DF", "j"), (27, "ABC_DEF", "y")],
+    "B737": [(3, "AC_DF", "j"), (22, "ABC_DEF", "y")],
+    "E170": [(2, "A_CD", "j"), (16, "AB_CD", "y")],
+    "E175": [(3, "A_CD", "j"), (18, "AB_CD", "y")],
+    "AT46": [(12, "AB_CD", "y")],
+    "AT76": [(18, "AB_CD", "y")],
+    "B350": [(4, "A_D", "y")],
+    "PC12": [(4, "A_D", "y")],
+    "C25C": [(4, "A_D", "y")],
+    "GLF6": [(7, "A_D", "y")],
+    "A310": [(5, "AC_DG_HK", "j"), (26, _E242, "y")],
+    "A332": [(6, "AC_DG_HK", "j"), (28, _E242, "y")],
+    "A333": [(7, _J1, "j"), (34, _E242, "y")],
+    "A339": [(8, _J1, "j"), (30, _E242, "y")],
+    "A343": [(6, "AC_DG_HK", "j"), (32, _E242, "y")],
+    "A346": [(8, _J1, "j"), (38, _E242, "y")],
+    "A359": [(8, _J1, "j"), (30, _E333, "y")],
+    "A35K": [(10, _J1, "j"), (34, _E333, "y")],
+    "B788": [(6, _J1, "j"), (25, _E333, "y")],
+    "B789": [(8, _J1, "j"), (30, _E333, "y")],
+    "B78X": [(8, _J1, "j"), (32, _E333, "y")],
+    "B77W": [(10, _J1, "j"), (38, _E343, "y")],
+    "B744": [(10, _J1, "j"), (42, _E343, "y")],
+    "B748": [(10, _J1, "j"), (42, _E343, "y")],
+    "A388": [(4, _J1, "j"), (46, _E343, "y")],
+}
+CABINA_DEFECTO = "A20N"
+# Pasajeros por peso: la carga útil del avión (total − vacío − combustible) dividida por lo
+# que pesa cada uno con su maleta (~104 kg, lo que usan el FBW A320 y la mayoría de las EFB).
+# Con menos de un pasajero de carga útil (avión sin cargar), se llena según la hora.
+LB_POR_PAX = 230
+# Ocupación según la hora local de salida: llenos a primera hora y al final de la tarde,
+# medio vacíos de madrugada. (desde la hora, rango)
+OCUPACION_HORA = [(0, (0.30, 0.55)), (5, (0.60, 0.80)), (6, (0.85, 1.00)), (10, (0.60, 0.82)),
+                  (16, (0.85, 1.00)), (21, (0.50, 0.75))]
+
+
+def ocupacion_para(hora_seg):
+    """Rango de ocupación para la hora local (segundos del día); sin hora, OCUPACION."""
+    h = _num(hora_seg)
+    if h is None:
+        return OCUPACION
+    h = (h % 86400) / 3600
+    rango = OCUPACION_HORA[0][1]
+    for desde, r in OCUPACION_HORA:
+        if h >= desde:
+            rango = r
+    return rango
+
+
+def asientos_de(tipo):
+    """Todos los asientos de la cabina del tipo, de adelante hacia atrás: ["1A", "1C"...]."""
+    fila, todos = 0, []
+    for filas, letras, _ in CABINAS.get(tipo, CABINAS[CABINA_DEFECTO]):
+        for _ in range(filas):
+            fila += 1
+            todos += ["%d%s" % (fila, l) for l in letras if l != "_"]
+    return todos
 CARACTER = 18                # ± puntos de humor de cada pasajero respecto del grupo
 T_RODAJE_GRACIA = 20.0       # s de sim al empezar un rodaje: el frenado tras aterrizar no cuenta
 
@@ -108,6 +212,9 @@ class Pasajeros:
 
     def reiniciar(self, semilla=None):
         self._rng = random.Random(semilla)
+        self.tipo = None                 # cabina del mapa (CABINAS); None = la por defecto
+        self.hora_salida = None          # hora local con la que se llenó (ocupación)
+        self.por_peso = None             # pasajeros que da la carga útil del avión
         self.asientos = self._llenar()   # {"14C": carácter}
         self.nombres = {}                # {"14C": "María Gómez"}; se ponen al saber el idioma
         self.vuelo_n = getattr(self, "vuelo_n", 0) + 1   # la página rearma el mapa al cambiar
@@ -131,26 +238,38 @@ class Pasajeros:
         self.fase_desde = 0.0        # t_sim en que empezó la fase actual
         self.categoria = None
         self.sin_pasajeros = False
+        self.desde_pista = False     # vuelo empezado en la pista (comentario del despegue)
         self.carga = None
         self.idioma = "es"
         self._rot = {}
         self._ult_clave = {}         # clave -> t real del último comentario de ese tipo
 
+    def _zonas(self):
+        return CABINAS.get(self.tipo, CABINAS[CABINA_DEFECTO])
+
     def _llenar(self, n=None):
         rng = self._rng
-        todos = ["%d%s" % (f, l) for f in range(1, FILAS + 1) for l in LETRAS]
-        n = int(len(todos) * rng.uniform(*OCUPACION)) if n is None else max(0, min(len(todos), n))
+        todos = asientos_de(self.tipo)
+        n = (int(len(todos) * rng.uniform(*ocupacion_para(self.hora_salida))) if n is None
+             else max(0, min(len(todos), n)))
         return {a: rng.randint(-CARACTER, CARACTER) for a in sorted(rng.sample(todos, n), key=todos.index)}
 
-    def _bautizar(self, idioma):
-        """Nombre para cada pasajero (Fase 5), según el idioma de la aerolínea. Con la misma
-        semilla, los mismos nombres; nunca dos iguales en un vuelo."""
+    def _bautizar(self, region):
+        """Nombre para cada pasajero, según la región de la aerolínea (REGIONES_AEROLINEA):
+        el 85 % de ahí y el 15 % de otra al azar; con "default", cada uno de cualquiera.
+        Con la misma semilla, los mismos nombres; nunca dos iguales en un vuelo."""
         rng = random.Random(self._rng.random())
-        otro = "en" if idioma == "es" else "es"
+        regiones = sorted(NOMBRES)
         usados = set()
         for a in self.asientos:
-            lista = NOMBRES[otro if rng.random() < MEZCLA_NOMBRES else idioma]
-            for _ in range(20):
+            if region not in NOMBRES:
+                r = rng.choice(regiones)
+            elif rng.random() < MEZCLA_NOMBRES:
+                r = rng.choice([x for x in regiones if x != region])
+            else:
+                r = region
+            lista = NOMBRES[r]
+            for _ in range(200):
                 n = "%s %s" % (rng.choice(lista["nombres"]), rng.choice(lista["apellidos"]))
                 if n not in usados:
                     break
@@ -250,8 +369,20 @@ class Pasajeros:
         self.sin_pasajeros = ctx.get("estilo") == "carga"
         self.carga = ctx.get("carga") if self.sin_pasajeros else None   # manifiesto del despacho
         self.idioma = ctx.get("idioma") or "es"
+        # La cabina se arma con el tipo del avión y la hora de salida, mientras no haya
+        # despegado (después ya no se cambia a nadie de asiento)
+        tipo = ctx.get("tipo") if ctx.get("tipo") in CABINAS else None
+        hora = _num(ctx.get("hora_seg"))
+        por_peso = int(_num(ctx.get("carga_util_lb"), 0) // LB_POR_PAX) or None
+        if not self.en_el_aire and not self.toco and (
+                tipo != self.tipo or por_peso != self.por_peso
+                or (self.hora_salida is None and hora is not None)):
+            self.tipo, self.hora_salida, self.por_peso = tipo, hora, por_peso
+            self.asientos = self._llenar(por_peso)
+            self.nombres = {}
+            self.vuelo_n += 1
         if not self.nombres and not self.sin_pasajeros:
-            self._bautizar(self.idioma if self.idioma in NOMBRES else "es")
+            self._bautizar(region_de(ctx.get("slug"), ctx.get("aerolinea")))
         nuevos = []
         if _num(muestra.get("lat")) is None or muestra.get("pausado"):
             return nuevos
@@ -282,6 +413,8 @@ class Pasajeros:
 
         # Eventos del detector
         for e in eventos:
+            if e["evento"] == "fase" and e.get("en_pista"):
+                self.desde_pista = True          # empezó en la pista: nadie esperó nada
             if e["evento"] == "fase":
                 self.fase_desde = self.t_sim
             if e["evento"] == "toque" and not self.toco:
@@ -296,7 +429,7 @@ class Pasajeros:
                 self._impulso(-10)
                 com("motor_y_al_aire", grande=True)
             elif e["evento"] == "fase" and e["fase"] == "despegue" and not e.get("silencioso"):
-                com("despegue")
+                com("despegue_pista" if self.desde_pista else "despegue")
             elif e["evento"] == "fase" and e["fase"] == "llegada":
                 r = self._llegada(muestra, ctx)
                 com("llegada_" + ("bien" if r["estrellas"] >= 4 else
@@ -411,5 +544,8 @@ class Pasajeros:
                 # Mapa de asientos: ~2 KB, va siempre (la página lo pide cada 2,5 s en la LAN)
                 "carga": self.carga, "estado_carga": estado_carga(puntaje) if self.sin_pasajeros else None,
                 "vuelo_n": self.vuelo_n, "asientos": self.asientos, "nombres": self.nombres,
-                "filas": FILAS, "letras": LETRAS,
+                "filas": sum(z[0] for z in self._zonas()),
+                "letras": self._zonas()[-1][1].replace("_", ""),
+                "zonas": [{"filas": f, "letras": l, "clase": c} for f, l, c in self._zonas()],
+                "cabina": flota.TIPOS.get(self.tipo or CABINA_DEFECTO, {}).get("nombre", "A320"),
                 "resena": self.resena}

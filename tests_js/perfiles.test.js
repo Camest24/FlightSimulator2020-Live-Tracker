@@ -29,7 +29,7 @@ test('carrera: empleador, renunciar con dos toques y la lista de pilotos', () =>
                 { aerolinea: 'satena', nombre: 'Satena', desde: '2026-12-10', hasta: null }] },
     { id: 'p2', nombre: 'Esteban', aerolinea: null, empleos: [] }] }`;
   const h = js(`carHtml(${d})`);
-  assert.ok(h.includes('Piloto de <b>Satena</b> desde el 10 dic 2026'));
+  assert.ok(/Piloto de <span class="aero-logo-gen grande" title="Satena">[^]*?Satena<\/span> desde el 10 dic 2026/.test(h));
   assert.ok(h.includes('LATAM') && h.includes('data-car="usar:p2"') && !h.includes('data-car="usar:p1"'));
   assert.ok(!h.includes('data-car="borrar:p1"'));             // el activo no se borra
   assert.ok(js(`carHtml(${d}, 'renunciar')`).includes('Toca otra vez'));
@@ -42,7 +42,7 @@ test('formulario de viaje: el piloto contratado solo ve su aerolínea', () => {
   const h = js(`dspHtmlForm({ estado: {}, perfil: { nombre: 'Camilo', aerolinea: 'satena', aerolinea_nombre: 'Satena' },
     flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] },
                           { slug: 'satena', nombre: 'Satena', red: true, tipos: [] }] } })`);
-  assert.ok(h.includes('value="satena"') && !h.includes('value="avianca"') && h.includes('piloto de Satena'));
+  assert.ok(h.includes('value="satena"') && !h.includes('value="avianca"') && /piloto de <span class="aero-logo-gen" title="Satena">/.test(h));
 });
 
 test('carrera: ofertas con aceptar en dos toques y requisitos del siguiente nivel', () => {

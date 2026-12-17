@@ -18,7 +18,7 @@ function perfHtml(d, creando) {
       : '<span>' + perfEsc((p.nombre || '?').trim().charAt(0).toUpperCase()) + '</span>';
     h += '<button class="pf-perfil" data-pf="' + perfEsc(p.id) + '"><div class="pf-cara">' + cara + '</div>'
       + '<div class="pf-nombre">' + perfEsc(p.nombre) + '</div>'
-      + (p.aerolinea_nombre ? '<div class="pf-sub">' + perfEsc(p.aerolinea_nombre) + '</div>' : '')
+      + (p.aerolinea_nombre ? '<div class="pf-sub">' + aeroLogo(p.aerolinea, p.aerolinea_nombre) + '</div>' : '')
       + '</button>';
   });
   h += '<button class="pf-perfil pf-mas" data-pf="+"><div class="pf-cara"><span>+</span></div>'
@@ -97,7 +97,7 @@ function carHtml(d, armado, editando, creando) {
   let h = '<div class="car-yo"><div class="aero-cara">' + cara + '</div><div class="car-yo-txt"><div class="car-nombre">' + perfEsc(p.nombre) + '</div>';
   if (p.aerolinea) {
     const emp = (p.empleos || []).filter(e => !e.hasta).pop();
-    h += '<div class="car-emp">Piloto de <b>' + perfEsc(p.aerolinea_nombre || p.aerolinea) + '</b>'
+    h += '<div class="car-emp">Piloto de ' + aeroLogo(p.aerolinea, p.aerolinea_nombre, true)
       + (emp ? ' desde el ' + perfEsc(carFecha(emp.desde)) : '') + '</div>'
       + (d.carrera && d.carrera.nivel ? '<span class="car-nivel">Nivel ' + perfEsc(d.carrera.nivel) + '</span>' : '') + '</div>'
       + '<button class="dsp-btn car-renunciar" data-car="renunciar">'
@@ -107,12 +107,15 @@ function carHtml(d, armado, editando, creando) {
   }
   h += '</div>';
   h += carHtmlCarrera(d.carrera, p, armado) + carHtmlReputacion(d.carrera);
-  const viejos = (p.empleos || []).filter(e => e.hasta);
+  // Se borran con una pulsación larga (aparece "Borrar"); el índice es el de p.empleos
+  const viejos = (p.empleos || []).map((e, i) => [e, i]).filter(x => x[0].hasta);
   if (viejos.length) {
-    h += '<div class="aero-sec"><div class="aero-sec-t">Empleos anteriores</div>';
-    viejos.slice().reverse().forEach(e => {
-      h += '<div class="dsp-fila"><b>' + perfEsc(e.nombre || e.aerolinea) + '</b><span>'
-        + perfEsc(carFecha(e.desde)) + ' – ' + perfEsc(carFecha(e.hasta)) + '</span></div>';
+    h += '<div class="aero-sec"><div class="aero-sec-t">Empleos anteriores<em>mantén pulsado para borrar</em></div>';
+    viejos.slice().reverse().forEach(([e, i]) => {
+      h += '<div class="dsp-fila car-empleo" data-empleo="' + i + '"><b>' + aeroLogo(e.aerolinea, e.nombre) + '</b><span>'
+        + perfEsc(carFecha(e.desde)) + ' – ' + perfEsc(carFecha(e.hasta)) + '</span>'
+        + (armado === 'empleo:' + i ? '<button class="dsp-btn car-renunciar" data-car="borrarEmpleo:' + i + '">Borrar</button>' : '')
+        + '</div>';
     });
     h += '</div>';
   }
@@ -125,7 +128,7 @@ function carHtml(d, armado, editando, creando) {
       return;
     }
     h += '<div class="car-piloto' + (esActivo ? ' on' : '') + '"><span class="car-p-main"><b>' + perfEsc(x.nombre) + '</b>'
-      + '<small>' + (esActivo ? 'en uso · ' : '') + perfEsc(x.aerolinea_nombre || 'sin aerolínea') + '</small></span>'
+      + '<small>' + (esActivo ? 'en uso · ' : '') + (x.aerolinea ? aeroLogo(x.aerolinea, x.aerolinea_nombre) : 'sin aerolínea') + '</small></span>'
       + (esActivo ? '' : '<button class="dsp-btn" data-car="usar:' + perfEsc(x.id) + '">Usar</button>')
       + '<button class="dsp-btn" data-car="editar:' + perfEsc(x.id) + '" title="Cambiar el nombre">✎</button>'
       + (esActivo ? '' : '<button class="dsp-btn car-borrar" data-car="borrar:' + perfEsc(x.id) + '">'
@@ -145,7 +148,7 @@ function carHtmlReputacion(c) {
   let h = '<div class="aero-sec"><div class="aero-sec-t">Reputación</div>';
   c.reputaciones.forEach(r => {
     const color = r.valor >= 70 ? '#4ade80' : r.valor >= 50 ? '#a3e635' : r.valor >= 35 ? '#fbbf24' : '#ef4444';
-    h += '<div class="car-rep"><b>' + perfEsc(r.nombre) + '</b><i><em style="width:' + Math.max(3, r.valor) + '%;background:' + color + '"></em></i>'
+    h += '<div class="car-rep"><b>' + aeroLogo(r.slug, r.nombre) + '</b><i><em style="width:' + Math.max(3, r.valor) + '%;background:' + color + '"></em></i>'
       + '<span>' + perfEsc(r.palabra) + ' · ' + r.vuelos + ' vuelo' + (r.vuelos === 1 ? '' : 's') + '</span></div>';
   });
   return h + '</div>';
@@ -157,8 +160,8 @@ function carHtmlCarrera(c, p, armado) {
   let h = '';
   (c.ofertas || []).forEach(o => {
     h += '<div class="car-oferta"><div><small>Oferta · vence el ' + perfEsc(carFecha(o.vence)) + '</small>'
-      + '<b>' + perfEsc(o.nombre) + '</b><span>' + perfEsc(o.nivel || '') + ' te ofrece un puesto de piloto'
-      + (p.aerolinea ? '. Aceptar deja ' + perfEsc(p.aerolinea_nombre || p.aerolinea) + ' (y cancela el viaje que tengas con ella).' : '.')
+      + '<b>' + aeroLogo(o.aerolinea, o.nombre, true) + '</b><span>' + perfEsc(o.nivel || '') + ' te ofrece un puesto de piloto'
+      + (p.aerolinea ? '. Aceptar deja ' + aeroLogo(p.aerolinea, p.aerolinea_nombre) + ' (y cancela el viaje que tengas con ella).' : '.')
       + '</span></div><div class="car-of-btns">'
       + '<button class="dsp-btn dsp-prim" data-car="aceptar:' + perfEsc(o.id) + '">'
       + (armado === 'aceptar:' + o.id ? 'Toca otra vez' : 'Aceptar') + '</button>'
@@ -223,6 +226,8 @@ function carHtmlCarrera(c, p, armado) {
     } else if (acc === 'aceptar') {
       if (armado !== 'aceptar:' + id) { armado = 'aceptar:' + id; pintar(); return; }
       pedir('/api/carrera/aceptar', { id }).then(ok => { if (ok && typeof dspPedir === 'function') dspPedir('/api/despacho'); });
+    } else if (acc === 'borrarEmpleo') {
+      pedir('/api/perfiles/borrar_empleo', { indice: +id });
     } else if (acc === 'rechazar') {
       pedir('/api/carrera/rechazar', { id });
     } else if (acc === 'borrar') {
@@ -245,6 +250,19 @@ function carHtmlCarrera(c, p, armado) {
       pedir('/api/perfiles/crear', { nombre: (document.getElementById('car-nuevo').value || '').trim() });
     }
   });
+  // Pulsación larga sobre un empleo anterior: muestra su botón Borrar
+  let largo = null;
+  const soltar = () => { clearTimeout(largo); largo = null; };
+  cuerpo.addEventListener('pointerdown', e => {
+    const f = e.target.closest && e.target.closest('[data-empleo]');
+    if (!f || e.target.closest('[data-car]')) return;
+    soltar();
+    largo = setTimeout(() => { largo = null; armado = 'empleo:' + f.dataset.empleo; pintar(); }, 550);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach(ev => cuerpo.addEventListener(ev, e => {
+    if (ev !== 'pointermove' || (e.movementX * e.movementX + e.movementY * e.movementY) > 25) soltar();
+  }));
+  cuerpo.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-empleo]')) e.preventDefault(); });
   cuerpo.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     const btn = e.target.id === 'car-nuevo' ? cuerpo.querySelector('[data-car="crear"]')

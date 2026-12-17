@@ -189,6 +189,19 @@ def soltar_si_no_volo(datos, vuelos_con_ella):
     return datos
 
 
+def borrar_empleo(datos, indice):
+    """Saca un empleo anterior (ya terminado) del historial del piloto activo; lo pidió el
+    usuario el 2026-12-17 (pulsación larga en la pestaña Carrera). El actual no se borra:
+    para eso está Renunciar."""
+    datos = _copia(datos)
+    p = activo(datos)
+    empleos = p.get("empleos") or []
+    if not isinstance(indice, int) or not 0 <= indice < len(empleos) or empleos[indice].get("hasta") is None:
+        raise PerfilError("Ese empleo no se puede borrar.")
+    del empleos[indice]
+    return datos
+
+
 def renunciar(datos, hoy):
     datos = _copia(datos)
     p = activo(datos)

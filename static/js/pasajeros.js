@@ -44,42 +44,89 @@ function paxColor(h) {
   return h >= 70 ? '#4ade80' : h >= 55 ? '#a3e635' : h >= 40 ? '#fbbf24' : h >= 20 ? '#fb923c' : '#ef4444';
 }
 
-// ---- Mapa de asientos (idea del usuario; por ahora la cabina de un A320) ----
+// ---- Mapa de asientos (idea del usuario): la cabina del tipo de avión del vuelo ----
 // Vista desde arriba con la nariz a la izquierda: mirando hacia la nariz, la ventanilla A
-// queda abajo y la F arriba. Cada asiento con el color del humor de quien va sentado (el
-// del grupo más su carácter); el que habló hace poco brilla, y tocarlo muestra qué dijo.
-const PAX_PASO = 15.5, PAX_X0 = 58;
-const PAX_Y = { F: 10, E: 24, D: 38, C: 72, B: 86, A: 100 };
+// queda abajo y la última letra arriba. El servidor manda las zonas (business, económica)
+// con sus letras; "_" es un pasillo. Cada asiento con el color del humor de quien va
+// sentado (el del grupo más su carácter); el que habló hace poco brilla, y tocarlo muestra qué dijo.
+const PAX_PASO = 15.5, PAX_PASO_J = 23, PAX_X0 = 58, PAX_FILA = 14, PAX_PASILLO = 20;
+function paxZonas(p) {
+  if (p.zonas && p.zonas.length) return p.zonas;
+  const l = p.letras || 'ABCDEF', m = Math.ceil(l.length / 2);
+  return [{ filas: p.filas || 30, letras: l.slice(0, m) + '_' + l.slice(m), clase: 'y' }];
+}
+function paxAltoZona(letras) {
+  let h = -2;
+  letras.split('').forEach(c => { h += c === '_' ? PAX_PASILLO : PAX_FILA; });
+  return h;
+}
+// Centros (y) de los bloques de asientos de unas letras, de arriba hacia abajo, con la
+// cabina empezando en y=10; si se da `alto`, la zona se centra en esa altura.
+function paxCentros(letras, alto) {
+  const off = alto ? (alto - paxAltoZona(letras)) / 2 : 0;
+  const out = [];
+  let y = 10 + off;
+  letras.split('_').reverse().forEach((b, i) => {
+    if (i) y += PAX_PASILLO;
+    out.push(y + (b.length * PAX_FILA - 2) / 2);
+    y += b.length * PAX_FILA;
+  });
+  return out;
+}
 function paxHtmlAsientos(p, elegido) {
   if (!p || !p.asientos || p.sin_pasajeros) return '';
-  const filas = p.filas || 30, letras = p.letras || 'ABCDEF';
+  const zonas = paxZonas(p);
   const ultimo = {};
   (p.todos || []).forEach(c => { if (c.asiento) ultimo[c.asiento] = c; });
   const reciente = (p.todos || []).length ? (p.todos[p.todos.length - 1].asiento || null) : null;
-  const ancho = PAX_X0 + filas * PAX_PASO + 34;
-  let h = '<svg class="pax-avion" viewBox="0 0 ' + ancho + ' 122" xmlns="http://www.w3.org/2000/svg">'
-    + '<path class="pax-fuselaje" d="M8 61 C 8 22, 40 3, 70 3 L ' + (ancho - 30) + ' 3 Q ' + (ancho - 4) + ' 3, ' + (ancho - 4) + ' 61 Q '
-    + (ancho - 4) + ' 119, ' + (ancho - 30) + ' 119 L 70 119 C 40 119, 8 100, 8 61 Z"/>'
-    + '<path class="pax-cabina" d="M14 61 C 14 40, 26 28, 40 28 L 40 94 C 26 94, 14 82, 14 61 Z"/>';
-  for (let f = 1; f <= filas; f++) {
-    const x = PAX_X0 + (f - 1) * PAX_PASO;
-    if (f === 1 || f % 5 === 0) h += '<text class="pax-fila-n" x="' + (x + 6) + '" y="64">' + f + '</text>';
-    letras.split('').forEach(l => {
-      const id = f + l, car = p.asientos[id];
-      const y = PAX_Y[l] != null ? PAX_Y[l] : 10;
-      if (car == null) {
-        h += '<rect class="pax-libre" x="' + x + '" y="' + y + '" width="12" height="12" rx="3"/>';
-        return;
-      }
-      const humor = Math.max(0, Math.min(100, p.humor + car));
-      const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '');
-      h += '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="12" height="12" rx="3" fill="'
-        + paxColor(humor) + '"/>';
-    });
-  }
+  const altoMax = Math.max.apply(null, zonas.map(z => paxAltoZona(z.letras)));
+  const H = altoMax + 20, mid = H / 2, k = H / 122;
+  let largo = 0, total = 0;
+  zonas.forEach(z => { largo += z.filas * (z.clase === 'j' ? PAX_PASO_J : PAX_PASO); });
+  const ancho = PAX_X0 + largo + 34 + 8 * (zonas.length - 1);
+  let h = '<svg class="pax-avion" viewBox="0 0 ' + ancho + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">'
+    + '<path class="pax-fuselaje" d="M8 ' + mid + ' C 8 ' + (mid - 39 * k) + ', 40 3, 70 3 L ' + (ancho - 30) + ' 3 Q ' + (ancho - 4) + ' 3, ' + (ancho - 4) + ' ' + mid + ' Q '
+    + (ancho - 4) + ' ' + (H - 3) + ', ' + (ancho - 30) + ' ' + (H - 3) + ' L 70 ' + (H - 3) + ' C 40 ' + (H - 3) + ', 8 ' + (mid + 39 * k) + ', 8 ' + mid + ' Z"/>'
+    + '<path class="pax-cabina" d="M14 ' + mid + ' C 14 ' + (mid - 21) + ', 26 ' + (mid - 33) + ', 40 ' + (mid - 33) + ' L 40 ' + (mid + 33)
+    + ' C 26 ' + (mid + 33) + ', 14 ' + (mid + 21) + ', 14 ' + mid + ' Z"/>';
+  // Centro de cada bloque de asientos (entre pasillos) de la zona más ancha: los bloques
+  // de las otras zonas (business) se centran ahí. Un 787 tiene business 1-2-1 sobre una
+  // económica 3-3-3: cada asiento de business queda sobre su bloque, no estirado (antes
+  // se estiraban a todo el ancho y parecía un error).
+  const centros = paxCentros(zonas.find(z => paxAltoZona(z.letras) === altoMax).letras);
+  let x = PAX_X0, f = 0;
+  zonas.forEach((z, zi) => {
+    const j = z.clase === 'j', paso = j ? PAX_PASO_J : PAX_PASO, w = j ? 18 : 12, alto = j ? 16 : 12;
+    if (zi > 0) x += 8;   // cocina / separación entre clases
+    const bloques = z.letras.split('_').map(b => b.split('').reverse()).reverse();   // de arriba hacia abajo
+    const misCentros = bloques.length === centros.length ? centros : paxCentros(z.letras, altoMax);
+    // Número de fila en el primer pasillo de arriba
+    const yNum = centros.length > 1 ? (centros[0] + centros[1]) / 2 + 3 : mid + 3;
+    for (let i = 0; i < z.filas; i++) {
+      f++;
+      if (f === 1 || f % 5 === 0) h += '<text class="pax-fila-n" x="' + (x + 6) + '" y="' + yNum + '">' + f + '</text>';
+      bloques.forEach((cols, bi) => {
+        let y = misCentros[bi] - (cols.length * (alto + 2) - 2) / 2;
+        cols.forEach(l => {
+          const id = f + l, car = p.asientos[id];
+          total++;
+          if (car == null) {
+            h += '<rect class="pax-libre" x="' + x + '" y="' + y + '" width="' + w + '" height="' + alto + '" rx="3"/>';
+          } else {
+            const humor = Math.max(0, Math.min(100, p.humor + car));
+            const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '');
+            h += '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + alto + '" rx="3" fill="'
+              + paxColor(humor) + '"/>';
+          }
+          y += alto + 2;
+        });
+      });
+      x += paso;
+    }
+  });
   h += '</svg>';
   const n = Object.keys(p.asientos).length;
-  let info = n + ' pasajeros a bordo de ' + filas * letras.length + '. Toca un asiento.';
+  let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento.';
   if (elegido && p.asientos[elegido] != null) {
     const humor = Math.max(0, Math.min(100, p.humor + p.asientos[elegido]));
     const car = p.asientos[elegido];
@@ -166,7 +213,7 @@ function paxHtml(p) {
   h += '<div class="aero-sec pax-puntaje"><div class="aero-sec-t">Puntaje del vuelo</div><div class="pax-cifra"><b>'
     + p.puntaje + ' · ' + paxEsc(p.nota) + '</b><small>Sale de cómo vuelas: suavidad, horario y procedimientos</small></div></div></div>';
   if (!p.sin_pasajeros && p.asientos) {
-    h += '<div class="aero-sec"><div class="aero-sec-t">Cabina<em>A320 · 30 filas</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+    h += '<div class="aero-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + ' · ' + paxZonas(p).reduce((a, z) => a + z.filas, 0) + ' filas</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
   }
   const coms = (p.todos || []).slice().reverse();
   h += '<div class="aero-sec"><div class="aero-sec-t">Lo que dicen</div>';

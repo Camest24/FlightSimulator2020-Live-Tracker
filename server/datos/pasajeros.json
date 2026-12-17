@@ -4,6 +4,7 @@
               "resena_4", "resena_5"],
   "es": {
     "despegue": ["¡Allá vamos!", "Me encanta esta parte del vuelo.", "Adiós, ciudad…"],
+    "despegue_pista": ["¿Ya despegamos? ¡Qué rápido!", "Ni nos dio tiempo de acomodarnos y ya estamos volando.", "Directo a la pista, así da gusto."],
     "servicio": ["Por fin, un cafecito.", "¿Habrá pandebono?", "Qué bien, ya tenía sed."],
     "turbulencia": ["Uy, se está moviendo mucho…", "Agárrense que hay baches.", "¡Se me regó el tinto!"],
     "banco": ["¿Por qué va tan inclinado?", "Uy, esa curva estuvo fuerte.", "Se me fue el estómago para un lado."],
@@ -33,6 +34,7 @@
   },
   "en": {
     "despegue": ["Here we go!", "I love this part of the flight."],
+    "despegue_pista": ["Are we taking off already? That was quick!", "Barely sat down and we're already in the air.", "Straight onto the runway, love it."],
     "servicio": ["Finally, a coffee.", "Great, I was thirsty."],
     "turbulencia": ["Whoa, it's getting bumpy…", "I spilled my drink!"],
     "banco": ["Why are we banking so much?", "That was a sharp turn."],

@@ -89,6 +89,10 @@ class DetectorFases:
         self.t_sim = 0.0           # reloj de sim propio (segundos de PC × sim rate)
         self.t_real = None
 
+    # (lat, lon) -> ¿está sobre una pista? La pone server/cabina.py (con las pistas de
+    # OurAirports); sin ella nunca se cree estar en la pista. Se llama solo al deducir.
+    en_pista = None
+
     # -- utilidades --
     def _a(self, fase, t, eventos, silencioso=False, **extra):
         if fase == "aproximacion":
@@ -117,6 +121,11 @@ class DetectorFases:
         self.max_alt = m["alt"]
         self.subio_10k = m["alt"] >= ALT_10K and not m["en_tierra"]
         self.bajo_10k = False
+        if m["en_tierra"] and m["gs"] < GS_CARRERA and self.en_pista and self.en_pista(m["lat"], m["lon"]):
+            # Vuelo empezado en la pista (casi todos los del usuario: a los 10 s ya
+            # despegan). Rodaje sin anunciar; cabina.py dice el "tomar asientos" al toque.
+            self._a("rodaje_salida", t, eventos, silencioso=True, en_pista=True)
+            return
         if m["en_tierra"]:
             fase = "puerta" if m["gs"] < GS_QUIETO else "rodaje_salida"
         elif m["vs"] > VS_ASCENSO:
@@ -140,6 +149,7 @@ class DetectorFases:
             "gs": _num(muestra.get("gs"), 0.0),
             "vs": _num(muestra.get("vs"), 0.0),
             "en_tierra": _bool(muestra.get("on_ground")),
+            "lat": lat, "lon": lon,
         }
 
         # Teletransporte (o "Volar ahora" en otro lado): saltó más de lo que se puede volar
