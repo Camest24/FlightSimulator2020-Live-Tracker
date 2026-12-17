@@ -11,6 +11,9 @@ let dspDatos = null;          // última respuesta de /api/despacho
 let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
+// "Escuchar": cada toque prueba el anuncio siguiente (cabina.js), para oírlos sin volar
+const DSP_OIR = ['embarque', 'seguridad', 'cinturones', 'crucero', 'descenso', 'aproximacion', 'rodaje_llegada', 'llegada'];
+let dspOirIdx = 0;
 
 try {
   dspMinutos = localStorage.getItem('dsp-minutos') || '';
@@ -82,7 +85,8 @@ function dspHtmlViaje(est) {
     h += '<div class="dsp-acciones">'
       + '<button class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
       + '<button class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
-      + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button></div>'
+      + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
+      + '<button class="dsp-btn dsp-sec dsp-oir" data-acc="oir" title="Probar los anuncios de cabina de esta aerolínea">🔊 Escuchar</button></div>'
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
       + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
   }
@@ -184,6 +188,8 @@ function dspAccion(btn) {
     dspPedir('/api/despacho/flota', {}, btn).then(d => {
       if (d && d.ok && d.generada) showToast('Flota armada: ' + d.generada + ' libreas de ' + d.flota.aerolineas.length + ' aerolíneas');
     });
+  } else if (acc === 'oir') {
+    if (typeof cabProbar === 'function') cabProbar(DSP_OIR[dspOirIdx++ % DSP_OIR.length]);
   } else if (acc === 'ruta') {
     const est = dspDatos && dspDatos.estado;
     const t = est && est.viaje && est.viaje.tramos[est.tramo];

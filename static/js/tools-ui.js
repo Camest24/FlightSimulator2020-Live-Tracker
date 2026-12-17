@@ -42,7 +42,7 @@
   if(btnCapas) btnCapas.addEventListener('click',()=>abrir(false));
   // En captura: el botón de luces corta la propagación del click
   menu.addEventListener('click',e=>{ const b=e.target.closest('.aj-btn');
-    if(b && !b.disabled && !['btn-autocentro','btn-zoomauto','btn-noche','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);
+    if(b && !b.disabled && !['btn-autocentro','btn-zoomauto','btn-noche','btn-anuncios','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);
   document.addEventListener('pointerdown',e=>{
     if(!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) abrir(false);
   }, true);

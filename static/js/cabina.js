@@ -1,0 +1,195 @@
+// ---- Anuncios de cabina (Etapa B del plan de cabina) ----
+// El servidor (server/cabina.py) detecta las fases del vuelo y arma los anuncios; acá se
+// piden a /api/cabina y se dicen con la voz del navegador, con campanita antes.
+//
+// iPad (Safari): el sonido y la voz solo arrancan después de un toque del usuario. Por eso
+// el interruptor "Anuncios" del engranaje los desbloquea al tocarlo, y si quedó prendido
+// de antes, se desbloquean con el primer toque en cualquier parte de la pantalla.
+// Voces probadas en la Fase 0: Paulina (es-MX) y Mónica (es-ES).
+//
+// Va después de despacho.js (usa showToast de flightplan.js). cabTexto/cabVoz/cabCola son
+// puras para probarlas en Node (tests_js/cabina.test.js).
+
+let cabPrendido = (() => { try { return localStorage.getItem('cabina.anuncios') === '1'; } catch (e) { return false; } })();
+let cabDesbloqueado = false;
+let cabUltimoId = null;       // null = todavía no se sabe desde dónde (no repetir viejos)
+let cabCola = [];             // anuncios por decir
+let cabHablando = false;
+let cabAudio = null;          // AudioContext para la campanita
+let cabTimer = null;
+
+const CAB_MAX_EDAD = 120;     // s: un anuncio más viejo ya no tiene sentido (p. ej. a 4x)
+const CAB_MAX_COLA = 2;       // a sim rate alto se juntan: solo quedan los últimos
+
+// Qué se muestra en el subtítulo
+function cabTexto(a) {
+  return (a.quien === 'capitan' ? 'Capitán' : 'Tripulación') + ' · ' + a.texto;
+}
+
+// La mejor voz para "es-MX" / "es-ES" / "en-US" entre las que tiene el aparato
+function cabVoz(voces, lang) {
+  if (!voces || !voces.length) return null;
+  const pref = { 'es-MX': /paulina/i, 'es-ES': /m[oó]nica/i, 'en-US': /samantha/i, 'en-GB': /daniel/i }[lang];
+  const norm = v => (v.lang || '').replace('_', '-');
+  return (pref && voces.find(v => norm(v) === lang && pref.test(v.name)))
+    || voces.find(v => norm(v) === lang)
+    || voces.find(v => norm(v).slice(0, 2) === lang.slice(0, 2))
+    || null;
+}
+
+// Agrega los nuevos a la cola: descarta los viejos y, si se amontonan, deja los últimos
+function cabEncolar(cola, nuevos, ahora) {
+  const frescos = nuevos.filter(a => ahora == null || ahora - a.t <= CAB_MAX_EDAD);
+  return cola.concat(frescos).slice(-CAB_MAX_COLA);
+}
+
+// ---- Sonido ----
+function cabCampana(n, luego) {
+  if (!n || !cabAudio) { luego(); return; }
+  try {
+    const t0 = cabAudio.currentTime + 0.05;
+    // Ding (agudo) y, si son dos, dong (más grave): como las campanitas de cabina
+    const notas = n >= 2 ? [[1046.5, 0], [784, 0.62]] : [[880, 0]];
+    notas.forEach(([f, d]) => {
+      const o = cabAudio.createOscillator(), g = cabAudio.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 1.4);
+      o.connect(g); g.connect(cabAudio.destination);
+      o.start(t0 + d); o.stop(t0 + d + 1.5);
+    });
+    setTimeout(luego, (n >= 2 ? 1900 : 1300));
+  } catch (e) { luego(); }
+}
+
+function cabDecir(texto, lang, quien, fin) {
+  const ss = window.speechSynthesis;
+  if (!ss || typeof SpeechSynthesisUtterance === 'undefined') { fin(); return; }
+  const u = new SpeechSynthesisUtterance(texto);
+  u.lang = lang;
+  const v = cabVoz(ss.getVoices(), lang);
+  if (v) u.voice = v;
+  u.rate = 0.97;
+  u.pitch = quien === 'capitan' ? 0.9 : 1.08;
+  let listo = false;
+  const terminar = () => { if (!listo) { listo = true; fin(); } };
+  u.onend = terminar; u.onerror = terminar;
+  // Safari a veces no avisa el final: por las dudas, según el largo del texto
+  setTimeout(terminar, 4000 + texto.length * 95);
+  ss.speak(u);
+}
+
+function cabSubtitulo(a) {
+  const chip = document.getElementById('cab-sub');
+  if (!chip) return;
+  if (!a) { chip.classList.add('hidden'); return; }
+  document.getElementById('cab-sub-txt').textContent = cabTexto(a);
+  chip.classList.remove('hidden');
+}
+
+function cabSiguiente() {
+  if (cabHablando || !cabCola.length || !cabDesbloqueado) return;
+  const a = cabCola.shift();
+  cabHablando = true;
+  cabSubtitulo(a);
+  cabCampana(a.campana, () => cabDecir(a.texto, a.voz || 'es-MX', a.quien, () => {
+    cabHablando = false;
+    cabSubtitulo(null);
+    setTimeout(cabSiguiente, 1200);
+  }));
+}
+
+function cabCallar() {
+  cabCola = [];
+  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  cabHablando = false;
+  cabSubtitulo(null);
+}
+
+// ---- Pedir al servidor ----
+function cabPedir() {
+  const url = '/api/cabina' + (cabUltimoId == null ? '' : '?desde=' + cabUltimoId);
+  fetch(url).then(r => r.json()).then(d => {
+    if (cabUltimoId == null) { cabUltimoId = d.ultimo_id; return; }   // los viejos no
+    if (d.ultimo_id < cabUltimoId) cabUltimoId = 0;                    // reinició el server
+    if (d.anuncios && d.anuncios.length) {
+      cabUltimoId = d.anuncios[d.anuncios.length - 1].id;
+      cabCola = cabEncolar(cabCola, d.anuncios, d.ahora);
+      cabSiguiente();
+    }
+  }).catch(() => {});
+}
+
+function cabArrancar() {
+  if (cabTimer) return;
+  cabUltimoId = null;
+  cabPedir();
+  cabTimer = setInterval(cabPedir, 1500);
+}
+function cabParar() {
+  if (cabTimer) clearInterval(cabTimer);
+  cabTimer = null;
+  cabCallar();
+}
+
+// Dentro de un toque: crea/reanuda el audio y dice algo corto (Safari lo exige)
+function cabDesbloquear(aviso) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC && !cabAudio) cabAudio = new AC();
+    if (cabAudio && cabAudio.state === 'suspended') cabAudio.resume();
+  } catch (e) {}
+  try {
+    const u = new SpeechSynthesisUtterance(aviso || ' ');
+    u.lang = 'es-MX'; u.volume = aviso ? 1 : 0;
+    const v = cabVoz(window.speechSynthesis.getVoices(), 'es-MX');
+    if (v) u.voice = v;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+  cabDesbloqueado = true;
+}
+
+// Para el botón "Escuchar" del despacho: el servidor arma el anuncio y llega por la cola
+function cabProbar(clave) {
+  if (!cabPrendido) { showToast('Prende "Anuncios" en el engranaje'); return; }
+  fetch('/api/cabina/probar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clave }) }).then(r => r.json()).then(d => {
+    if (!d.ok) showToast(d.motivo || 'No se pudo');
+    else cabPedir();
+  }).catch(() => {});
+}
+
+(function cabEnganchar() {
+  const b = document.getElementById('btn-anuncios');
+  if (b) {
+    b.classList.toggle('on', cabPrendido);
+    b.addEventListener('click', () => {
+      cabPrendido = !cabPrendido;
+      b.classList.toggle('on', cabPrendido);
+      try { localStorage.setItem('cabina.anuncios', cabPrendido ? '1' : '0'); } catch (e) {}
+      if (cabPrendido) {
+        cabDesbloquear('Anuncios de cabina activados');
+        cabArrancar();
+      } else {
+        cabParar();
+        showToast('Anuncios apagados');
+      }
+    });
+  }
+  const sub = document.getElementById('cab-sub');
+  if (sub) sub.addEventListener('click', cabCallar);   // tocar el subtítulo lo corta
+  if (cabPrendido) {
+    cabArrancar();
+    // Quedó prendido de antes: el primer toque en la pantalla desbloquea el sonido
+    const unaVez = () => {
+      document.removeEventListener('touchend', unaVez, true);
+      document.removeEventListener('click', unaVez, true);
+      if (!cabDesbloqueado) { cabDesbloquear(); cabSiguiente(); }
+    };
+    document.addEventListener('touchend', unaVez, true);
+    document.addEventListener('click', unaVez, true);
+  }
+  // Las voces de Safari llegan tarde
+  try { window.speechSynthesis.addEventListener('voiceschanged', () => {}); } catch (e) {}
+})();
