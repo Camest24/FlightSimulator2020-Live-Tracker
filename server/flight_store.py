@@ -374,6 +374,14 @@ def archive_flight_to_history():
         entry["despacho"] = info
     elif viejo and viejo.get("despacho"):
         entry["despacho"] = viejo["despacho"]
+    # Pasajeros (Etapa E): puntaje, nota, estrellas y lo que pesó. Import acá adentro:
+    # server/cabina carga textos y navdata, y no hace falta para leer el historial.
+    from server import cabina
+    res = cabina.resultado_para_archivar()
+    if res:
+        entry["cabina"] = res
+    elif viejo and viejo.get("cabina"):
+        entry["cabina"] = viejo["cabina"]
     history.append(entry)
     write_history(history)
     if os.path.exists(CURRENT_FILE):

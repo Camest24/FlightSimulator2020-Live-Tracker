@@ -53,8 +53,8 @@ def hoja(historial, ultimos=12):
     vuelos.sort(key=lambda v: v.get("end_time") or 0)
     tot = {"vuelos": len(vuelos), "horas": 0.0, "nm": 0.0, "a_tiempo": 0, "con_horario": 0,
            "desviados": 0, "aterrizajes": 0, "suaves": 0, "duros": 0, "fpm_prom": None,
-           "fpm_mejor": None, "aeropuertos": 0, "puntualidad_pct": None}
-    por_aero, por_tipo, aeropuertos, fpms = {}, {}, set(), []
+           "fpm_mejor": None, "aeropuertos": 0, "puntualidad_pct": None, "estrellas_prom": None}
+    por_aero, por_tipo, aeropuertos, fpms, estrellas = {}, {}, set(), [], []
     for v in vuelos:
         d = v["despacho"]
         horas = (v.get("flight_min") or 0) / 60.0
@@ -70,6 +70,8 @@ def hoja(historial, ultimos=12):
             fpms.append(abs(fpm))
             tot["suaves"] += 1 if abs(fpm) < SUAVE_FPM else 0
             tot["duros"] += 1 if abs(fpm) >= DURO_FPM else 0
+        if (v.get("cabina") or {}).get("estrellas"):   # reseña de los pasajeros (Etapa E)
+            estrellas.append(v["cabina"]["estrellas"])
         for icao in (v.get("from_icao"), v.get("to_icao")):
             if icao:
                 aeropuertos.add(icao)
@@ -92,6 +94,8 @@ def hoja(historial, ultimos=12):
     tot["aeropuertos"] = len(aeropuertos)
     tot["puntualidad_pct"] = _pct(tot["a_tiempo"], tot["con_horario"])
     tot["aterrizajes"] = len(fpms)
+    if estrellas:
+        tot["estrellas_prom"] = round(sum(estrellas) / len(estrellas), 1)
     if fpms:
         tot["fpm_prom"] = -round(sum(fpms) / len(fpms))
         tot["fpm_mejor"] = -round(min(fpms))
@@ -121,7 +125,9 @@ def hoja(historial, ultimos=12):
                       "origen": v.get("from_icao"), "destino": v.get("to_icao"),
                       "min": v.get("flight_min"), "fpm": v.get("landing_fpm"),
                       "a_tiempo": d.get("a_tiempo"), "retraso_min": d.get("retraso_min"),
-                      "desviado": bool(d.get("desviado"))})
+                      "desviado": bool(d.get("desviado")),
+                      "estrellas": (v.get("cabina") or {}).get("estrellas"),
+                      "nota": (v.get("cabina") or {}).get("nota")})
 
     return {"totales": tot, "racha_a_tiempo": racha, "rango": rango(tot["horas"]),
             "aerolineas": aerolineas, "aviones": aviones, "ultimos": lista,

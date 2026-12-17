@@ -1331,10 +1331,26 @@ def api_cabina():
         desde = 0
     with cabina.lock_cabina:
         # ahora: la edad de cada anuncio se mide con el reloj de la PC, no con el del iPad
-        return jsonify({"fase": cabina.cabina["fase"], "ultimo_id": cabina.cabina["ultimo_id"],
+        respuesta = {"fase": cabina.cabina["fase"], "ultimo_id": cabina.cabina["ultimo_id"],
                         "ahora": time.time(),
                         "contexto": dict(cabina.cabina["contexto"]),
-                        "anuncios": [a for a in cabina.cabina["anuncios"] if a["id"] > desde]})
+                        "anuncios": [a for a in cabina.cabina["anuncios"] if a["id"] > desde]}
+    # Pasajeros (Etapa E): humor, puntaje y los comentarios desde ?desde_com=<id>
+    try:
+        desde_com = int(request.args.get("desde_com", "0"))
+    except ValueError:
+        desde_com = 0
+    respuesta["pasajeros"] = cabina.resumen_pasajeros(desde_com)
+    return jsonify(respuesta)
+
+
+@app.route("/api/cabina/modo", methods=["POST"])
+def api_cabina_modo():
+    """Modo de los pasajeros: auto / chill / estandar / exigente (se guarda en data/cabina.json)."""
+    modo = (request.get_json(silent=True) or {}).get("modo", "")
+    if not cabina.poner_modo(modo):
+        return jsonify({"ok": False, "motivo": "Modo desconocido: %s" % modo}), 400
+    return jsonify({"ok": True, "pasajeros": cabina.resumen_pasajeros()})
 
 
 @app.route("/api/cabina/probar", methods=["POST"])

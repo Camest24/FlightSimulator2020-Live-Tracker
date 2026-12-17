@@ -18,9 +18,11 @@ import re
 import threading
 import time
 
-from server import crucero, despacho, flota, navdata
+from server import core, crucero, despacho, flota, navdata, pasajeros
 from server.fases import DetectorFases
 
+# Modo de los pasajeros (Auto/Chill/Estándar/Exigente): lo único que se guarda en disco
+CONFIG_FILE = os.path.join(core.DATA_DIR, "cabina.json")
 ANUNCIOS_FILE = os.path.join(os.path.dirname(__file__), "datos", "anuncios.json")
 with open(ANUNCIOS_FILE, encoding="utf-8") as _f:
     TEXTOS = json.load(_f)
@@ -38,6 +40,8 @@ cabina: dict = {
 }
 _detector = DetectorFases()
 _crucero = crucero.CruceroVivo()
+_pasajeros = pasajeros.Pasajeros()
+_resultado = {"resena": None, "archivado": False}   # la reseña del último vuelo, para el historial
 _vuelo = {"embarque": False, "cinturones": False, "fase_desde": None}
 _rotacion = {}             # clave -> cuántas veces se usó (para no repetir la misma frase)
 
@@ -103,19 +107,29 @@ def contexto(estado_sim, est_despacho=None):
     título del avión cargado y no hay destino (las partes [ ] con destino se omiten)."""
     est_despacho = est_despacho or {}
     ctx = {"slug": None, "aerolinea": None, "vuelo": None, "origen": None, "destino": None,
-           "llegada": None, "destino_pos": None}
+           "llegada": None, "destino_pos": None, "sta": None, "tipo": None}
     if despacho.viaje_activo(est_despacho):
         v = est_despacho["viaje"]
         t = v["tramos"][est_despacho.get("tramo", 0)]
         ctx.update(slug=v.get("aerolinea"), aerolinea=v.get("aerolinea_nombre"),
                    vuelo=t.get("vuelo"), origen=t.get("origen_nombre"),
-                   destino=t.get("destino_nombre"), llegada=hora_txt(t.get("sta")))
+                   destino=t.get("destino_nombre"), llegada=hora_txt(t.get("sta")),
+                   sta=t.get("sta"), tipo=v.get("tipo"))
         if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
             ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
     else:
         slug = flota.identificar(None, estado_sim.get("aircraft") or "")
         if slug:
             ctx.update(slug=slug, aerolinea=flota.nombre_aerolinea(slug))
+    # Categoría del avión (para el modo Auto y los cortes del aterrizaje): el del despacho,
+    # si no el ICAO que trae el avión cargado, si no por el peso máximo.
+    tipo = ctx["tipo"] or flota.normalizar_tipo(estado_sim.get("ac_icao") or "", estado_sim.get("aircraft") or "")
+    if tipo in flota.TIPOS:
+        ctx["categoria"] = flota.TIPOS[tipo]["categoria"]
+    else:
+        mtow = estado_sim.get("ac_mtow_lb") or 0
+        ctx["categoria"] = ("widebody" if mtow > 300000 else "narrowbody" if mtow > 100000
+                            else "regional" if mtow > 40000 else "privado" if mtow else None)
     info = flota.AEROLINEAS.get(ctx["slug"] or "", {})
     idioma = info.get("idioma", "es")
     ctx["idioma"] = idioma if idioma in ("es", "en") else "en"   # fr/de: en inglés
@@ -269,12 +283,18 @@ def procesar(muestra, t, est_despacho=None):
             and t - _vuelo["fase_desde"] >= T_EMBARQUE):
         _vuelo["embarque"] = True
         claves.append("embarque")
-    vivos = []
-    if _detector.fase == "crucero" or claves:
-        ctx = contexto(muestra, est_despacho)
-        vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
-    else:
-        _crucero.paso(muestra, t, _detector.fase)
+    if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo")) for e in eventos):
+        with lock_cabina:             # vuelo nuevo: lo del anterior no se le pega a este
+            _pasajeros.reiniciar()
+            _resultado.update(resena=None, archivado=False)
+    ctx = contexto(muestra, est_despacho)
+    vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
+    # Los comentarios quedan en _pasajeros.comentarios; la página los pide por /api/cabina.
+    # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
+    with lock_cabina:
+        _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
+        if _pasajeros.resena is not None:
+            _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
     if not claves and not vivos:
         return []
     with lock_cabina:
@@ -307,15 +327,65 @@ def reiniciar():
     """Vuelta a cero (pruebas)."""
     _detector.reiniciar()
     _crucero.reiniciar()
+    _pasajeros.reiniciar()
+    _pasajeros.modo = "auto"
+    _resultado.update(resena=None, archivado=False)
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None)
     _rotacion.clear()
     with lock_cabina:
         cabina.update(fase=None, anuncios=[], ultimo_id=0, contexto={})
 
 
+# ----------------------------------------------------------------------------
+# Pasajeros: modo y resultado del vuelo
+# ----------------------------------------------------------------------------
+
+def cargar_modo():
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as f:
+            m = json.load(f).get("modo", "auto")
+    except (OSError, ValueError):
+        m = "auto"
+    _pasajeros.modo = m if m in pasajeros.NOMBRE_MODO else "auto"
+    return _pasajeros.modo
+
+
+def poner_modo(modo):
+    if modo not in pasajeros.NOMBRE_MODO:
+        return False
+    _pasajeros.modo = modo
+    tmp = CONFIG_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"modo": modo}, f)
+    os.replace(tmp, CONFIG_FILE)
+    return True
+
+
+def resumen_pasajeros(desde=0):
+    with lock_cabina:
+        return _pasajeros.resumen(desde)
+
+
+def resultado_para_archivar():
+    """Lo que va al historial (campo `cabina`) al archivar el vuelo. La reseña se arma al
+    llegar a la puerta; si se archiva antes (o sin llegar a verla), se arma ahí mismo si
+    hubo aterrizaje. Una vez por vuelo."""
+    with lock_cabina:
+        if _resultado["archivado"]:
+            return None
+        r = _resultado["resena"]
+        if r is None and _pasajeros.toco:
+            r = _pasajeros.calcular_resena()
+        if r is None:
+            return None
+        _resultado.update(resena=r, archivado=True)
+        return dict(r)
+
+
 def bucle(state, lock, intervalo=INTERVALO):
     """Hilo: una vez por segundo. Los errores se cuentan y se sigue (un texto roto no
     puede tumbar la app)."""
+    cargar_modo()
     while True:
         try:
             with lock:
