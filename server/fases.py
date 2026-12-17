@@ -10,8 +10,11 @@
 # bache en crucero que da -600 fpm un momento no es "descenso". Las excepciones son el
 # motor y al aire (aproximación → ascenso) y un vuelo nuevo después de la llegada.
 #
-# Los tiempos son en segundos de la PC (time.time()): con sim rate 4x el avión hace en
-# 15 s lo que a 1x hace en 60, así que los umbrales de tiempo son cortos a propósito.
+# Los umbrales de tiempo (T_*) son en segundos de SIM: `paso` recibe la hora de la PC y la
+# convierte con el sim rate. Antes eran de la PC y a 16x todo llegaba tarde o no llegaba:
+# 40 s "nivelado" para el crucero eran 10 min de sim, y el rodaje (90 s de sim = 6 s
+# reales) no alcanzaba a contarse, así que no sonaban ni la seguridad ni el despegue.
+# Lo único en hora de la PC es el chequeo de teletransporte (distancia por segundo real).
 
 import math
 
@@ -83,6 +86,8 @@ class DetectorFases:
         self.toque_t = None
         self.armado_al_aire = False   # el motor y al aire se mira solo después de verlo bajar
         self.vuelos = 0            # vuelos completos vistos desde que arrancó
+        self.t_sim = 0.0           # reloj de sim propio (segundos de PC × sim rate)
+        self.t_real = None
 
     # -- utilidades --
     def _a(self, fase, t, eventos, silencioso=False, **extra):
@@ -146,6 +151,13 @@ class DetectorFases:
                 eventos.append({"evento": "salto", "nm": round(d, 1), "t": t})
                 self.fase = None
         self.ultimo_pos, self.ultimo_t = (lat, lon), t
+
+        # De acá en adelante, `t` es el reloj de sim (ver la cabecera)
+        if self.t_real is not None:
+            rate = max(1.0, _num(muestra.get("sim_rate"), 1.0))
+            self.t_sim += min(5.0, max(0.0, t - self.t_real)) * rate
+        self.t_real = t
+        t = self.t_sim
 
         if self.fase is None:
             self._deducir(m, t, eventos)

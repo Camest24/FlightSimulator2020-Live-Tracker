@@ -197,7 +197,7 @@ _POR_FASE = {"rodaje_salida": "seguridad", "despegue": "despegue", "crucero": "c
              "rodaje_llegada": "rodaje_llegada", "llegada": "llegada"}
 
 
-def claves_de_eventos(eventos, t, vuelo=None):
+def claves_de_eventos(eventos, t, vuelo=None):   # t: reloj de sim del detector
     """Qué anuncios tocan con estos eventos. `vuelo` guarda lo ya dicho en este vuelo
     (embarque, cinturones) para no repetirlo."""
     vuelo = _vuelo if vuelo is None else vuelo
@@ -275,17 +275,23 @@ def procesar(muestra, t, est_despacho=None):
     eventos = _detector.paso(muestra, t)
     with lock_cabina:
         cabina["fase"] = _detector.fase
-    claves = claves_de_eventos(eventos, t)
+    claves = claves_de_eventos(eventos, _detector.t_sim)
     if any(e["evento"] == "fase" and (e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"))
            for e in eventos):
         _crucero.reiniciar()
     if (_detector.fase == "puerta" and not _vuelo["embarque"] and _vuelo["fase_desde"] is not None
-            and t - _vuelo["fase_desde"] >= T_EMBARQUE):
+            and _detector.t_sim - _vuelo["fase_desde"] >= T_EMBARQUE):   # segundos de sim
         _vuelo["embarque"] = True
         claves.append("embarque")
     if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo")) for e in eventos):
-        with lock_cabina:             # vuelo nuevo: lo del anterior no se le pega a este
+        with lock_cabina:             # humor y puntaje de cero para el vuelo que viene
             _pasajeros.reiniciar()
+    if any(e["evento"] == "fase" and e["fase"] in ("rodaje_salida", "despegue") and not e.get("silencioso")
+           for e in eventos):
+        # La reseña del vuelo anterior se descarta recién cuando arranca el siguiente: la
+        # app archiva ~45 s reales después de quedar quieto, y a 4x o más la cabina ya
+        # había pasado a "puerta" (180 s de sim) y la borraba antes.
+        with lock_cabina:
             _resultado.update(resena=None, archivado=False)
     ctx = contexto(muestra, est_despacho)
     vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
@@ -363,7 +369,10 @@ def poner_modo(modo):
 
 def resumen_pasajeros(desde=0):
     with lock_cabina:
-        return _pasajeros.resumen(desde)
+        r = _pasajeros.resumen(desde)
+        if r["resena"] is None:      # en la puerta, la del vuelo que acaba de terminar
+            r["resena"] = _resultado["resena"]
+        return r
 
 
 def resultado_para_archivar():

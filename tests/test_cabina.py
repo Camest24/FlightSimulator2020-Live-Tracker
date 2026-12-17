@@ -131,8 +131,9 @@ def test_la_llegada_larga_vuelve_a_ser_puerta_para_el_vuelo_siguiente():
     d = fases.DetectorFases()
     d.fase, d.desde = "llegada", 0
     d.ultimo_pos, d.ultimo_t = (4.70, -74.14), 0
+    d.t_real, d.t_sim = 0, fases.T_VUELTA_PUERTA       # reloj de sim ya corrido
     evs = d.paso({"lat": 4.70, "lon": -74.14, "alt": 8360, "agl": 0, "gs": 0, "vs": 0,
-                  "on_ground": 1}, fases.T_VUELTA_PUERTA + 1)
+                  "on_ground": 1}, 1)
     assert d.fase == "puerta" and evs[0]["silencioso"]
 
 
@@ -402,3 +403,19 @@ def test_el_anuncio_de_crucero_dice_cuanto_falta():
     filas = sv.simular()
     d = {a["clave"]: a for a in volar(filas, est)}
     assert "Nos quedan unos" in d["crucero"]["texto"] and "minutos de vuelo" in d["crucero"]["texto"]
+
+
+def test_a_16x_tambien_suenan_embarque_seguridad_y_despegue():
+    # Los tiempos del detector y de la bienvenida son de sim: a 16x el rodaje dura
+    # segundos reales y antes no alcanzaba a contarse.
+    filas = sv.simular()
+    dichos, ult = [], None
+    t0 = float(filas[0]["t_pc"])
+    for f in filas:
+        t = float(f["t_pc"])
+        if ult is not None and t - ult < 1.0:
+            continue
+        ult = t
+        # Mismo vuelo comprimido 16 veces en tiempo real
+        dichos += cabina.procesar(dict(f, sim_rate=16, local_time=36000 + (t - t0)), t0 + (t - t0) / 16, VIAJE)
+    assert claves(dichos)[:3] == ["embarque", "seguridad", "despegue"]

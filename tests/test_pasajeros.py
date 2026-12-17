@@ -207,3 +207,23 @@ def test_api_comentarios_desde(cliente):
     assert len(todos) == 3
     d = cliente.get("/api/cabina?desde_com=%d" % todos[0]["id"]).get_json()["pasajeros"]
     assert len(d["comentarios"]) == 2 and d["ultimo_comentario"] == todos[-1]["id"]
+
+
+def test_a_sim_rate_alto_la_resena_espera_al_archivado():
+    # A 16x la cabina pasa de "llegada" a "puerta" (180 s de sim) en segundos reales;
+    # la reseña tiene que seguir ahí cuando la app archive (~45 s reales después).
+    filas = sv.simular()
+    ult, t0 = None, float(filas[0]["t_pc"])
+    ultima = filas[-1]
+    for f in filas:
+        t = float(f["t_pc"])
+        if ult is not None and t - ult < 1:
+            continue
+        ult = t
+        cabina.procesar(dict(f, sim_rate=16, local_time=36000 + (t - t0)), t0 + (t - t0) / 16, VIAJE)
+    t_fin = t0 + (float(ultima["t_pc"]) - t0) / 16
+    for k in range(60):     # un minuto real quieto en la puerta, a 16x
+        cabina.procesar(dict(ultima, sim_rate=16), t_fin + k + 1, VIAJE)
+    assert cabina._detector.fase == "puerta"
+    assert cabina.resumen_pasajeros()["resena"]["estrellas"] == 5    # el panel la sigue mostrando
+    assert cabina.resultado_para_archivar()["estrellas"] == 5
