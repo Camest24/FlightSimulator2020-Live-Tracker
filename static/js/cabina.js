@@ -19,6 +19,7 @@ let cabCola = [];             // anuncios por decir
 let cabHablando = false;
 let cabAudio = null;          // AudioContext para la campanita
 let cabTimer = null;
+let cabFuente = null;          // audio propio sonando (para cortarlo)
 
 const CAB_MAX_EDAD = 120;     // s: un anuncio más viejo ya no tiene sentido (p. ej. a 4x)
 const CAB_MAX_COLA = 2;       // a sim rate alto se juntan: solo quedan los últimos
@@ -82,6 +83,26 @@ function cabDecir(texto, lang, quien, fin) {
   ss.speak(u);
 }
 
+// Audio propio de la aerolínea (data/audio/<slug>/, ver cabina.audio_para). Va por el
+// mismo AudioContext de la campanita, que ya quedó desbloqueado con el toque. Si no se
+// puede bajar o decodificar, se dice con la voz del navegador.
+function cabReproducir(url, siFalla, fin) {
+  if (!cabAudio || !url) { siFalla(); return; }
+  let listo = false;
+  const terminar = () => { if (!listo) { listo = true; fin(); } };
+  fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(b => new Promise((ok, mal) => cabAudio.decodeAudioData(b, ok, mal)))
+    .then(buf => {
+      const src = cabAudio.createBufferSource();
+      src.buffer = buf; src.connect(cabAudio.destination);
+      src.onended = terminar;
+      cabFuente = src;
+      setTimeout(terminar, buf.duration * 1000 + 2000);   // por si no avisa el final
+      src.start();
+    })
+    .catch(() => { if (!listo) { listo = true; siFalla(); } });
+}
+
 function cabSubtitulo(a) {
   if (!a) { aeroAviso(null); return; }
   aeroAviso(a.quien === 'capitan' ? 'Capitán' : 'Tripulación', a.texto, 0);
@@ -92,16 +113,20 @@ function cabSiguiente() {
   const a = cabCola.shift();
   cabHablando = true;
   cabSubtitulo(a);
-  cabCampana(a.campana, () => cabDecir(a.texto, a.voz || 'es-MX', a.quien, () => {
+  const fin = () => {
     cabHablando = false;
     cabSubtitulo(null);
     setTimeout(cabSiguiente, 1200);
-  }));
+  };
+  const voz = () => cabDecir(a.texto, a.voz || 'es-MX', a.quien, fin);
+  cabCampana(a.campana, () => (a.audio ? cabReproducir(a.audio, voz, fin) : voz()));
 }
 
 function cabCallar() {
   cabCola = [];
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  try { if (cabFuente) cabFuente.stop(); } catch (e) {}
+  cabFuente = null;
   cabHablando = false;
   cabSubtitulo(null);
 }
@@ -114,6 +139,7 @@ function cabPedir() {
     if (d.ultimo_id < cabUltimoId) cabUltimoId = 0;                    // reinició el server
     if (d.anuncios && d.anuncios.length) {
       cabUltimoId = d.anuncios[d.anuncios.length - 1].id;
+      if (typeof aeroPin === 'function') d.anuncios.forEach(a => aeroPin('anuncio', a.texto));   // pasajeros.js
       cabCola = cabEncolar(cabCola, d.anuncios, d.ahora);
       cabSiguiente();
     }
@@ -159,6 +185,24 @@ function cabProbar(clave) {
   }).catch(() => {});
 }
 
+// ---- Aerolínea e idioma a mano (/api/cabina/manual) ----
+function cabHtmlManual(d) {
+  if (!d || !d.opciones) return '';
+  let h = '<div class="hn-titulo">Aerolínea e idioma de los anuncios</div><div class="dsp-form">'
+    + '<label class="dsp-campo"><span>Aerolínea</span><select id="cab-aero">'
+    + '<option value="">Automática (viaje o librea)</option>';
+  d.opciones.forEach(o => {
+    h += '<option value="' + dspEsc(o.slug) + '"' + (o.slug === d.aerolinea ? ' selected' : '') + '>' + dspEsc(o.nombre) + '</option>';
+  });
+  h += '</select></label></div><div class="dsp-tiempo"><span>Idioma</span>';
+  [['', 'Automático'], ['es', 'Español'], ['en', 'English']].forEach(([v, t]) => {
+    h += '<button class="dsp-chip' + ((d.idioma || '') === v ? ' on' : '') + '" data-idioma="' + v + '">' + t + '</button>';
+  });
+  return h + '</div><div class="dsp-nota">Con un viaje del despacho, la aerolínea es la del viaje. '
+    + 'Si pones tus propias grabaciones en <code>data/audio/&lt;aerolínea&gt;/&lt;anuncio&gt;.mp3</code> '
+    + '(por ejemplo <code>avianca/despegue.mp3</code>), suenan en vez de la voz del iPad.</div>';
+}
+
 (function cabEnganchar() {
   const b = document.getElementById('btn-anuncios');
   if (b) {
@@ -183,6 +227,22 @@ function cabProbar(clave) {
     const x = e.target.closest && e.target.closest('[data-oir]');
     if (x) cabProbar(x.dataset.oir);
   });
+  const man = document.getElementById('cab-manual');
+  if (man) {
+    let datos = null;
+    const pintar = d => { if (d && d.ok) { datos = d; man.innerHTML = cabHtmlManual(d); } };
+    const guardar = cambio => fetch('/api/cabina/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ aerolinea: datos.aerolinea || '', idioma: datos.idioma || '' }, cambio)) })
+      .then(r => r.json()).then(pintar).catch(() => {});
+    document.addEventListener('aero-pestana', e => {
+      if (e.detail === 'anuncios') fetch('/api/cabina/manual').then(r => r.json()).then(pintar).catch(() => {});
+    });
+    man.addEventListener('change', e => { if (e.target.id === 'cab-aero' && datos) guardar({ aerolinea: e.target.value }); });
+    man.addEventListener('click', e => {
+      const x = e.target.closest && e.target.closest('[data-idioma]');
+      if (x && datos) guardar({ idioma: x.dataset.idioma });
+    });
+  }
   if (cabPrendido) {
     cabArrancar();
     // Quedó prendido de antes: el primer toque en la pantalla desbloquea el sonido

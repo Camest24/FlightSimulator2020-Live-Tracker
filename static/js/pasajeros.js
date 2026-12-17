@@ -10,6 +10,29 @@
 // paxHtml/paxColor/paxEstrellas son puras para las pruebas (tests_js/pasajeros.test.js).
 
 let paxDatos = null;           // último resumen de pasajeros
+// Pines en el mapa (plan 3.7): dónde se dijo cada comentario y cada anuncio. Opcional y
+// apagado por defecto (el modo no se mete en el mapa si no lo pides); el interruptor va
+// en la pestaña Pasajeros. Solo en memoria: al recargar la página se van.
+let aeroPines = (() => { try { return localStorage.getItem('aero.pines') === '1'; } catch (e) { return false; } })();
+let aeroMarcas = [];
+const AERO_MAX_PINES = 40;
+function aeroPin(tipo, texto) {
+  if (!aeroPines || !cur || typeof map === 'undefined' || !map || typeof mapboxgl === 'undefined') return;
+  const el = document.createElement('div');
+  el.className = 'aero-pin aero-pin-' + tipo;
+  el.textContent = tipo === 'anuncio' ? '📢' : '💬';
+  const m = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([cur.lng, cur.lat])
+    .setPopup(new mapboxgl.Popup({ offset: 18, closeButton: false, maxWidth: '280px' })
+      .setHTML('<div class="aero-pin-txt">' + paxEsc(tipo === 'anuncio' ? texto : '«' + texto + '»') + '</div>'))
+    .addTo(map);
+  aeroMarcas.push(m);
+  while (aeroMarcas.length > AERO_MAX_PINES) aeroMarcas.shift().remove();
+}
+function aeroQuitarPines() {
+  aeroMarcas.forEach(m => m.remove());
+  aeroMarcas = [];
+}
+
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
 
@@ -68,6 +91,9 @@ function paxHtml(p) {
   coms.forEach(c => {
     h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '">«' + paxEsc(c.texto) + '»</div>';
   });
+  h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
+    + 'Tócalos para leerlos.</span></div>'
+    + '<button class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div>';
   return h;
 }
 
@@ -92,7 +118,7 @@ function paxPedir() {
     } else {
       if (p.ultimo_comentario < paxUltimoCom) { p.todos = p.comentarios; }   // reinició el server
       else p.todos = previos.concat(p.comentarios).slice(-20);
-      p.comentarios.forEach(c => aeroAviso('Pasajeros', '«' + c.texto + '»', 6000));
+      p.comentarios.forEach(c => { aeroAviso('Pasajeros', '«' + c.texto + '»', 6000); aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto); });
     }
     paxUltimoCom = p.ultimo_comentario;
     if (p.resena) {
@@ -123,6 +149,12 @@ function paxModo(modo) {
   body.addEventListener('click', e => {
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
+    if (e.target.closest && e.target.closest('[data-pax-pines]')) {
+      aeroPines = !aeroPines;
+      try { localStorage.setItem('aero.pines', aeroPines ? '1' : '0'); } catch (err) {}
+      if (!aeroPines) aeroQuitarPines();
+      paxPintar();
+    }
   });
   paxPedir();
   setInterval(paxPedir, 2500);

@@ -148,6 +148,7 @@ class AvionPrueba:
         self.ya_al_aire = False
         self.turb_hasta = self.curva_hasta = 0.0
         self.rodaje_rapido = self.v300 = False
+        self.cinturones = None        # None = el avión no expone la señal (se usan los 10.000 ft)
         self.titulo, self.icao_tipo, self.mtow = "Airbus A320 Neo", "A20N", 174000.0
         self.cat_kt, self.crucero_ft = 450.0, 30000.0
         self.origen = self.destino = None
@@ -424,6 +425,10 @@ class AvionPrueba:
             "LIGHT_STROBE": 0 if self.en_tierra and self.gs < 30 else 1,
             "FUEL_TOTAL_QUANTITY": self.fuel,
         })
+        if self.cinturones is None:
+            v.pop("CABIN_SEATBELTS_ALERT_SWITCH", None)
+        else:
+            v["CABIN_SEATBELTS_ALERT_SWITCH"] = 1 if self.cinturones else 0
         self.sim.paused = self.pausado
 
     def bucle(self):
@@ -485,6 +490,8 @@ class AvionPrueba:
                 self.rodaje_rapido = not self.rodaje_rapido
             elif accion == "v300":
                 self.v300 = not self.v300
+            elif accion == "cinturones":     # sin señal -> prendida -> apagada -> prendida...
+                self.cinturones = True if not self.cinturones else False
             elif accion == "hablando":      # la página: suena un anuncio (se renueva cada 1 s)
                 self.hablando_hasta = time.time() + 3.0 if valor else 0.0
             elif accion == "sync":
@@ -507,7 +514,7 @@ class AvionPrueba:
                     "vs": round(self.vs), "rate": self.rate, "pausado": self.pausado, "auto": self.auto,
                     "toque": self.toque, "hora": "%d:%02d" % (int(self.local // 3600) % 24, int(self.local % 3600 // 60)),
                     "destino": self.destino and self.destino["icao"], "dist": round(dd) if dd is not None else None,
-                    "rodaje_rapido": self.rodaje_rapido, "v300": self.v300,
+                    "rodaje_rapido": self.rodaje_rapido, "v300": self.v300, "cinturones": self.cinturones,
                     "sync": self.sync_anuncios, "rate_ef": self.rate_efectivo(),
                     "fase_cabina": cabina.cabina.get("fase")}
 
@@ -551,7 +558,7 @@ PANEL_JS = r"""
     + B('colocar','Puerta en origen')+B('paso','Rodar','rodar')+B('paso','Despegar','despegar')
     + B('paso','Descender','descender')+B('paso','Aterrizar','aterrizar')+B('paso','Parar','puerta')+'</div>'
     + '<div class="prb-t">Eventos</div><div class="prb-g">'
-    + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+'</div>'
+    + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+B('cinturones','Señal cinturones')+'</div>'
     + '<div class="prb-t">Hora del sim</div><div class="prb-g">'+B('hora','−1 h',-1)+B('hora','+1 h',1)+'</div>'
     + '<div class="prb-t">Tutorial</div><div class="prb-g">'
     + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'
@@ -577,6 +584,7 @@ PANEL_JS = r"""
       document.querySelector('#prb [data-a=pausa]').classList.toggle('on', s.pausado);
       document.querySelector('#prb [data-a=rodaje_rapido]').classList.toggle('on', s.rodaje_rapido);
       document.querySelector('#prb [data-a=v300]').classList.toggle('on', s.v300);
+      document.querySelector('#prb [data-a=cinturones]').classList.toggle('on', !!s.cinturones);
       document.querySelector('#prb [data-a=sync]').classList.toggle('on', s.sync);
     }).catch(() => {});
   }

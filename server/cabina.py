@@ -21,12 +21,18 @@ import time
 from server import core, crucero, despacho, flota, navdata, pasajeros
 from server.fases import DetectorFases
 
-# Modo de los pasajeros (Auto/Chill/Estándar/Exigente): lo único que se guarda en disco
+# Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
+# aerolínea y el idioma de los anuncios elegidos a mano (None = automático).
 CONFIG_FILE = os.path.join(core.DATA_DIR, "cabina.json")
 ANUNCIOS_FILE = os.path.join(os.path.dirname(__file__), "datos", "anuncios.json")
 with open(ANUNCIOS_FILE, encoding="utf-8") as _f:
     TEXTOS = json.load(_f)
 
+# Audio propio por aerolínea (Fase 4.4): data/audio/<slug>/<clave>.mp3, y variantes
+# <clave>_2.mp3, <clave>_3.mp3... que se turnan. Fuera del repo (derechos de las grabaciones).
+# Si está, la página lo reproduce en vez de la voz del navegador (el subtítulo sigue siendo
+# el texto armado acá).
+AUDIO_DIR = os.path.join(core.DATA_DIR, "audio")
 MAX_ANUNCIOS = 30          # los que se guardan para el iPad
 T_EMBARQUE = 30.0          # s en la puerta antes de la bienvenida a bordo
 INTERVALO = 1.0
@@ -42,7 +48,11 @@ _detector = DetectorFases()
 _crucero = crucero.CruceroVivo()
 _pasajeros = pasajeros.Pasajeros()
 _resultado = {"resena": None, "archivado": False}   # la reseña del último vuelo, para el historial
-_vuelo = {"embarque": False, "cinturones": False, "fase_desde": None}
+_vuelo = {"embarque": False, "cinturones": False, "fase_desde": None,
+          "senal": None, "senal_vista": False}   # señal de cinturones del avión (ver senal_cinturones)
+# Elegidos a mano en la pestaña Anuncios ("por si la detección falla"). La aerolínea a mano
+# solo vale sin viaje del despacho (el despacho sabe con quién vuelas); el idioma, siempre.
+manual = {"aerolinea": None, "idioma": None}
 _rotacion = {}             # clave -> cuántas veces se usó (para no repetir la misma frase)
 
 
@@ -130,8 +140,10 @@ def contexto(estado_sim, est_despacho=None):
         mtow = estado_sim.get("ac_mtow_lb") or 0
         ctx["categoria"] = ("widebody" if mtow > 300000 else "narrowbody" if mtow > 100000
                             else "regional" if mtow > 40000 else "privado" if mtow else None)
+    if manual["aerolinea"] and not despacho.viaje_activo(est_despacho):
+        ctx.update(slug=manual["aerolinea"], aerolinea=flota.nombre_aerolinea(manual["aerolinea"]))
     info = flota.AEROLINEAS.get(ctx["slug"] or "", {})
-    idioma = info.get("idioma", "es")
+    idioma = manual["idioma"] or info.get("idioma", "es")
     ctx["idioma"] = idioma if idioma in ("es", "en") else "en"   # fr/de: en inglés
     ctx["estilo"] = info.get("estilo", "completo" if ctx["slug"] else "*")
     pais = info.get("pais", "CO")
@@ -207,23 +219,47 @@ def claves_de_eventos(eventos, t, vuelo=None):   # t: reloj de sim del detector
             vuelo["fase_desde"] = t
             if e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"):
                 vuelo["cinturones"] = False
+                vuelo["senal_vista"] = False
             if e["fase"] == "puerta":
                 vuelo["embarque"] = False
             if e.get("silencioso"):
                 continue
             clave = _POR_FASE.get(e["fase"])
-            if clave == "crucero" and not vuelo["cinturones"]:
+            if clave == "crucero" and not vuelo["cinturones"] and not vuelo.get("senal_vista"):
                 vuelo["cinturones"] = True
                 claves.append("cinturones")
             if clave:
                 claves.append(clave)
             if e["fase"] == "rodaje_salida":
                 vuelo["embarque"] = True   # ya salió: la bienvenida no tiene sentido
-        elif e["evento"] == "10k_subiendo" and not vuelo["cinturones"]:
+        elif e["evento"] == "10k_subiendo" and not vuelo["cinturones"] and not vuelo.get("senal_vista"):
             vuelo["cinturones"] = True
             claves.append("cinturones")
         elif e["evento"] == "motor_y_al_aire":
             claves.append("motor_y_al_aire")
+    return claves
+
+
+def senal_cinturones(valor, en_aire, fase, vuelo=None):
+    """La señal de cinturones del avión (CABIN SEATBELTS ALERT SWITCH). Muchos aviones de
+    terceros no la conectan y queda siempre apagada: solo se le cree si se la vio prendida
+    en este vuelo (`senal_vista`). Mientras no, mandan los 10.000 ft (claves_de_eventos).
+    Prendida -> apagada en el aire, subiendo o en crucero: "cinturones". Apagada ->
+    prendida en crucero (después de haberla apagado): "cinturones_on"."""
+    vuelo = _vuelo if vuelo is None else vuelo
+    if valor is None:
+        return []
+    valor, antes, claves = bool(valor), vuelo.get("senal"), []
+    vuelo["senal"] = valor
+    if valor:
+        vuelo["senal_vista"] = True
+        if antes is False and en_aire and fase == "crucero" and vuelo["cinturones"]:
+            vuelo["cinturones"] = False        # al apagarla otra vez, se vuelve a avisar
+            claves.append("cinturones_on")
+    elif antes and vuelo.get("senal_vista") and en_aire and fase in ("despegue", "ascenso", "crucero") \
+            and not vuelo["cinturones"]:
+        vuelo["cinturones"] = True
+        claves.append("cinturones")
     return claves
 
 
@@ -252,16 +288,34 @@ def buscar_lugar(lat, lon, max_nm=150.0):
     return mejor
 
 
+def audio_para(slug, clave, vez=0):
+    """Archivo de audio propio para este anuncio, o None. vez: cuál de las variantes."""
+    if not slug or os.path.basename(slug) != slug:
+        return None
+    carpeta = os.path.join(AUDIO_DIR, slug)
+    try:
+        archivos = sorted(f for f in os.listdir(carpeta)
+                          if f.lower().endswith(".mp3") and re.fullmatch(re.escape(clave) + r"(_\d+)?", f[:-4]))
+    except OSError:
+        return None
+    return archivos[vez % len(archivos)] if archivos else None
+
+
 def _agregar(clave, ctx, t):
     texto = armar(clave, ctx)
     if not texto:
         return None
+    vez = _rotacion.get("audio:" + clave, 0)
+    archivo = audio_para(ctx.get("slug"), clave, vez)
+    if archivo:
+        _rotacion["audio:" + clave] = vez + 1
     with lock_cabina:
         cabina["ultimo_id"] += 1
         a = {"id": cabina["ultimo_id"], "clave": clave, "texto": texto,
              "quien": TEXTOS["quien"].get(clave, "tripulacion"),
              "campana": TEXTOS["campana"].get(clave, 1),
-             "idioma": ctx["idioma"], "voz": ctx["voz"], "t": t, "fase": cabina["fase"]}
+             "idioma": ctx["idioma"], "voz": ctx["voz"], "t": t, "fase": cabina["fase"],
+             "audio": "/api/cabina/audio/%s/%s" % (ctx["slug"], archivo) if archivo else None}
         cabina["anuncios"].append(a)
         del cabina["anuncios"][:-MAX_ANUNCIOS]
     return a
@@ -276,6 +330,7 @@ def procesar(muestra, t, est_despacho=None):
     with lock_cabina:
         cabina["fase"] = _detector.fase
     claves = claves_de_eventos(eventos, _detector.t_sim)
+    claves += senal_cinturones(muestra.get("cinturones"), not muestra.get("on_ground"), _detector.fase)
     if any(e["evento"] == "fase" and (e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"))
            for e in eventos):
         _crucero.reiniciar()
@@ -336,7 +391,8 @@ def reiniciar():
     _pasajeros.reiniciar()
     _pasajeros.modo = "auto"
     _resultado.update(resena=None, archivado=False)
-    _vuelo.update(embarque=False, cinturones=False, fase_desde=None)
+    _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False)
+    manual.update(aerolinea=None, idioma=None)
     _rotacion.clear()
     with lock_cabina:
         cabina.update(fase=None, anuncios=[], ultimo_id=0, contexto={})
@@ -347,23 +403,42 @@ def reiniciar():
 # ----------------------------------------------------------------------------
 
 def cargar_modo():
+    """Lee data/cabina.json: modo de los pasajeros y aerolínea/idioma a mano."""
     try:
         with open(CONFIG_FILE, encoding="utf-8") as f:
-            m = json.load(f).get("modo", "auto")
+            cfg = json.load(f)
     except (OSError, ValueError):
-        m = "auto"
+        cfg = {}
+    m = cfg.get("modo", "auto")
     _pasajeros.modo = m if m in pasajeros.NOMBRE_MODO else "auto"
+    manual["aerolinea"] = cfg.get("aerolinea") if cfg.get("aerolinea") in flota.AEROLINEAS else None
+    manual["idioma"] = cfg.get("idioma") if cfg.get("idioma") in ("es", "en") else None
     return _pasajeros.modo
+
+
+def _guardar_config():
+    tmp = CONFIG_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"modo": _pasajeros.modo, "aerolinea": manual["aerolinea"], "idioma": manual["idioma"]}, f)
+    os.replace(tmp, CONFIG_FILE)
 
 
 def poner_modo(modo):
     if modo not in pasajeros.NOMBRE_MODO:
         return False
     _pasajeros.modo = modo
-    tmp = CONFIG_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"modo": modo}, f)
-    os.replace(tmp, CONFIG_FILE)
+    _guardar_config()
+    return True
+
+
+def poner_manual(aerolinea, idioma):
+    """Aerolínea e idioma de los anuncios a mano ('' o None = automático)."""
+    aerolinea, idioma = aerolinea or None, idioma or None
+    if (aerolinea and (aerolinea not in flota.AEROLINEAS or aerolinea.startswith("_"))) \
+            or idioma not in (None, "es", "en"):
+        return False
+    manual.update(aerolinea=aerolinea, idioma=idioma)
+    _guardar_config()
     return True
 
 

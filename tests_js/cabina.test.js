@@ -31,3 +31,11 @@ test('cabTexto: quién habla y el texto', () => {
   assert.equal(js('cabTexto({quien: "capitan", texto: "Hola"})'), 'Capitán · Hola');
   assert.equal(js('cabTexto({quien: "tripulacion", texto: "Hola"})'), 'Tripulación · Hola');
 });
+
+test('aerolínea e idioma a mano: selector y chips', () => {
+  const h = js(`cabHtmlManual({ ok: true, aerolinea: 'latam', idioma: 'en',
+    opciones: [{ slug: 'avianca', nombre: 'Avianca' }, { slug: 'latam', nombre: 'LATAM' }] })`);
+  assert.ok(h.includes('value="latam" selected') && h.includes('Automática'));
+  assert.ok(h.includes('class="dsp-chip on" data-idioma="en"'));
+  assert.equal(js(`cabHtmlManual(null)`), '');
+});

@@ -50,6 +50,7 @@ state = {
     "magvar": None,       # declinación magnética: los instrumentos del avión son magnéticos
     "fplan": None,        # plan de vuelo activo del sim (solo lectura): tramo actual y progreso
     "lights": None,       # {"landing","beacon","strobe","nav","taxi"}
+    "cinturones": None,   # señal de cinturones (bool; None si no se pudo leer). Ver cabina.senal_cinturones
     "fuel_gal": None,     # combustible total en galones
     "fuel_capacity": None,  # capacidad total de combustible en galones (para % / barra)
     "fuel_flow_gph": None,  # consumo total en galones/hora

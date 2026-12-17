@@ -5,6 +5,7 @@
     "seguridad": "tripulacion",
     "despegue": "capitan",
     "cinturones": "tripulacion",
+    "cinturones_on": "tripulacion",
     "crucero": "capitan",
     "descenso": "capitan",
     "aproximacion": "tripulacion",
@@ -24,6 +25,7 @@
     "seguridad": 2,
     "despegue": 2,
     "cinturones": 1,
+    "cinturones_on": 1,
     "crucero": 1,
     "descenso": 1,
     "aproximacion": 2,
@@ -75,6 +77,12 @@
       "*": [
         "Tripulación de cabina, asientos para el despegue.",
         "Tripulación, prepararse para el despegue."
+      ]
+    },
+    "cinturones_on": {
+      "*": [
+        "Señoras y señores, el capitán ha encendido la señal de cinturones. Por favor regresen a sus asientos y mantengan el cinturón abrochado. Los baños quedan cerrados hasta nuevo aviso.",
+        "Les informamos que se encendió la señal de cinturones. Les pedimos volver a su asiento y abrocharse el cinturón. Gracias."
       ]
     },
     "cinturones": {
@@ -258,6 +266,11 @@
     "despegue": {
       "*": [
         "Cabin crew, please be seated for take-off."
+      ]
+    },
+    "cinturones_on": {
+      "*": [
+        "Ladies and gentlemen, the captain has turned on the seat belt sign. Please return to your seats and keep your seat belts fastened. The lavatories are closed until further notice."
       ]
     },
     "cinturones": {

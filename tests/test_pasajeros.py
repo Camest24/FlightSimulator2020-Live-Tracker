@@ -195,7 +195,7 @@ def test_api_pasajeros_y_modo(cliente, datos_temporales):
     assert d["pasajeros"]["humor"] == 75 and d["pasajeros"]["modo"] == "auto"
     r = cliente.post("/api/cabina/modo", json={"modo": "exigente"}).get_json()
     assert r["ok"] and r["pasajeros"]["modo_efectivo"] == "exigente"
-    assert json.load(open(datos_temporales / "cabina.json", encoding="utf-8")) == {"modo": "exigente"}
+    assert json.load(open(datos_temporales / "cabina.json", encoding="utf-8"))["modo"] == "exigente"
     cabina._pasajeros.modo = "auto"
     assert cabina.cargar_modo() == "exigente"
     assert cliente.post("/api/cabina/modo", json={"modo": "loco"}).status_code == 400

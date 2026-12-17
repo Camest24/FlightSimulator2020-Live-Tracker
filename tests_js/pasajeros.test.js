@@ -39,3 +39,14 @@ test('vuelo de carga', () => {
   app.ctx.__p = { humor: 75, puntaje: 100, nota: 'S', modo: 'auto', modo_efectivo: 'estandar', sin_pasajeros: true, todos: [] };
   assert.match(js('paxHtml(__p)'), /no hay pasajeros/);
 });
+
+test('pines en el mapa: interruptor apagado por defecto en la pestaña', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'chill', modo_efectivo: 'chill', resena: null, todos: [] };
+  const h = js('paxHtml(__p)');
+  assert.ok(h.includes('Pines en el mapa') && h.includes('data-pax-pines') && !h.includes('cab-toggle on'));
+  js('aeroPines = true');
+  assert.ok(js('paxHtml(__p)').includes('cab-toggle on'));
+  js('aeroPines = false');
+  js('aeroPin("bien", "hola")');      // apagado: no hace nada (ni rompe sin mapa)
+  assert.equal(js('aeroMarcas.length'), 0);
+});

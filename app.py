@@ -483,6 +483,7 @@ SIMVARS_CADA_1S = (
     "SIM_ON_GROUND", "GEAR_CENTER_POSITION", "AIRSPEED_INDICATED", "AIRSPEED_MACH",
     "SIMULATION_RATE", "ABSOLUTE_TIME", "PLANE_ALT_ABOVE_GROUND",
     "LIGHT_LANDING", "LIGHT_BEACON", "LIGHT_STROBE", "LIGHT_NAV", "LIGHT_TAXI",
+    "CABIN_SEATBELTS_ALERT_SWITCH",   # anuncio de cinturones (modo aerolínea); muchos aviones no la conectan
 )
 # 3 s: cambia despacio (combustible, hora local para la ETA y el día/noche, tramo del GPS)
 SIMVARS_CADA_3S = (
@@ -638,6 +639,7 @@ def telemetry_loop():
                 "nav": bool(_safe_get(aq, "LIGHT_NAV")),
                 "taxi": bool(_safe_get(aq, "LIGHT_TAXI")),
             }
+            cinturones = _safe_get(aq, "CABIN_SEATBELTS_ALERT_SWITCH")
 
             # Combustible + autonomía (cada campo protegido por si el avión no lo expone)
             fuel_gal = _safe_get(aq, "FUEL_TOTAL_QUANTITY")
@@ -693,6 +695,7 @@ def telemetry_loop():
                 state["magvar"] = magvar
                 state["fplan"] = fplan
                 state["lights"] = lights
+                state["cinturones"] = bool(cinturones) if cinturones is not None else None
                 state["fuel_gal"] = fuel_gal
                 state["fuel_capacity"] = fuel_cap
                 state["fuel_flow_gph"] = fuel_flow if fuel_flow > 0 else None
@@ -1503,6 +1506,31 @@ def api_cabina_modo():
     if not cabina.poner_modo(modo):
         return jsonify({"ok": False, "motivo": "Modo desconocido: %s" % modo}), 400
     return jsonify({"ok": True, "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/cabina/manual", methods=["GET", "POST"])
+def api_cabina_manual():
+    """Aerolínea e idioma de los anuncios elegidos a mano (pestaña Anuncios). '' = automático."""
+    if request.method == "POST":
+        d = request.get_json(silent=True) or {}
+        if not cabina.poner_manual(d.get("aerolinea"), d.get("idioma")):
+            return jsonify({"ok": False, "motivo": "Aerolínea o idioma desconocido"}), 400
+    opciones = sorted(({"slug": s, "nombre": a.get("nombre") or s} for s, a in flota.AEROLINEAS.items()
+                       if not s.startswith("_")), key=lambda a: a["nombre"].lower())
+    return jsonify({"ok": True, "aerolinea": cabina.manual["aerolinea"], "idioma": cabina.manual["idioma"],
+                    "opciones": opciones})
+
+
+@app.route("/api/cabina/audio/<slug>/<archivo>")
+def api_cabina_audio(slug, archivo):
+    """Audio propio de un anuncio (data/audio/<slug>/, ver cabina.audio_para)."""
+    if os.path.basename(slug) != slug or os.path.basename(archivo) != archivo or not archivo.lower().endswith(".mp3"):
+        return "", 404
+    carpeta = os.path.join(cabina.AUDIO_DIR, slug)
+    if not os.path.isfile(os.path.join(carpeta, archivo)):
+        return "", 404
+    from flask import send_from_directory
+    return send_from_directory(carpeta, archivo, mimetype="audio/mpeg", max_age=3600)
 
 
 @app.route("/api/cabina/probar", methods=["POST"])
