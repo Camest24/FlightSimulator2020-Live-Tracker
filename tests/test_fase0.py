@@ -213,3 +213,109 @@ def test_nombre_archivo_seguro():
     from datetime import datetime
     n = varav.nombre_archivo('PMDG 737-800 "Avianca" / HK', datetime(2026, 12, 17, 1, 2, 3))
     assert n == "PMDG_737-800_Avianca_HK-20261217-010203.json"
+
+
+# ----------------------------------------------------------------------------
+# Vuelos simulados (reemplazo provisional de 0.3a / 0.6)
+# ----------------------------------------------------------------------------
+
+sim = _cargar("simular_vuelo")
+
+
+def _secuencia(filas):
+    fases = []
+    for f in filas:
+        if not fases or fases[-1] != f["fase_verdad"]:
+            fases.append(f["fase_verdad"])
+    return fases
+
+
+def _veces_que_cambia(filas, col):
+    v = [f[col] for f in filas]
+    return sum(1 for a, b in zip(v, v[1:]) if a != b)
+
+
+def test_simulado_normal_pasa_por_todas_las_fases_en_orden():
+    filas = sim.simular("normal", toque_fpm=-160)
+    assert _secuencia(filas) == ["parqueado", "taxi_salida", "despegue", "ascenso", "crucero",
+                                 "descenso", "aproximacion", "toque", "frenado",
+                                 "taxi_llegada", "parqueado_llegada"]
+    assert abs(filas[-1]["aterrizaje_fpm"] - (-160)) <= 15
+    assert _veces_que_cambia(filas, "on_ground") == 2  # despega y aterriza, nada más
+    assert set(filas[0]) == set(sim.COLUMNAS)
+
+
+def test_simulado_4x_solo_en_crucero_y_lo_acorta():
+    a = sim.simular("normal", rate_crucero=1, destino=sim.SKCG, crucero_ft=33000, semilla=2)
+    b = sim.simular("normal", rate_crucero=4, destino=sim.SKCG, crucero_ft=33000, semilla=2)
+    assert {f["sim_rate"] for f in b if f["fase_verdad"] != "crucero"} == {1.0}
+    assert {f["sim_rate"] for f in b if f["fase_verdad"] == "crucero"} == {4}
+    crucero = lambda fs: sum(1 for f in fs if f["fase_verdad"] == "crucero")  # noqa: E731
+    assert crucero(b) < crucero(a) / 3
+
+
+def test_simulado_motor_y_al_aire_y_rebote():
+    ga = sim.simular("motor_y_al_aire", semilla=3)
+    s = _secuencia(ga)
+    i = s.index("motor_y_al_aire")
+    assert s[i - 1] == "aproximacion" and s[i + 1] == "aproximacion"
+    reb = sim.simular("rebote", toque_fpm=-480, semilla=4)
+    assert _veces_que_cambia(reb, "on_ground") == 4  # toca, se despega, vuelve a tocar
+    assert abs(reb[-1]["aterrizaje_fpm"] - (-480)) <= 20
+
+
+def test_simulado_es_reproducible():
+    assert sim.simular("normal", semilla=7)[-50:] == sim.simular("normal", semilla=7)[-50:]
+
+
+# ----------------------------------------------------------------------------
+# Libreas en disco (0.5 sin el juego)
+# ----------------------------------------------------------------------------
+
+lib = _cargar("libreas_disco")
+
+CFG = """[VERSION]
+major = 1
+[GENERAL]
+ui_type = "A320neo" ; tipo
+ui_manufacturer = Airbus
+[FLTSIM.1]
+title = "FBW A320 Avianca N765AV"
+atc_airline = "Avianca" ; nombre
+atc_flight_number = "8424"
+atc_id = "N765AV"
+atc_id = "repetida"
+[FLTSIM.0]
+title = ATR 72 Satena // comentario
+atc_airline = ; airline name
+[FLTSIM.10]
+title = "Raro"
+atc_airline = "SATENA72"
+atc_flight_number = "SATENA72"
+atc_id = "SATENA72"
+"""
+
+
+def test_leer_cfg_tolerante():
+    ls = lib.libreas_de_cfg(CFG)
+    assert [x["title"] for x in ls] == ["ATR 72 Satena", "FBW A320 Avianca N765AV", "Raro"]
+    av = ls[1]
+    assert av["atc_airline"] == "Avianca" and av["atc_id"] == "N765AV"  # la primera gana
+    assert av["ui_type"] == "A320neo" and av["ui_manufacturer"] == "Airbus"  # de [GENERAL]
+    assert ls[0]["atc_airline"] == ""  # el comentario no es una aerolínea
+
+
+def test_clasificar_librea():
+    ls = lib.libreas_de_cfg(CFG)
+    assert [lib.clasificar(x) for x in ls] == ["sin_dato", "ok", "sospechosa"]
+    assert lib.clasificar({"atc_airline": "TT:ATCCOM.AIRLINE"}) == "sospechosa"
+
+
+def test_buscar_libreas_y_markdown(tmp_path):
+    d = tmp_path / "Community" / "fbw-avianca" / "SimObjects" / "Airplanes" / "x"
+    d.mkdir(parents=True)
+    (d / "aircraft.cfg").write_text(CFG, encoding="cp1252")
+    ls = lib.buscar([str(tmp_path / "Community"), str(tmp_path / "no-existe")])
+    assert len(ls) == 3 and {x["paquete"] for x in ls} == {"fbw-avianca"}
+    md = lib.informe_markdown(ls)
+    assert "Total: **3**" in md and "| Avianca | 1 |" in md
