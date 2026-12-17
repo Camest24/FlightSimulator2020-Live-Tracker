@@ -15,6 +15,8 @@ let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin c
 const DSP_OIR = ['embarque', 'seguridad', 'cinturones', 'crucero', 'servicio', 'capitan_vuelo', 'turbulencia',
   'turbulencia_fin', 'frontera', 'descenso', 'aproximacion', 'rodaje_llegada', 'llegada'];
 let dspOirIdx = 0;
+let dspPestana = 'viaje';     // 'viaje' | 'hoja' (hoja de servicio, Etapa D)
+let dspHoja = null;           // última respuesta de /api/servicio
 
 try {
   dspMinutos = localStorage.getItem('dsp-minutos') || '';
@@ -142,10 +144,70 @@ function dspHtml(d, error) {
       ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
 }
 
+// ---- Hoja de servicio (Etapa D) ----
+function dspFecha(epoch) {
+  if (!epoch) return '';
+  const d = new Date(epoch * 1000);
+  return d.getDate() + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][d.getMonth()];
+}
+
+function dspHtmlHoja(h) {
+  if (!h) return '<div class="hist-empty">Cargando…</div>';
+  const t = h.totales;
+  if (!t.vuelos) {
+    return '<div class="hist-empty">Todavía no hay vuelos de aerolínea.<br>Pide un viaje en la pestaña '
+      + '<b>Viaje</b> y vuela el primer tramo: al aterrizar y quedarte quieto, queda acá.</div>';
+  }
+  const r = h.rango;
+  const pct = r.siguiente ? Math.max(4, Math.min(100, 100 * (1 - r.faltan_h / (t.horas + r.faltan_h)))) : 100;
+  let html = '<div class="dsp-rango"><span>Tu rango</span><b>' + dspEsc(r.nombre) + '</b>'
+    + '<i><em style="width:' + pct.toFixed(0) + '%"></em></i>'
+    + '<small>' + (r.siguiente ? 'Faltan ' + r.faltan_h + ' h para ' + dspEsc(r.siguiente) : 'El rango más alto') + '</small></div>';
+  const celda = (tit, val, sub, color) => '<div><span>' + tit + '</span><b' + (color ? ' style="color:' + color + '"' : '')
+    + '>' + val + '</b><small>' + (sub || '') + '</small></div>';
+  const c = t.fpm_prom != null ? calificarAterrizaje(t.fpm_prom) : null;
+  html += '<div class="rs-grid hn-grid">'
+    + celda('Vuelos', t.vuelos, t.desviados ? t.desviados + ' desviado' + (t.desviados > 1 ? 's' : '') : '')
+    + celda('Horas', String(t.horas).replace('.', ','), Math.round(t.nm * 1.852).toLocaleString('es') + ' km')
+    + celda('Puntualidad', t.puntualidad_pct != null ? t.puntualidad_pct + '%' : '—',
+      t.con_horario ? t.a_tiempo + ' de ' + t.con_horario + ' a tiempo' : '')
+    + celda('Racha a tiempo', h.racha_a_tiempo, h.racha_a_tiempo === 1 ? 'vuelo seguido' : 'vuelos seguidos')
+    + celda('Aterrizaje promedio', t.fpm_prom != null ? t.fpm_prom + ' ft/min' : '—',
+      t.aterrizajes ? t.suaves + ' suaves · ' + t.duros + ' duros' : '', c && c.color)
+    + celda('Aeropuertos', t.aeropuertos, 'distintos')
+    + '</div>';
+  html += '<div class="hn-titulo">Por aerolínea</div>';
+  h.aerolineas.forEach(a => {
+    html += '<div class="dsp-fila"><b>' + dspEsc(a.nombre) + '</b><span>' + a.vuelos + ' vuelo' + (a.vuelos > 1 ? 's' : '')
+      + ' · ' + String(a.horas).replace('.', ',') + ' h' + (a.puntualidad_pct != null ? ' · ' + a.puntualidad_pct + '% a tiempo' : '') + '</span></div>';
+  });
+  html += '<div class="hn-titulo">Por avión</div>';
+  h.aviones.forEach(a => {
+    html += '<div class="dsp-fila"><b>' + dspEsc(a.nombre) + '</b><span>' + a.vuelos + ' · ' + String(a.horas).replace('.', ',') + ' h</span></div>';
+  });
+  html += '<div class="hn-titulo">Últimos vuelos</div>';
+  h.ultimos.forEach(v => {
+    const punt = v.desviado ? '<b class="dsp-mal">desviado</b>'
+      : v.a_tiempo == null ? '' : v.a_tiempo ? '<b class="dsp-bien">a tiempo</b>' : '<b class="dsp-mal">+' + v.retraso_min + ' min</b>';
+    const toque = v.fpm != null ? '<span style="color:' + calificarAterrizaje(v.fpm).color + '">' + v.fpm + ' ft/min</span>' : '';
+    html += '<div class="dsp-tramo"><span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(v.vuelo) + ' · '
+      + dspEsc(v.origen || '?') + ' → ' + dspEsc(v.destino || '?') + '</span><span class="dsp-t-sub">'
+      + dspEsc(dspFecha(v.fecha)) + ' · ' + dspEsc(v.aerolinea || '') + (v.min ? ' · ' + dspDuracion(Math.round(v.min)) : '')
+      + '</span></span><span class="dsp-t-hora">' + punt + toque + '</span></div>';
+  });
+  return html;
+}
+
 // ---- DOM ----
 function dspPintar(error) {
   const body = document.getElementById('desp-body');
-  if (body) body.innerHTML = dspHtml(dspDatos, error);
+  if (!body) return;
+  body.innerHTML = dspPestana === 'hoja' ? dspHtmlHoja(dspHoja) : dspHtml(dspDatos, error);
+}
+
+function dspPedirHoja() {
+  fetch('/api/servicio').then(r => r.json()).then(h => { dspHoja = h; if (dspPestana === 'hoja') dspPintar(); })
+    .catch(() => { if (dspPestana === 'hoja') document.getElementById('desp-body').innerHTML = '<div class="dsp-error">Sin conexión con la app</div>'; });
 }
 
 function dspPedir(url, cuerpo, btn) {
@@ -164,6 +226,7 @@ function abrirDespacho() {
   document.getElementById('desp-modal').classList.remove('hidden');
   dspPintar();
   dspPedir('/api/despacho');
+  if (dspPestana === 'hoja') dspPedirHoja();
 }
 function cerrarDespacho() {
   dspCancelarArmado = false;
@@ -172,7 +235,12 @@ function cerrarDespacho() {
 
 function dspAccion(btn) {
   const acc = btn.dataset.acc;
-  if (acc === 'min') {
+  if (acc === 'pestana') {
+    dspPestana = btn.dataset.p;
+    document.querySelectorAll('#desp-modal .hist-tab').forEach(b => b.classList.toggle('on', b === btn));
+    dspPintar();
+    if (dspPestana === 'hoja') dspPedirHoja();
+  } else if (acc === 'min') {
     dspMinutos = btn.dataset.min;
     try { localStorage.setItem('dsp-minutos', dspMinutos); } catch (e) {}
     document.querySelectorAll('#desp-body .dsp-chip').forEach(b => b.classList.toggle('on', b === btn));
