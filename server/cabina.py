@@ -1,0 +1,277 @@
+# ----------------------------------------------------------------------------
+# Anuncios de cabina (Etapa B del plan de cabina)
+# ----------------------------------------------------------------------------
+# Un hilo aparte (`bucle`) mira `state` una vez por segundo, se lo pasa al detector de
+# fases (server/fases.py) y, en cada cambio de fase, arma el anuncio que toca con los
+# textos de server/datos/anuncios.json. El iPad los pide por /api/cabina y los dice con
+# la voz del navegador (static/js/cabina.js).
+#
+# Regla 0: este hilo NO toca SimConnect ni agrega variables; solo copia `state` bajo el
+# lock (lo mismo que hace /api/state diez veces por segundo).
+#
+# Lo que se muta in situ vive acá (`cabina`, `lock_cabina`); nada se reasigna con global
+# desde otro módulo (ver la cabecera de server/core.py).
+
+import json
+import os
+import re
+import threading
+import time
+
+from server import despacho, flota
+from server.fases import DetectorFases
+
+ANUNCIOS_FILE = os.path.join(os.path.dirname(__file__), "datos", "anuncios.json")
+with open(ANUNCIOS_FILE, encoding="utf-8") as _f:
+    TEXTOS = json.load(_f)
+
+MAX_ANUNCIOS = 30          # los que se guardan para el iPad
+T_EMBARQUE = 30.0          # s en la puerta antes de la bienvenida a bordo
+INTERVALO = 1.0
+
+lock_cabina = threading.Lock()
+cabina: dict = {
+    "fase": None,          # fase actual del detector
+    "anuncios": [],        # [{id, clave, texto, quien, campana, idioma, voz, t, fase}]
+    "ultimo_id": 0,
+    "contexto": {},        # aerolínea y destino con que se arman los textos (para la pantalla)
+}
+_detector = DetectorFases()
+_vuelo = {"embarque": False, "cinturones": False, "fase_desde": None}
+_rotacion = {}             # clave -> cuántas veces se usó (para no repetir la misma frase)
+
+
+# ----------------------------------------------------------------------------
+# Números y horas dichos en voz alta
+# ----------------------------------------------------------------------------
+
+_UNIDADES = ["", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
+             "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete",
+             "dieciocho", "diecinueve", "veinte", "veintiún", "veintidós", "veintitrés",
+             "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho",
+             "veintinueve"]
+_DECENAS = {3: "treinta", 4: "cuarenta", 5: "cincuenta"}
+
+
+def _miles_es(n):
+    if n < 30:
+        return _UNIDADES[n]
+    d, u = divmod(n, 10)
+    return _DECENAS[d] + ((" y " + _UNIDADES[u]) if u else "")
+
+
+def altitud_hablada(pies, idioma="es"):
+    """33000 -> "treinta y tres mil pies". Redondea a 500. La voz del iPad lee "33.000"
+    como "treinta y tres punto cero cero cero" según la voz: en palabras no falla."""
+    if pies is None or pies < 500:
+        return None
+    n = int(round(pies / 500.0)) * 500
+    if idioma != "es":
+        return "{:,} feet".format(n)
+    miles, resto = divmod(n, 1000)
+    if miles >= 60:
+        return "{} pies".format(n)
+    partes = []
+    if miles:
+        partes.append("mil" if miles == 1 else _miles_es(miles) + " mil")
+    if resto:
+        partes.append("quinientos")
+    return " ".join(partes) + " pies"
+
+
+def hora_txt(seg):
+    if seg is None:
+        return None
+    m = int(round(seg / 60.0)) % 1440
+    return "{:d}:{:02d}".format(m // 60, m % 60)
+
+
+def saludo(seg, idioma="es"):
+    h = ((seg or 36000) / 3600.0) % 24
+    if idioma == "en":
+        return "Good morning" if 4 <= h < 12 else ("Good afternoon" if h < 18 else "Good evening")
+    return "Buenos días" if 4 <= h < 12 else ("Buenas tardes" if h < 19 else "Buenas noches")
+
+
+# ----------------------------------------------------------------------------
+# Contexto (aerolínea, vuelo, destino) y armado de textos
+# ----------------------------------------------------------------------------
+
+def contexto(estado_sim, est_despacho=None):
+    """Datos para los textos. El despacho manda; sin despacho, la aerolínea sale del
+    título del avión cargado y no hay destino (las partes [ ] con destino se omiten)."""
+    est_despacho = est_despacho or {}
+    ctx = {"slug": None, "aerolinea": None, "vuelo": None, "origen": None, "destino": None,
+           "llegada": None}
+    if despacho.viaje_activo(est_despacho):
+        v = est_despacho["viaje"]
+        t = v["tramos"][est_despacho.get("tramo", 0)]
+        ctx.update(slug=v.get("aerolinea"), aerolinea=v.get("aerolinea_nombre"),
+                   vuelo=t.get("vuelo"), origen=t.get("origen_nombre"),
+                   destino=t.get("destino_nombre"), llegada=hora_txt(t.get("sta")))
+    else:
+        slug = flota.identificar(None, estado_sim.get("aircraft") or "")
+        if slug:
+            ctx.update(slug=slug, aerolinea=flota.nombre_aerolinea(slug))
+    info = flota.AEROLINEAS.get(ctx["slug"] or "", {})
+    idioma = info.get("idioma", "es")
+    ctx["idioma"] = idioma if idioma in ("es", "en") else "en"   # fr/de: en inglés
+    ctx["estilo"] = info.get("estilo", "completo" if ctx["slug"] else "*")
+    pais = info.get("pais", "CO")
+    if ctx["idioma"] == "es":
+        ctx["voz"] = "es-ES" if pais == "ES" else "es-MX"   # Mónica / Paulina en el iPad
+    else:
+        ctx["voz"] = "en-GB" if pais == "GB" else "en-US"
+    seg = estado_sim.get("local_time")
+    ctx["hora_local"] = hora_txt(seg)
+    ctx["saludo"] = saludo(seg, ctx["idioma"])
+    ctx["altitud"] = altitud_hablada(estado_sim.get("alt"), ctx["idioma"])
+    return ctx
+
+
+_CAMPO = re.compile(r"\{(\w+)\}")
+_OPCIONAL = re.compile(r"\[([^\[\]]*)\]")
+
+
+def rellenar(plantilla, datos):
+    """{campo} -> valor; [ ... ] se borra entero si adentro falta algún campo. Los
+    corchetes se pueden anidar ("[ a {destino}[ hacia las {llegada}].]": la hora solo
+    si hay destino). Devuelve None si falta un campo fuera de corchetes (esa variante
+    no sirve)."""
+    def opcional(m):
+        trozo = m.group(1)
+        if any(not datos.get(c) for c in _CAMPO.findall(trozo)):
+            return ""
+        return _CAMPO.sub(lambda c: str(datos[c.group(1)]), trozo)
+    texto, antes = plantilla, None
+    while texto != antes:          # de adentro hacia afuera
+        antes, texto = texto, _OPCIONAL.sub(opcional, texto)
+    if any(not datos.get(c) for c in _CAMPO.findall(texto)):
+        return None
+    texto = _CAMPO.sub(lambda c: str(datos[c.group(1)]), texto)
+    texto = re.sub(r"\s+([.,])", r"\1", re.sub(r"\s{2,}", " ", texto))
+    return re.sub(r"\.{2,}", ".", texto).strip()   # "pies.." cuando se omitió lo del medio
+
+
+def armar(clave, ctx, rotacion=None):
+    """Texto del anuncio `clave` para este contexto, o None si no corresponde (aerolínea
+    de carga: no hay pasajeros). Va rotando entre las variantes que sirven."""
+    if ctx.get("estilo") == "carga":
+        return None
+    rotacion = _rotacion if rotacion is None else rotacion
+    por_estilo = TEXTOS.get(ctx.get("idioma", "es"), TEXTOS["es"]).get(clave) or {}
+    variantes = list(por_estilo.get(ctx.get("estilo"), [])) or list(por_estilo.get("*", []))
+    textos = [x for x in (rellenar(p, ctx) for p in variantes) if x]
+    if not textos:   # al estilo le faltan datos (p. ej. sin aerolínea): las genéricas
+        textos = [x for x in (rellenar(p, ctx) for p in por_estilo.get("*", [])) if x]
+    if not textos:
+        return None
+    n = rotacion.get(clave, 0)
+    rotacion[clave] = n + 1
+    return textos[n % len(textos)]
+
+
+# ----------------------------------------------------------------------------
+# Eventos del detector -> anuncios
+# ----------------------------------------------------------------------------
+
+_POR_FASE = {"rodaje_salida": "seguridad", "despegue": "despegue", "crucero": "crucero",
+             "descenso": "descenso", "aproximacion": "aproximacion",
+             "rodaje_llegada": "rodaje_llegada", "llegada": "llegada"}
+
+
+def claves_de_eventos(eventos, t, vuelo=None):
+    """Qué anuncios tocan con estos eventos. `vuelo` guarda lo ya dicho en este vuelo
+    (embarque, cinturones) para no repetirlo."""
+    vuelo = _vuelo if vuelo is None else vuelo
+    claves = []
+    for e in eventos:
+        if e["evento"] == "fase":
+            vuelo["fase_desde"] = t
+            if e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"):
+                vuelo["cinturones"] = False
+            if e["fase"] == "puerta":
+                vuelo["embarque"] = False
+            if e.get("silencioso"):
+                continue
+            clave = _POR_FASE.get(e["fase"])
+            if clave == "crucero" and not vuelo["cinturones"]:
+                vuelo["cinturones"] = True
+                claves.append("cinturones")
+            if clave:
+                claves.append(clave)
+            if e["fase"] == "rodaje_salida":
+                vuelo["embarque"] = True   # ya salió: la bienvenida no tiene sentido
+        elif e["evento"] == "10k_subiendo" and not vuelo["cinturones"]:
+            vuelo["cinturones"] = True
+            claves.append("cinturones")
+        elif e["evento"] == "motor_y_al_aire":
+            claves.append("motor_y_al_aire")
+    return claves
+
+
+def _agregar(clave, ctx, t):
+    texto = armar(clave, ctx)
+    if not texto:
+        return None
+    with lock_cabina:
+        cabina["ultimo_id"] += 1
+        a = {"id": cabina["ultimo_id"], "clave": clave, "texto": texto,
+             "quien": TEXTOS["quien"].get(clave, "tripulacion"),
+             "campana": TEXTOS["campana"].get(clave, 1),
+             "idioma": ctx["idioma"], "voz": ctx["voz"], "t": t, "fase": cabina["fase"]}
+        cabina["anuncios"].append(a)
+        del cabina["anuncios"][:-MAX_ANUNCIOS]
+    return a
+
+
+def procesar(muestra, t, est_despacho=None):
+    """Una vuelta: muestra de `state` -> detector -> anuncios nuevos. Devuelve la lista
+    de anuncios agregados (para las pruebas)."""
+    at = muestra.get("aterrizaje") or {}
+    muestra = dict(muestra, toque_fpm=at.get("fpm"))
+    eventos = _detector.paso(muestra, t)
+    with lock_cabina:
+        cabina["fase"] = _detector.fase
+    claves = claves_de_eventos(eventos, t)
+    if (_detector.fase == "puerta" and not _vuelo["embarque"] and _vuelo["fase_desde"] is not None
+            and t - _vuelo["fase_desde"] >= T_EMBARQUE):
+        _vuelo["embarque"] = True
+        claves.append("embarque")
+    if not claves:
+        return []
+    ctx = contexto(muestra, est_despacho)
+    with lock_cabina:
+        cabina["contexto"] = {"aerolinea": ctx["aerolinea"], "destino": ctx["destino"],
+                              "vuelo": ctx["vuelo"], "idioma": ctx["idioma"]}
+    return [a for a in (_agregar(c, ctx, t) for c in claves) if a]
+
+
+def probar(clave, estado_sim, est_despacho=None):
+    """Anuncio de prueba (botón del menú): el que se pida, con los datos de ahora."""
+    if clave not in TEXTOS["quien"]:
+        return None
+    ctx = contexto(estado_sim, est_despacho)
+    return _agregar(clave, ctx, time.time())
+
+
+def reiniciar():
+    """Vuelta a cero (pruebas)."""
+    _detector.reiniciar()
+    _vuelo.update(embarque=False, cinturones=False, fase_desde=None)
+    _rotacion.clear()
+    with lock_cabina:
+        cabina.update(fase=None, anuncios=[], ultimo_id=0, contexto={})
+
+
+def bucle(state, lock, intervalo=INTERVALO):
+    """Hilo: una vez por segundo. Los errores se cuentan y se sigue (un texto roto no
+    puede tumbar la app)."""
+    while True:
+        try:
+            with lock:
+                muestra = dict(state)
+            procesar(muestra, time.time(), despacho.cargar())
+        except Exception as e:   # noqa: BLE001 — el hilo no se puede morir
+            print("cabina:", e, flush=True)
+        time.sleep(intervalo)

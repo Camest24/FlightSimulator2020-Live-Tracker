@@ -359,6 +359,7 @@ if __name__ == "__main__":
     if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not USAR_RELOADER:
         threading.Thread(target=fake_telemetry, daemon=True).start()
         threading.Thread(target=appmod.load_navdata, daemon=True).start()
+        threading.Thread(target=appmod.cabina.bucle, args=(appmod.state, appmod.lock), daemon=True).start()
         if VUELO_CIRCULO:
             print("Demo: avion dando vueltas sobre Medellin, entre 7.500 y 12.500 ft.")
         else:

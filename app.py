@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import despacho, flota
+from server import cabina, despacho, flota
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1314,6 +1314,35 @@ def api_despacho_flota():
     return _despacho_respuesta(generada=len(entradas), libreas=n)
 
 
+@app.route("/api/cabina")
+def api_cabina():
+    """Anuncios de cabina para el iPad (server/cabina.py). ?desde=<id> devuelve solo los
+    nuevos; la página arranca pidiendo sin `desde` y toma ultimo_id para no repetir los
+    viejos al recargar."""
+    try:
+        desde = int(request.args.get("desde", "0"))
+    except ValueError:
+        desde = 0
+    with cabina.lock_cabina:
+        # ahora: la edad de cada anuncio se mide con el reloj de la PC, no con el del iPad
+        return jsonify({"fase": cabina.cabina["fase"], "ultimo_id": cabina.cabina["ultimo_id"],
+                        "ahora": time.time(),
+                        "contexto": dict(cabina.cabina["contexto"]),
+                        "anuncios": [a for a in cabina.cabina["anuncios"] if a["id"] > desde]})
+
+
+@app.route("/api/cabina/probar", methods=["POST"])
+def api_cabina_probar():
+    """Dice un anuncio ya (botón "Probar" del menú), con la aerolínea y el destino de ahora."""
+    clave = (request.get_json(silent=True) or {}).get("clave", "")
+    with lock:
+        estado = dict(state)
+    a = cabina.probar(clave, estado, despacho.cargar())
+    if not a:
+        return jsonify({"ok": False, "motivo": "No hay anuncio '%s' para esta aerolínea" % clave}), 400
+    return jsonify({"ok": True, "anuncio": a})
+
+
 @app.route("/api/live_airways_status")
 def api_live_airways_status():
     """Diagnóstico de las aerovías en vivo: si encontró un SimConnect.dll moderno, si
@@ -1406,6 +1435,8 @@ if __name__ == "__main__":
         load_current_flight()
     threading.Thread(target=(_debug_telemetry_loop if DEBUG_MODE else telemetry_loop), daemon=True).start()
     threading.Thread(target=load_navdata, daemon=True).start()
+    # Anuncios de cabina: solo lee `state` una vez por segundo, no toca SimConnect
+    threading.Thread(target=cabina.bucle, args=(state, lock), daemon=True).start()
     if DEBUG_MODE:
         print("Modo DEBUG: avion estatico en " + DEBUG_AIRPORT_ICAO + ", sin tocar SimConnect.")
     elif LIVE_AIRWAYS_AVAILABLE:

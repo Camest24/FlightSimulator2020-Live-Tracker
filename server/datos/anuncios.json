@@ -1,0 +1,199 @@
+{
+  "_nota": "Textos propios (no copiados de ninguna aerolínea), en el tono de cada estilo. {campo} se reemplaza; [ ... ] se omite entero si falta algún campo de adentro. Por estilo: completo / bajo_costo / regional; '*' sirve para todos. quien: tripulacion o capitan. campana: cuántos dings antes (0, 1 o 2). Campos: saludo, aerolinea, vuelo, origen, destino, altitud, hora_local, llegada.",
+  "quien": {
+    "embarque": "tripulacion", "seguridad": "tripulacion", "despegue": "capitan",
+    "cinturones": "tripulacion", "crucero": "capitan", "descenso": "capitan",
+    "aproximacion": "tripulacion", "rodaje_llegada": "tripulacion", "llegada": "tripulacion",
+    "motor_y_al_aire": "capitan"
+  },
+  "campana": {
+    "embarque": 1, "seguridad": 2, "despegue": 2, "cinturones": 1, "crucero": 1,
+    "descenso": 1, "aproximacion": 2, "rodaje_llegada": 1, "llegada": 1, "motor_y_al_aire": 0
+  },
+  "es": {
+    "embarque": {
+      "completo": [
+        "{saludo}, señoras y señores. En nombre de {aerolinea}[ y de toda la tripulación], les damos la bienvenida a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Por favor ubiquen su equipaje de mano en los compartimentos superiores o debajo del asiento delante de ustedes, y tomen asiento lo antes posible.",
+        "Bienvenidos a bordo[ del vuelo {vuelo}] de {aerolinea}[, con destino a {destino}]. Mientras terminamos el embarque, les pedimos mantener libre el pasillo y verificar que su equipaje quede bien guardado. Gracias por elegirnos."
+      ],
+      "bajo_costo": [
+        "¡Hola a todos y bienvenidos a {aerolinea}![ Este es el vuelo {vuelo} con destino a {destino}.] Para salir a tiempo, guarden su equipaje rápido y tomen su asiento. Recuerden: solo el equipaje que pagaron, ¡gracias!",
+        "Bienvenidos a bordo de {aerolinea}.[ Volamos hoy hacia {destino}.] Por favor acomoden su maleta en el compartimento de arriba con las ruedas hacia adentro y despejen el pasillo. Queremos salir a tiempo."
+      ],
+      "regional": [
+        "{saludo} y bienvenidos a bordo de {aerolinea}[, vuelo {vuelo}][ con destino a {destino}]. Por el tamaño de la cabina, les pedimos guardar el equipaje debajo del asiento delantero. Muchas gracias.",
+        "Señoras y señores, {aerolinea} les da la bienvenida[ a este vuelo hacia {destino}]. Tomen asiento y abróchense el cinturón, en unos minutos cerramos la puerta."
+      ],
+      "*": [
+        "Señoras y señores, bienvenidos a bordo[ con destino a {destino}]. Por favor guarden su equipaje y tomen asiento."
+      ]
+    },
+    "seguridad": {
+      "completo": [
+        "Señoras y señores, les pedimos su atención para la demostración de seguridad. Para abrochar el cinturón, inserten la hebilla y ajústenla. Este avión tiene salidas de emergencia adelante, sobre las alas y atrás; ubiquen la más cercana, que puede estar detrás de ustedes. Si cae la presión en la cabina, saldrán máscaras de oxígeno: colóquense la suya antes de ayudar a otros. Su chaleco salvavidas está debajo del asiento. Durante todo el vuelo está prohibido fumar. Gracias por su atención.",
+        "Tripulación, puertas en automático y verificación cruzada. Señores pasajeros, por favor observen la demostración de seguridad, aunque vuelen con frecuencia. Mantengan el cinturón abrochado mientras estén sentados, ubiquen la salida de emergencia más cercana y recuerden que los dispositivos electrónicos deben estar en modo avión."
+      ],
+      "bajo_costo": [
+        "Atención, por favor: demostración de seguridad. Cinturón: se abrocha y se ajusta. Salidas de emergencia: adelante, sobre las alas y atrás. Máscaras de oxígeno: primero la suya, después ayude a los demás. Chaleco: debajo del asiento. Y celulares en modo avión. ¡Gracias!"
+      ],
+      "regional": [
+        "Señoras y señores, su atención por favor. El cinturón se abrocha y se ajusta sobre la cadera. Las salidas de emergencia están señaladas en la cabina; en caso de evacuación sigan las luces del piso. Por favor revisen la tarjeta de seguridad en el bolsillo del asiento. Muchas gracias."
+      ],
+      "*": [
+        "Señoras y señores, les pedimos su atención para la demostración de seguridad. Ubiquen la salida de emergencia más cercana y mantengan el cinturón abrochado."
+      ]
+    },
+    "despegue": {
+      "*": [
+        "Tripulación de cabina, asientos para el despegue.",
+        "Tripulación, prepararse para el despegue."
+      ]
+    },
+    "cinturones": {
+      "completo": [
+        "Señoras y señores, el capitán ha apagado la señal de cinturones. Ya pueden moverse por la cabina, pero mientras estén sentados les recomendamos mantener el cinturón abrochado. En unos minutos comenzaremos nuestro servicio a bordo.",
+        "Ya pueden usar sus dispositivos electrónicos en modo avión. Les recordamos mantener el cinturón abrochado mientras estén en su asiento. Muy pronto pasaremos con el servicio."
+      ],
+      "bajo_costo": [
+        "Ya se apagó la señal de cinturones. En unos minutos pasamos con nuestro menú a bordo: snacks, bebidas y más, con pago con tarjeta. ¡Aprovechen!"
+      ],
+      "regional": [
+        "La señal de cinturones se ha apagado. Por la duración del vuelo, les pedimos permanecer sentados en lo posible. En un momento pasamos con una bebida."
+      ],
+      "*": [
+        "La señal de cinturones se ha apagado. Mientras estén sentados, mantengan el cinturón abrochado."
+      ]
+    },
+    "crucero": {
+      "completo": [
+        "Señoras y señores, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ de {aerolinea}]. Ya estamos en crucero[ a {altitud}][ rumbo a {destino}].[ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo.",
+        "Buenas, les saluda el capitán desde la cabina de mando. Hemos alcanzado nuestra altitud de crucero[ de {altitud}]. El vuelo va tranquilo[ y llegaremos a {destino}[ hacia las {llegada}]]. Gracias por volar[ con {aerolinea}]."
+      ],
+      "bajo_costo": [
+        "Hola, les habla el capitán. Ya estamos en crucero[ a {altitud}][ y todo va según el plan hacia {destino}].[ Llegada prevista a las {llegada}.] ¡Gracias por volar[ con {aerolinea}]!"
+      ],
+      "regional": [
+        "Señoras y señores, les habla el capitán. Volamos[ a {altitud}][ con destino a {destino}].[ Calculamos aterrizar a las {llegada}.] Gracias por su confianza."
+      ],
+      "*": [
+        "Señoras y señores, les habla el capitán. Ya estamos en crucero[ a {altitud}].[ Llegaremos a {destino}[ hacia las {llegada}].]"
+      ]
+    },
+    "descenso": {
+      "completo": [
+        "Señoras y señores, les habla el capitán. Hemos iniciado el descenso[ hacia {destino}].[ La hora local es {hora_local}.] Gracias por acompañarnos hoy, en unos minutos la tripulación preparará la cabina para el aterrizaje.",
+        "Les habla nuevamente el capitán. Comenzamos el descenso[ a {destino}] y en aproximadamente veinte minutos estaremos en tierra. Fue un placer tenerlos a bordo."
+      ],
+      "bajo_costo": [
+        "Les habla el capitán: empezamos a bajar[ hacia {destino}].[ Allá son las {hora_local}.] ¡Gracias por volar con nosotros!"
+      ],
+      "regional": [
+        "Señoras y señores, iniciamos el descenso[ hacia {destino}].[ La hora local es {hora_local}.] Por favor regresen a sus asientos."
+      ],
+      "*": [
+        "Señoras y señores, hemos iniciado el descenso[ hacia {destino}]."
+      ]
+    },
+    "aproximacion": {
+      "completo": [
+        "Tripulación, prepararse para el aterrizaje. Señoras y señores, por favor regresen a sus asientos, enderecen el respaldo, cierren la mesa, abran la cortina de la ventana y verifiquen que el cinturón esté abrochado. Los dispositivos electrónicos deben estar en modo avión.",
+        "Señoras y señores, iniciamos la aproximación final[ a {destino}]. Respaldo vertical, mesa cerrada, cortina arriba y cinturón abrochado, por favor. Tripulación, asientos para el aterrizaje."
+      ],
+      "bajo_costo": [
+        "¡Ya casi llegamos! Respaldo derecho, mesa cerrada, ventana abierta y cinturón puesto. Tripulación, asientos para el aterrizaje."
+      ],
+      "regional": [
+        "Señoras y señores, en breve aterrizaremos[ en {destino}]. Respaldo vertical, cinturón abrochado y equipaje debajo del asiento, por favor. Tripulación, asientos para el aterrizaje."
+      ],
+      "*": [
+        "Tripulación, asientos para el aterrizaje. Señoras y señores, abróchense el cinturón."
+      ]
+    },
+    "rodaje_llegada": {
+      "completo": [
+        "Señoras y señores, bienvenidos a {destino}.[ La hora local es {hora_local}.] Por su seguridad, permanezcan sentados con el cinturón abrochado hasta que el avión se detenga por completo y se apague la señal. Tengan cuidado al abrir los compartimentos superiores.",
+        "Bienvenidos a {destino}.[ Son las {hora_local}, hora local.] Les pedimos permanecer en sus asientos hasta llegar a la puerta. Si tienen conexión, el personal en tierra les indicará el camino."
+      ],
+      "bajo_costo": [
+        "¡Bienvenidos a {destino}![ Son las {hora_local}.] Quédense sentados hasta que se apague la señal de cinturones, ¡gracias!"
+      ],
+      "regional": [
+        "Bienvenidos a {destino}.[ La hora local es {hora_local}.] Permanezcan sentados hasta que se detengan los motores."
+      ],
+      "*": [
+        "Señoras y señores, bienvenidos.[ La hora local es {hora_local}.] Permanezcan sentados hasta que el avión se detenga por completo.",
+        "Bienvenidos a {destino}. Permanezcan sentados hasta que el avión se detenga por completo."
+      ]
+    },
+    "llegada": {
+      "completo": [
+        "Tripulación, puertas en manual. Señoras y señores, ya pueden desabrochar su cinturón. Verifiquen que no olviden nada en su asiento. En nombre de {aerolinea}[ y de la tripulación del vuelo {vuelo}], gracias por volar con nosotros. Esperamos verlos pronto.",
+        "Hemos llegado a la puerta. Gracias por elegir {aerolinea}; fue un gusto atenderlos. Que tengan un excelente día[ en {destino}]."
+      ],
+      "bajo_costo": [
+        "¡Llegamos! Gracias por volar con {aerolinea}. Revisen que no se les quede nada y salgan por las puertas indicadas. ¡Hasta la próxima!"
+      ],
+      "regional": [
+        "Hemos llegado. {aerolinea} les agradece su preferencia. Por favor desembarquen con cuidado[ y disfruten {destino}]."
+      ],
+      "*": [
+        "Señoras y señores, hemos llegado. Gracias por volar con nosotros."
+      ]
+    },
+    "motor_y_al_aire": {
+      "*": [
+        "Señoras y señores, les habla el capitán. Hemos interrumpido la aproximación, una maniobra normal y segura. Daremos un circuito y volveremos a intentarlo en unos minutos.",
+        "Les habla el capitán. Como habrán notado, volvimos a subir: preferimos repetir la aproximación. Es un procedimiento de rutina, en unos minutos estaremos en tierra."
+      ]
+    }
+  },
+  "en": {
+    "embarque": {
+      "*": [
+        "{saludo}, ladies and gentlemen, and welcome aboard[ {aerolinea}][ flight {vuelo}][ to {destino}]. Please stow your carry-on in the overhead bins or under the seat in front of you, and take your seat as quickly as possible."
+      ]
+    },
+    "seguridad": {
+      "*": [
+        "Ladies and gentlemen, please direct your attention to the safety demonstration. Fasten your seat belt by inserting the buckle and pulling the strap tight. Please locate your nearest exit, keeping in mind it may be behind you. Should the cabin lose pressure, oxygen masks will drop from above: secure your own mask before helping others. Smoking is not permitted on this flight. Thank you."
+      ]
+    },
+    "despegue": {"*": ["Cabin crew, please be seated for take-off."]},
+    "cinturones": {
+      "*": [
+        "Ladies and gentlemen, the captain has turned off the seat belt sign. You may now move about the cabin, but we recommend keeping your belt fastened while seated. We will begin our service shortly."
+      ]
+    },
+    "crucero": {
+      "*": [
+        "Ladies and gentlemen, this is your captain speaking. We have reached our cruising altitude[ of {altitud}][ on our way to {destino}].[ We expect to arrive at {llegada} local time.] Sit back, relax and enjoy the flight[ with {aerolinea}]."
+      ]
+    },
+    "descenso": {
+      "*": [
+        "Ladies and gentlemen, this is your captain. We have started our descent[ into {destino}].[ The local time is {hora_local}.] Thank you for flying with us today."
+      ]
+    },
+    "aproximacion": {
+      "*": [
+        "Cabin crew, prepare for landing. Ladies and gentlemen, please return to your seats, bring your seat back upright, stow your tray table, open the window shade and fasten your seat belt."
+      ]
+    },
+    "rodaje_llegada": {
+      "*": [
+        "Ladies and gentlemen, welcome to {destino}.[ The local time is {hora_local}.] Please remain seated with your seat belt fastened until the aircraft has come to a complete stop.",
+        "Ladies and gentlemen, welcome.[ The local time is {hora_local}.] Please remain seated until the aircraft has come to a complete stop."
+      ]
+    },
+    "llegada": {
+      "*": [
+        "Cabin crew, doors to manual. On behalf of[ {aerolinea} and] the entire crew, thank you for flying with us. Please check around your seat for personal belongings. We hope to see you again soon."
+      ]
+    },
+    "motor_y_al_aire": {
+      "*": [
+        "Ladies and gentlemen, this is your captain. We have discontinued our approach, which is a normal procedure. We will circle around and land in a few minutes."
+      ]
+    }
+  }
+}
