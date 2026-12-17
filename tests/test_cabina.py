@@ -145,7 +145,8 @@ def test_vuelo_normal_dice_todos_los_anuncios_una_vez_y_en_orden():
 
 
 def test_a_4x_tambien():
-    assert claves(volar(sv.simular(**sv.EJEMPLOS[2][1]))) == SECUENCIA
+    # El crucero a Cartagena dura más de 4 min de sim: hay servicio a bordo
+    assert claves(volar(sv.simular(**sv.EJEMPLOS[2][1]))) == SECUENCIA[:5] + ["servicio"] + SECUENCIA[5:]
 
 
 def test_motor_y_al_aire_avisa_el_capitan():
@@ -238,7 +239,8 @@ def test_hora_y_saludo():
 
 def test_todos_los_textos_se_pueden_decir_con_y_sin_datos():
     lleno = {"saludo": "Hola", "aerolinea": "Avianca", "vuelo": "AV 12", "origen": "Rionegro",
-             "destino": "Bogotá", "altitud": "mil pies", "hora_local": "10:00", "llegada": "11:00"}
+             "destino": "Bogotá", "altitud": "mil pies", "hora_local": "10:00", "llegada": "11:00",
+             "lugar": "justo sobre Cali", "restante": "40 minutos", "pais": "Panamá"}
     for idioma in ("es", "en"):
         for clave in cabina.TEXTOS["quien"]:
             por_estilo = cabina.TEXTOS[idioma][clave]
@@ -250,6 +252,8 @@ def test_todos_los_textos_se_pueden_decir_con_y_sin_datos():
                     assert texto and not re.search(r"[{}\[\]]", texto), (idioma, clave, p)
             # Sin ningún dato, alguna genérica tiene que servir (si no, ese anuncio se pierde)
             ctx = {"idioma": idioma, "estilo": "*", "saludo": "Hola"}
+            if clave == "frontera":
+                ctx["pais"] = "Panamá"    # siempre llega con el país
             assert cabina.armar(clave, ctx, {}), (idioma, clave)
 
 
@@ -287,3 +291,114 @@ def test_corchetes_anidados_y_sin_doble_punto():
     assert cabina.rellenar(p, {"destino": "Cali", "llegada": "9:00"}) == \
         "En crucero. Llegaremos a Cali hacia las 9:00."
     assert cabina.rellenar(p, {"llegada": "9:00"}) == "En crucero."
+
+
+# ----------------------------------------------------------------------------
+# Crucero vivo (Etapa C)
+# ----------------------------------------------------------------------------
+
+from server import crucero  # noqa: E402
+
+CIUDADES = [
+    {"city": "Montería", "lat": 8.8237, "lon": -75.8258, "pais": "CO"},
+    {"city": "Panamá", "lat": 9.0714, "lon": -79.3835, "pais": "PA"},
+]
+
+
+def lugar_falso(lat, lon):
+    return min(CIUDADES, key=lambda c: crucero.dist_nm(lat, lon, c["lat"], c["lon"]))
+
+
+def crucero_recto(minutos, desde=(8.8, -75.5), hacia=(9.0, -80.5), rate=1.0, vs=None, gs=450.0):
+    """Muestras de crucero cada segundo (de PC) entre dos puntos."""
+    n = int(minutos * 60 / rate)
+    for i in range(n):
+        f = i / max(1, n - 1)
+        yield i, {"lat": desde[0] + (hacia[0] - desde[0]) * f, "lon": desde[1] + (hacia[1] - desde[1]) * f,
+                  "alt": 35000, "gs": gs, "vs": vs(i) if vs else 0, "sim_rate": rate,
+                  "local_time": 36000 + i * rate}
+
+
+def correr(cv, muestras, destino=(9.07, -79.38), idioma="es"):
+    out = []
+    for i, m in muestras:
+        out += [(i, c, d) for c, d in cv.paso(m, float(i), "crucero", destino, lugar_falso, idioma)]
+    return out
+
+
+def test_servicio_y_avisos_del_capitan_a_su_hora():
+    cv = crucero.CruceroVivo()
+    destino_lejos = (25.79, -80.29)   # Miami: queda bastante
+    salida = correr(cv, crucero_recto(80, hacia=(15.0, -78.0)), destino_lejos)
+    c = [(round(i / 60), clave) for i, clave, _ in salida]
+    assert c[0] == (4, "servicio")
+    assert (12, "capitan_vuelo") in c and (47, "capitan_vuelo") in c
+    datos = next(d for _, k, d in salida if k == "capitan_vuelo")
+    assert datos["lugar"].startswith("a unas ") and "de Montería" in datos["lugar"]
+    assert "hora" in datos["restante"] and re.match(r"\d{1,2}:\d\d$", datos["llegada"])
+
+
+def test_a_4x_los_avisos_van_por_tiempo_de_sim():
+    cv = crucero.CruceroVivo()
+    salida = correr(cv, crucero_recto(60, hacia=(15.0, -78.0), rate=4.0), (25.79, -80.29))
+    i_serv = next(i for i, k, _ in salida if k == "servicio")
+    assert 55 <= i_serv <= 65         # 4 min de sim = 1 min de PC
+
+
+def test_cerca_del_destino_no_interrumpe():
+    cv = crucero.CruceroVivo()
+    # Faltan ~20 min al empezar: ni capitán ni servicio largo
+    salida = correr(cv, crucero_recto(15, desde=(9.0, -78.0), hacia=(9.05, -79.0)))
+    assert "capitan_vuelo" not in [k for _, k, _ in salida]
+
+
+def test_servicio_segun_lo_que_falta():
+    cv = crucero.CruceroVivo()
+    corto = correr(cv, crucero_recto(5, desde=(9.0, -77.4), hacia=(9.0, -77.6)))
+    assert corto[0][1:] == ("servicio", {"duracion": "corto"})
+    cv = crucero.CruceroVivo()
+    largo = correr(cv, crucero_recto(5), (40.47, -3.56))   # Madrid desde Montería: > 2,5 h
+    assert largo[0][2] == {"duracion": "largo"}
+
+
+def test_turbulencia_avisa_y_despues_se_calma():
+    cv = crucero.CruceroVivo()
+    meneo = lambda i: (700 if i % 2 else -700) if 300 <= i < 420 else 0   # noqa: E731
+    salida = [(round(i / 60, 1), k) for i, k, _ in correr(cv, crucero_recto(15, vs=meneo), (25.79, -80.29))
+              if k.startswith("turb")]
+    assert [k for _, k in salida] == ["turbulencia", "turbulencia_fin"]
+    assert salida[0][0] < 5.5 and salida[1][0] >= 7 + crucero.TURB_CALMA_MIN - 0.5
+
+
+def test_empezar_a_bajar_no_es_turbulencia():
+    cv = crucero.CruceroVivo()
+    rampa = lambda i: max(-1800, -(i - 300) * 90) if i >= 300 else 0   # noqa: E731
+    assert not [k for _, k, _ in correr(cv, crucero_recto(8, vs=rampa)) if k.startswith("turb")]
+
+
+def test_frontera_con_panama_una_sola_vez():
+    cv = crucero.CruceroVivo()
+    salida = correr(cv, crucero_recto(40, desde=(8.8, -75.9), hacia=(9.07, -79.3)))
+    fr = [d for _, k, d in salida if k == "frontera"]
+    assert fr == [{"pais": "Panamá"}]
+
+
+@pytest.mark.parametrize("m,txt", [(35, "35 minutos"), (62, "una hora"), (95, "una hora y 35 minutos"),
+                                   (178, "tres horas"), (0.5, None)])
+def test_duracion_hablada(m, txt):
+    assert crucero.duracion_hablada(m) == txt
+
+
+def test_lugar_hablado():
+    assert crucero.lugar_hablado(8.82, -75.45, "Montería", 8.8237, -75.8258) == "a unas 20 millas al este de Montería"
+    assert crucero.lugar_hablado(8.82, -75.82, "Montería", 8.8237, -75.8258) == "justo sobre Montería"
+    assert crucero.lugar_hablado(9.2, -75.8258, "Montería", 8.8237, -75.8258, "en") == "about 25 miles north of Montería"
+
+
+def test_el_anuncio_de_crucero_dice_cuanto_falta():
+    est = json.loads(json.dumps(VIAJE))
+    est["viaje"]["aerolinea"] = "avianca"
+    est["viaje"]["tramos"][0].update(destino_lat=4.70, destino_lon=-74.15)
+    filas = sv.simular()
+    d = {a["clave"]: a for a in volar(filas, est)}
+    assert "Nos quedan unos" in d["crucero"]["texto"] and "minutos de vuelo" in d["crucero"]["texto"]

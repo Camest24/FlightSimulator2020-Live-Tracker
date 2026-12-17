@@ -12,7 +12,8 @@ let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
 // "Escuchar": cada toque prueba el anuncio siguiente (cabina.js), para oírlos sin volar
-const DSP_OIR = ['embarque', 'seguridad', 'cinturones', 'crucero', 'descenso', 'aproximacion', 'rodaje_llegada', 'llegada'];
+const DSP_OIR = ['embarque', 'seguridad', 'cinturones', 'crucero', 'servicio', 'capitan_vuelo', 'turbulencia',
+  'turbulencia_fin', 'frontera', 'descenso', 'aproximacion', 'rodaje_llegada', 'llegada'];
 let dspOirIdx = 0;
 
 try {

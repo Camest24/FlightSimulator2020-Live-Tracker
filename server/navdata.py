@@ -127,6 +127,7 @@ def load_navdata():
                         "lon": lon,
                         "elev_ft": a.get("elevation_ft") or "",
                         "type": a.get("type"),
+                        "pais": a.get("iso_country") or "",   # avisos de frontera (server/crucero.py)
                         "runways": runways.get(ident, []),
                     })
 

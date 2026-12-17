@@ -1,14 +1,42 @@
 {
-  "_nota": "Textos propios (no copiados de ninguna aerolínea), en el tono de cada estilo. {campo} se reemplaza; [ ... ] se omite entero si falta algún campo de adentro. Por estilo: completo / bajo_costo / regional; '*' sirve para todos. quien: tripulacion o capitan. campana: cuántos dings antes (0, 1 o 2). Campos: saludo, aerolinea, vuelo, origen, destino, altitud, hora_local, llegada.",
+  "_nota": "Textos propios (no copiados de ninguna aerolínea), en el tono de cada estilo. {campo} se reemplaza; [ ... ] se omite entero si falta algún campo de adentro. Por estilo: completo / bajo_costo / regional; '*' sirve para todos. quien: tripulacion o capitan. campana: cuántos dings antes (0, 1 o 2). Campos: lugar, restante, pais, saludo, aerolinea, vuelo, origen, destino, altitud, hora_local, llegada.",
   "quien": {
-    "embarque": "tripulacion", "seguridad": "tripulacion", "despegue": "capitan",
-    "cinturones": "tripulacion", "crucero": "capitan", "descenso": "capitan",
-    "aproximacion": "tripulacion", "rodaje_llegada": "tripulacion", "llegada": "tripulacion",
-    "motor_y_al_aire": "capitan"
+    "embarque": "tripulacion",
+    "seguridad": "tripulacion",
+    "despegue": "capitan",
+    "cinturones": "tripulacion",
+    "crucero": "capitan",
+    "descenso": "capitan",
+    "aproximacion": "tripulacion",
+    "rodaje_llegada": "tripulacion",
+    "llegada": "tripulacion",
+    "motor_y_al_aire": "capitan",
+    "servicio_corto": "tripulacion",
+    "servicio": "tripulacion",
+    "servicio_largo": "tripulacion",
+    "capitan_vuelo": "capitan",
+    "turbulencia": "capitan",
+    "turbulencia_fin": "tripulacion",
+    "frontera": "capitan"
   },
   "campana": {
-    "embarque": 1, "seguridad": 2, "despegue": 2, "cinturones": 1, "crucero": 1,
-    "descenso": 1, "aproximacion": 2, "rodaje_llegada": 1, "llegada": 1, "motor_y_al_aire": 0
+    "embarque": 1,
+    "seguridad": 2,
+    "despegue": 2,
+    "cinturones": 1,
+    "crucero": 1,
+    "descenso": 1,
+    "aproximacion": 2,
+    "rodaje_llegada": 1,
+    "llegada": 1,
+    "motor_y_al_aire": 0,
+    "servicio_corto": 1,
+    "servicio": 1,
+    "servicio_largo": 1,
+    "capitan_vuelo": 1,
+    "turbulencia": 1,
+    "turbulencia_fin": 1,
+    "frontera": 1
   },
   "es": {
     "embarque": {
@@ -66,7 +94,7 @@
     },
     "crucero": {
       "completo": [
-        "Señoras y señores, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ de {aerolinea}]. Ya estamos en crucero[ a {altitud}][ rumbo a {destino}].[ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo.",
+        "Señoras y señores, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ de {aerolinea}]. Ya estamos en crucero[ a {altitud}][ rumbo a {destino}].[ Nos quedan unos {restante} de vuelo.][ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo.",
         "Buenas, les saluda el capitán desde la cabina de mando. Hemos alcanzado nuestra altitud de crucero[ de {altitud}]. El vuelo va tranquilo[ y llegaremos a {destino}[ hacia las {llegada}]]. Gracias por volar[ con {aerolinea}]."
       ],
       "bajo_costo": [
@@ -145,6 +173,75 @@
         "Señoras y señores, les habla el capitán. Hemos interrumpido la aproximación, una maniobra normal y segura. Daremos un circuito y volveremos a intentarlo en unos minutos.",
         "Les habla el capitán. Como habrán notado, volvimos a subir: preferimos repetir la aproximación. Es un procedimiento de rutina, en unos minutos estaremos en tierra."
       ]
+    },
+    "servicio_corto": {
+      "completo": [
+        "Señoras y señores, en unos momentos pasaremos por la cabina con una bebida. Por la corta duración del vuelo, les pedimos tener a mano su elección."
+      ],
+      "bajo_costo": [
+        "¿Antojo de algo? En este vuelo corto pasamos rápido con bebidas y snacks a la venta. Se paga con tarjeta."
+      ],
+      "regional": [
+        "En un momento pasamos con agua y café. Gracias."
+      ],
+      "*": [
+        "En unos momentos pasaremos con una bebida."
+      ]
+    },
+    "servicio": {
+      "completo": [
+        "Señoras y señores, comenzamos nuestro servicio a bordo con bebidas y un snack. Por favor bajen su mesa y, si tienen alguna necesidad especial, avísennos.",
+        "En unos minutos pasaremos con el carrito de bebidas y snacks. Les pedimos mantener el pasillo despejado mientras dura el servicio."
+      ],
+      "bajo_costo": [
+        "¡Abrimos la tienda a bordo! Tenemos bebidas, sánduches, snacks y más; revisen el menú en la revista del asiento. Pago solo con tarjeta.",
+        "Si les dio hambre, en un momento pasamos con nuestro menú a bordo. Pagan con tarjeta y listo."
+      ],
+      "regional": [
+        "En un momento pasamos con bebidas frías, café y un pasabocas. Muchas gracias por volar con nosotros."
+      ],
+      "*": [
+        "En unos minutos comenzaremos el servicio a bordo."
+      ]
+    },
+    "servicio_largo": {
+      "completo": [
+        "Señoras y señores, en unos minutos comenzaremos el servicio de comidas. Les ofreceremos un plato caliente y bebidas; si pidieron un menú especial, ya lo tenemos registrado. Después del servicio bajaremos las luces de la cabina para que puedan descansar."
+      ],
+      "bajo_costo": [
+        "Tenemos un vuelo largo por delante: abrimos el menú a bordo con comidas calientes, bebidas y snacks. Pago con tarjeta. ¡Buen provecho!"
+      ],
+      "regional": [
+        "En unos minutos pasaremos con el servicio de comida y bebidas."
+      ],
+      "*": [
+        "En unos minutos comenzaremos el servicio de comidas."
+      ]
+    },
+    "capitan_vuelo": {
+      "*": [
+        "Señoras y señores, les habla el capitán con una actualización.[ En este momento pasamos {lugar}][, a {altitud}].[ Nos quedan unos {restante} de vuelo[ y estimamos llegar a las {llegada}, hora local].] Todo marcha con normalidad.",
+        "Les habla nuevamente el capitán.[ Para los que miran por la ventana, vamos {lugar}.][ Volamos a {altitud}.][ Faltan unos {restante} para llegar[ a {destino}].] Que sigan disfrutando el vuelo.",
+        "Buenas, aquí el capitán.[ Les cuento que pasamos {lugar}.][ Faltan unos {restante} de vuelo.][ La hora estimada de llegada es {llegada}.] Gracias por su atención."
+      ]
+    },
+    "turbulencia": {
+      "*": [
+        "Señoras y señores, les habla el capitán. Estamos pasando por una zona de turbulencia. Por favor regresen a sus asientos y abróchense el cinturón. Tripulación, suspender el servicio y tomar asiento.",
+        "Les habla el capitán. Vamos a tener unos minutos de movimiento. Por su seguridad, permanezcan sentados con el cinturón abrochado hasta que se apague la señal."
+      ]
+    },
+    "turbulencia_fin": {
+      "*": [
+        "Señoras y señores, ya salimos de la zona de turbulencia y el capitán apagó la señal de cinturones. Mientras estén sentados, les recomendamos mantenerlo abrochado.",
+        "La señal de cinturones se ha apagado. Gracias por su paciencia; en un momento retomamos el servicio."
+      ]
+    },
+    "frontera": {
+      "*": [
+        "Señoras y señores, les habla el capitán. Acabamos de entrar al espacio aéreo de {pais}.",
+        "Les informa el capitán: dejamos atrás la frontera y ya volamos sobre {pais}."
+      ]
     }
   },
   "en": {
@@ -158,7 +255,11 @@
         "Ladies and gentlemen, please direct your attention to the safety demonstration. Fasten your seat belt by inserting the buckle and pulling the strap tight. Please locate your nearest exit, keeping in mind it may be behind you. Should the cabin lose pressure, oxygen masks will drop from above: secure your own mask before helping others. Smoking is not permitted on this flight. Thank you."
       ]
     },
-    "despegue": {"*": ["Cabin crew, please be seated for take-off."]},
+    "despegue": {
+      "*": [
+        "Cabin crew, please be seated for take-off."
+      ]
+    },
     "cinturones": {
       "*": [
         "Ladies and gentlemen, the captain has turned off the seat belt sign. You may now move about the cabin, but we recommend keeping your belt fastened while seated. We will begin our service shortly."
@@ -166,7 +267,7 @@
     },
     "crucero": {
       "*": [
-        "Ladies and gentlemen, this is your captain speaking. We have reached our cruising altitude[ of {altitud}][ on our way to {destino}].[ We expect to arrive at {llegada} local time.] Sit back, relax and enjoy the flight[ with {aerolinea}]."
+        "Ladies and gentlemen, this is your captain speaking. We have reached our cruising altitude[ of {altitud}][ on our way to {destino}].[ We have about {restante} to go.][ We expect to arrive at {llegada} local time.] Sit back, relax and enjoy the flight[ with {aerolinea}]."
       ]
     },
     "descenso": {
@@ -193,6 +294,41 @@
     "motor_y_al_aire": {
       "*": [
         "Ladies and gentlemen, this is your captain. We have discontinued our approach, which is a normal procedure. We will circle around and land in a few minutes."
+      ]
+    },
+    "servicio_corto": {
+      "*": [
+        "Ladies and gentlemen, due to the short flight time we will shortly be offering a beverage."
+      ]
+    },
+    "servicio": {
+      "*": [
+        "Ladies and gentlemen, we will shortly begin our in-flight service with drinks and a snack. Please keep the aisle clear during the service."
+      ]
+    },
+    "servicio_largo": {
+      "*": [
+        "Ladies and gentlemen, in a few minutes we will begin our meal service. After the service we will dim the cabin lights so you can rest."
+      ]
+    },
+    "capitan_vuelo": {
+      "*": [
+        "Ladies and gentlemen, this is your captain with a quick update.[ We are currently {lugar}][, at {altitud}].[ We have about {restante} to go[ and expect to arrive at {llegada} local time].] Everything is running smoothly."
+      ]
+    },
+    "turbulencia": {
+      "*": [
+        "Ladies and gentlemen, this is your captain. We are going through an area of turbulence. Please return to your seats and fasten your seat belts. Cabin crew, please suspend the service and take your seats."
+      ]
+    },
+    "turbulencia_fin": {
+      "*": [
+        "Ladies and gentlemen, the captain has turned off the seat belt sign. While seated, please keep your belt fastened."
+      ]
+    },
+    "frontera": {
+      "*": [
+        "Ladies and gentlemen, this is your captain. We have just entered the airspace of {pais}."
       ]
     }
   }

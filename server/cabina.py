@@ -18,7 +18,7 @@ import re
 import threading
 import time
 
-from server import despacho, flota
+from server import crucero, despacho, flota, navdata
 from server.fases import DetectorFases
 
 ANUNCIOS_FILE = os.path.join(os.path.dirname(__file__), "datos", "anuncios.json")
@@ -37,6 +37,7 @@ cabina: dict = {
     "contexto": {},        # aerolínea y destino con que se arman los textos (para la pantalla)
 }
 _detector = DetectorFases()
+_crucero = crucero.CruceroVivo()
 _vuelo = {"embarque": False, "cinturones": False, "fase_desde": None}
 _rotacion = {}             # clave -> cuántas veces se usó (para no repetir la misma frase)
 
@@ -102,13 +103,15 @@ def contexto(estado_sim, est_despacho=None):
     título del avión cargado y no hay destino (las partes [ ] con destino se omiten)."""
     est_despacho = est_despacho or {}
     ctx = {"slug": None, "aerolinea": None, "vuelo": None, "origen": None, "destino": None,
-           "llegada": None}
+           "llegada": None, "destino_pos": None}
     if despacho.viaje_activo(est_despacho):
         v = est_despacho["viaje"]
         t = v["tramos"][est_despacho.get("tramo", 0)]
         ctx.update(slug=v.get("aerolinea"), aerolinea=v.get("aerolinea_nombre"),
                    vuelo=t.get("vuelo"), origen=t.get("origen_nombre"),
                    destino=t.get("destino_nombre"), llegada=hora_txt(t.get("sta")))
+        if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
+            ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
     else:
         slug = flota.identificar(None, estado_sim.get("aircraft") or "")
         if slug:
@@ -210,6 +213,31 @@ def claves_de_eventos(eventos, t, vuelo=None):
     return claves
 
 
+# ----------------------------------------------------------------------------
+# Lugares para "estamos pasando a 20 millas al este de Montería"
+# ----------------------------------------------------------------------------
+
+_ciudades = {"n": -1, "lista": []}
+
+
+def buscar_lugar(lat, lon, max_nm=150.0):
+    """Ciudad de referencia más cercana: aeropuertos medianos y grandes con municipio (son
+    ciudades que la gente conoce; los pequeños son fincas y pistas de nombre raro)."""
+    aps = navdata.NAV.get("airports") or []
+    if _ciudades["n"] != len(aps):
+        _ciudades["lista"] = [a for a in aps if a.get("type") in ("medium_airport", "large_airport")
+                              and a.get("city")]
+        _ciudades["n"] = len(aps)
+    mejor, mejor_d = None, max_nm
+    for a in _ciudades["lista"]:
+        if abs(a["lat"] - lat) > 3 or abs(a["lon"] - lon) > 3:   # descarte rápido
+            continue
+        d = crucero.dist_nm(lat, lon, a["lat"], a["lon"])
+        if d < mejor_d:
+            mejor, mejor_d = a, d
+    return mejor
+
+
 def _agregar(clave, ctx, t):
     texto = armar(clave, ctx)
     if not texto:
@@ -234,17 +262,35 @@ def procesar(muestra, t, est_despacho=None):
     with lock_cabina:
         cabina["fase"] = _detector.fase
     claves = claves_de_eventos(eventos, t)
+    if any(e["evento"] == "fase" and (e["fase"] in ("puerta", "llegada") or e.get("nuevo_vuelo"))
+           for e in eventos):
+        _crucero.reiniciar()
     if (_detector.fase == "puerta" and not _vuelo["embarque"] and _vuelo["fase_desde"] is not None
             and t - _vuelo["fase_desde"] >= T_EMBARQUE):
         _vuelo["embarque"] = True
         claves.append("embarque")
-    if not claves:
+    vivos = []
+    if _detector.fase == "crucero" or claves:
+        ctx = contexto(muestra, est_despacho)
+        vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
+    else:
+        _crucero.paso(muestra, t, _detector.fase)
+    if not claves and not vivos:
         return []
-    ctx = contexto(muestra, est_despacho)
     with lock_cabina:
         cabina["contexto"] = {"aerolinea": ctx["aerolinea"], "destino": ctx["destino"],
                               "vuelo": ctx["vuelo"], "idioma": ctx["idioma"]}
-    return [a for a in (_agregar(c, ctx, t) for c in claves) if a]
+    nuevos = []
+    for c in claves:
+        datos = ctx
+        if c == "crucero":   # con cuánto falta y la llegada estimada (manda sobre la del horario)
+            datos = dict(ctx, **_crucero.datos(muestra, ctx["destino_pos"], None, ctx["idioma"]))
+        nuevos.append(_agregar(c, datos, t))
+    for c, extra in vivos:
+        if c == "servicio":
+            c = {"corto": "servicio_corto", "largo": "servicio_largo"}.get(extra.get("duracion"), "servicio")
+        nuevos.append(_agregar(c, dict(ctx, **extra), t))
+    return [a for a in nuevos if a]
 
 
 def probar(clave, estado_sim, est_despacho=None):
@@ -252,12 +298,15 @@ def probar(clave, estado_sim, est_despacho=None):
     if clave not in TEXTOS["quien"]:
         return None
     ctx = contexto(estado_sim, est_despacho)
+    ctx.update(_crucero.datos(estado_sim, ctx["destino_pos"], buscar_lugar, ctx["idioma"]))
+    ctx.setdefault("pais", "Panamá" if ctx["idioma"] == "es" else "Panama")   # solo para oírlo
     return _agregar(clave, ctx, time.time())
 
 
 def reiniciar():
     """Vuelta a cero (pruebas)."""
     _detector.reiniciar()
+    _crucero.reiniciar()
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None)
     _rotacion.clear()
     with lock_cabina:
