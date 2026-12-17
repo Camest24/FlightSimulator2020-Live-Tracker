@@ -13,7 +13,7 @@ Respuesta de cada prueba de la Fase 0 de `PLAN-CABINA.md`. Todo lo de esta fase 
 | 0.4 | Variables en tus aviones | no empezado | |
 | 0.5 | ¿Se detecta la aerolínea? | no empezado | |
 | 0.6 | Vuelo a 1x y a 4x | no empezado (usa 0.3a) | |
-| 0.7 | Voz en el iPad | **listo**, falta probar en el iPad | ver abajo |
+| 0.7 | Voz en el iPad | **en parte**: voz y campanitas sí; falta repetir 3 cosas | ver abajo |
 | 0.8 | Muestreador por frame | no empezado (opcional) | |
 | 0.9 | Turbulencia medida | no empezado | |
 | 0.10 | Variables de GSX Pro | no empezado | |
@@ -38,7 +38,29 @@ Qué prueba la página, en orden:
 7. "Enviar informe al PC" → guarda `salidas/voz-AAAAMMDD-HHMMSS.json` con las voces,
    las casillas marcadas y el registro de la página.
 
-**Resultados:** _pendiente: lo prueba el usuario en el iPad._
+**Resultados (informe `voz-20261217-011747.json`, iPad 820×1180, Safari):**
+
+Safari del iPad se presenta como "Macintosh" (pide la versión de escritorio por defecto):
+para reconocer el iPad no sirve el `userAgent`, hay que mirar el tamaño o el toque.
+
+Confirmado por el registro de la página:
+- **La voz del navegador funciona en el iPad.** 70 voces, 4 en español, todas locales (no
+  necesitan internet): Mónica (es-ES) y Paulina (es-MX), cada una en versión `compact` y
+  `super-compact`. Al usuario le sirven las dos. No hay voz es-CO.
+- Solo vienen las versiones livianas. Las "mejoradas" se bajan en Ajustes → Accesibilidad
+  → Contenido leído → Voces → Español. Falta ver si Safari se las pasa a la página.
+- Las voces llegan tarde: la primera lista viene vacía y se recarga varias veces
+  (`voiceschanged`). La app tiene que esperar ese evento, no leerlas una sola vez al cargar.
+- Las dos campanitas suenan: Web Audio y `<audio>`.
+- Los `canceled` del registro son normales: cada ▶ corta la frase anterior (`cancel()`).
+
+**Falta repetir** (en el informe están marcadas, pero el registro no las respalda):
+- "Hablar sin activar": se tocó *después* de Activar sonido (`activado=true`), así que no
+  dice nada de si iOS exige el toque.
+- Volumen 0.2 contra 1: no hay ninguna frase con `vol 0.2` en el registro.
+- Pantalla bloqueada: la voz a los 15 s se disparó, pero la página nunca pasó a `hidden`, o
+  sea que la pantalla no llegó a bloquearse. Tampoco se probó la campanita ni el audio de
+  fondo con la pantalla bloqueada.
 
 ---
 
