@@ -17,6 +17,11 @@ data/mapbox_token.txt
 data/msfs-live.log
 data/jetphotos_cache.json
 data/jetphotos_cache.json.tmp
+# Modo aerolínea: flota, rotación del despacho, modo de los pasajeros y la prueba sin MSFS
+data/flota.txt
+data/despacho.json
+data/cabina.json
+data/prueba/
 
 # Python
 __pycache__/
