@@ -75,7 +75,8 @@ function perfHtml(d, creando) {
 
 // ---- Pestaña Carrera del panel del modo aerolínea (Etapa F) ----
 // El piloto activo, para quién trabaja (y Renunciar), su historial de empleos y la lista
-// de pilotos (usar, renombrar, borrar, crear). La Etapa G suma requisitos y ofertas.
+// de pilotos (usar, renombrar, borrar, crear). Etapa G: ofertas de otras aerolíneas
+// (aceptar / rechazar) y lo que pide el siguiente nivel (carHtmlCarrera).
 // Lo que borra o renuncia pide un segundo toque (sin confirm(): traba la página).
 // carHtml es pura (tests_js/perfiles.test.js).
 
@@ -101,6 +102,7 @@ function carHtml(d, armado, editando, creando) {
     h += '<div class="car-emp">Sin aerolínea. El primer viaje que pidas en <b>Viaje</b> te deja contratado.</div>';
   }
   h += '</div>';
+  h += carHtmlCarrera(d.carrera, p, armado);
   const viejos = (p.empleos || []).filter(e => e.hasta);
   if (viejos.length) {
     h += '<div class="hn-titulo">Empleos anteriores</div>';
@@ -132,6 +134,36 @@ function carHtml(d, armado, editando, creando) {
   return h;
 }
 
+// Ofertas y requisitos (Etapa G, /api/carrera). armado 'aceptar:<id>': segundo toque.
+function carHtmlCarrera(c, p, armado) {
+  if (!c) return '';
+  let h = '';
+  (c.ofertas || []).forEach(o => {
+    h += '<div class="car-oferta"><div><small>Oferta · vence el ' + perfEsc(carFecha(o.vence)) + '</small>'
+      + '<b>' + perfEsc(o.nombre) + '</b><span>' + perfEsc(o.nivel || '') + ' te ofrece un puesto de piloto'
+      + (p.aerolinea ? '. Aceptar deja ' + perfEsc(p.aerolinea_nombre || p.aerolinea) + ' (y cancela el viaje que tengas con ella).' : '.')
+      + '</span></div><div class="car-of-btns">'
+      + '<button class="dsp-btn dsp-prim" data-car="aceptar:' + perfEsc(o.id) + '">'
+      + (armado === 'aceptar:' + o.id ? 'Toca otra vez' : 'Aceptar') + '</button>'
+      + '<button class="dsp-btn" data-car="rechazar:' + perfEsc(o.id) + '">No, gracias</button></div></div>';
+  });
+  if (!p.aerolinea) return h;
+  h += '<div class="hn-titulo">Tu nivel: ' + perfEsc(c.nivel || '—') + '</div>';
+  if (!c.siguiente) {
+    h += '<div class="dsp-nota">Ya estás en el nivel más alto. Igual pueden llegar ofertas de otras aerolíneas grandes de tu flota.</div>';
+    return h;
+  }
+  h += '<div class="car-req-tit">Para que te llame una aerolínea de <b>' + perfEsc(c.siguiente) + '</b>:</div>';
+  const filas = (c.requisitos || []).concat([{ texto: 'Vuelos con tu aerolínea actual', pide: String(c.en_empresa_pide),
+    tiene: c.en_empresa, ok: c.en_empresa >= c.en_empresa_pide }]);
+  filas.forEach(r => {
+    h += '<div class="dsp-fila car-req' + (r.ok ? ' ok' : '') + '"><b>' + (r.ok ? '✓ ' : '· ') + perfEsc(r.texto) + '</b><span>'
+      + (r.tiene == null ? '—' : perfEsc(String(r.tiene).replace('.', ','))) + ' / ' + perfEsc(r.pide) + '</span></div>';
+  });
+  h += '<div class="dsp-nota">Las ofertas solo llegan de aerolíneas de tu flota, como mucho una por día, y vencen a los pocos días. Se revisan al abrir esta pestaña.</div>';
+  return h;
+}
+
 (function carEnganchar() {
   const cuerpo = document.getElementById('aero-p-carrera');
   if (!cuerpo) return;
@@ -142,7 +174,13 @@ function carHtml(d, armado, editando, creando) {
   };
   const tomar = d => {
     if (!d.ok) { error = d.motivo || 'No se pudo'; pintar(); return false; }
-    datos = d; error = ''; armado = null; editando = null; creando = false; pintar(); return true;
+    // Las rutas de /api/perfiles/* no traen la carrera: se conserva la de antes y se vuelve a pedir
+    const conCarrera = !!d.carrera;
+    if (!conCarrera && datos) d.carrera = datos.carrera;
+    datos = d; error = ''; armado = null; editando = null; creando = false; pintar();
+    if (!conCarrera) pedir('/api/carrera');
+    if (d.nueva && typeof aeroAviso === 'function') aeroAviso('Carrera', d.nueva.nombre + ' te ofrece un puesto');
+    return true;
   };
   const pedir = (url, json) => (json === undefined ? fetch(url)
     : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }))
@@ -152,7 +190,7 @@ function carHtml(d, armado, editando, creando) {
   document.addEventListener('aero-pestana', e => {
     if (e.detail !== 'carrera') return;
     armado = null; editando = null; creando = false; error = '';
-    pintar(); pedir('/api/perfiles');
+    pintar(); pedir('/api/carrera');
   });
   cuerpo.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-car]');
@@ -162,6 +200,11 @@ function carHtml(d, armado, editando, creando) {
     if (acc === 'renunciar') {
       if (armado !== 'renunciar') { armado = 'renunciar'; pintar(); return; }
       pedir('/api/perfiles/renunciar', {}).then(ok => { if (ok && typeof dspPedir === 'function') dspPedir('/api/despacho'); });
+    } else if (acc === 'aceptar') {
+      if (armado !== 'aceptar:' + id) { armado = 'aceptar:' + id; pintar(); return; }
+      pedir('/api/carrera/aceptar', { id }).then(ok => { if (ok && typeof dspPedir === 'function') dspPedir('/api/despacho'); });
+    } else if (acc === 'rechazar') {
+      pedir('/api/carrera/rechazar', { id });
     } else if (acc === 'borrar') {
       if (armado !== 'borrar:' + id) { armado = 'borrar:' + id; pintar(); return; }
       pedir('/api/perfiles/borrar', { id });

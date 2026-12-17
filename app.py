@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, despacho, flota, perfiles, servicio
+from server import cabina, carrera, despacho, flota, perfiles, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1404,6 +1404,62 @@ def api_perfiles_renombrar():
 @app.route("/api/perfiles/renunciar", methods=["POST"])
 def api_perfiles_renunciar():
     return _perfiles_cambio(lambda d: perfiles.renunciar(d, time.strftime("%Y-%m-%d")))
+
+
+# ---------------------------------------------------------------------------
+# Carrera (Etapa G): ofertas de otras aerolíneas según la hoja del piloto. La lógica vive
+# en server/carrera.py; las ofertas se ponen al día al abrir la pestaña Carrera.
+# ---------------------------------------------------------------------------
+def _carrera_numeros(datos):
+    p = perfiles.activo(datos)
+    h = servicio.hoja(read_history(), perfil=p["id"], primero=datos.get("primero"))
+    return carrera.numeros(h, p.get("aerolinea"))
+
+
+def _carrera_respuesta(datos, **extra):
+    return jsonify(dict(perfiles.resumen(datos), ok=True,
+                        carrera=carrera.resumen(datos, _carrera_numeros(datos)), **extra))
+
+
+@app.route("/api/carrera")
+def api_carrera():
+    resumen, _, _ = despacho.flota_actual()
+    # Solo aerolíneas con algún avión que el despacho sepa asignar
+    candidatos = [s for s, d in resumen.items() if any(t in flota.TIPOS for t in d["tipos"])]
+    with perfiles.lock_perfiles:
+        datos = _perfiles_cargados()
+        datos, nueva = carrera.al_dia(datos, _carrera_numeros(datos), candidatos,
+                                      time.strftime("%Y-%m-%d"), random.Random())
+        perfiles.guardar(datos)
+        return _carrera_respuesta(datos, nueva=nueva)
+
+
+@app.route("/api/carrera/aceptar", methods=["POST"])
+def api_carrera_aceptar():
+    oid = (request.get_json(silent=True) or {}).get("id")
+    with perfiles.lock_perfiles, despacho.lock_despacho:
+        try:
+            datos, oferta = carrera.aceptar(_perfiles_cargados(), oid, time.strftime("%Y-%m-%d"))
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        # El viaje que quedaba era de la aerolínea anterior: ya no le toca
+        est = despacho.cargar()
+        if est.get("viaje") and est["viaje"].get("aerolinea") != oferta["aerolinea"]:
+            despacho.guardar(despacho.cancelar(est))
+        perfiles.guardar(datos)
+        return _carrera_respuesta(datos)
+
+
+@app.route("/api/carrera/rechazar", methods=["POST"])
+def api_carrera_rechazar():
+    oid = (request.get_json(silent=True) or {}).get("id")
+    with perfiles.lock_perfiles:
+        try:
+            datos = carrera.rechazar(_perfiles_cargados(), oid)
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        perfiles.guardar(datos)
+        return _carrera_respuesta(datos)
 
 
 @app.route("/api/servicio")

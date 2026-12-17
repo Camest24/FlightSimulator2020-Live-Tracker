@@ -916,3 +916,12 @@
 .car-piloto input{ flex:1; height:44px; border-radius:12px; border:1px solid var(--row-border); background:rgba(0,0,0,0.25); color:inherit; font:inherit; padding:0 12px; }
 .car-mas{ width:100%; margin-top:10px; background:rgba(255,255,255,0.08); color:inherit; }
 .car-quien{ margin-bottom:10px; }
+.car-oferta{ margin-top:12px; border:1px solid rgba(251,191,36,0.5); background:rgba(251,191,36,0.1); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+.car-oferta small{ display:block; color:var(--text-dim); font-size:12px; }
+.car-oferta b{ display:block; font-size:17px; color:var(--amber); }
+.car-oferta span{ font-size:13.5px; }
+.car-of-btns{ display:flex; gap:8px; }
+.car-of-btns .dsp-btn:not(.dsp-prim){ background:rgba(255,255,255,0.1); color:inherit; }
+.car-req-tit{ font-size:13.5px; margin-bottom:4px; }
+.car-req b{ font-weight:600; color:var(--text-dim); }
+.car-req.ok b{ color:#86efac; }

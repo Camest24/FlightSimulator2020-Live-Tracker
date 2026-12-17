@@ -44,3 +44,14 @@ test('formulario de viaje: el piloto contratado solo ve su aerolínea', () => {
                           { slug: 'satena', nombre: 'Satena', red: true, tipos: [] }] } })`);
   assert.ok(h.includes('value="satena"') && !h.includes('value="avianca"') && h.includes('piloto de Satena'));
 });
+
+test('carrera: ofertas con aceptar en dos toques y requisitos del siguiente nivel', () => {
+  const d = `{ activo: 'p1', perfiles: [{ id: 'p1', nombre: 'Camilo', aerolinea: 'satena', aerolinea_nombre: 'Satena', empleos: [] }],
+    carrera: { nivel: 'Regional', siguiente: 'Bajo costo', en_empresa: 1, en_empresa_pide: 3,
+      requisitos: [{ clave: 'horas', texto: 'Horas de vuelo', pide: '8 h', tiene: 9.5, ok: true }],
+      ofertas: [{ id: '2026-12-17-latam', nombre: 'LATAM', nivel: 'Línea completa', vence: '2026-12-20' }] } }`;
+  const h = js(`carHtml(${d})`);
+  assert.ok(h.includes('LATAM') && h.includes('data-car="aceptar:2026-12-17-latam"') && h.includes('20 dic 2026'));
+  assert.ok(h.includes('✓ Horas de vuelo') && h.includes('9,5 / 8 h') && h.includes('1 / 3'));
+  assert.ok(js(`carHtml(${d}, 'aceptar:2026-12-17-latam')`).includes('Toca otra vez'));
+});

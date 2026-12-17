@@ -91,3 +91,69 @@ def test_api_renombrar_borrar_y_renunciar(cliente):
     r = cliente.post("/api/perfiles/borrar", json={"id": "p2"}).get_json()
     assert r["ok"] and len(r["perfiles"]) == 1
     assert cliente.get("/api/servicio").get_json()["piloto"] == "Piloto"
+
+
+# ---------------------------------------------------------------------------
+# Carrera (Etapa G)
+# ---------------------------------------------------------------------------
+import random  # noqa: E402
+
+from server import carrera  # noqa: E402
+
+BUENO = {"horas": 30, "vuelos": 20, "puntualidad_pct": 90, "fpm": 200, "estrellas": 4.2, "en_empresa": 5}
+
+
+class _Siempre(random.Random):
+    def random(self):
+        return 0.0
+
+
+def _contratado(slug="satena"):
+    return perfiles.contratar_si_libre(perfiles.migrar(None, "2026-12-01"), slug, slug.title(), "2026-12-01")
+
+
+def test_oferta_de_mas_nivel_solo_de_la_flota_y_una_por_dia():
+    d, o = carrera.al_dia(_contratado(), BUENO, ["satena", "latam", "jetsmart", "copa_no_existe"], "2026-12-17", _Siempre(1))
+    assert o["aerolinea"] == "latam" and o["vence"] == "2026-12-20"      # completo antes que bajo costo
+    d2, o2 = carrera.al_dia(d, BUENO, ["latam", "jetsmart"], "2026-12-17", _Siempre(1))
+    assert o2 is None                                                    # ya se revisó hoy
+    d3, _ = carrera.al_dia(d2, BUENO, [], "2026-12-21", _Siempre(1))
+    assert perfiles.activo(d3)["ofertas"] == []                          # venció
+
+
+def test_sin_requisitos_ni_antiguedad_no_hay_oferta():
+    flojo = dict(BUENO, horas=2, vuelos=2, puntualidad_pct=50)
+    assert carrera.al_dia(_contratado(), flojo, ["latam", "jetsmart"], "2026-12-17", _Siempre(1))[1] is None
+    nuevo = dict(BUENO, en_empresa=1)
+    assert carrera.al_dia(_contratado(), nuevo, ["latam"], "2026-12-17", _Siempre(1))[1] is None
+    # Sin aerolínea tampoco: elige la que quiera al pedir un viaje
+    assert carrera.al_dia(perfiles.migrar(None, "h"), BUENO, ["latam"], "2026-12-17", _Siempre(1))[1] is None
+
+
+def test_aceptar_cambia_de_aerolinea_y_cierra_el_empleo():
+    d, o = carrera.al_dia(_contratado(), BUENO, ["latam"], "2026-12-17", _Siempre(1))
+    d, _ = carrera.aceptar(d, o["id"], "2026-12-18")
+    p = perfiles.activo(d)
+    assert p["aerolinea"] == "latam" and p["ofertas"] == []
+    assert [(e["aerolinea"], e["hasta"]) for e in p["empleos"]] == [("satena", "2026-12-18"), ("latam", None)]
+    with pytest.raises(perfiles.PerfilError):
+        carrera.rechazar(d, o["id"])
+
+
+def test_resumen_muestra_lo_que_pide_el_siguiente_nivel():
+    r = carrera.resumen(_contratado(), dict(BUENO, horas=3))
+    assert r["nivel"] == "Regional" and r["siguiente"] == "Bajo costo"
+    horas = next(f for f in r["requisitos"] if f["clave"] == "horas")
+    assert horas["ok"] is False and horas["tiene"] == 3
+
+
+def test_api_carrera_aceptar_cancela_el_viaje_de_la_anterior(cliente):
+    d, o = carrera.al_dia(_contratado(), BUENO, ["latam"], "2026-12-17", _Siempre(1))
+    perfiles.guardar(d)
+    despacho.guardar(dict(despacho.estado_vacio(), viaje={"aerolinea": "satena", "tramos": []}))
+    r = cliente.get("/api/carrera").get_json()
+    assert r["ok"] and r["carrera"]["ofertas"][0]["id"] == o["id"]
+    r = cliente.post("/api/carrera/aceptar", json={"id": o["id"]}).get_json()
+    assert r["ok"] and r["perfiles"][0]["aerolinea"] == "latam"
+    assert despacho.cargar()["viaje"] is None
+    assert cliente.post("/api/carrera/rechazar", json={"id": "x"}).get_json()["ok"] is False

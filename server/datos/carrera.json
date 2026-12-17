@@ -1,0 +1,14 @@
+{
+ "_nota": "Carrera (Etapa G del plan de cabina): qué pide cada tipo de aerolínea para ofrecerte un puesto. El nivel sale del 'estilo' de aerolineas.json. fpm_max compara el promedio de los aterrizajes (sin signo); estrellas_min, la reseña promedio de los pasajeros. Valores a ojo: ajustarlos si las ofertas llegan muy rápido o nunca.",
+ "niveles": {"regional": 1, "bajo_costo": 2, "carga": 2, "completo": 3},
+ "nombres": {"regional": "Regional", "bajo_costo": "Bajo costo", "carga": "Carga", "completo": "Línea completa"},
+ "requisitos": {
+  "regional":   {},
+  "bajo_costo": {"horas": 8,  "vuelos": 6,  "puntualidad_pct": 70, "fpm_max": 450, "estrellas_min": 3.0},
+  "carga":      {"horas": 8,  "vuelos": 6,  "puntualidad_pct": 70, "fpm_max": 500},
+  "completo":   {"horas": 25, "vuelos": 15, "puntualidad_pct": 80, "fpm_max": 350, "estrellas_min": 3.5}
+ },
+ "vuelos_en_la_empresa": 3,
+ "probabilidad_por_dia": 0.6,
+ "vence_dias": 3
+}
