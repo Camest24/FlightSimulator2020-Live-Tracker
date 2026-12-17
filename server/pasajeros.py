@@ -136,10 +136,10 @@ class Pasajeros:
         self._rot = {}
         self._ult_clave = {}         # clave -> t real del último comentario de ese tipo
 
-    def _llenar(self):
+    def _llenar(self, n=None):
         rng = self._rng
         todos = ["%d%s" % (f, l) for f in range(1, FILAS + 1) for l in LETRAS]
-        n = int(len(todos) * rng.uniform(*OCUPACION))
+        n = int(len(todos) * rng.uniform(*OCUPACION)) if n is None else max(0, min(len(todos), n))
         return {a: rng.randint(-CARACTER, CARACTER) for a in sorted(rng.sample(todos, n), key=todos.index)}
 
     def _bautizar(self, idioma):
@@ -250,6 +250,12 @@ class Pasajeros:
         self.sin_pasajeros = ctx.get("estilo") == "carga"
         self.carga = ctx.get("carga") if self.sin_pasajeros else None   # manifiesto del despacho
         self.idioma = ctx.get("idioma") or "es"
+        # Con un plan de SimBrief se sabe cuántos van: se vuelve a llenar la cabina con ese
+        # número, mientras nadie haya dicho nada todavía.
+        pax = ctx.get("pax")
+        if pax is not None and pax != len(self.asientos) and not self.comentarios and not self.sin_pasajeros:
+            self.asientos = self._llenar(int(pax))
+            self.nombres = {}
         if not self.nombres and not self.sin_pasajeros:
             self._bautizar(self.idioma if self.idioma in NOMBRES else "es")
         nuevos = []

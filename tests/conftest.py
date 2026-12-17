@@ -74,6 +74,8 @@ def datos_temporales(tmp_path, monkeypatch):
     monkeypatch.setattr(despacho, "FLOTA_FILE", str(d / "flota.txt"))
     monkeypatch.setattr(cabina, "CONFIG_FILE", str(d / "cabina.json"))
     monkeypatch.setattr(cabina, "AUDIO_DIR", str(d / "audio"))
+    from server import simbrief
+    monkeypatch.setattr(simbrief, "CONFIG_FILE", str(d / "simbrief.json"))
     monkeypatch.setattr(perfiles, "PERFILES_FILE", str(d / "perfiles.json"))
     monkeypatch.setattr(perfiles, "AVATARES_DIR", str(d / "avatares"))
     # Los dilemas (Fase 5) salen al azar: en las pruebas, solo donde se piden (test_dilemas)

@@ -138,6 +138,9 @@ function dspHtmlForm(d) {
     h += '<button class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
   });
   h += '</div>';
+  // SimBrief (Fase 5): trae tu último plan como viaje de un tramo, con la ruta al mapa
+  h += '<div class="dsp-simbrief"><input id="dsp-sb" placeholder="Usuario de SimBrief" autocomplete="off" autocapitalize="off" value="'
+    + dspEsc(d.simbrief_usuario || '') + '"><button class="dsp-btn dsp-sec" data-acc="simbrief">Traer de SimBrief</button></div>';
   const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
   h += '<button class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
     + (activo ? 'Pedir otro viaje (te ' + (quedan === 1 ? 'queda 1 cambio' : 'quedan ' + quedan + ' cambios') + ' hoy)' : 'Asignar vuelo')
@@ -301,6 +304,20 @@ function dspAccion(btn) {
     dspAlcance = btn.dataset.alc;
     try { localStorage.setItem('dsp-alcance', dspAlcance); } catch (e) {}
     document.querySelectorAll('#desp-body [data-acc="alcance"]').forEach(b => b.classList.toggle('on', b === btn));
+  } else if (acc === 'simbrief') {
+    const sel = document.getElementById('dsp-aero');
+    const usuario = (document.getElementById('dsp-sb').value || '').trim();
+    dspPedir('/api/simbrief', { usuario, aerolinea: sel ? sel.value : null }, btn).then(d => {
+      if (!d || !d.ok || !d.simbrief) return;
+      const s = d.simbrief;
+      // La ruta del plan al mapa, como "Generar ruta" (flightplan.js); el crucero del plan
+      // es la base del T/C y el T/D
+      if (typeof aplicarRuta === 'function') {
+        aplicarRuta(s.destino, s.lat, s.lon, s.waypoints);
+        if (s.crucero_ft) cruceroPlan = s.crucero_ft;
+      }
+      aeroAviso('SimBrief', 'Plan a ' + s.destino + ' cargado' + (s.waypoints.length ? ' con ' + s.waypoints.length + ' puntos' : ''));
+    });
   } else if (acc === 'asignar') {
     const sel = document.getElementById('dsp-aero');
     dspAerolinea = sel ? sel.value : null;
