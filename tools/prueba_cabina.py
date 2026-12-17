@@ -7,8 +7,8 @@ Abre la app normal en el puerto 5001, pero en vez de MSFS le pone un SimConnect 
 real: telemetry_loop, el toque de pista, el archivado del vuelo, el despacho, los
 anuncios, el crucero vivo y los pasajeros.
 
-En la página del mapa aparece un panel "🧪 Prueba" con botones: volar el tramo del
-despacho completo solo (eligiendo cómo aterrizar), ir paso a paso (rodar, despegar,
+En el botón del modo aerolínea (esquina de arriba a la derecha) aparece la pestaña
+"🧪 Prueba" con botones: volar el tramo del despacho completo solo (eligiendo cómo aterrizar), ir paso a paso (rodar, despegar,
 descender, aterrizar...), cambiar el sim rate y meter eventos (turbulencia, curva
 fuerte, rodaje rápido, 300 kt bajo 10.000 ft, pausa).
 
@@ -415,12 +415,7 @@ class AvionPrueba:
 PANEL_JS = r"""
 (function(){
   const css = `
-  #prb{position:absolute;left:12px;top:150px;z-index:1800;width:292px;max-height:calc(100vh - 330px);overflow-y:auto;
-    border-radius:16px;padding:10px 12px;color:var(--text);font-size:12.5px;background:rgba(10,14,22,.72);
-    -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.16)}
-  #prb.min{width:auto;max-height:none}
-  #prb.min .prb-cuerpo{display:none}
-  #prb h4{margin:0;display:flex;justify-content:space-between;align-items:center;font:600 14px 'Archivo',sans-serif;cursor:pointer}
+  #prb{color:var(--text);font-size:12.5px}
   #prb .prb-est{font:500 12px var(--mono);color:#7dd3fc;margin:8px 0 6px;line-height:1.45}
   #prb .prb-t{font-size:11px;color:var(--text-dim);margin:9px 0 4px}
   #prb .prb-g{display:flex;flex-wrap:wrap;gap:5px}
@@ -430,9 +425,16 @@ PANEL_JS = r"""
   #prb button.prb-go{background:var(--amber);color:#1a1204;width:100%;height:40px;font-size:13.5px}
   #prb .prb-msg{color:#fca5a5;margin-top:6px;min-height:0}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-  const d = document.createElement('div'); d.id = 'prb'; d.className = 'glass';
+  // Pestaña "Prueba" dentro del panel del modo aerolínea (botón de la esquina): nada suelto
+  // sobre el mapa.
+  const tabs = document.getElementById('aero-tabs'), panel = document.getElementById('aero-modal');
+  if (!tabs || !panel) return;
+  const tab = document.createElement('button');
+  tab.className = 'hist-tab'; tab.dataset.acc = 'pestana'; tab.dataset.p = 'prueba'; tab.textContent = '🧪 Prueba';
+  tabs.appendChild(tab);
+  const d = document.createElement('div'); d.id = 'aero-p-prueba'; d.className = 'aero-panel hidden';
   const B = (acc, txt, val) => '<button data-a="'+acc+'"'+(val!=null?' data-v="'+val+'"':'')+'>'+txt+'</button>';
-  d.innerHTML = '<h4><span>🧪 Prueba</span><span id="prb-x">—</span></h4><div class="prb-cuerpo">'
+  d.innerHTML = '<div id="prb">'
     + '<div class="prb-est" id="prb-est">…</div>'
     + '<div class="prb-t">Cómo aterrizar</div><div class="prb-g" id="prb-toques">'
     + B('toque','Suave','suave')+B('toque','Firme','firme')+B('toque','Duro','duro')+B('toque','Rebote','rebote')+B('toque','Al aire','motor_y_al_aire')+'</div>'
@@ -446,9 +448,8 @@ PANEL_JS = r"""
     + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+'</div>'
     + '<div class="prb-t">Hora del sim</div><div class="prb-g">'+B('hora','−1 h',-1)+B('hora','+1 h',1)+'</div>'
     + '<div class="prb-msg" id="prb-msg"></div></div>';
-  document.body.appendChild(d);
-  d.querySelector('.prb-go, [data-a=auto]').classList.add('prb-go');
-  d.querySelector('h4').onclick = () => { d.classList.toggle('min'); document.getElementById('prb-x').textContent = d.classList.contains('min') ? '+' : '—'; };
+  panel.querySelector('.aero-card').appendChild(d);
+  d.querySelector('[data-a=auto]').classList.add('prb-go');
   const msg = t => { document.getElementById('prb-msg').textContent = t || ''; };
   d.addEventListener('click', e => {
     const b = e.target.closest('button[data-a]'); if (!b) return;

@@ -1,10 +1,12 @@
 // ---- Pasajeros: humor, puntaje y reseña (Etapa E del plan de cabina) ----
 // El servidor (server/pasajeros.py, vía server/cabina.py) lleva el humor y el puntaje;
-// acá se muestran: puntito de color en el botón de la barra, panel #pax-modal y los
-// comentarios como aviso corto (showToast). Pide /api/cabina cada 2,5 s con desde= muy
-// alto para no traer los anuncios (esos los pide cabina.js).
+// acá se muestran: puntito de color en el botón del modo aerolínea (#aero-btn), pestaña
+// Pasajeros de su panel (#pax-body) y los comentarios en el globito de la esquina
+// (aeroAviso de despacho.js; nada de showToast: el modo no se mezcla con el mapa). Pide
+// /api/cabina cada 2,5 s con desde= muy alto para no traer los anuncios (esos los pide
+// cabina.js).
 //
-// Va último (usa showToast de flightplan.js y calificarAterrizaje de tools-ui.js).
+// Va último (usa aeroAviso/aeroAbierto/dspPestana de despacho.js y calificarAterrizaje de tools-ui.js).
 // paxHtml/paxColor/paxEstrellas son puras para las pruebas (tests_js/pasajeros.test.js).
 
 let paxDatos = null;           // último resumen de pasajeros
@@ -72,8 +74,7 @@ function paxHtml(p) {
 // ---- DOM ----
 function paxPintar() {
   const body = document.getElementById('pax-body');
-  const modal = document.getElementById('pax-modal');
-  if (body && modal && !modal.classList.contains('hidden')) body.innerHTML = paxHtml(paxDatos);
+  if (body && aeroAbierto() && dspPestana === 'pasajeros') body.innerHTML = paxHtml(paxDatos);
   const punto = document.getElementById('pax-punto');
   if (punto && paxDatos) {
     punto.style.background = paxDatos.sin_pasajeros ? 'transparent' : paxColor(paxDatos.humor);
@@ -91,13 +92,13 @@ function paxPedir() {
     } else {
       if (p.ultimo_comentario < paxUltimoCom) { p.todos = p.comentarios; }   // reinició el server
       else p.todos = previos.concat(p.comentarios).slice(-20);
-      p.comentarios.forEach(c => showToast('💬 «' + c.texto + '»'));
+      p.comentarios.forEach(c => aeroAviso('Pasajeros', '«' + c.texto + '»', 6000));
     }
     paxUltimoCom = p.ultimo_comentario;
     if (p.resena) {
       const clave = p.resena.puntaje + '/' + p.resena.humor + '/' + p.resena.estrellas;
       if (paxResenaVista !== null && paxResenaVista !== clave) {
-        showToast('Reseña del vuelo: ' + paxEstrellas(p.resena.estrellas) + ' · ' + p.resena.nota);
+        aeroAviso('Reseña del vuelo', paxEstrellas(p.resena.estrellas) + ' · ' + p.resena.nota, 10000);
       }
       paxResenaVista = clave;
     } else if (paxResenaVista === null) {
@@ -116,14 +117,10 @@ function paxModo(modo) {
 }
 
 (function paxEnganchar() {
-  const b = document.getElementById('btn-pasajeros');
-  const modal = document.getElementById('pax-modal');
-  if (!b || !modal) return;
-  const cerrar = () => modal.classList.add('hidden');
-  b.onclick = () => { modal.classList.remove('hidden'); paxPintar(); paxPedir(); };
-  document.getElementById('pax-close').onclick = cerrar;
-  modal.addEventListener('click', e => {
-    if (e.target.id === 'pax-modal') { cerrar(); return; }
+  const body = document.getElementById('pax-body');
+  if (!body) return;
+  document.addEventListener('aero-pestana', e => { if (e.detail === 'pasajeros') { paxPintar(); paxPedir(); } });
+  body.addEventListener('click', e => {
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
   });

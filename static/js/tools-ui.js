@@ -42,7 +42,7 @@
   if(btnCapas) btnCapas.addEventListener('click',()=>abrir(false));
   // En captura: el botón de luces corta la propagación del click
   menu.addEventListener('click',e=>{ const b=e.target.closest('.aj-btn');
-    if(b && !b.disabled && !['btn-autocentro','btn-zoomauto','btn-noche','btn-anuncios','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);
+    if(b && !b.disabled && !['btn-autocentro','btn-zoomauto','btn-noche','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);
   document.addEventListener('pointerdown',e=>{
     if(!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) abrir(false);
   }, true);
@@ -598,11 +598,6 @@ function mostrarResumen(f, titulo){
     const c=calificarAterrizaje(f.landing_fpm);
     html+='<div class="rs-aterrizaje"><span>Aterrizaje</span><b style="color:'+c.color+'">'+nf(f.landing_fpm)
       +' ft/min</b><small>'+c.txt+'</small></div>';
-  }
-  if(f.cabina){   // pasajeros (Etapa E): estrellas, nota y puntaje
-    html+='<div class="rs-pax"><span>Pasajeros</span><b style="color:var(--amber)">'+'★★★★★'.slice(0,f.cabina.estrellas)
-      +'☆☆☆☆☆'.slice(0,5-f.cabina.estrellas)+' · '+f.cabina.nota+'</b><small>'+f.cabina.puntaje+' puntos'
-      +(f.cabina.texto?' · '+f.cabina.texto:'')+'</small></div>';
   }
   document.getElementById('rs-body').innerHTML=html+'</div>';
   document.getElementById('rs-titulo').textContent=titulo||'Vuelo terminado';

@@ -3,19 +3,21 @@
 // por la red de esa aerolínea, con un avión de tu flota. Acá solo se muestra y se piden
 // cosas (/api/despacho*). El avión y la librea los cargas tú en MSFS: la app te dice cuál.
 //
-// Va último en index.html: usa genRoute() (flightplan.js), cur (telemetry.js) y
-// showToast() (flightplan.js). Las funciones dsp* que arman el HTML son puras (no tocan
+// TODO el modo aerolínea vive en un solo botón en la esquina (#aero-btn) y su panel
+// (#aero-modal), aparte de la interfaz de siempre: el usuario no quiere que se mezcle con
+// la barra, el engranaje ni los avisos del mapa. Este archivo maneja ese panel y sus
+// pestañas (Viaje, Pasajeros, Anuncios, Hoja de servicio, y Prueba si la agrega
+// tools/prueba_cabina.py); pasajeros.js y cabina.js pintan en la suya. Los avisos del modo
+// van al globito #aero-aviso pegado al botón (aeroAviso), nunca a showToast.
+//
+// Va antes de cabina.js y pasajeros.js: usa genRoute() (flightplan.js) y cur (telemetry.js). Las funciones dsp* que arman el HTML son puras (no tocan
 // el DOM), así se prueban en Node (tests_js/despacho.test.js).
 
 let dspDatos = null;          // última respuesta de /api/despacho
 let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
-// "Escuchar": cada toque prueba el anuncio siguiente (cabina.js), para oírlos sin volar
-const DSP_OIR = ['embarque', 'seguridad', 'cinturones', 'crucero', 'servicio', 'capitan_vuelo', 'turbulencia',
-  'turbulencia_fin', 'frontera', 'descenso', 'aproximacion', 'rodaje_llegada', 'llegada'];
-let dspOirIdx = 0;
-let dspPestana = 'viaje';     // 'viaje' | 'hoja' (hoja de servicio, Etapa D)
+let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
 
 try {
@@ -89,7 +91,7 @@ function dspHtmlViaje(est) {
       + '<button class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
       + '<button class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
       + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
-      + '<button class="dsp-btn dsp-sec dsp-oir" data-acc="oir" title="Probar los anuncios de cabina de esta aerolínea">🔊 Escuchar</button></div>'
+      + '<button class="dsp-btn dsp-sec dsp-oir" data-acc="oir" title="Ir a la pestaña Anuncios para escucharlos">🔊 Escuchar</button></div>'
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
       + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
   }
@@ -219,30 +221,64 @@ function dspPedir(url, cuerpo, btn) {
     : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
   return op.then(r => r.json()).then(d => {
     dspCancelarArmado = false;
-    if (d.ok) { dspDatos = d; dspPintar(); }
+    if (d.ok) {
+      dspDatos = d; dspPintar();
+      // El botón de la esquina en ámbar mientras hay un viaje asignado
+      const ab = document.getElementById('aero-btn');
+      if (ab) ab.classList.toggle('on', !!(d.estado && d.estado.viaje));
+    }
     else dspPintar(d.motivo || 'No se pudo');
     return d;
   }).catch(() => dspPintar('Sin conexión con la app'));
 }
 
+// Globito del modo pegado al botón de la esquina. ms = 0: queda hasta que lo saquen
+// (aeroAviso(null)), como el subtítulo mientras suena un anuncio.
+let aeroAvisoTimer = null;
+let aeroAvisoFijo = false;
+function aeroAviso(titulo, texto, ms) {
+  const el = document.getElementById('aero-aviso');
+  if (!el) return;
+  clearTimeout(aeroAvisoTimer);
+  if (titulo === null) { aeroAvisoFijo = false; el.classList.add('hidden'); return; }
+  if (aeroAvisoFijo && ms !== 0) return;          // no pisar el subtítulo que está sonando
+  aeroAvisoFijo = ms === 0;
+  el.innerHTML = (titulo ? '<small>' + dspEsc(titulo) + '</small>' : '') + dspEsc(texto);
+  el.classList.remove('hidden');
+  if (ms !== 0) aeroAvisoTimer = setTimeout(() => el.classList.add('hidden'), ms || 5000);
+}
+
+// Qué cuerpo muestra cada pestaña (las de afuera usan #aero-p-<nombre>)
+const AERO_CUERPOS = { viaje: 'desp-body', hoja: 'desp-body', pasajeros: 'pax-body', anuncios: 'cab-body' };
+function aeroPestana(p) {
+  dspPestana = p;
+  const visible = AERO_CUERPOS[p] || ('aero-p-' + p);
+  document.querySelectorAll('#aero-tabs .hist-tab').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  document.querySelectorAll('#aero-modal .aero-panel').forEach(el => el.classList.toggle('hidden', el.id !== visible));
+  if (p === 'viaje' || p === 'hoja') dspPintar();
+  if (p === 'hoja') dspPedirHoja();
+  document.dispatchEvent(new CustomEvent('aero-pestana', { detail: p }));
+}
+function aeroAbierto() {
+  const m = document.getElementById('aero-modal');
+  return !!m && !m.classList.contains('hidden');
+}
+
 function abrirDespacho() {
-  document.getElementById('desp-modal').classList.remove('hidden');
-  dspPintar();
+  document.getElementById('aero-modal').classList.remove('hidden');
+  if (!document.querySelector('#aero-tabs .hist-tab[data-p="' + dspPestana + '"]')) dspPestana = 'viaje';
+  aeroPestana(dspPestana);
   dspPedir('/api/despacho');
-  if (dspPestana === 'hoja') dspPedirHoja();
 }
 function cerrarDespacho() {
   dspCancelarArmado = false;
-  document.getElementById('desp-modal').classList.add('hidden');
+  document.getElementById('aero-modal').classList.add('hidden');
 }
 
 function dspAccion(btn) {
   const acc = btn.dataset.acc;
   if (acc === 'pestana') {
-    dspPestana = btn.dataset.p;
-    document.querySelectorAll('#desp-modal .hist-tab').forEach(b => b.classList.toggle('on', b === btn));
-    dspPintar();
-    if (dspPestana === 'hoja') dspPedirHoja();
+    aeroPestana(btn.dataset.p);
   } else if (acc === 'min') {
     dspMinutos = btn.dataset.min;
     try { localStorage.setItem('dsp-minutos', dspMinutos); } catch (e) {}
@@ -258,10 +294,10 @@ function dspAccion(btn) {
     dspPedir('/api/despacho/cancelar', {}, btn);
   } else if (acc === 'flota') {
     dspPedir('/api/despacho/flota', {}, btn).then(d => {
-      if (d && d.ok && d.generada) showToast('Flota armada: ' + d.generada + ' libreas de ' + d.flota.aerolineas.length + ' aerolíneas');
+      if (d && d.ok && d.generada) aeroAviso('Flota', 'Armada: ' + d.generada + ' libreas de ' + d.flota.aerolineas.length + ' aerolíneas');
     });
   } else if (acc === 'oir') {
-    if (typeof cabProbar === 'function') cabProbar(DSP_OIR[dspOirIdx++ % DSP_OIR.length]);
+    aeroPestana('anuncios');     // ahí se eligen uno por uno y se prenden
   } else if (acc === 'ruta') {
     const est = dspDatos && dspDatos.estado;
     const t = est && est.viaje && est.viaje.tramos[est.tramo];
@@ -274,13 +310,14 @@ function dspAccion(btn) {
 }
 
 (function dspEnganchar() {
-  const btn = document.getElementById('btn-despacho');
+  const btn = document.getElementById('aero-btn');
   if (btn) btn.onclick = abrirDespacho;
-  const cerrar = document.getElementById('desp-close');
+  const cerrar = document.getElementById('aero-close');
   if (cerrar) cerrar.onclick = cerrarDespacho;
-  const modal = document.getElementById('desp-modal');
+  if (btn) dspPedir('/api/despacho');   // para el color del botón al cargar
+  const modal = document.getElementById('aero-modal');
   if (modal) modal.addEventListener('click', e => {
-    if (e.target.id === 'desp-modal') { cerrarDespacho(); return; }
+    if (e.target.id === 'aero-modal') { cerrarDespacho(); return; }
     const b = e.target.closest && e.target.closest('[data-acc]');
     if (b) dspAccion(b);
   });

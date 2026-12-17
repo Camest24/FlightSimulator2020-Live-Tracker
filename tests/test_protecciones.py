@@ -86,3 +86,38 @@ def test_cada_fetch_del_frontend_apunta_a_una_ruta_que_existe():
 
     faltan = sorted(p for p in pedidas if not _existe(p))
     assert faltan == [], "el frontend pide rutas que el servidor no tiene: %s" % faltan
+
+
+# ---------------------------------------------------------------------------
+# Modo aerolínea encerrado en su botón
+# ---------------------------------------------------------------------------
+# El usuario lo pidió así (2026-12-17): TODO el modo aerolínea vive en el botón de la
+# esquina (#aero-btn) y su panel, sin mezclarse con la barra, el engranaje, el resumen del
+# vuelo ni los avisos del mapa (showToast).
+
+def _bloque(html, id_):
+    i = html.index('id="' + id_ + '"')
+    ini = html.rfind("<div", 0, i)
+    prof, j = 0, ini
+    for m in re.finditer(r"<(/?)div\b", html[ini:]):
+        prof += -1 if m.group(1) else 1
+        if prof == 0:
+            j = ini + m.end()
+            break
+    return html[ini:j]
+
+
+def test_el_modo_aerolinea_vive_en_un_solo_boton():
+    html = _leer("templates/index.html")
+    assert html.count('id="aero-btn"') == 1
+    for id_ in ("toolbar", "ajustes"):
+        bloque = _bloque(html, id_)
+        for marca in ("aero-", "despacho", "pasajeros", "anuncios", "btn-cab", "pax-"):
+            assert marca not in bloque, (id_, marca)
+
+
+def test_los_scripts_del_modo_no_usan_los_avisos_del_mapa():
+    for js in ("despacho.js", "cabina.js", "pasajeros.js"):
+        codigo = re.sub(r"//[^\n]*", "", _leer("static/js/" + js))
+        assert "showToast(" not in codigo, js
+    assert "f.cabina" not in _leer("static/js/tools-ui.js")      # el resumen del vuelo, como antes

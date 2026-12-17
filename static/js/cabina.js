@@ -3,11 +3,13 @@
 // piden a /api/cabina y se dicen con la voz del navegador, con campanita antes.
 //
 // iPad (Safari): el sonido y la voz solo arrancan después de un toque del usuario. Por eso
-// el interruptor "Anuncios" del engranaje los desbloquea al tocarlo, y si quedó prendido
+// el interruptor de la pestaña Anuncios del modo aerolínea (botón de la esquina) los
+// desbloquea al tocarlo, y si quedó prendido
 // de antes, se desbloquean con el primer toque en cualquier parte de la pantalla.
 // Voces probadas en la Fase 0: Paulina (es-MX) y Mónica (es-ES).
 //
-// Va después de despacho.js (usa showToast de flightplan.js). cabTexto/cabVoz/cabCola son
+// Va después de despacho.js (usa su aeroAviso: el subtítulo va al globito de la esquina,
+// no al mapa). cabTexto/cabVoz/cabCola son
 // puras para probarlas en Node (tests_js/cabina.test.js).
 
 let cabPrendido = (() => { try { return localStorage.getItem('cabina.anuncios') === '1'; } catch (e) { return false; } })();
@@ -81,11 +83,8 @@ function cabDecir(texto, lang, quien, fin) {
 }
 
 function cabSubtitulo(a) {
-  const chip = document.getElementById('cab-sub');
-  if (!chip) return;
-  if (!a) { chip.classList.add('hidden'); return; }
-  document.getElementById('cab-sub-txt').textContent = cabTexto(a);
-  chip.classList.remove('hidden');
+  if (!a) { aeroAviso(null); return; }
+  aeroAviso(a.quien === 'capitan' ? 'Capitán' : 'Tripulación', a.texto, 0);
 }
 
 function cabSiguiente() {
@@ -150,12 +149,12 @@ function cabDesbloquear(aviso) {
   cabDesbloqueado = true;
 }
 
-// Para el botón "Escuchar" del despacho: el servidor arma el anuncio y llega por la cola
+// Para los botones de la pestaña Anuncios: el servidor arma el anuncio y llega por la cola
 function cabProbar(clave) {
-  if (!cabPrendido) { showToast('Prende "Anuncios" en el engranaje'); return; }
+  if (!cabPrendido) { aeroAviso('Anuncios', 'Primero prende el interruptor de arriba'); return; }
   fetch('/api/cabina/probar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clave }) }).then(r => r.json()).then(d => {
-    if (!d.ok) showToast(d.motivo || 'No se pudo');
+    if (!d.ok) aeroAviso('Anuncios', d.motivo || 'No se pudo');
     else cabPedir();
   }).catch(() => {});
 }
@@ -173,12 +172,17 @@ function cabProbar(clave) {
         cabArrancar();
       } else {
         cabParar();
-        showToast('Anuncios apagados');
+        aeroAviso('Anuncios', 'Apagados', 2500);
       }
     });
   }
-  const sub = document.getElementById('cab-sub');
-  if (sub) sub.addEventListener('click', cabCallar);   // tocar el subtítulo lo corta
+  const sub = document.getElementById('aero-aviso');
+  if (sub) sub.addEventListener('click', () => { if (cabHablando) cabCallar(); else aeroAviso(null); });   // tocar el globito lo corta
+  const oir = document.querySelector('#cab-body .cab-oir');
+  if (oir) oir.addEventListener('click', e => {
+    const x = e.target.closest && e.target.closest('[data-oir]');
+    if (x) cabProbar(x.dataset.oir);
+  });
   if (cabPrendido) {
     cabArrancar();
     // Quedó prendido de antes: el primer toque en la pantalla desbloquea el sonido
