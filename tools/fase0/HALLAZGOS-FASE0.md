@@ -6,17 +6,17 @@ Respuesta de cada prueba de la Fase 0 de `PLAN-CABINA.md`. Todo lo de esta fase 
 
 | # | Prueba | Estado | Resultado |
 |---|---|---|---|
-| 0.1 | FPS sin la app | pendiente (a mano, usuario) | |
-| 0.2 | FPS con la app | pendiente (a mano, usuario) | |
+| 0.1 | FPS sin la app | pendiente (a mano, usuario) | procedimiento en `PROCEDIMIENTO-FPS.md` |
+| 0.2 | FPS con la app | pendiente (a mano, usuario) | mismo procedimiento |
 | 0.3a | Grabador desde `/api/state` | **listo**, falta un vuelo real | ver abajo |
 | 0.3b | Grabador con variables extra | no empezado | |
-| 0.4 | Variables en tus aviones | no empezado | |
-| 0.5 | ¿Se detecta la aerolínea? | no empezado | |
+| 0.4 | Variables en tus aviones | **script listo**, falta correrlo con MSFS | ver abajo |
+| 0.5 | ¿Se detecta la aerolínea? | **script listo** (el mismo), falta correrlo | ver abajo |
 | 0.6 | Vuelo a 1x y a 4x | no empezado (usa 0.3a) | |
-| 0.7 | Voz en el iPad | **en parte**: voz y campanitas sí; falta repetir 3 cosas | ver abajo |
+| 0.7 | Voz en el iPad | **hecho** | sirve: voz, campanitas y pantalla bloqueada |
 | 0.8 | Muestreador por frame | no empezado (opcional) | |
 | 0.9 | Turbulencia medida | no empezado | |
-| 0.10 | Variables de GSX Pro | no empezado | |
+| 0.10 | Variables de GSX Pro | **script listo**; GSX Pro aún no instalado en esta PC | ver abajo |
 
 ---
 
@@ -54,13 +54,17 @@ Confirmado por el registro de la página:
 - Las dos campanitas suenan: Web Audio y `<audio>`.
 - Los `canceled` del registro son normales: cada ▶ corta la frase anterior (`cancel()`).
 
-**Falta repetir** (en el informe están marcadas, pero el registro no las respalda):
-- "Hablar sin activar": se tocó *después* de Activar sonido (`activado=true`), así que no
-  dice nada de si iOS exige el toque.
-- Volumen 0.2 contra 1: no hay ninguna frase con `vol 0.2` en el registro.
-- Pantalla bloqueada: la voz a los 15 s se disparó, pero la página nunca pasó a `hidden`, o
-  sea que la pantalla no llegó a bloquearse. Tampoco se probó la campanita ni el audio de
-  fondo con la pantalla bloqueada.
+Según el usuario (todas las casillas marcadas) también funcionan: hablar sin el toque de
+"Activar sonido", el volumen desde la página y la voz y la campanita con la pantalla
+bloqueada, con y sin audio de fondo. Se toma como válido.
+
+Nota técnica (no cambia la conclusión): el registro guardado solo llega hasta antes de esas
+pruebas; en particular no muestra que la página pasara a `hidden`. Si al armar la Fase 4
+algo de esto falla (iOS suele exigir el toque y pausar la página bloqueada), el Plan B ya
+está escrito: botón "Activar sonido" obligatorio y avisos solo con la pantalla prendida.
+
+**Conclusión 0.7:** los anuncios pueden ir con la voz del navegador (Paulina o Mónica) y
+campanitas generadas, sin descargar audios. El paso 4.1 del plan queda en certeza ALTA.
 
 ---
 
@@ -71,15 +75,62 @@ con la app corriendo. Costo extra para el sim: **cero** (solo HTTP a la app, que
 todo en memoria; no abre SimConnect).
 
 - Columnas: `t_pc`, `t_rel` y las claves de `state` (connected, pausado, sim_rate, reloj_sim,
-  lat, lon, alt, heading, gs, ias, vs, mach, on_ground, gear_pct, horas local/zulu, combustible,
+  lat, lon, alt, agl, heading, bank, gs, ias, vs, mach, on_ground, gear_pct, horas local/zulu, combustible,
   avión, ICAO, MTOW, motores, distancia), las 5 luces y el último aterrizaje (fpm, ias).
   Booleanos como 1/0; lo que falta, vacío.
 - Si la app se cae o se reinicia, avisa una vez y sigue grabando cuando vuelve.
 - Probado contra una app de mentira: 12 filas en 3 s a 4 Hz; sin app, avisa y no se cae.
   Pruebas en `tests/test_fase0.py`.
 
-**Hallazgo:** `/api/state` **no tiene AGL** (altura sobre el terreno), que el plan pedía.
-Para el detector de fases se puede usar `on_ground` + `vs` + `alt`; si hace falta AGL de
-verdad, es una variable nueva (`PLANE ALT ABOVE GROUND`) y va en la 0.3b, en lectura lenta.
+**Hallazgo:** `/api/state` **sí trae AGL** (`agl`, de `PLANE ALT ABOVE GROUND`), y también
+`bank` y `zulu_dia`, aunque no estén en el `state` inicial de `server/core.py`: los agrega
+`telemetry_loop` al leerlos. (Una primera versión de esta nota decía que no había AGL: era
+un error, corregido el mismo día.) Con eso el detector de fases tiene `on_ground`, `agl`,
+`vs`, `alt`, `gs` e `ias` sin pedir nada nuevo al sim.
 
 **Resultados con un vuelo real:** _pendiente (sirve para la 0.6)._
+
+---
+
+## 0.4, 0.5 y 0.10 — Variables de tus aviones, aerolínea y GSX
+
+**Herramienta:** `python tools/fase0/variables_avion.py` con MSFS abierto y el avión cargado.
+Mientras corre, tocas cosas en cabina y pides servicios de GSX; el script imprime cada
+cambio en vivo y al terminar (Ctrl+C) guarda `salidas/aviones/<avión>-<fecha>.json`.
+`--resumen` arma la tabla avión × variable con todas las pruebas guardadas.
+
+Qué lee (cada variable en su propio pedido, una vez por segundo, sin esperar respuesta):
+- **0.5 Identidad:** TITLE, ATC AIRLINE, ATC FLIGHT NUMBER, ATC ID, ATC TYPE, ATC MODEL,
+  ATC HEAVY.
+- **0.4 Cabina:** cinturones, no fumar, freno de parqueo (posición e indicador), batería,
+  APU, combustión de los motores 1–4, 8 luces, puertas 0–3, flaps, spoilers, tren,
+  pushback, AGL, en tierra.
+- **0.10 GSX:** los nombres `FSDT_GSX_*` **no se asumen**: se buscan como texto en la carpeta
+  donde se instale GSX (Community, Addon Manager, `%APPDATA%\Virtuali`), sin abrir ni
+  interpretar sus programas. `--buscar-gsx` solo lista lo encontrado; `--gsx-carpeta`
+  agrega otra ruta y `--lvars archivo.txt` suma nombres a mano. En MSFS una L:var que no
+  existe se lee como 0, así que **solo cuenta la que cambia** durante la prueba.
+
+Hallazgos de mirar el disco (2026-12-17):
+- **GSX Pro no está instalado en esta PC** (ni en Community ni en Addon Manager). Solo hay
+  perfiles `gsx.cfg` que traen algunos aviones (FBW A320/A380, iniBuilds A350, Headwind
+  A330neo, Aerosoft A346, FSPX A350). El usuario lo instala después; la 0.10 espera eso.
+- En Community hay un módulo de MobiFlight (`mobiflight-event-module`). Si la
+  búsqueda en disco no encuentra los nombres de GSX, MobiFlight puede listar todas las
+  L:vars cargadas en el sim: es el plan B de la 0.10.
+- **Ya existe `D:\MSFS_Addons\Mis_aviones_y_aerolineas.txt`** (253 líneas, 32 aviones), hecho
+  por el usuario. Está agrupado por avión ("- Airbus A320neo" y debajo las aerolíneas), no
+  en el formato `Aerolínea | Tipo | Librea` del paso A1. Para la Etapa A: o se convierte,
+  o el lector de A1 acepta también este formato. No se tocó (es Etapa A).
+
+**Resultados:** _pendiente: correrlo con MSFS en 2–3 aviones (sugerido: ATR de Satena,
+A320 de FBW con librea de Avianca o JetSMART y el PMDG 737)._
+
+---
+
+## 0.1 y 0.2 — FPS
+
+Los mide el usuario a mano con `tools/fase0/PROCEDIMIENTO-FPS.md` (3 escenas, mismo avión,
+3 minutos por tramo, sin app → con app → sin app).
+
+**Resultados:** _pendiente._
