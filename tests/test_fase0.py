@@ -1,0 +1,111 @@
+"""Pruebas de las herramientas de la Fase 0 del plan de cabina (tools/fase0/).
+
+No tocan la app ni el simulador: el grabador se prueba con un `obtener` falso y un reloj
+de mentira, y el servidor de voz solo por sus funciones (los sonidos que genera).
+"""
+
+import importlib.util
+import io
+import os
+import urllib.error
+import wave
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _cargar(nombre):
+    # tools/fase0 no es un paquete (son scripts sueltos): se cargan por ruta.
+    ruta = os.path.join(RAIZ, "tools", "fase0", nombre + ".py")
+    spec = importlib.util.spec_from_file_location("fase0_" + nombre, ruta)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+grabador = _cargar("grabador")
+voz = _cargar("voz_ipad")
+
+
+# ----------------------------------------------------------------------------
+# Grabador (0.3a)
+# ----------------------------------------------------------------------------
+
+ESTADO = {
+    "connected": True, "pausado": False, "sim_rate": 1.0, "lat": 6.16, "lon": -75.42,
+    "alt": 7000.5, "gs": 0.0, "vs": -12.0, "on_ground": True,
+    "lights": {"landing": True, "beacon": False},
+    "aterrizaje": {"fpm": -143, "ias": 132, "t": 1},
+    "route": "no debería aparecer",
+}
+
+
+def test_fila_mapea_claves_y_booleanos():
+    f = grabador.fila_desde_estado(ESTADO, 110.0, 100.0)
+    assert f["t_rel"] == 10.0
+    assert f["on_ground"] == 1 and f["pausado"] == 0 and f["connected"] == 1
+    assert f["alt"] == 7000.5 and f["vs"] == -12.0
+    assert f["luz_landing"] == 1 and f["luz_beacon"] == 0 and f["luz_taxi"] == ""
+    assert f["aterrizaje_fpm"] == -143
+    assert set(f) == set(grabador.COLUMNAS)
+
+
+def test_fila_con_estado_vacio_no_falla():
+    # Menú del sim / pantalla de carga: casi todo en None.
+    f = grabador.fila_desde_estado({"lights": None, "aterrizaje": None}, 1.0, 1.0)
+    assert f["lat"] == "" and f["luz_nav"] == "" and f["aterrizaje_fpm"] == ""
+
+
+class _Reloj:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def dormir(self, s):
+        self.t += s
+
+
+def test_grabar_frecuencia_y_duracion():
+    r = _Reloj()
+    salida = io.StringIO()
+    n = grabador.grabar(lambda: ESTADO, salida, hz=4, segundos=5, reloj=r, dormir=r.dormir,
+                        avisar=lambda m: None)
+    assert n == 20  # 4 por segundo durante 5 s
+    lineas = salida.getvalue().strip().splitlines()
+    assert lineas[0].split(",") == grabador.COLUMNAS
+    assert len(lineas) == 21
+
+
+def test_grabar_sigue_si_la_app_se_cae():
+    r = _Reloj()
+    llamadas = {"n": 0}
+    avisos = []
+
+    def obtener():
+        llamadas["n"] += 1
+        if 3 <= llamadas["n"] <= 6:
+            raise urllib.error.URLError("conexión rechazada")
+        return ESTADO
+
+    n = grabador.grabar(obtener, io.StringIO(), hz=4, segundos=3, reloj=r, dormir=r.dormir,
+                        avisar=avisos.append)
+    assert n == 12 - 4
+    assert len(avisos) == 2  # "no responde" una sola vez, y "volvió"
+
+
+# ----------------------------------------------------------------------------
+# Servidor de voz (0.7)
+# ----------------------------------------------------------------------------
+
+def test_sonidos_son_wav_validos():
+    for datos in (voz.campanita_wav(), voz.silencio_wav(1)):
+        with wave.open(io.BytesIO(datos)) as w:
+            assert w.getnchannels() == 1 and w.getframerate() == 22050
+            assert w.getnframes() > 0
+
+
+def test_pagina_de_voz_no_usa_la_app():
+    # Es una prueba aparte: no tiene que pedirle nada a la app (puerto 5001).
+    assert "5001" not in voz.PAGINA and "/api/" not in voz.PAGINA
+    assert "Activar sonido" in voz.PAGINA
