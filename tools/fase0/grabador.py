@@ -29,13 +29,14 @@ SALIDAS = os.path.join(AQUI, "salidas")
 # ----------------------------------------------------------------------------
 # Columnas
 # ----------------------------------------------------------------------------
-# Las mismas claves que `state` en server/core.py. AGL NO está: la app no lo lee
-# (queda para la 0.3b, con lecturas lentas). Si una clave falta, la celda va vacía.
+# Las claves que publica /api/state. Ojo: `agl`, `bank` y `zulu_dia` no están en el
+# `state` inicial de server/core.py; las agrega telemetry_loop en app.py al leerlas.
+# Si una clave falta, la celda va vacía.
 CAMPOS_STATE = [
     "connected", "pausado", "sim_rate", "reloj_sim",
-    "lat", "lon", "alt", "heading", "gs", "ias", "vs", "mach",
+    "lat", "lon", "alt", "agl", "heading", "bank", "gs", "ias", "vs", "mach",
     "on_ground", "gear_pct",
-    "local_time", "zulu_time",
+    "local_time", "zulu_time", "zulu_dia",
     "fuel_gal", "fuel_flow_gph",
     "aircraft", "ac_icao", "ac_mtow_lb", "eng_type", "eng_count",
     "distance_nm", "max_alt", "elapsed_min",
