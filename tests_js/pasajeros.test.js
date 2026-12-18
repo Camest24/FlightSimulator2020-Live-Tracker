@@ -321,3 +321,31 @@ test('Fase 4: paxHtmlDesembarque bloquea desembarque sin parking confirmado y pa
   assert.equal(js('paxDatos.tramo_encadenado'), 1);
   js(`globalThis.fetch = globalThis.__origFetchF4;`);
 });
+
+test('Fase 5: badge de alerta con código/causa/acción y cambio de perfil sin mutar ante error de red', async () => {
+  app.ctx.__pAlF5 = {
+    estado_emergencia: 'EMERGENCIA_ACTIVA',
+    ultima_alerta: { codigo: 'MED', causa: 'Emergencia médica en cabina', accion: 'desviar' },
+    desvio: { desvio: true, destino_original: 'SKCL', destino_alterno: 'SKPE', nombre_alterno: 'Pereira' },
+  };
+  const h = js('paxHtmlEmergencia(__pAlF5)');
+  assert.ok(h.includes('[MED]') && h.includes('Emergencia médica en cabina') && h.includes('Evaluar desvío'));
+  assert.ok(h.includes('Desviando a <b>SKPE</b>'));
+
+  // Cambio de perfil falla por red -> no muta paxDatos.perfil_vuelo
+  js(`{
+    paxDatos = { humor: 75, perfil_vuelo: 'carrera' };
+    globalThis.__origFetchF5 = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error('Offline'));
+  }`);
+  const rErr = await app.ctx.paxCambiarPerfilVuelo('casual_hermano');
+  assert.equal(rErr.ok, false);
+  assert.equal(js('paxDatos.perfil_vuelo'), 'carrera');
+
+  // Cambio exitoso sí actualiza paxDatos.perfil_vuelo
+  js(`globalThis.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, perfil_vuelo: 'casual_hermano' }) });`);
+  const rOk = await app.ctx.paxCambiarPerfilVuelo('casual_hermano');
+  assert.equal(rOk.ok, true);
+  assert.equal(js('paxDatos.perfil_vuelo'), 'casual_hermano');
+  js(`globalThis.fetch = globalThis.__origFetchF5;`);
+});

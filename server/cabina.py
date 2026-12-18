@@ -681,6 +681,7 @@ def cargar_modo():
     m = cfg.get("modo", "auto")
     _pasajeros.modo = m if m in pasajeros.NOMBRE_MODO else "auto"
     _pasajeros.tono_humor = pasajeros.normalizar_tono_humor(cfg.get("tono_humor"))
+    _pasajeros.perfil_vuelo = pasajeros.normalizar_perfil_vuelo(cfg.get("perfil_vuelo"))
     manual["aerolinea"] = cfg.get("aerolinea") if cfg.get("aerolinea") in flota.AEROLINEAS else None
     manual["idioma"] = cfg.get("idioma") if cfg.get("idioma") in ("es", "en") else None
     return _pasajeros.modo
@@ -695,6 +696,8 @@ def _guardar_config():
     }
     if _pasajeros.tono_humor != pasajeros.TONO_HUMOR_DEFECTO:
         datos["tono_humor"] = _pasajeros.tono_humor
+    if _pasajeros.perfil_vuelo != pasajeros.PERFIL_VUELO_DEFECTO:
+        datos["perfil_vuelo"] = _pasajeros.perfil_vuelo
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(datos, f)
     os.replace(tmp, CONFIG_FILE)
@@ -715,6 +718,17 @@ def poner_tono_humor(tono):
         return False
     with lock_cabina:
         _pasajeros.tono_humor = t
+    _guardar_config()
+    return True
+
+
+def poner_perfil_vuelo(perfil):
+    """Configura y persiste el perfil de vuelo (carrera | casual_hermano)."""
+    p = str(perfil or "").strip().lower()
+    if p not in pasajeros.PERFILES_VUELO:
+        return False
+    with lock_cabina:
+        _pasajeros.perfil_vuelo = p
     _guardar_config()
     return True
 

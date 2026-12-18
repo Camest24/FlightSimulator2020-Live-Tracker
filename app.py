@@ -1696,6 +1696,16 @@ def api_cabina_tono():
     return jsonify({"ok": True, "tono_humor": tono})
 
 
+@app.route("/api/cabina/perfil_vuelo", methods=["POST"])
+def api_cabina_perfil_vuelo():
+    """Configura y persiste el perfil de vuelo (carrera | casual_hermano)."""
+    d = request.get_json(silent=True) or {}
+    perfil = str(d.get("perfil") or "").strip().lower()
+    if not cabina.poner_perfil_vuelo(perfil):
+        return jsonify({"ok": False, "motivo": "Perfil inválido (usa carrera o casual_hermano)."}), 400
+    return jsonify({"ok": True, "perfil_vuelo": perfil})
+
+
 @app.route("/api/anuncio_voz", methods=["POST"])
 def api_anuncio_voz():
     """Micrófono del capitán (v1 local, v2 opcional IA con modo='ia' y fallback local)."""

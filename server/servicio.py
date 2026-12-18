@@ -70,14 +70,27 @@ def _num_seguro(v):
         return None
 
 
+def _es_vuelo_casual(v):
+    if not isinstance(v, dict):
+        return False
+    cab = v.get("cabina") if isinstance(v.get("cabina"), dict) else {}
+    if cab.get("afecta_reputacion") is False:
+        return True
+    pv = str(cab.get("perfil_vuelo") or v.get("perfil_vuelo") or "").strip().lower()
+    return pv == "casual_hermano"
+
+
 def _calcular_reputacion(vuelos_lista):
-    """Métricas persistentes y reputación (0-100) acumuladas a partir de vuelos cerrados.
-    Compatible con historiales viejos o corruptos sin campos de emergencia/consecuencias."""
-    limpios = [v for v in (vuelos_lista or ()) if isinstance(v, dict)]
+    """Métricas persistentes y reputación (0-100) acumuladas a partir de vuelos cerrados de carrera.
+    Excluye vuelos etiquetados como casual_hermano para no contaminar la reputación seria."""
+    todos_dict = [v for v in (vuelos_lista or ()) if isinstance(v, dict)]
+    limpios = [v for v in todos_dict if not _es_vuelo_casual(v)]
+    n_casual = len(todos_dict) - len(limpios)
     n = len(limpios)
     if n == 0:
         return {
-            "vuelos_totales": 0, "puntualidad_pct": None, "suavidad_media_fpm": None,
+            "vuelos_totales": 0, "vuelos_casual_excluidos": n_casual,
+            "puntualidad_pct": None, "suavidad_media_fpm": None,
             "satisfaccion_media": None, "tasa_sin_emergencias": 100,
             "incidentes_graves": 0, "accidentes": 0, "toques_duros": 0,
             "indice": 70, "rango": "Novata", "bajo_revision": False,
@@ -148,6 +161,7 @@ def _calcular_reputacion(vuelos_lista):
     bajo_rev = (accidentes > 0) or (indice < 35)
     return {
         "vuelos_totales": n,
+        "vuelos_casual_excluidos": n_casual,
         "puntualidad_pct": punt_pct,
         "suavidad_media_fpm": suav_fpm,
         "satisfaccion_media": sat_med,

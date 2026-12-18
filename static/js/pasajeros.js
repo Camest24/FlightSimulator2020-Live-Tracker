@@ -324,7 +324,13 @@ function paxHtmlEmergencia(p) {
     EVACUACION_IMPACTO: '🆘 Impacto / Evacuación',
   }[est] || ('⚠️ ' + (est || 'Emergencia'));
   const sevCls = est === 'EVACUACION_IMPACTO' ? ' crit' : (est === 'EMERGENCIA_ACTIVA' ? ' alerta' : '');
+  const ultAl = p && p.ultima_alerta;
   let h = '<div class="pax-emergencia' + sevCls + '"><small>' + paxEsc(etq) + '</small>';
+  if (ultAl && ultAl.causa) {
+    const accTxt = ultAl.accion === 'desviar' ? 'Evaluar desvío' : 'Manejar en cabina';
+    h += '<div class="pax-alerta-motivo"><b>[' + paxEsc(ultAl.codigo || 'ALT') + ']</b> '
+      + paxEsc(ultAl.causa) + ' · <small>' + paxEsc(accTxt) + '</small></div>';
+  }
   if (desv && desv.destino_alterno) {
     const origTxt = desv.destino_original ? (' (antes ' + paxEsc(desv.destino_original) + ')') : '';
     h += '<div class="pax-desvio-activo">✈️ Desviando a <b>' + paxEsc(desv.destino_alterno)
@@ -415,6 +421,11 @@ function paxHtml(p) {
     h += '<button class="dsp-chip' + (p.modo === v ? ' on' : '') + '" data-pax-modo="' + v + '">' + txt + auto + '</button>';
   });
   h += '</div></div>';
+  const pv = p.perfil_vuelo === 'casual_hermano' ? 'casual_hermano' : 'carrera';
+  h += '<div class="dsp-tiempo pax-perfil-vuelo"><span>Perfil de vuelo</span><div class="seg">'
+    + '<button class="dsp-chip' + (pv === 'carrera' ? ' on' : '') + '" data-pax-perfil="carrera">Carrera</button>'
+    + '<button class="dsp-chip' + (pv === 'casual_hermano' ? ' on' : '') + '" data-pax-perfil="casual_hermano">Casual / Hermano</button>'
+    + '</div></div>';
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
     + '<button class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div></div>';
@@ -528,6 +539,35 @@ function paxModo(modo) {
   }).catch(() => {});
 }
 
+function paxCambiarPerfilVuelo(perfil) {
+  const pv = String(perfil || '').trim().toLowerCase();
+  if (pv !== 'carrera' && pv !== 'casual_hermano') return Promise.resolve({ ok: false, motivo: 'Perfil inválido' });
+  return fetch('/api/cabina/perfil_vuelo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ perfil: pv }),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo cambiar el perfil.' }))
+        : { ok: false, motivo: 'No se pudo cambiar el perfil.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      if (typeof aeroAviso === 'function') aeroAviso('Perfil de vuelo', (d && d.motivo) || 'No se pudo cambiar', 3500);
+      return d || { ok: false };
+    }
+    if (paxDatos) {
+      paxDatos.perfil_vuelo = d.perfil_vuelo || pv;
+      paxPintar();
+    }
+    return d;
+  }).catch(() => {
+    if (typeof aeroAviso === 'function') aeroAviso('Perfil de vuelo', 'Sin conexión; el perfil no cambió.', 3500);
+    return { ok: false, motivo: 'Sin conexión' };
+  });
+}
+
 function paxDesviarAlterno(icao) {
   const cod = String(icao || '').trim().toUpperCase();
   if (!cod) return Promise.resolve({ ok: false, motivo: 'Indica un alterno.' });
@@ -631,6 +671,8 @@ function paxDesviarAlterno(icao) {
     }
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
+    const pvBtn = e.target.closest && e.target.closest('[data-pax-perfil]');
+    if (pvBtn) { paxCambiarPerfilVuelo(pvBtn.dataset.paxPerfil); return; }
     const altBtn = e.target.closest && e.target.closest('[data-pax-desviar]');
     if (altBtn) {
       if (altBtn.disabled) return;

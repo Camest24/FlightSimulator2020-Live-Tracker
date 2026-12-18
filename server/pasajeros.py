@@ -805,6 +805,46 @@ TONO_HUMOR_INFO = {
     },
 }
 
+PERFILES_VUELO = ("carrera", "casual_hermano")
+PERFIL_VUELO_DEFECTO = "carrera"
+PERFIL_VUELO_CFG = {
+    "carrera": {
+        "etiqueta": "Carrera",
+        "fpm_duro": 600.0,
+        "banco_alerta": 45.0,
+        "banco_aviso": 30.0,
+        "escala_charla": 1.0,
+        "afecta_reputacion": True,
+    },
+    "casual_hermano": {
+        "etiqueta": "Casual / Hermano",
+        "fpm_duro": 850.0,
+        "banco_alerta": 60.0,
+        "banco_aviso": 42.0,
+        "escala_charla": 1.35,
+        "afecta_reputacion": False,
+    },
+}
+
+
+def normalizar_perfil_vuelo(perfil):
+    p = str(perfil or "").strip().lower()
+    return p if p in PERFILES_VUELO else PERFIL_VUELO_DEFECTO
+
+
+# Metadatos de alertas con código corto, causa legible, acción recomendada y enfriamiento (s)
+ALERTAS_META = {
+    "toque_duro": {"codigo": "TDU", "causa": "Aterrizaje duro en pista", "severidad_txt": "media", "accion": "manejar_cabina", "cooldown_s": 90.0},
+    "banco_fuerte": {"codigo": "BNK", "causa": "Inclinación lateral excesiva", "severidad_txt": "media", "accion": "manejar_cabina", "cooldown_s": 120.0},
+    "descenso_critico": {"codigo": "GCR", "causa": "Descenso o carga G crítica", "severidad_txt": "alta", "accion": "desviar", "cooldown_s": 120.0},
+    "salida_pista": {"codigo": "SPI", "causa": "Salida de pista tras toque", "severidad_txt": "alta", "accion": "desviar", "cooldown_s": 150.0},
+    "accidente_impacto": {"codigo": "IMP", "causa": "Impacto severo en tierra", "severidad_txt": "critica", "accion": "desviar", "cooldown_s": 0.0},
+    "emergencia_cabina_desmayo": {"codigo": "MED", "causa": "Emergencia médica en cabina", "severidad_txt": "alta", "accion": "desviar", "cooldown_s": 180.0},
+    "emergencia_cabina_pasajero_conflictivo": {"codigo": "CON", "causa": "Pasajero conflictivo a bordo", "severidad_txt": "alta", "accion": "desviar", "cooldown_s": 180.0},
+    "emergencia_cabina_crisis_panico": {"codigo": "PAN", "causa": "Crisis de pánico en cabina", "severidad_txt": "media", "accion": "manejar_cabina", "cooldown_s": 150.0},
+}
+MARGEN_ALERTA_ENTRE_VUELOS_S = 35.0
+
 
 def normalizar_tono_humor(tono):
     t = str(tono or "").strip().lower()
@@ -1345,6 +1385,8 @@ class Pasajeros:
     def __init__(self):
         self.modo = "auto"
         self.tono_humor = TONO_HUMOR_DEFECTO
+        self.perfil_vuelo = PERFIL_VUELO_DEFECTO
+        self._alerta_ult_t = {}      # causa -> t del último disparo (persiste entre vuelos para margen)
         self.reiniciar()
 
     def reiniciar(self, semilla=None):
@@ -1374,7 +1416,8 @@ class Pasajeros:
         self.evento_raro_usado = False
         self.evento_raro = None      # {clave, titulo, mensaje, asiento, nombre, requiere_desvio, ...}
         self.estado_emergencia = "NORMAL"   # NORMAL | PRECAUCION | EMERGENCIA_ACTIVA | EVACUACION_IMPACTO
-        self.incidentes = []         # [{tipo, estado, severidad, t, detalle}]
+        self.incidentes = []         # [{codigo, tipo, causa, estado, severidad, severidad_txt, accion, t, detalle}]
+        self.ultima_alerta = None
         self.consecuencias = None    # {causa, severidad, ocupacion, ilesos, heridos_leves, heridos_graves, fallecidos}
         self.servicio = {
             "estado": "NO_INICIADO", "disponible": False, "motivo": "No disponible en esta fase",
@@ -1454,6 +1497,7 @@ class Pasajeros:
         self._esp_viraje_s = 0.0
         self.estado_emergencia = "NORMAL"
         self.incidentes = []
+        self.ultima_alerta = None
         self.consecuencias = None
         self.servicio = {
             "estado": "NO_INICIADO", "disponible": False, "motivo": "No disponible en esta fase",
@@ -1880,13 +1924,39 @@ class Pasajeros:
         }
 
     def _escalar_emergencia(self, nuevo_estado, causa, t, severidad=0.0, detalle="", emitir=True):
-        """Escala la máquina de estados de emergencia, registra incidente/consecuencias y emite reacción."""
+        """Escala la máquina de estados de emergencia con motivo legible, acción y cooldown por tipo."""
+        meta = ALERTAS_META.get(causa) or {
+            "codigo": "ALT", "causa": str(causa or "Alerta en cabina").replace("_", " ").capitalize(),
+            "severidad_txt": "alta" if nuevo_estado in ("EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO") else "media",
+            "accion": "desviar" if nuevo_estado in ("EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO") else "manejar_cabina",
+            "cooldown_s": 90.0,
+        }
+        cd = float(meta["cooldown_s"])
+        if nuevo_estado != "EVACUACION_IMPACTO" and t is not None and cd > 0:
+            ult = self._alerta_ult_t.get(causa)
+            if ult is not None and (t - ult) < cd:
+                return None
+            # Margen mínimo entre vuelos para evitar alertas encadenadas al arrancar otro tramo
+            if ult is not None and self.t_sim < MARGEN_ALERTA_ENTRE_VUELOS_S and (t - ult) < MARGEN_ALERTA_ENTRE_VUELOS_S:
+                return None
+        if t is not None:
+            self._alerta_ult_t[causa] = t
         if _NIVEL_EMERGENCIA.get(nuevo_estado, 0) > _NIVEL_EMERGENCIA.get(self.estado_emergencia, 0):
             self.estado_emergencia = nuevo_estado
-        self.incidentes.append({
-            "tipo": causa, "estado": self.estado_emergencia,
-            "severidad": round(float(severidad), 2), "t": t, "detalle": detalle,
-        })
+        inc = {
+            "codigo": meta["codigo"],
+            "tipo": causa,
+            "causa": meta["causa"],
+            "estado": self.estado_emergencia,
+            "severidad": round(float(severidad), 2),
+            "severidad_txt": meta["severidad_txt"],
+            "accion": meta["accion"],
+            "cooldown_s": cd,
+            "t": t,
+            "detalle": detalle,
+        }
+        self.incidentes.append(inc)
+        self.ultima_alerta = inc
         if severidad > 0.0 and not self.sin_pasajeros:
             nuevo_cons = self._calcular_consecuencias(causa, severidad)
             if self.consecuencias is None or nuevo_cons["severidad"] >= self.consecuencias["severidad"]:
@@ -2689,8 +2759,9 @@ class Pasajeros:
                 else:
                     clase, p = clase_aterrizaje(fpm, self.categoria)
                     self._puntos("aterrizaje", "Aterrizaje " + clase.replace("_", " ") + " (%d ft/min)" % round(fpm), p)
+                    cfg_pv = PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]
                     self._impulso({"muy_suave": 12, "suave": 6, "firme": -8, "duro": -20, "muy_duro": -35}[clase])
-                    if afpm >= TOQUE_DURO_FPM:
+                    if afpm >= cfg_pv["fpm_duro"]:
                         sev = 0.22 if afpm >= 750 else 0.0
                         ce = self._escalar_emergencia("PRECAUCION", "toque_duro", t,
                                                       severidad=sev, detalle=f"{round(fpm)} fpm")
@@ -2727,13 +2798,14 @@ class Pasajeros:
                                                   severidad=0.0, detalle=f"vs={round(vs)} g={gf}")
                     if ce:
                         nuevos.append(ce)
-            # Inclinación: >30° incomoda, >45° asusta (sostenido, no un instante)
-            if menores and self._sostenido("banco45", bank > 45, 2):
+            # Inclinación: tolerancias según perfil de vuelo (carrera vs. casual_hermano)
+            cfg_pv = PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]
+            if menores and self._sostenido("banco45", bank > cfg_pv["banco_alerta"], 2):
                 if self._puntos("suavidad", "Inclinación de más de 45°", -8, enfriar_s=120):
                     self._impulso(-15)
                     self._escalar_emergencia("PRECAUCION", "banco_fuerte", t, severidad=0.0, emitir=False)
                     com("banco_fuerte", grande=True)
-            elif menores and self._sostenido("banco30", bank > 30, 3):
+            elif menores and self._sostenido("banco30", bank > cfg_pv["banco_aviso"], 3):
                 if self._puntos("suavidad", "Inclinación de más de 30°", -3, enfriar_s=90):
                     self._impulso(-6)
                     com("banco")
@@ -2914,7 +2986,10 @@ class Pasajeros:
                 "texto": None if self.sin_pasajeros else frases[(puntaje + estrellas) % len(frases)],
                 "motivos": [{"categoria": c, "motivo": m, "puntos": p} for c, m, p in motivos if p != 0][:8],
                 "retraso_min": retraso, "modo": self.modo_efectivo(),
+                "perfil_vuelo": self.perfil_vuelo,
+                "afecta_reputacion": PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]["afecta_reputacion"],
                 "estado_emergencia": self.estado_emergencia,
+                "ultima_alerta": self.ultima_alerta,
                 "consecuencias": self.consecuencias,
                 "incidentes": list(self.incidentes[-10:]),
                 "servicio": dict(self.servicio),
@@ -2929,6 +3004,7 @@ class Pasajeros:
                 "puntaje": puntaje, "nota": nota(puntaje),
                 "modo": self.modo, "modo_efectivo": self.modo_efectivo(),
                 "tono_humor": self.tono_humor,
+                "perfil_vuelo": self.perfil_vuelo,
                 "sin_pasajeros": self.sin_pasajeros,
                 "comentarios": [c for c in self.comentarios if c["id"] > desde],
                 "ultimo_comentario": self.ultimo_id,
@@ -2944,6 +3020,7 @@ class Pasajeros:
                 "evento_raro": self.evento_raro,
                 "requiere_desvio": bool(self.evento_raro and self.evento_raro["requiere_desvio"]),
                 "estado_emergencia": self.estado_emergencia,
+                "ultima_alerta": self.ultima_alerta,
                 "incidentes": list(self.incidentes[-10:]),
                 "consecuencias": self.consecuencias,
                 "servicio": dict(self.servicio),

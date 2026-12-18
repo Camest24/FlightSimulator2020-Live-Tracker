@@ -1612,3 +1612,56 @@ def test_fase4_parking_real_bloqueo_desembarque_y_turnaround_encadenado():
     p2.estado_emergencia = "EVACUACION_IMPACTO"
     p2._iniciar_desembarque(parking_confirmado=True)
     assert p2.evacuacion_activa is True and p2.desembarque is None
+
+
+def test_fase5_alertas_motivo_cooldown_y_perfiles_separados(monkeypatch):
+    # 1. Alerta incluye código corto, causa legible, severidad_txt y acción, y cooldown bloquea repetición inmediata
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    p.asientos = {"1A": 0}
+    p.nombres = {"1A": "Sofía Mesa"}
+    p.perfiles = {"1A": "nervioso"}
+    p.t_sim = 100.0
+    p._escalar_emergencia("EMERGENCIA_ACTIVA", "descenso_critico", 100.0, severidad=0.0, detalle="vs=-5200", emitir=False)
+    assert len(p.incidentes) == 1
+    al = p.ultima_alerta
+    assert al["codigo"] == "GCR" and "Descenso" in al["causa"] and al["severidad_txt"] == "alta" and al["accion"] == "desviar"
+
+    # Repetición inmediata dentro del cooldown (120s) es bloqueada
+    p._escalar_emergencia("EMERGENCIA_ACTIVA", "descenso_critico", 140.0, severidad=0.0, emitir=False)
+    assert len(p.incidentes) == 1
+    # Pasado el cooldown vuelve a registrarse
+    p._escalar_emergencia("EMERGENCIA_ACTIVA", "descenso_critico", 260.0, severidad=0.0, emitir=False)
+    assert len(p.incidentes) == 2
+
+    # 2. Perfil casual_hermano NO contamina reputación de carrera en servicio._calcular_reputacion
+    from server import servicio, cabina
+    vuelo_carrera = {
+        "despacho": {"aerolinea": "avianca", "a_tiempo": True},
+        "landing_fpm": -140,
+        "cabina": {"humor_prom": 88, "estrellas": 5, "estado_emergencia": "NORMAL",
+                   "perfil_vuelo": "carrera", "afecta_reputacion": True},
+    }
+    vuelo_casual_caotico = {
+        "despacho": {"aerolinea": "avianca", "a_tiempo": False},
+        "landing_fpm": -1200,
+        "cabina": {"humor_prom": 15, "estrellas": 1, "estado_emergencia": "EVACUACION_IMPACTO",
+                   "consecuencias": {"fallecidos": 3, "heridos_graves": 5},
+                   "perfil_vuelo": "casual_hermano", "afecta_reputacion": False},
+    }
+    rep_solo = servicio._calcular_reputacion([vuelo_carrera])
+    rep_mix = servicio._calcular_reputacion([vuelo_carrera, vuelo_casual_caotico])
+    assert rep_mix["indice"] == rep_solo["indice"]
+    assert rep_mix["accidentes"] == 0 and rep_mix["bajo_revision"] is False
+    assert rep_mix["vuelos_totales"] == 1 and rep_mix["vuelos_casual_excluidos"] == 1
+
+    # 3. Endpoint POST /api/cabina/perfil_vuelo
+    import app as flask_app
+    cliente = flask_app.app.test_client()
+    monkeypatch.setattr(cabina, "_guardar_config", lambda: None)
+    r_ok = cliente.post("/api/cabina/perfil_vuelo", json={"perfil": "casual_hermano"})
+    assert r_ok.status_code == 200 and r_ok.get_json()["perfil_vuelo"] == "casual_hermano"
+    r_bad = cliente.post("/api/cabina/perfil_vuelo", json={"perfil": "loco"})
+    assert r_bad.status_code == 400
+    cabina.poner_perfil_vuelo("carrera")
