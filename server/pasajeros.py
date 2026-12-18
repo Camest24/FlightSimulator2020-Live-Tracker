@@ -446,6 +446,45 @@ COOLDOWN_ESPONTANEO_CRUCERO = 65.0   # s reales entre comentarios espontáneos e
 COOLDOWN_ESPONTANEO_ACTIVO = 28.0    # s reales en fases activas (ascenso, descenso, aprox)
 COOLDOWN_HITO_RUTA_S = 110.0         # s reales mínimos entre hitos de distancia/ETA en crucero largo
 ESPONTANEO_MEMORIA_MAX = 10          # últimos 10 disparadores para anti-repetición
+TRAMOS_HISTORIAL_MAX = 5             # tope de tramos encadenados recordados en sesión
+
+# Clasificación ligera de aeropuertos/rutas para conexiones parciales realistas en escalas
+HUBS_CONEXION_ICAO = {
+    "SKBO", "SKRG", "SKMD", "SKCL", "SKSP", "SKCG",
+    "SEQU", "SPJC", "SCEL", "SAEZ", "MMMX", "MPTO", "KMIA", "LEMD",
+}
+TERMINALES_REGIONALES_ICAO = {
+    "SKRH", "SKNQ", "SKUI", "SKPS", "SKMZ", "SKPE", "SKLC", "SKPV", "SKBS", "SKTM",
+}
+_HUBS_CIUDAD = {"bogota", "rionegro", "medellin", "cali", "san andres", "cartagena", "quito", "madrid", "miami", "panama", "lima"}
+_REGIONALES_CIUDAD = {"riohacha", "nuqui", "quibdo", "pasto", "manizales", "pereira", "carepa", "providencia", "bahia solano", "tame"}
+
+
+def clasificar_ruta_escala(origen=None, destino=None, distancia_nm=None, duracion_min=None):
+    """Clasifica el peso operativo de la ruta previa para estimar conexiones parciales
+    (`hub_conexion`, `regional_terminal` o `estandar`) sin inventar datos faltantes."""
+    nm = _num(distancia_nm)
+    dur = _num(duracion_min)
+    es_largo = bool((nm is not None and nm >= 350.0) or (dur is not None and dur >= 90.0))
+    dest_raw = str(destino or "").strip()
+    dest_up = dest_raw.upper()
+    dest_norm = flota.normalizar(dest_raw) if dest_raw else ""
+
+    if es_largo:
+        cat = "hub_conexion"
+    elif dest_up in HUBS_CONEXION_ICAO or dest_norm in _HUBS_CIUDAD:
+        cat = "hub_conexion"
+    elif dest_up in TERMINALES_REGIONALES_ICAO or dest_norm in _REGIONALES_CIUDAD:
+        cat = "regional_terminal"
+    elif (nm is not None and nm < 180.0) or (dur is not None and dur < 50.0):
+        cat = "regional_terminal"
+    else:
+        cat = "estandar"
+    return {
+        "categoria": cat,
+        "destino_ref": dest_raw or None,
+        "es_largo": es_largo,
+    }
 
 SYSTEM_PROMPT_ESPONTANEO = (
     'Eres el motor "Cabina Viva Autónoma" de un vuelo comercial en MSFS 2020.\n'
@@ -1157,7 +1196,39 @@ def _ancla_vuelo(ctx):
     return " | ".join(partes)
 
 
-def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None, tono_humor=None):
+def _linea_tramo_anterior(tramo, nivel_fatiga=0.0):
+    """Resumen en una línea compacta del tramo previo, conexión parcial y fatiga acumulada."""
+    if not isinstance(tramo, dict):
+        return ""
+    partes = [f"Tramo previo #{tramo.get('numero_tramo', 1)}"]
+    if tramo.get("origen") and tramo.get("destino"):
+        partes.append(f"{tramo['origen']} -> {tramo['destino']}")
+    elif tramo.get("destino"):
+        partes.append(f"a {tramo['destino']}")
+    cat = tramo.get("categoria_ruta_previa")
+    prop = _num(tramo.get("proporcion_conexion"))
+    if prop is not None:
+        pct_c = round(max(0.0, min(1.0, prop)) * 100)
+        if pct_c == 0 and cat == "regional_terminal":
+            partes.append("sin pasajeros en conexión (terminal regional)")
+        else:
+            partes.append(f"en conexión {pct_c}%")
+    if tramo.get("hubo_desvio"):
+        partes.append("con desvío")
+    if tramo.get("toque_duro"):
+        partes.append("toque duro")
+    elif tramo.get("fpm_aterrizaje") is not None:
+        partes.append(f"toque {round(abs(tramo['fpm_aterrizaje']))} fpm")
+    if (tramo.get("turbulencia_max") or 0) > 0:
+        partes.append("hubo turbulencia")
+    if (tramo.get("demora_min") or 0) > 10:
+        partes.append(f"demora {tramo['demora_min']} min")
+    fat_pct = round(max(0.0, min(1.0, float(_num(nivel_fatiga, 0.0)))) * 100)
+    partes.append(f"fatiga cabina {fat_pct}%")
+    return " | ".join(partes)
+
+
+def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None, tono_humor=None, tramo_anterior=None, nivel_fatiga=0.0):
     """Consulta Gemini Flash o Groq esperando JSON estricto (stdlib urllib, sin dependencias).
     En Groq reintenta automáticamente modelos de respaldo si recibe 404/model_not_found."""
     global _groq_modelo_activo
@@ -1169,6 +1240,8 @@ def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=Non
     region_info = resolver_region_modismo(ctx)
     linea_tono = f"Tono cabina: {tono_key} ({tono_guia})\n"
     linea_reg = f"Regionalismo: {region_info['guia']}\n" if region_info else ""
+    tramo_txt = _linea_tramo_anterior(tramo_anterior, nivel_fatiga)
+    linea_tramo = f"Continuidad inter-tramo: {tramo_txt}\n" if tramo_txt else ""
     hechos_txt = "; ".join(h.get("resumen") or str(h.get("valor") or "") for h in (hechos or ())[-6:])
     linea_hechos = f"Hechos confirmados del vuelo: {hechos_txt}\n" if hechos_txt else ""
     linea_target = ""
@@ -1188,6 +1261,7 @@ def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=Non
         f"{linea_ancla}"
         f"{linea_tono}"
         f"{linea_reg}"
+        f"{linea_tramo}"
         f"{linea_hechos}"
         f"{linea_target}"
         f"Fase: {fase or 'crucero'} | Ánimo cabina: {round(humor)}/100\n"
@@ -1257,7 +1331,7 @@ def _sanitizar_log(txt, secreto=""):
     return re.sub(r"\b(?:gsk|sk|AIza)[A-Za-z0-9_\-]{8,}\b", "[REDACTED]", s)
 
 
-def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None, tono_humor=None):
+def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None, tono_humor=None, tramo_anterior=None, nivel_fatiga=0.0):
     """Intenta clasificar con IA si hay API key; registra el motivo exacto (sanitizado) ante fallo y cae a local."""
     proveedor, api_key = _config_ia_voz()
     if not proveedor or not api_key:
@@ -1267,6 +1341,7 @@ def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, 
         res = _llamar_ia_voz(
             texto, proveedor, api_key, fase=fase, humor=humor, memoria=memoria,
             ctx=ctx, hechos=hechos, target=target, tono_humor=tono_humor,
+            tramo_anterior=tramo_anterior, nivel_fatiga=nivel_fatiga,
         )
     except urllib.error.HTTPError as e:
         detalle = getattr(e, "_detalle", "") or ""
@@ -1448,6 +1523,16 @@ class Pasajeros:
         self._desembarque_acum = 0.0
         self.parking_confirmado = False
         self.tramo_encadenado = 0
+        self.numero_tramo = 1
+        self.nivel_fatiga = 0.0
+        self.tramos_historial = []
+        self.categoria_ruta_previa = None
+        self.proporcion_conexion = 0.0
+        self.asientos_conexion = []
+        self._ultimo_fpm_tramo = None
+        self._turbulencia_max_tramo = 0.0
+        self._demora_tramo_min = 0
+        self._ultimo_ctx_tramo = {}
         self.evacuacion_activa = False
         self.en_el_aire = False
         self.toco = False
@@ -2303,6 +2388,7 @@ class Pasajeros:
             ia = ia_res if ia_res is not None else clasificar_anuncio_voz_ia(
                 limpio, fase=fase, humor=self.humor, memoria=self.memoria_anuncios,
                 ctx=ctx, hechos=self.hechos_confirmados, target=target, tono_humor=tono_ef,
+                tramo_anterior=self.resumen_tramo_anterior(), nivel_fatiga=self.nivel_fatiga,
             )
             if ia:
                 self._impulso(ia["delta_humor"])
@@ -2525,6 +2611,12 @@ class Pasajeros:
                 "modo_nocturno_silencio": self.modo_nocturno_silencio,
                 "modo_relax_crucero": self.modo_relax_crucero,
                 "hitos_ruta": sorted(self._hitos_ruta_emitidos),
+                "numero_tramo": self.numero_tramo,
+                "nivel_fatiga": self.nivel_fatiga,
+                "categoria_ruta_previa": self.categoria_ruta_previa,
+                "proporcion_conexion": self.proporcion_conexion,
+                "asientos_conexion": list(self.asientos_conexion),
+                "resumen_tramo_anterior": self.resumen_tramo_anterior(),
                 "ultimo_anuncio_piloto": ult_an["texto"] if ult_an else None,
                 "hace_cuanto_hablo_piloto_min": hace_min,
                 "ultimos_eventos": list(self._esp_eventos_recientes[-ESPONTANEO_MEMORIA_MAX:]),
@@ -2802,7 +2894,7 @@ class Pasajeros:
                 self._impulso(-10)
                 com("motor_y_al_aire", grande=True)
             elif e["evento"] == "fase" and e.get("tramo_encadenado"):
-                ct = self.iniciar_tramo_encadenado(t)
+                ct = self.iniciar_tramo_encadenado(t=t, ctx=ctx)
                 if ct:
                     nuevos.append(ct)
             elif e["evento"] == "fase" and e["fase"] == "despegue" and not e.get("silencioso"):
@@ -2836,6 +2928,7 @@ class Pasajeros:
                     clase, p = clase_aterrizaje(fpm, self.categoria)
                     self._puntos("aterrizaje", "Aterrizaje " + clase.replace("_", " ") + " (%d ft/min)" % round(fpm), p)
                     cfg_pv = PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]
+                    self._ultimo_fpm_tramo = round(fpm, 1)
                     self._impulso({"muy_suave": 12, "suave": 6, "firme": -8, "duro": -20, "muy_duro": -35}[clase])
                     if afpm >= cfg_pv["fpm_duro"]:
                         sev = 0.22 if afpm >= 750 else 0.0
@@ -2853,6 +2946,7 @@ class Pasajeros:
 
         for clave in vivos:
             if clave == "turbulencia":
+                self._turbulencia_max_tramo = max(self._turbulencia_max_tramo, _num(muestra.get("turbulencia"), 1.0) or 1.0)
                 self._impulso(-8)
                 com("turbulencia")
             elif clave.startswith("servicio"):
@@ -2941,15 +3035,127 @@ class Pasajeros:
         esp = self._evaluar_espontaneo(muestra, t, fase, ctx, dt)
         if esp:
             nuevos.extend(esp)
+        if isinstance(ctx, dict):
+            for _k in ("origen", "destino", "destino_original", "origen_icao", "destino_icao", "nm", "duracion_min"):
+                if ctx.get(_k) is not None:
+                    self._ultimo_ctx_tramo[_k] = ctx[_k]
         pb = muestra.get("parking_brake") if "parking_brake" in muestra else muestra.get("freno_parqueo")
         self._avanzar_desembarque(en_tierra, gs, dt, parking_brake=pb)
         return nuevos
 
-    def iniciar_tramo_encadenado(self, t=None):
-        """Re-despegue tras tocar y frenar sin haber completado parking real: conserva el
-        manifiesto embarcado, hereda parte del ánimo/reputación y avisa con frase corta."""
+    def resumen_tramo_anterior(self):
+        """Devuelve el registro compacto del último tramo encadenado o None en el primer tramo."""
+        return dict(self.tramos_historial[-1]) if self.tramos_historial else None
+
+    def iniciar_tramo_encadenado(self, t=None, ctx=None, escala_min=0.0, fpm_aterrizaje=None,
+                                 turbulencia_max=None, demora_min=None, distancia_nm=None, duracion_min=None):
+        """Re-despegue tras tocar y frenar sin cerrar sesión en puerta: clasifica la ruta previa
+        (`hub_conexion` vs `regional_terminal`), calcula conexiones parciales realistas, escala la
+        fatiga según duración/distancia, archiva en `tramos_historial` (tope 5) y conserva hechos."""
+        c_prev = dict(self._ultimo_ctx_tramo)
+        if isinstance(ctx, dict):
+            for k in ("origen", "destino", "destino_original", "origen_icao", "destino_icao", "nm", "duracion_min"):
+                if ctx.get(k) is not None:
+                    c_prev.setdefault(k, ctx.get(k))
+        fpm_val = _num(fpm_aterrizaje, self._ultimo_fpm_tramo)
+        cfg_pv = PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]
+        toque_duro = bool(fpm_val is not None and abs(fpm_val) >= cfg_pv["fpm_duro"])
+        turb_val = max(0.0, _num(turbulencia_max, self._turbulencia_max_tramo) or 0.0)
+        dem_val = max(0, int(round(_num(demora_min, self._demora_tramo_min) or 0)))
+        nm_val = _num(distancia_nm, c_prev.get("nm"))
+        dur_val = _num(duracion_min, c_prev.get("duracion_min"))
+
+        orig_ref = c_prev.get("origen_icao") or c_prev.get("origen")
+        dest_ref = (self.desvio or {}).get("destino_alterno") or c_prev.get("destino_icao") or c_prev.get("destino")
+        clasif = clasificar_ruta_escala(orig_ref, dest_ref, distancia_nm=nm_val, duracion_min=dur_val)
+        cat_ruta = clasif["categoria"]
+
+        hechos_clave = []
+        vistos_h = set()
+        asientos_hecho = []
+        for h in self.hechos_confirmados:
+            clave_h = (h.get("tipo"), flota.normalizar(str(h.get("valor") or "")))
+            if clave_h not in vistos_h:
+                vistos_h.add(clave_h)
+                hechos_clave.append({"tipo": h.get("tipo"), "valor": h.get("valor"), "asiento": h.get("asiento")})
+            if h.get("tipo") in ("estatus", "conexion") and h.get("asiento") in self.asientos:
+                if h["asiento"] not in asientos_hecho:
+                    asientos_hecho.append(h["asiento"])
+
+        # Subgrupo realista de pasajeros en conexión (nunca 100% por defecto si hay >= 2 pasajeros)
+        todos = sorted(self.asientos)
+        n_pax = len(todos)
+        elegidos_con = list(asientos_hecho)
+        if n_pax > 0:
+            if cat_ruta == "hub_conexion":
+                ratio_obj = self._rng.uniform(0.28, 0.48)
+                n_obj = max(len(elegidos_con), int(round(n_pax * ratio_obj)))
+                if n_pax >= 2:
+                    n_obj = min(n_obj, n_pax - 1)
+            elif cat_ruta == "regional_terminal":
+                # En terminal regional (ej. SKRH, SKNQ, SKUI), 0 conexiones salvo excepción explícita (ej. Diamond)
+                n_obj = min(len(elegidos_con), max(1, int(n_pax * 0.25))) if elegidos_con else 0
+            else:
+                ratio_obj = self._rng.uniform(0.15, 0.30)
+                n_obj = max(len(elegidos_con), int(round(n_pax * ratio_obj)))
+                if n_pax >= 2:
+                    n_obj = min(n_obj, n_pax - 1)
+            if len(elegidos_con) < n_obj:
+                faltan = n_obj - len(elegidos_con)
+                resto = [a for a in todos if a not in elegidos_con]
+                elegidos_con.extend(self._rng.sample(resto, min(faltan, len(resto))))
+            elif len(elegidos_con) > n_obj:
+                elegidos_con = elegidos_con[:n_obj]
+        self.asientos_conexion = sorted(elegidos_con)
+        self.proporcion_conexion = max(0.0, min(1.0, round(len(self.asientos_conexion) / n_pax, 3))) if n_pax else 0.0
+        self.categoria_ruta_previa = cat_ruta
+
+        tramo_cerrado = {
+            "numero_tramo": self.numero_tramo,
+            "origen": c_prev.get("origen") or c_prev.get("origen_icao"),
+            "destino": (self.desvio or {}).get("nombre_alterno") or c_prev.get("destino") or c_prev.get("destino_icao"),
+            "destino_icao": (self.desvio or {}).get("destino_alterno") or c_prev.get("destino_icao"),
+            "destino_original": (self.desvio or {}).get("destino_original") or c_prev.get("destino_original"),
+            "categoria_ruta_previa": cat_ruta,
+            "proporcion_conexion": self.proporcion_conexion,
+            "asientos_conexion": list(self.asientos_conexion),
+            "distancia_nm": round(nm_val, 1) if nm_val is not None else None,
+            "duracion_min": round(dur_val, 1) if dur_val is not None else None,
+            "hubo_desvio": bool(self.desvio and self.desvio.get("desvio")),
+            "fpm_aterrizaje": round(fpm_val, 1) if fpm_val is not None else None,
+            "toque_duro": toque_duro,
+            "turbulencia_max": round(turb_val, 2),
+            "demora_min": dem_val,
+            "hechos_clave": hechos_clave[:8],
+            "emisor_memorable": dict(self._ultimo_emisor) if isinstance(self._ultimo_emisor, dict) else None,
+        }
+        self.tramos_historial.append(tramo_cerrado)
+        del self.tramos_historial[:-TRAMOS_HISTORIAL_MAX]
+
         self.tramo_encadenado += 1
-        self.humor = max(0.0, min(100.0, round(self.humor * 0.65 + HUMOR_BASE * 0.35, 1)))
+        self.numero_tramo += 1
+
+        # Fatiga ajustada por duración/distancia del tramo previo (35 min << 4-8 h) y acotada a 0.0..1.0
+        esc_m = max(0.0, _num(escala_min, 0.0) or 0.0)
+        inc_base = 0.18 if self.numero_tramo == 2 else 0.22
+        if (dur_val is not None and dur_val <= 45.0) or (dur_val is None and nm_val is not None and nm_val <= 150.0):
+            factor_largo = 0.45
+        elif (dur_val is not None and dur_val >= 240.0) or (dur_val is None and nm_val is not None and nm_val >= 1200.0):
+            factor_largo = 1.45
+        else:
+            factor_largo = 1.0
+        inc = inc_base * factor_largo
+        if esc_m >= 30.0:
+            inc = max(0.03, inc - 0.10)
+        if cat_ruta == "regional_terminal" and not self.asientos_conexion:
+            inc *= 0.45
+        if self.perfil_vuelo == "casual_hermano":
+            inc *= 0.65
+        self.nivel_fatiga = max(0.0, min(1.0, round(self.nivel_fatiga + inc, 3)))
+
+        # Herencia real de ánimo y hechos (sin borrar hechos_confirmados ni manifiesto)
+        ajuste_fatiga = 0.0 if esc_m >= 30.0 else min(5.0, self.nivel_fatiga * (2.5 if self.perfil_vuelo == "casual_hermano" else 5.0))
+        self.humor = max(0.0, min(100.0, round(self.humor * 0.65 + HUMOR_BASE * 0.35 - ajuste_fatiga, 1)))
         self.toco = False
         self.toque_t = None
         self.resena = None
@@ -2957,20 +3163,51 @@ class Pasajeros:
         self.desembarque = None
         self._cola_desembarque = []
         self._desembarque_acum = 0.0
-        # Conserva los últimos 4 hitos de reputación/suavidad como memoria del tramo anterior
+        self._ultimo_fpm_tramo = None
+        self._turbulencia_max_tramo = 0.0
+        self._demora_tramo_min = 0
+        self.desvio = None
         if len(self.puntos) > 4:
             self.puntos = self.puntos[-4:]
         if self.sin_pasajeros or not self.asientos:
             return None
-        todos = sorted(self.asientos)
-        compat = [a for a in todos if self.perfiles.get(a) in ("frecuente", "turista", "chistoso", "nervioso")]
-        asiento = self._rng.choice(compat or todos)
-        frases = (
-            "¿Seguimos de una vez al próximo tramo? Bueno, aquí seguimos con el cinturón puesto.",
-            "Parece que hoy toca escala exprés sin bajar en puerta. Listos para despegar otra vez.",
-            "Otra vez al aire sin desembarcar, capitán. Ojalá este tramo sea igual de suave.",
-        )
-        txt = _formatear_ritmo_tts(self._elegir_frase_unica(frases) or frases[0])
+
+        dest_lbl = tramo_cerrado.get("destino") or tramo_cerrado.get("destino_icao")
+        if cat_ruta == "regional_terminal" and not self.asientos_conexion:
+            asiento = self._rng.choice(todos)
+            frases = (
+                f"Nuevo embarque listo tras el salto corto a {dest_lbl}. Vamos acomodándonos para salir." if dest_lbl
+                else "Nuevo embarque listo tras la escala corta. Vamos acomodándonos para salir.",
+                f"Manifiesto renovado en {dest_lbl}, capitán. Listos para el siguiente tramo." if dest_lbl
+                else "Manifiesto renovado para este tramo, capitán. Listos para salir.",
+            )
+        else:
+            pool_resp = self.asientos_conexion or [a for a in todos if self.perfiles.get(a) in ("frecuente", "turista", "chistoso", "nervioso")] or todos
+            asiento = self._rng.choice(pool_resp)
+            if tramo_cerrado["toque_duro"]:
+                frases = (
+                    "Los que seguimos en conexión esperamos un aterrizaje más suave que el anterior, capitán.",
+                    "Aquí seguimos varios en conexión. Ojalá este toque sea mucho más parejo.",
+                )
+            elif tramo_cerrado["hubo_desvio"]:
+                frases = (
+                    "Después de ese desvío, los de conexión agradecemos un tramo directo y tranquilo.",
+                    "Seguimos varios en conexión tras el desvío anterior. Vamos por un vuelo sereno.",
+                )
+            elif self.numero_tramo >= 3:
+                frases = (
+                    f"Los de conexión seguimos firmes para el salto {self.numero_tramo}, capitán. Ya se nota el cansancio.",
+                    f"Tramo {self.numero_tramo} para el grupo en conexión. Un cafecito caería muy bien.",
+                )
+            else:
+                frases = (
+                    "Aquí seguimos varios en conexión para el siguiente tramo, capitán. Todo listo por acá.",
+                    "Los que continuamos en conexión ya tenemos el cinturón puesto. Buen vuelo.",
+                )
+        region_info = resolver_region_modismo(ctx or c_prev)
+        txt = self._elegir_frase_unica(frases) or frases[0]
+        txt = _aplicar_modismo_suave(txt, region_info, self.tono_humor, self._rng)
+        txt = _formatear_ritmo_tts(txt)
         return self.decir(txt, "bien" if self.humor >= 50 else "mal", asiento, clave="tramo_encadenado")
 
     def _iniciar_desembarque(self, parking_confirmado=True):
@@ -3122,6 +3359,13 @@ class Pasajeros:
                 "ultimo_emisor": self._ultimo_emisor,
                 "parking_confirmado": self.parking_confirmado,
                 "tramo_encadenado": self.tramo_encadenado,
+                "numero_tramo": self.numero_tramo,
+                "nivel_fatiga": self.nivel_fatiga,
+                "categoria_ruta_previa": self.categoria_ruta_previa,
+                "proporcion_conexion": self.proporcion_conexion,
+                "asientos_conexion": list(self.asientos_conexion),
+                "resumen_tramo_anterior": self.resumen_tramo_anterior(),
+                "tramos_historial": list(self.tramos_historial),
                 "evacuacion_activa": self.evacuacion_activa,
                 "desembarque": self.desembarque,
                 "resena": self.resena}

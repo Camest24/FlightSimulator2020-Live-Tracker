@@ -389,8 +389,22 @@ function paxHtml(p) {
   if (p.resena) h += paxHtmlResena(p.resena);
   h += paxHtmlServicio(p.servicio);
   h += paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
-  if (p.tramo_encadenado > 0) {
-    h += '<div class="pax-tramo-encadenado">🔁 Tramo encadenado #' + p.tramo_encadenado + ' · Mismo manifiesto a bordo</div>';
+  if (p.tramo_encadenado > 0 || (p.numero_tramo && p.numero_tramo >= 2)) {
+    const numT = p.numero_tramo || (p.tramo_encadenado + 1);
+    const fatPct = p.nivel_fatiga != null ? Math.round(Math.max(0, Math.min(1, p.nivel_fatiga)) * 100) : null;
+    const prev = p.resumen_tramo_anterior;
+    const propCon = p.proporcion_conexion != null ? Math.round(Math.max(0, Math.min(1, p.proporcion_conexion)) * 100) : null;
+    const destPrev = prev && (prev.destino_icao || prev.destino);
+    let conTxt = '';
+    if (propCon != null) {
+      if (propCon > 0) conTxt = ' · Conexión ' + propCon + '%';
+      else if (p.categoria_ruta_previa === 'regional_terminal') conTxt = ' · Sin escala' + (destPrev ? (' en ' + paxEsc(destPrev)) : '');
+    }
+    const rec = (propCon == null || propCon > 0)
+      ? (prev && prev.toque_duro ? ' · Recuerdan toque duro' : (prev && prev.hubo_desvio ? ' · Recuerdan desvío previo' : ''))
+      : '';
+    h += '<div class="pax-tramo-encadenado">🔁 Tramo encadenado #' + (p.tramo_encadenado || (numT - 1))
+      + ' (Salto ' + numT + ')' + conTxt + (fatPct != null ? (' · Fatiga ' + fatPct + '%') : '') + rec + '</div>';
   }
   if (p.modo_relax_crucero) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';

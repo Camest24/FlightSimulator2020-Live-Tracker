@@ -355,3 +355,11 @@ test('Fase 6 E2E: paxHtml muestra badge Crucero relax + Silencio nocturno junto 
   assert.ok(h.includes('Crucero relax') && h.includes('Silencio nocturno'));
   assert.ok(h.includes('Desviando a <b>SKRG</b>') && h.includes('antes SKBO'));
 });
+
+test('Fase 7: badge de tramo encadenado muestra salto, conexión parcial o sin escala en terminal regional y fatiga', () => {
+  const hHub = js('paxHtml({ humor: 64, estado: "Tranquilos", puntaje: 90, nota: "A", modo: "auto", modo_efectivo: "estandar", tramo_encadenado: 2, numero_tramo: 3, nivel_fatiga: 0.4, categoria_ruta_previa: "hub_conexion", proporcion_conexion: 0.35, resumen_tramo_anterior: { numero_tramo: 2, destino_icao: "SKBO", toque_duro: true, hubo_desvio: false }, todos: [] })');
+  assert.ok(hHub.includes('Tramo encadenado #2') && hHub.includes('Salto 3') && hHub.includes('Conexión 35%') && hHub.includes('Fatiga 40%') && hHub.includes('Recuerdan toque duro'));
+
+  const hReg = js('paxHtml({ humor: 75, estado: "Contentos", puntaje: 95, nota: "A", modo: "auto", modo_efectivo: "estandar", tramo_encadenado: 1, numero_tramo: 2, nivel_fatiga: 0.04, categoria_ruta_previa: "regional_terminal", proporcion_conexion: 0, resumen_tramo_anterior: { numero_tramo: 1, destino_icao: "SKRH", toque_duro: false, hubo_desvio: false }, todos: [] })');
+  assert.ok(hReg.includes('Sin escala en SKRH') && !hReg.includes('Recuerdan toque duro'));
+});

@@ -914,6 +914,8 @@ def anuncio_voz(texto, modo="local", tipo_brief=None, tono_humor=None):
         tono_ef = pasajeros.normalizar_tono_humor(tono_humor if tono_humor is not None else _pasajeros.tono_humor)
         memoria = list(_pasajeros.memoria_anuncios)
         hechos = list(_pasajeros.hechos_confirmados)
+        tramo_ant = _pasajeros.resumen_tramo_anterior()
+        fatiga = _pasajeros.nivel_fatiga
         ctx_voz = dict(cabina.get("contexto") or {})
         if not ctx_voz.get("aeronave") and _pasajeros.tipo:
             ctx_voz["aeronave"] = _pasajeros.tipo
@@ -924,6 +926,7 @@ def anuncio_voz(texto, modo="local", tipo_brief=None, tono_humor=None):
         ia_res = pasajeros.clasificar_anuncio_voz_ia(
             limpio_norm, fase=fase, humor=humor, memoria=memoria,
             ctx=ctx_voz, hechos=hechos, target=target, tono_humor=tono_ef,
+            tramo_anterior=tramo_ant, nivel_fatiga=fatiga,
         )
     with lock_cabina:
         res = _pasajeros.anuncio_voz(
