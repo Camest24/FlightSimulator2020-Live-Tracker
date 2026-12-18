@@ -1,0 +1,568 @@
+{
+  "_nota": "Banco narrativo Cabina Viva (server/pasajeros.py): 8 categorías, respuestas cortas y elaboradas, referencias cruzadas y micro-charlas entre pasajeros. Prohibido usar muletillas robóticas.",
+  "categorias": {
+    "saludo_despedida": {
+      "tono": "bien",
+      "delta_humor": 4,
+      "perfiles": ["turista", "frecuente", "familia", "chistoso", "ejecutivo"],
+      "frases": [
+        "Buenas tardes, capitán, buen vuelo.",
+        "Por fin salimos, qué alivio.",
+        "Qué voz tan tranquila tiene este piloto, así da gusto.",
+        "Ojalá el regreso esté igual de despejado.",
+        "¡Vamos que ya quiero llegar a la playa!",
+        "Buen viaje para todos, toca ponerse cómodo.",
+        "Me gusta cuando el capitán saluda sin leer de corrido.",
+        "Apenas para echar una cabezadita antes de bajar.",
+        "Mira, hijo, ya habló el piloto, ahora sí despegamos.",
+        "Suerte allá adelante, capitán, bájelo suavecito.",
+        "Qué buena vibra trae la tripulación hoy.",
+        "Se siente buen ambiente en este vuelo.",
+        "Ojalá lleguemos antes de que cierre el restaurante.",
+        "Listos, con audífonos puestos y a disfrutar."
+      ]
+    },
+    "datos_vuelo": {
+      "tono": "bien",
+      "delta_humor": 3,
+      "perfiles": ["fanatico", "turista", "frecuente", "ejecutivo", "familia"],
+      "frases": [
+        "Qué buena vista por esta ventana.",
+        "Ojalá ese tiempo estimado se cumpla.",
+        "¿Treinta y seis mil pies? Con razón las nubes se ven chiquitas.",
+        "A esta altura se ve increíble, voy a tomarle foto antes de que entren nubes.",
+        "¿Dijo veinte minutos o treinta? Necesito saber si alcanzo el taxi.",
+        "Mira, allá abajo se alcanza a ver el río.",
+        "Qué buena velocidad traemos, con viento de cola llegamos antes.",
+        "Toca sacar la chaqueta si allá abajo está haciendo frío.",
+        "Excelente dato del clima, así ya sé qué ponerme al bajar.",
+        "Con esa altitud de crucero vamos por encima de todo el mal tiempo.",
+        "Ya casi empezamos descenso, hora de ir recogiendo las cosas.",
+        "Qué rápido se pasó este tramo, ni lo sentí.",
+        "Me encanta cuando cuentan por qué ciudad estamos pasando.",
+        "Bueno, al menos el cielo en destino está despejado.",
+        "Niños, miren por la ventanilla que estamos pasando sobre las montañas.",
+        "A ese ritmo aterrizamos justo para el almuerzo."
+      ]
+    },
+    "seguridad_cabina": {
+      "tono": "bien",
+      "delta_humor": 1,
+      "perfiles": ["frecuente", "durmiente", "exigente", "familia", "ejecutivo"],
+      "frases": [
+        "Listo, cinturón bien ajustado.",
+        "Ya subí la mesita, vamos.",
+        "Señor, le toca abrir la persiana que ya avisaron dos veces.",
+        "Me tocó guardar el portátil justo cuando iba a mandar el correo.",
+        "Hijo, abróchate bien el cinturón que ya va a sonar la campana.",
+        "Siempre me toca doblar las piernas cuando subo la mesa.",
+        "Qué puntualidad con las puertas armadas, esto va en serio.",
+        "Apenas me acomodaba para dormir y toca enderezar el espaldar.",
+        "Menos mal ya pasé al baño antes de que prendieran el aviso.",
+        "Listo, mochila bien metida debajo del asiento de adelante.",
+        "Ojalá no se demore mucho la fila para despegar.",
+        "Todo recogido por aquí, capitán.",
+        "Esa campana siempre me despierta de golpe.",
+        "Perfecto, modo avión puesto y cinturón firme."
+      ]
+    },
+    "turbulencia_mal_clima": {
+      "tono": "mal",
+      "delta_humor": -6,
+      "perfiles": ["nervioso", "durmiente", "exigente", "esceptico", "familia", "frecuente"],
+      "frases": [
+        "Ay, justo con el café lleno.",
+        "Agárrense que vienen baches.",
+        "¿Eso fue una nube o pasamos por un hueco en el cielo?",
+        "Mi estómago se quedó dos pisos más arriba.",
+        "Justo cuando me estaba quedando dormido empieza la sacudida.",
+        "Ojalá no dure mucho este viento cruzado.",
+        "Mira cómo se dobla el ala, qué impresión.",
+        "Menos mal avisó antes de que pasaran con el carrito caliente.",
+        "¡Jaja, parece montaña rusa, mamá!",
+        "Señorita, ¿me puede recibir este vaso antes de que se riegue?",
+        "Yo odio esta parte, me voy a agarrar del apoyabrazos.",
+        "Normal entrando en esa capa de nubes, ahorita se calma.",
+        "Qué meneo tan bravo, ojalá subamos un poco para esquivarlo.",
+        "Por eso nunca me quito el cinturón en todo el vuelo.",
+        "Se me fueron los audífonos al piso con ese salto.",
+        "Tranquilos, esto en cinco minutos pasa."
+      ]
+    },
+    "retraso_demora": {
+      "tono": "mal",
+      "delta_humor": -6,
+      "perfiles": ["impaciente", "ejecutivo", "exigente", "esceptico", "durmiente"],
+      "frases": [
+        "Adiós a mi conexión de las seis.",
+        "Otra vez dando vueltas en el aire.",
+        "Si nos demoramos quince minutos más pierdo el siguiente vuelo.",
+        "Al menos prendan un poco más el aire mientras esperamos.",
+        "Siempre es lo mismo a esta hora en el aeropuerto.",
+        "Voy a tener que avisar en la oficina que llego tarde.",
+        "Ojalá nos den puerta rápido cuando aterricemos.",
+        "¿Tráfico aéreo? Si ahí afuera no se ve ni un avión.",
+        "Bueno, más tiempo para terminar la película.",
+        "Qué calor se empieza a sentir parados en plataforma.",
+        "Me toca correr por toda la terminal apenas abran la puerta.",
+        "Por lo menos el capitán salió a dar la cara y explicar.",
+        "Cada vez que dicen diez minuticos terminan siendo media hora.",
+        "Mi maleta fijo se queda en la conexión con este atraso.",
+        "Paciencia, mejor esperar en tierra que andar a las carreras.",
+        "¿Será que reparten agua mientras esperamos turno?"
+      ]
+    },
+    "emergencia_incidente": {
+      "tono": "mal",
+      "delta_humor": -15,
+      "perfiles": ["nervioso", "medico", "exigente", "frecuente", "familia"],
+      "frases": [
+        "Respiren hondo, sigamos instrucciones.",
+        "Ay Dios, que todo salga bien.",
+        "Guarden las maletas y escuchen a la tripulación.",
+        "Soy médico, avisen si necesitan una mano allá atrás.",
+        "Tranquilo, mi amor, agárrame la mano que no pasa nada.",
+        "Qué susto tan horrible, se me helaron las manos.",
+        "Todos en silencio para escuchar bien al capitán.",
+        "Hagan caso rápido y no saquen nada de los compartimentos.",
+        "Confío en los pilotos, están entrenados para esto.",
+        "Se siente la tensión en toda la cabina.",
+        "Lo importante es bajar seguros, el horario ya no importa.",
+        "Por favor, que nadie entre en pánico, mantengamos la calma."
+      ]
+    },
+    "broma_casual_random": {
+      "tono": "bien",
+      "delta_humor": 4,
+      "perfiles": ["chistoso", "turista", "familia", "fanatico", "durmiente", "esceptico"],
+      "frases": [
+        "¿El capitán está aburrido allá arriba?",
+        "Mientras no suelte el timón, todo bien.",
+        "Azul cielo, capitán, pero mire al frente por favor.",
+        "Jaja, hoy nos tocó piloto con micrófono abierto.",
+        "¿Y si mejor nos regalan otro cafecito con esa charla?",
+        "Verde, capitán, y si aterrizamos suave se gana aplauso.",
+        "Jaja, mi hijo dice que su color favorito es el rojo.",
+        "Qué buen ambiente, nunca me había tocado un piloto tan conversador.",
+        "¿Eso viene en el manual de vuelo o lo está improvisando?",
+        "Me despertó el altavoz para eso… bueno, al menos me sacó una risa.",
+        "Capitán, cuéntese un chiste bueno mientras cruzamos las nubes.",
+        "Yo prefiero el café bien cargado, si está tomando pedidos.",
+        "A este paso vamos a terminar haciendo karaoke en la fila veinte.",
+        "Qué refrescante un piloto que no suena como grabadora.",
+        "Todo muy chistoso, pero a ver ese aterrizaje mantequilla.",
+        "Jaja, la azafata se está aguantando la risa en el pasillo.",
+        "El mío es el negro, como mi café sin azúcar.",
+        "Primera vez que un capitán nos hace encuesta a treinta mil pies.",
+        "Buena esa, capitán, ya nos quitó el aburrimiento del crucero.",
+        "Mientras el piloto automático haga su trabajo, siga charlando."
+      ]
+    },
+    "sin_sentido_ruido": {
+      "tono": "mal",
+      "delta_humor": 0,
+      "perfiles": ["esceptico", "durmiente", "frecuente", "chistoso", "exigente"],
+      "frases": [
+        "¿Alguien entendió qué dijo?",
+        "Se cortó el micrófono otra vez.",
+        "Sonó pura estática en el altavoz, no se entendió nada.",
+        "Creo que le quedó el botón del micrófono hundido.",
+        "¿Habló en otro idioma o falló el parlante de mi fila?",
+        "Puro ruido blanco y se cortó, ojalá no fuera importante.",
+        "A mí solo me llegó un chisporroteo en el oído.",
+        "Ese micrófono necesita mantenimiento urgente.",
+        "¿Dijo que ya llegamos o solo probó el sonido?",
+        "Me quitó el sueño para no decir nada entendible.",
+        "Se escuchó como si hablara desde un túnel.",
+        "Bueno, si era grave seguro vuelven a avisar."
+      ]
+    }
+  },
+  "referencias_cruzadas": {
+    "clima_contradicho": [
+      "Hace cinco minutos dijo cielo despejado y mire este baile.",
+      "¿No era que el vuelo venía súper tranquilo, capitán?",
+      "Tanto que prometió vuelo suave y nos tocó la licuadora.",
+      "Primero que todo despejado y ahora nos toca agarrarnos duro."
+    ],
+    "puntualidad_contradicha": [
+      "Primero que íbamos adelantados y ahora en espera…",
+      "¿Y qué pasó con la llegada a tiempo que prometió hace rato?",
+      "Qué rápido pasamos de ir sobrados a estar retrasados.",
+      "Justo cuando avisé que llegaba puntual sale esta demora."
+    ],
+    "piloto_comediante": [
+      "Hoy definitivamente nos tocó capitán comediante.",
+      "Otra vez el show del capitán en el altavoz, qué personaje.",
+      "Este piloto tiene más chispa que el canal de comedia del asiento.",
+      "Al paso que vamos, en vez de piloto contrataron locutor de radio."
+    ],
+    "repeticion_seguridad": [
+      "Ya es la segunda vez que avisan, ahora sí nadie se pare.",
+      "Listo, ya entendimos, todos bien sentados y quietos.",
+      "Siempre hay alguien que no hace caso hasta que lo repiten."
+    ]
+  },
+  "micro_charlas": {
+    "saludo_despedida": [
+      [
+        {"personalidad": "turista", "tono": "bien", "texto": "Qué amable sonó el capitán, se nota buen ambiente."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Sí, cuando arrancan con esa calma suele ser buen vuelo."}
+      ],
+      [
+        {"personalidad": "familia", "tono": "bien", "texto": "Oye, dijo que el vuelo va corto, ni alcanzamos a aburrirnos."},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Con tal de que alcancen a pasar el carrito del café, feliz."}
+      ]
+    ],
+    "datos_vuelo": [
+      [
+        {"personalidad": "turista", "tono": "bien", "texto": "¿Escuchaste la temperatura allá abajo? Toca sacar chaqueta."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Tranquilo, adentro de la terminal siempre hace calor igual."}
+      ],
+      [
+        {"personalidad": "fanatico", "tono": "bien", "texto": "Vamos rapidísimo, fijo traemos buen viento de cola."},
+        {"personalidad": "ejecutivo", "tono": "bien", "texto": "Ojalá, si llegamos diez minutos antes me salva la tarde."}
+      ],
+      [
+        {"personalidad": "familia", "tono": "bien", "texto": "Mira esa vista de las nubes, parece algodón."},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Sí, pero no te confíes que a veces ese algodón patea duro."}
+      ]
+    ],
+    "seguridad_cabina": [
+      [
+        {"personalidad": "exigente", "tono": "mal", "texto": "Apenas saco el computador y ya toca guardar todo."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Así toca, en diez minutos ya lo puedes volver a abrir."}
+      ],
+      [
+        {"personalidad": "durmiente", "tono": "mal", "texto": "Qué manía de mandar a subir las persianas justo cuando duermo."},
+        {"personalidad": "fanatico", "tono": "bien", "texto": "Es por seguridad en despegue y aterrizaje, para ver afuera."}
+      ]
+    ],
+    "turbulencia_mal_clima": [
+      [
+        {"personalidad": "nervioso", "tono": "mal", "texto": "¿Es normal que se mueva tanto el ala así?"},
+        {"personalidad": "fanatico", "tono": "bien", "texto": "Totalmente normal, están diseñadas para doblarse muchísimo más."}
+      ],
+      [
+        {"personalidad": "nervioso", "tono": "mal", "texto": "Ay no, se siente horrible cuando baja de golpe el estómago."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Respira despacio, es solo aire movido, en nada salimos de la nube."}
+      ],
+      [
+        {"personalidad": "esceptico", "tono": "mal", "texto": "Justo cuando sirven el tinto aparece la turbulencia, clásico."},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Es el toque especial de la casa para que no te duermas."}
+      ]
+    ],
+    "retraso_demora": [
+      [
+        {"personalidad": "impaciente", "tono": "mal", "texto": "Si no aterrizamos ya, pierdo mi conexión seguro."},
+        {"personalidad": "ejecutivo", "tono": "mal", "texto": "Yo estoy igual, ya me tocó mover la reunión por chat."}
+      ],
+      [
+        {"personalidad": "esceptico", "tono": "mal", "texto": "Cuando dicen quince minutos de espera siempre es media hora."},
+        {"personalidad": "durmiente", "tono": "bien", "texto": "Bueno, mientras no apaguen el aire acondicionado yo sigo durmiendo."}
+      ],
+      [
+        {"personalidad": "exigente", "tono": "mal", "texto": "Qué desorden con el tráfico aéreo hoy."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "A esta hora siempre se arma fila en aproximación, toca paciencia."}
+      ]
+    ],
+    "emergencia_incidente": [
+      [
+        {"personalidad": "nervioso", "tono": "mal", "texto": "Me están temblando las manos, ¿qué está pasando?"},
+        {"personalidad": "medico", "tono": "bien", "texto": "Mírame y respira lento conmigo, la tripulación tiene el control."}
+      ],
+      [
+        {"personalidad": "familia", "tono": "mal", "texto": "¿Deberíamos agarrar las maletas de arriba?"},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "No, jamás, todo se queda arriba y seguimos solo lo que digan."}
+      ]
+    ],
+    "broma_casual_random": [
+      [
+        {"personalidad": "turista", "tono": "bien", "texto": "Jaja, qué buen sentido del humor tiene el capitán."},
+        {"personalidad": "durmiente", "tono": "mal", "texto": "Sí, muy chistoso… justo cuando por fin me dormía."}
+      ],
+      [
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Yo voto por el azul, ¿será que rifan ascenso a ejecutiva?"},
+        {"personalidad": "esceptico", "tono": "mal", "texto": "Con que nos den otro paquete de maní ya me conformo."}
+      ],
+      [
+        {"personalidad": "familia", "tono": "bien", "texto": "A los niños les encantó que el piloto hablara así."},
+        {"personalidad": "ejecutivo", "tono": "bien", "texto": "La verdad sí rompe el hielo, nunca había oído un anuncio tan relajado."}
+      ],
+      [
+        {"personalidad": "fanatico", "tono": "bien", "texto": "Se nota que están tranquilos en crucero con el piloto automático puesto."},
+        {"personalidad": "nervioso", "tono": "mal", "texto": "Pues ojalá no se distraigan mucho charlando allá adelante."}
+      ]
+    ],
+    "sin_sentido_ruido": [
+      [
+        {"personalidad": "esceptico", "tono": "mal", "texto": "¿Tú alcanzaste a entender algo de lo que dijo?"},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Cero, sonó como radio vieja en carretera."}
+      ],
+      [
+        {"personalidad": "nervioso", "tono": "mal", "texto": "Oye, ¿no habrá dicho algo importante y se cortó?"},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Tranquilo, cuando es algo importante la tripulación lo repite enseguida."}
+      ]
+    ]
+  },
+  "espontaneos": {
+    "nivelacion_crucero": {
+      "tono": "bien",
+      "perfiles": ["fanatico", "turista", "durmiente", "frecuente", "ejecutivo"],
+      "frases": [
+        "Ya nivelamos, qué rico se siente cuando baja el ruido del motor.",
+        "Listo, ahora sí a reclinar un poquito y descansar.",
+        "Mira esa capa de nubes debajo, parece un mar blanco.",
+        "Por fin en crucero, voy a sacar el portátil.",
+        "A esta altura ya podemos estirar un poco las piernas."
+      ]
+    },
+    "inicio_descenso": {
+      "tono": "bien",
+      "perfiles": ["fanatico", "frecuente", "familia", "turista", "nervioso"],
+      "frases": [
+        "Ya bajaron potencia, empezamos a descender.",
+        "Se me empezaron a tapar los oídos, ya vamos bajando.",
+        "¡Mira, ya se ven las carreteras allá abajo!",
+        "Hora de ir recogiendo audífonos y cargador.",
+        "Qué bien, ya casi llegamos a destino."
+      ]
+    },
+    "aproximacion_ciudad": {
+      "tono": "bien",
+      "perfiles": ["turista", "fanatico", "familia", "chistoso", "impaciente"],
+      "frases": [
+        "Uy, qué linda se ve la ciudad desde aquí.",
+        "Ya sacaron los flaps, se oye el zumbido abajo.",
+        "Mira qué cerca se ven los edificios por la ventanilla.",
+        "Ya casi tocamos pista, ojalá la puerta esté cerquita.",
+        "Qué vista espectacular de la aproximación."
+      ]
+    },
+    "holding_virajes": {
+      "tono": "mal",
+      "perfiles": ["impaciente", "esceptico", "nervioso", "fanatico", "frecuente"],
+      "frases": [
+        "¿Por qué estaremos dando tantas vueltas?",
+        "Fijo estamos en patrón de espera por tráfico en la pista.",
+        "Otra curva más… ya pasamos dos veces sobre la misma nube.",
+        "Ojalá nos den vector pronto que tengo conexión.",
+        "Me está mareando tanto viraje seguido."
+      ]
+    },
+    "silencio_piloto": {
+      "tono": "mal",
+      "perfiles": ["impaciente", "esceptico", "turista", "chistoso", "nervioso"],
+      "frases": [
+        "El capitán está muy callado hoy, ¿cuánto faltará?",
+        "Hace rato no dicen nada por el altavoz, ¿todo bien?",
+        "¿Alguien sabe a qué hora aterrizamos exactamente?",
+        "Qué silencio en la cabina, ni el piloto nos saluda.",
+        "Ojalá nos cuenten pronto cómo está el clima en destino."
+      ]
+    },
+    "hora_amanecer": {
+      "tono": "bien",
+      "perfiles": ["turista", "familia", "fanatico", "chistoso"],
+      "frases": [
+        "Qué amanecer tan increíble desde esta altura.",
+        "Vale la pena madrugar solo por ver salir el sol sobre las nubes.",
+        "Mira ese color naranja en el horizonte, espectacular.",
+        "Apenas para un cafecito viendo amanecer por la ventanilla."
+      ]
+    },
+    "hora_atardecer": {
+      "tono": "bien",
+      "perfiles": ["turista", "familia", "fanatico", "frecuente"],
+      "frases": [
+        "Qué atardecer tan brutal se ve desde aquí arriba.",
+        "El cielo está completamente dorado afuera, qué postal.",
+        "Tómale foto rápido antes de que se esconda el sol.",
+        "De las mejores vistas que me han tocado en un vuelo."
+      ]
+    },
+    "vuelo_nocturno": {
+      "tono": "bien",
+      "perfiles": ["durmiente", "turista", "frecuente", "ejecutivo"],
+      "frases": [
+        "Qué paz volar de noche con las luces bajas.",
+        "Se ven todas las luces de los pueblos allá abajo como estrellas.",
+        "Perfecto para dormirse un buen rato hasta el aterrizaje.",
+        "Me encanta cómo brillan las luces de la punta del ala en la oscuridad."
+      ]
+    },
+    "crucero_largo": {
+      "tono": "mal",
+      "perfiles": ["durmiente", "impaciente", "esceptico", "familia", "chistoso"],
+      "frases": [
+        "Qué largo se está haciendo este crucero, necesito estirar las piernas.",
+        "Ya me vi dos películas y todavía falta un buen tramo.",
+        "¿A qué hora volverán a pasar con agua o algo de comer?",
+        "Este asiento cada hora se siente un poquito más duro.",
+        "Mamá, ¿falta mucho todavía?"
+      ]
+    },
+    "retraso_en_ruta": {
+      "tono": "mal",
+      "perfiles": ["impaciente", "ejecutivo", "exigente", "esceptico"],
+      "frases": [
+        "Ya pasamos la hora de llegada y seguimos en el aire…",
+        "Voy a llegar tarde a la reunión, qué desastre.",
+        "Ojalá recuperemos algo de tiempo en el descenso.",
+        "Adiós conexión, con este retraso no alcanzo ni corriendo."
+      ]
+    }
+  },
+  "espontaneos_micro_charlas": {
+    "holding_virajes": [
+      [
+        {"personalidad": "nervioso", "tono": "mal", "texto": "Oye, ¿por qué estamos dando vueltas en círculo?"},
+        {"personalidad": "fanatico", "tono": "bien", "texto": "Tranquilo, es un holding normal mientras despejan la pista abajo."}
+      ],
+      [
+        {"personalidad": "impaciente", "tono": "mal", "texto": "Otro viraje más, vamos a llegar tardísimo."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Paciencia, a esta hora siempre nos vectorizan un par de minutos."}
+      ]
+    ],
+    "silencio_piloto": [
+      [
+        {"personalidad": "turista", "tono": "mal", "texto": "Qué callado está el capitán, ¿cuánto crees que falte?"},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Por el sonido de los motores todavía nos quedan como veinte minutos."}
+      ]
+    ],
+    "hora_atardecer": [
+      [
+        {"personalidad": "turista", "tono": "bien", "texto": "Mira ese atardecer por la ventana, qué locura de colores."},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Mejor que cualquier película de la pantallita."}
+      ]
+    ],
+    "crucero_largo": [
+      [
+        {"personalidad": "esceptico", "tono": "mal", "texto": "Cada vez ponen los asientos más pegados en estos aviones."},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Al menos nos tocó vuelo tranquilo, toca verle el lado bueno."}
+      ]
+    ],
+    "inicio_descenso": [
+      [
+        {"personalidad": "familia", "tono": "bien", "texto": "A los niños ya se les taparon los oídos con la bajada."},
+        {"personalidad": "medico", "tono": "bien", "texto": "Que traguen saliva o tomen un sorbito de agua, eso ayuda de inmediato."}
+      ]
+    ]
+  },
+  "emergencias": {
+    "toque_duro": {
+      "tono": "mal",
+      "perfiles": ["nervioso", "esceptico", "exigente", "familia"],
+      "frases": [
+        "¡Uy, qué golpe tan seco! ¿Todos bien por acá?",
+        "Se me cayeron las cosas del asiento con ese toque.",
+        "Agárrense bien, ese aterrizaje fue durísimo.",
+        "¡Ay! Mi cuello… menos mal ya estamos frenando."
+      ]
+    },
+    "descenso_critico": {
+      "tono": "mal",
+      "perfiles": ["nervioso", "medico", "familia", "frecuente"],
+      "frases": [
+        "¡Estamos bajando demasiado rápido! ¿Qué está pasando?",
+        "¡Agárrense! El estómago se me subió a la garganta.",
+        "¡Calma todos, ajusten bien el cinturón y cabeza abajo!",
+        "Eso no es un descenso normal, ¿hay una emergencia?"
+      ]
+    },
+    "salida_pista": {
+      "tono": "mal",
+      "perfiles": ["nervioso", "frecuente", "exigente", "familia"],
+      "frases": [
+        "¡Nos salimos de la pista! ¡Frenen, por favor!",
+        "¡El avión se está yendo hacia el pasto, agárrense!",
+        "¡Dios mío, nos salimos de la pista, mantengan la calma!"
+      ]
+    },
+    "accidente_impacto": {
+      "tono": "mal",
+      "perfiles": ["nervioso", "medico", "familia", "frecuente"],
+      "frases": [
+        "¡Impacto! ¡Dejen el equipaje y busquen la salida de emergencia!",
+        "¡Hay humo en la cabina, agáchense y salgan por las puertas!",
+        "¡Soy médico, que nadie se mueva si tiene dolor en el cuello!",
+        "¡Salgan rápido, ayuden a los niños hacia los toboganes!"
+      ]
+    }
+  },
+  "anuncios_cabina": {
+    "embarque": {"delta": 3, "tono": "bien", "frases": ["Qué bien, parece que vamos a salir puntuales.", "Ya acomodé la maleta, listo para despegar."]},
+    "seguridad": {"delta": 1, "tono": "bien", "frases": ["Bueno, cinturón abrochado y modo avión puesto.", "Siempre miro dónde queda la salida más cercana."]},
+    "despegue": {"delta": 2, "tono": "bien", "frases": ["Listo, ahora sí nos vamos.", "Me encanta el empujón de los motores al despegar."]},
+    "cinturones": {"delta": 3, "tono": "bien", "frases": ["Por fin se apagó la señal, voy a estirar un poco las piernas.", "Genial, ya se puede reclinar un poco el asiento."]},
+    "cinturones_on": {"delta": -2, "tono": "mal", "frases": ["Otra vez cinturones, seguro viene algo de movimiento.", "A abrocharse rápido por si se sacude."]},
+    "crucero": {"delta": 2, "tono": "bien", "frases": ["Qué suavidad allá arriba en crucero.", "Buen momento para ponerse audífonos y descansar."]},
+    "servicio": {"delta": 4, "tono": "bien", "frases": ["¡Al fin pasó el carrito, un cafecito cae perfecto!", "Qué bueno, ya me estaba dando hambre."]},
+    "turbulencia": {"delta": -5, "tono": "mal", "frases": ["Uy, se empezó a mover bastante… cinturón bien apretado.", "Ojalá pase rápido esta zona de nubes."]},
+    "turbulencia_fin": {"delta": 4, "tono": "bien", "frases": ["Qué alivio, ya volvió a estabilizarse el avión.", "Menos mal terminó la sacudida."]},
+    "motor_y_al_aire": {"delta": -6, "tono": "mal", "frases": ["¡Volvimos a subir! Mejor dar la vuelta que forzar el aterrizaje.", "Qué susto ese motor y al aire, pero fue lo más seguro."]},
+    "descenso": {"delta": 2, "tono": "bien", "frases": ["Ya empezamos a bajar, se me destaparon los oídos.", "Hora de recoger todo para el aterrizaje."]},
+    "aproximacion": {"delta": 2, "tono": "bien", "frases": ["Ya se ven las luces de la ciudad abajo.", "Cinturón puesto, ya casi tocamos pista."]},
+    "rodaje_llegada": {"delta": 3, "tono": "bien", "frases": ["Qué bien llegar a tierra, ahora a esperar la puerta.", "Ya puedo prender el celular para avisar que llegamos."]},
+    "llegada": {"delta": 3, "tono": "bien", "frases": ["Buen vuelo, gracias a toda la tripulación.", "Listo para bajar y estirar las piernas."]},
+    "capitan_vuelo": {"delta": 2, "tono": "bien", "frases": ["Se agradece escuchar al capitán contando cómo va la ruta.", "Qué buena vista de la ruta nos describió."]},
+    "frontera": {"delta": 2, "tono": "bien", "frases": ["Ya cruzamos frontera, se nota que avanzamos rápido.", "Mira, ya estamos en otro espacio aéreo."]}
+  },
+  "servicio_bordo": {
+    "inicio": [
+      {"personalidad": "turista", "tono": "bien", "texto": "Qué bien cayó el cafecito caliente a esta altura."},
+      {"personalidad": "familia", "tono": "bien", "texto": "El niño pidió jugo y unas galletas, ya se quedó tranquilo."},
+      {"personalidad": "ejecutivo", "tono": "bien", "texto": "Un agua con gas y perfecto, así rinde mucho más el vuelo."},
+      {"personalidad": "exigente", "tono": "bien", "texto": "Al fin salió el carrito, al menos el servicio va puntual."}
+    ],
+    "micro_charla_inicio": [
+      [
+        {"personalidad": "familia", "tono": "bien", "texto": "Mira, ya viene el carrito, ¿qué quieres tomar?"},
+        {"personalidad": "turista", "tono": "bien", "texto": "Yo voy por un café tinto, a esta altura sabe buenísimo."}
+      ],
+      [
+        {"personalidad": "ejecutivo", "tono": "bien", "texto": "Buen ritmo de la tripulación pasando rápido por la cabina."},
+        {"personalidad": "exigente", "tono": "bien", "texto": "Sí, ojalá alcancen los snacks hasta las últimas filas."}
+      ]
+    ],
+    "completado": [
+      {"personalidad": "turista", "tono": "bien", "texto": "Muy buena atención en este vuelo, ya quedé listo para descansar."},
+      {"personalidad": "familia", "tono": "bien", "texto": "Con el refrigerio los niños quedaron felices y calmados."},
+      {"personalidad": "frecuente", "tono": "bien", "texto": "Servicio rápido y ordenado, así da gusto volar."}
+    ],
+    "suspendido": [
+      {"personalidad": "nervioso", "tono": "mal", "texto": "Mejor que guarden ese carrito rápido, con este movimiento se riega todo."},
+      {"personalidad": "exigente", "tono": "mal", "texto": "Justo cuando llegaban a mi fila suspenden el servicio por la turbulencia."},
+      {"personalidad": "frecuente", "tono": "mal", "texto": "Tiene sentido suspender el carrito con estos baches, seguridad primero."},
+      {"personalidad": "familia", "tono": "mal", "texto": "Menos mal recogieron los vasos antes de que se sacudiera más."}
+    ]
+  },
+  "clima": {
+    "neblina_baja_visibilidad": [
+      {"personalidad": "nervioso", "tono": "mal", "texto": "No se ve nada por la ventana con esta neblina, ¿sí ven la pista?"},
+      {"personalidad": "fanatico", "tono": "bien", "texto": "Aproximación por instrumentos en plena neblina, pura precisión ILS."},
+      {"personalidad": "turista", "tono": "mal", "texto": "Está completamente cerrado de nubes, no se distingue ni la ciudad."}
+    ],
+    "lluvia_ligera": [
+      {"personalidad": "turista", "tono": "bien", "texto": "Mira las gotas corriendo por la ventanilla, está lloviendo abajo."},
+      {"personalidad": "nervioso", "tono": "mal", "texto": "Con la pista mojada por la lluvia ojalá frene suave."},
+      {"personalidad": "familia", "tono": "bien", "texto": "Toca sacar chaqueta al bajar, afuera está lloviendo."}
+    ],
+    "tormenta": [
+      {"personalidad": "nervioso", "tono": "mal", "texto": "¡Qué tormenta tan fuerte afuera! Se ven hasta relámpagos."},
+      {"personalidad": "fanatico", "tono": "bien", "texto": "El radar meteorológico debe estar rojo, buena maniobra rodeando esa celda."},
+      {"personalidad": "frecuente", "tono": "mal", "texto": "Con esta tormenta mejor cinturón bien apretado hasta llegar a puerta."}
+    ],
+    "viento_cruzado_fuerte": [
+      {"personalidad": "fanatico", "tono": "bien", "texto": "¡Qué aterrizaje con viento cruzado! Cómo lo alineó justo antes del toque."},
+      {"personalidad": "frecuente", "tono": "bien", "texto": "Se sintió el viento de lado entrando a pista, aplausos al capitán."},
+      {"personalidad": "nervioso", "tono": "mal", "texto": "Sentí que el avión entraba de lado por el viento, qué alivio ya estar en tierra."}
+    ],
+    "calor_extremo": [
+      {"personalidad": "exigente", "tono": "mal", "texto": "Qué calor se siente afuera, ojalá suban un poco el aire acondicionado."}
+    ],
+    "frio_extremo": [
+      {"personalidad": "turista", "tono": "bien", "texto": "Qué frío tan bravo hace allá afuera, a abrigarse bien al bajar."}
+    ]
+  }
+}

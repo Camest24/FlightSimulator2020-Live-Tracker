@@ -35,10 +35,51 @@ function aeroQuitarPines() {
 
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
 let paxAsiento = null;         // asiento tocado en el mapa de la cabina
+let paxZoom = 1;               // nivel de zoom del mapa de cabina (1..2.6)
+let paxScroll = { left: 0, top: 0 };   // posición del visor táctil (no volver a la nariz al redibujar)
+let paxTocando = false;        // dedo sobre .pax-visor: pospone el refresco de 2,5 s
+let paxPintarPendiente = false;
+let paxPinch = null;           // { dist, zoom } durante gesto de dos dedos
 let paxDilemaVisto = null;     // id del último dilema avisado en el globito
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
 
+const PAX_ZOOM_MIN = 1;
+const PAX_ZOOM_MAX = 2.6;
+const PAX_ZOOM_PASO = 0.35;
+const PAX_ZOOM_CODIGOS = 1.35; // desde este zoom se muestra el código (25C, 24C...) dentro de cada asiento
+
+function paxAjustarZoom(z) {
+  const n = Number(z);
+  if (!Number.isFinite(n)) return PAX_ZOOM_MIN;
+  return Math.round(Math.max(PAX_ZOOM_MIN, Math.min(PAX_ZOOM_MAX, n)) * 100) / 100;
+}
+
+function paxDistToques(t1, t2) {
+  return Math.hypot((t2.clientX || 0) - (t1.clientX || 0), (t2.clientY || 0) - (t1.clientY || 0));
+}
+
+function paxZoomPorPinch(zoomBase, distIni, distActual) {
+  if (!distIni || distIni <= 0 || !distActual || distActual <= 0) return paxAjustarZoom(zoomBase);
+  return paxAjustarZoom(zoomBase * (distActual / distIni));
+}
+
 const PAX_MODOS = [['auto', 'Auto'], ['chill', 'Chill'], ['estandar', 'Estándar'], ['exigente', 'Exigente']];
+// Mismos arquetipos que server/pasajeros.py (PERSONALIDADES)
+const PAX_PERFILES = {
+  frecuente: 'Viajero frecuente',
+  turista: 'Turista',
+  ejecutivo: 'Ejecutivo',
+  nervioso: 'Nervioso',
+  exigente: 'Exigente',
+  durmiente: 'Durmiente',
+  impaciente: 'Impaciente',
+  medico: 'Médico a bordo',
+  familia: 'Familia con niños',
+  chistoso: 'Relajado / chistoso',
+  esceptico: 'Escéptico / quejumbroso',
+  fanatico: 'Entusiasta de aviación'
+};
+const PAX_GENEROS = { F: 'Mujer', M: 'Hombre' };
 
 function paxColor(h) {
   return h >= 70 ? '#4ade80' : h >= 55 ? '#a3e635' : h >= 40 ? '#fbbf24' : h >= 20 ? '#fb923c' : '#ef4444';
@@ -73,18 +114,29 @@ function paxCentros(letras, alto) {
   });
   return out;
 }
-function paxHtmlAsientos(p, elegido) {
+function paxHtmlAsientos(p, elegido, zoom) {
   if (!p || !p.asientos || p.sin_pasajeros) return '';
+  const z = paxAjustarZoom(zoom == null ? paxZoom : zoom);
+  const mostrarCod = z >= PAX_ZOOM_CODIGOS;
   const zonas = paxZonas(p);
   const ultimo = {};
   (p.todos || []).forEach(c => { if (c.asiento) ultimo[c.asiento] = c; });
+  const fuera = {};
+  ((p.desembarque && p.desembarque.asientos_fuera) || []).forEach(a => { fuera[a] = true; });
   const reciente = (p.todos || []).length ? (p.todos[p.todos.length - 1].asiento || null) : null;
   const altoMax = Math.max.apply(null, zonas.map(z => paxAltoZona(z.letras)));
   const H = altoMax + 20, mid = H / 2, k = H / 122;
   let largo = 0, total = 0;
   zonas.forEach(z => { largo += z.filas * (z.clase === 'j' ? PAX_PASO_J : PAX_PASO); });
   const ancho = PAX_X0 + largo + 34 + 8 * (zonas.length - 1);
-  let h = '<svg class="pax-avion" viewBox="0 0 ' + ancho + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">'
+  const pct = Math.round(z * 100);
+  let h = '<div class="pax-zoom-bar">'
+    + '<button type="button" class="dsp-chip" data-pax-zoom="-" title="Alejar">−</button>'
+    + '<span class="pax-zoom-pct">' + pct + '%</span>'
+    + '<button type="button" class="dsp-chip" data-pax-zoom="+" title="Acercar">+</button>'
+    + '<button type="button" class="dsp-chip" data-pax-zoom="reset" title="Restablecer zoom">Reset</button>'
+    + '</div><div class="pax-visor' + (z > 1 ? ' zoomed' : '') + '">'
+    + '<svg class="pax-avion" style="width:' + pct + '%" viewBox="0 0 ' + ancho + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">'
     + '<path class="pax-fuselaje" d="M8 ' + mid + ' C 8 ' + (mid - 39 * k) + ', 40 3, 70 3 L ' + (ancho - 30) + ' 3 Q ' + (ancho - 4) + ' 3, ' + (ancho - 4) + ' ' + mid + ' Q '
     + (ancho - 4) + ' ' + (H - 3) + ', ' + (ancho - 30) + ' ' + (H - 3) + ' L 70 ' + (H - 3) + ' C 40 ' + (H - 3) + ', 8 ' + (mid + 39 * k) + ', 8 ' + mid + ' Z"/>'
     + '<path class="pax-cabina" d="M14 ' + mid + ' C 14 ' + (mid - 21) + ', 26 ' + (mid - 33) + ', 40 ' + (mid - 33) + ' L 40 ' + (mid + 33)
@@ -112,11 +164,18 @@ function paxHtmlAsientos(p, elegido) {
           total++;
           if (car == null) {
             h += '<rect class="pax-libre" x="' + x + '" y="' + y + '" width="' + w + '" height="' + alto + '" rx="3"/>';
+            if (mostrarCod) {
+              h += '<text class="pax-asiento-cod pax-cod-libre" x="' + (x + w / 2) + '" y="' + (y + alto / 2 + 1.6) + '">' + id + '</text>';
+            }
           } else {
             const humor = Math.max(0, Math.min(100, p.humor + car));
-            const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '');
+            const esVip = !!(p.recurrentes && p.recurrentes[id]);
+            const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '') + (fuera[id] ? ' bajo' : '') + (esVip ? ' vip' : '');
             h += '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + alto + '" rx="3" fill="'
               + paxColor(humor) + '"/>';
+            if (mostrarCod) {
+              h += '<text class="pax-asiento-cod" x="' + (x + w / 2) + '" y="' + (y + alto / 2 + 1.6) + '">' + id + '</text>';
+            }
           }
           y += alto + 2;
         });
@@ -124,15 +183,43 @@ function paxHtmlAsientos(p, elegido) {
       x += paso;
     }
   });
-  h += '</svg>';
+  h += '</svg></div>';
   const n = Object.keys(p.asientos).length;
   let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento.';
   if (elegido && p.asientos[elegido] != null) {
     const humor = Math.max(0, Math.min(100, p.humor + p.asientos[elegido]));
     const car = p.asientos[elegido];
     const nom = p.nombres && p.nombres[elegido];
-    info = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>') + ' · ' + paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
+    const perf = p.perfiles && p.perfiles[elegido];
+    const etiq = perf ? (PAX_PERFILES[perf] || perf) : '';
+    const edad = p.edades && p.edades[elegido];
+    const gen = p.generos && p.generos[elegido];
+    const demo = [edad != null ? (edad + ' años') : '', gen ? (PAX_GENEROS[gen] || gen) : ''].filter(Boolean).join(' · ');
+    const mem = p.memoria && p.memoria[elegido];
+    const esEv = p.evento_raro && p.evento_raro.asiento === elegido;
+    const memPartes = [];
+    if (esEv) memPartes.push('Incidente en este vuelo');
+    else if (mem && ((mem.malas || 0) + (mem.buenas || 0) > 0)) {
+      if (mem.malas) memPartes.push(mem.malas + (mem.malas === 1 ? ' queja previa' : ' quejas previas'));
+      if (mem.buenas) memPartes.push(mem.buenas + (mem.buenas === 1 ? ' reacción positiva' : ' reacciones positivas'));
+    }
+    const rec = p.recurrentes && p.recurrentes[elegido];
+    if (rec && rec.ultimo_destino) memPartes.push('Vuelo previo a ' + rec.ultimo_destino);
+    if (fuera[elegido]) memPartes.push('Ya desembarcó');
+    const memTxt = memPartes.join(' · ');
+    const vipBadge = rec ? '<span class="pax-vip-badge">VIP · Recurrente</span>' : '';
+    const cab = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>') + vipBadge;
+    const det = paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
       + (ultimo[elegido] ? ' · «' + paxEsc(ultimo[elegido].texto) + '»' : ' · no ha dicho nada');
+    if (etiq || demo || memTxt) {
+      info = '<div class="pax-asiento-cab">' + cab + '</div>'
+        + (etiq ? '<div class="pax-asiento-perfil">' + paxEsc(etiq) + '</div>' : '')
+        + (demo ? '<div class="pax-asiento-demo">' + paxEsc(demo) + '</div>' : '')
+        + (memTxt ? '<div class="pax-asiento-mem">' + paxEsc(memTxt) + '</div>' : '')
+        + '<div class="pax-asiento-det">' + det + '</div>';
+    } else {
+      info = cab + ' · ' + det;
+    }
   }
   return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + '</div></div>';
 }
@@ -173,6 +260,29 @@ function paxHtmlResena(r) {
   return h + '</div>';
 }
 
+// Desembarque simple en puerta tras llegada normal
+function paxHtmlDesembarque(d) {
+  if (!d) return '';
+  const txt = d.completado
+    ? ('Desembarque completo · ' + d.inicial + ' pasajeros')
+    : ('Desembarcando · ' + d.bajados + ' / ' + d.inicial + ' pasajeros');
+  const pct = Math.max(0, Math.min(100, d.progreso || 0));
+  const meta = d.completado ? '100%' : (pct + '%' + (d.fila_actual ? (' · Fila ' + d.fila_actual) : ''));
+  return '<div class="pax-desembarque' + (d.completado ? ' listo' : '') + '"><div class="pax-desembarque-head"><span>'
+    + paxEsc(txt) + '</span><small>' + paxEsc(meta) + '</small></div><i><em style="width:' + pct + '%"></em></i></div>';
+}
+
+// Evento raro en cabina (desmayo, crisis de pánico, pasajero conflictivo)
+function paxHtmlEventoRaro(ev) {
+  if (!ev) return '';
+  return '<div class="pax-evento-raro' + (ev.requiere_desvio ? ' desvio' : '') + '"><small>'
+    + paxEsc(ev.titulo || 'Incidente en cabina')
+    + (ev.requiere_desvio ? ' · Desvío recomendado' : '') + '</small>'
+    + '<p>' + paxEsc(ev.mensaje) + '</p>'
+    + (ev.medico_a_bordo ? '<span class="pax-ev-med">Médico a bordo asistiendo</span>' : '')
+    + '</div>';
+}
+
 // Dilema pendiente (Fase 5): la pregunta y un botón por opción
 function paxHtmlDilema(d) {
   if (!d) return '';
@@ -197,10 +307,76 @@ function paxHtmlCarga(p) {
     + '<div class="pax-fila"><span>Estado de la carga</span><b style="color:' + color + '">' + paxEsc(p.estado_carga || '—') + '</b></div>';
 }
 
+// Estado de emergencia, alternos reales de desvío y consecuencias de accidente/incidente
+function paxHtmlEmergencia(p) {
+  const est = p && p.estado_emergencia;
+  const cons = p && p.consecuencias;
+  const alts = (p && p.alternos) || [];
+  const desv = p && p.desvio;
+  if ((!est || est === 'NORMAL') && !cons && !alts.length && !desv) return '';
+  const etq = {
+    PRECAUCION: '⚠️ Precaución en cabina',
+    EMERGENCIA_ACTIVA: '🚨 Emergencia activa',
+    EVACUACION_IMPACTO: '🆘 Impacto / Evacuación',
+  }[est] || ('⚠️ ' + (est || 'Emergencia'));
+  const sevCls = est === 'EVACUACION_IMPACTO' ? ' crit' : (est === 'EMERGENCIA_ACTIVA' ? ' alerta' : '');
+  let h = '<div class="pax-emergencia' + sevCls + '"><small>' + paxEsc(etq) + '</small>';
+  if (desv && desv.destino_alterno) {
+    h += '<div class="pax-desvio-activo">✈️ Desviando a <b>' + paxEsc(desv.destino_alterno)
+      + '</b> · ' + paxEsc(desv.nombre_alterno || '') + '</div>';
+  }
+  if (alts.length) {
+    h += '<div class="pax-alternos"><span class="pax-alt-tit">Aeropuertos alternos cercanos:</span><div class="pax-alt-btns">';
+    alts.forEach(a => {
+      h += '<button class="dsp-btn pax-alt-btn" data-pax-desviar="' + paxEsc(a.icao) + '">'
+        + '<b>' + paxEsc(a.icao) + '</b> ' + paxEsc(a.nombre)
+        + ' · ' + a.distancia_nm + ' NM · ' + String(a.rumbo_deg).padStart(3, '0') + '° · ~' + a.eta_min + ' min</button>';
+    });
+    h += '</div></div>';
+  }
+  if (cons) {
+    h += '<div class="pax-cons">'
+      + '<span>Ilesos: <b>' + (cons.ilesos || 0) + '</b></span>'
+      + '<span>Heridos leves: <b>' + (cons.heridos_leves || 0) + '</b></span>'
+      + '<span>Heridos graves: <b>' + (cons.heridos_graves || 0) + '</b></span>'
+      + '<span>Fallecidos: <b>' + (cons.fallecidos || 0) + '</b></span>'
+      + '</div>';
+  }
+  return h + '</div>';
+}
+
+// Servicio a bordo interactivo (Fase 1): visible en crucero en vuelos >= 40 min
+function paxHtmlServicio(s) {
+  if (!s) return '';
+  const est = s.estado || 'NO_INICIADO';
+  const etq = {
+    NO_INICIADO: 'Servicio a bordo',
+    OFRECIENDO_BEBIDA_SNACK: 'Sirviendo bebidas y snacks · ' + (s.progreso || 0) + '%',
+    SERVICIO_COMPLETADO: 'Servicio a bordo completado',
+    SUSPENDIDO_TURBULENCIA: 'Servicio suspendido por turbulencia',
+  }[est] || 'Servicio a bordo';
+  const btnTxt = est === 'SUSPENDIDO_TURBULENCIA' ? 'Reanudar servicio' : 'Iniciar servicio';
+  const cls = est === 'SUSPENDIDO_TURBULENCIA' ? ' susp' : (est === 'SERVICIO_COMPLETADO' ? ' listo' : '');
+  let h = '<div class="pax-servicio' + cls + '"><div class="pax-servicio-head"><span>🍽️ ' + paxEsc(etq) + '</span>';
+  if (s.disponible) {
+    h += '<button class="dsp-btn" data-pax-servicio="1">' + btnTxt + '</button>';
+  } else {
+    h += '<small>' + paxEsc(s.motivo || '') + '</small>';
+  }
+  h += '</div>';
+  if (est === 'OFRECIENDO_BEBIDA_SNACK') {
+    const pct = Math.max(0, Math.min(100, s.progreso || 0));
+    h += '<i><em style="width:' + pct + '%"></em></i>';
+  }
+  return h + '</div>';
+}
+
 function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
-  let h = paxHtmlDilema(p.dilema);
+  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
+  h += paxHtmlServicio(p.servicio);
+  h += paxHtmlDesembarque(p.desembarque);
   // Arriba, lado a lado: cómo van (o la carga) y el puntaje del vuelo
   h += '<div class="aero-2col">';
   if (p.sin_pasajeros) {
@@ -237,47 +413,98 @@ function paxHtml(p) {
 }
 
 // ---- DOM ----
-function paxPintar() {
+function paxPintar(forzar) {
   const body = document.getElementById('pax-body');
-  if (body && aeroAbierto() && dspPestana === 'pasajeros') body.innerHTML = paxHtml(paxDatos);
+  if (body && aeroAbierto() && dspPestana === 'pasajeros') {
+    // Mientras el usuario desliza o hace pinch en el iPad, posponemos el refresco de 2,5 s
+    // para no cortar el gesto táctil ni devolver el scroll a la nariz del avión.
+    if (paxTocando && !forzar) {
+      paxPintarPendiente = true;
+    } else {
+      paxPintarPendiente = false;
+      const visor = body.querySelector('.pax-visor');
+      if (visor) { paxScroll.left = visor.scrollLeft; paxScroll.top = visor.scrollTop; }
+      body.innerHTML = paxHtml(paxDatos);
+      const visor2 = body.querySelector('.pax-visor');
+      if (visor2 && (paxScroll.left || paxScroll.top)) {
+        // Restaurar en seco (sin scroll-behavior: smooth) para no animar desde 0
+        visor2.style.scrollBehavior = 'auto';
+        visor2.scrollLeft = paxScroll.left;
+        visor2.scrollTop = paxScroll.top;
+        visor2.style.scrollBehavior = '';
+      }
+    }
+  }
   const punto = document.getElementById('pax-punto');
   if (punto && paxDatos) {
     punto.style.background = paxDatos.sin_pasajeros ? 'transparent' : paxColor(paxDatos.humor);
   }
 }
 
+function paxProcesarDatos(p) {
+  if (!p) return;
+  if (typeof cabModoNocturno !== 'undefined') cabModoNocturno = !!p.modo_nocturno_silencio;
+  const previos = (paxDatos && paxDatos.todos) || [];
+  if (paxUltimoCom == null) {
+    p.todos = p.comentarios;                 // al cargar: la lista sí, los avisos no
+  } else {
+    if (p.ultimo_comentario < paxUltimoCom) { p.todos = p.comentarios; }   // reinició el server
+    else p.todos = previos.concat(p.comentarios).slice(-20);
+    p.comentarios.forEach(c => {
+      const quien = c.responde_a
+        ? ((c.asiento || 'Pasajero') + ' → ' + c.responde_a)
+        : (c.nombre ? paxCorto(c.nombre) + ' · ' + c.asiento : c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros');
+      const clave = String(c.clave || '');
+      const esEsp = clave.indexOf('esp_') === 0;
+      const esEmerg = clave.indexOf('emerg_') === 0;
+      const esVoz = clave.indexOf('voz_') === 0;
+      if (typeof cabEncolarReaccion === 'function') {
+        const cue = esEmerg
+          ? (clave === 'emerg_toque_duro' ? 'alerta' : 'panico')
+          : null;
+        cabEncolarReaccion({
+          turno_id: c.id != null ? ('com_' + c.id) : null,
+          titulo: quien, texto: '«' + c.texto + '»', asiento: c.asiento,
+          personalidad: (p.perfiles && c.asiento) ? p.perfiles[c.asiento] : null,
+          genero: (p.generos && c.asiento) ? p.generos[c.asiento] : null,
+          tono: c.tono, prioridad: esVoz ? 2 : (esEmerg ? 1 : (esEsp ? 0 : 1)), cue,
+        });
+      } else {
+        aeroAviso(quien, '«' + c.texto + '»', 6000);
+      }
+      aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto);
+    });
+  }
+  paxUltimoCom = p.ultimo_comentario;
+  if (p.resena) {
+    const clave = p.resena.puntaje + '/' + p.resena.humor + '/' + p.resena.estrellas;
+    if (paxResenaVista !== null && paxResenaVista !== clave) {
+      aeroAviso('Reseña del vuelo', paxEstrellas(p.resena.estrellas) + ' · ' + p.resena.nota, 10000);
+    }
+    paxResenaVista = clave;
+  } else if (paxResenaVista === null) {
+    paxResenaVista = '';
+  }
+  if (paxDatos && paxDatos.vuelo_n !== p.vuelo_n) paxAsiento = null;   // otro vuelo, otra gente
+  if (p.dilema && p.dilema.id !== paxDilemaVisto) {
+    if (paxDilemaVisto !== null || paxUltimoCom !== null) aeroAviso('Decisión · abre Pasajeros', p.dilema.texto, 12000);
+    paxDilemaVisto = p.dilema.id;
+  }
+  const ab = document.getElementById('aero-btn');
+  if (ab) ab.classList.toggle('dilema', !!p.dilema);
+  paxDatos = p;
+  paxPintar();
+}
+
+let paxPedirSeq = 0;
+let paxPedirAplicado = 0;
 function paxPedir() {
+  const seq = ++paxPedirSeq;
   const url = '/api/cabina?desde=999999999' + (paxUltimoCom == null ? '' : '&desde_com=' + paxUltimoCom);
   fetch(url).then(r => r.json()).then(d => {
-    const p = d.pasajeros;
-    if (!p) return;
-    const previos = (paxDatos && paxDatos.todos) || [];
-    if (paxUltimoCom == null) {
-      p.todos = p.comentarios;                 // al cargar: la lista sí, los avisos no
-    } else {
-      if (p.ultimo_comentario < paxUltimoCom) { p.todos = p.comentarios; }   // reinició el server
-      else p.todos = previos.concat(p.comentarios).slice(-20);
-      p.comentarios.forEach(c => { aeroAviso(c.nombre ? paxCorto(c.nombre) + ' · ' + c.asiento : c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros', '«' + c.texto + '»', 6000); aeroPin(c.tono === 'bien' ? 'bien' : 'mal', c.texto); });
-    }
-    paxUltimoCom = p.ultimo_comentario;
-    if (p.resena) {
-      const clave = p.resena.puntaje + '/' + p.resena.humor + '/' + p.resena.estrellas;
-      if (paxResenaVista !== null && paxResenaVista !== clave) {
-        aeroAviso('Reseña del vuelo', paxEstrellas(p.resena.estrellas) + ' · ' + p.resena.nota, 10000);
-      }
-      paxResenaVista = clave;
-    } else if (paxResenaVista === null) {
-      paxResenaVista = '';
-    }
-    if (paxDatos && paxDatos.vuelo_n !== p.vuelo_n) paxAsiento = null;   // otro vuelo, otra gente
-    if (p.dilema && p.dilema.id !== paxDilemaVisto) {
-      if (paxDilemaVisto !== null || paxUltimoCom !== null) aeroAviso('Decisión · abre Pasajeros', p.dilema.texto, 12000);
-      paxDilemaVisto = p.dilema.id;
-    }
-    const ab = document.getElementById('aero-btn');
-    if (ab) ab.classList.toggle('dilema', !!p.dilema);
-    paxDatos = p;
-    paxPintar();
+    if (seq < paxPedirAplicado) return;   // descarta respuesta vieja fuera de orden
+    paxPedirAplicado = seq;
+    paxProcesarDatos(d.pasajeros);
   }).catch(() => {});
 }
 
@@ -292,9 +519,101 @@ function paxModo(modo) {
   const body = document.getElementById('pax-body');
   if (!body) return;
   document.addEventListener('aero-pestana', e => { if (e.detail === 'pasajeros') { paxPintar(); paxPedir(); } });
+  body.addEventListener('scroll', e => {
+    if (e.target && e.target.classList && e.target.classList.contains('pax-visor')) {
+      paxScroll.left = e.target.scrollLeft;
+      paxScroll.top = e.target.scrollTop;
+    }
+  }, true);
+  body.addEventListener('touchstart', e => {
+    const visor = e.target.closest && e.target.closest('.pax-visor');
+    if (!visor) return;
+    paxTocando = true;
+    if (e.touches && e.touches.length === 2) {
+      paxPinch = { dist: paxDistToques(e.touches[0], e.touches[1]), zoom: paxZoom };
+      e.preventDefault();
+    }
+  }, { passive: false });
+  body.addEventListener('touchmove', e => {
+    if (!paxPinch || !e.touches || e.touches.length !== 2) return;
+    e.preventDefault();
+    const antes = paxZoom;
+    const nuevo = paxZoomPorPinch(paxPinch.zoom, paxPinch.dist, paxDistToques(e.touches[0], e.touches[1]));
+    if (nuevo === antes) return;
+    paxZoom = nuevo;
+    const cruzoUmbral = (antes < PAX_ZOOM_CODIGOS) !== (nuevo < PAX_ZOOM_CODIGOS);
+    if (cruzoUmbral) {
+      paxPintar(true);
+    } else {
+      const pct = Math.round(nuevo * 100) + '%';
+      const svg = body.querySelector('.pax-avion');
+      if (svg) svg.style.width = pct;
+      const visor = body.querySelector('.pax-visor');
+      if (visor) visor.classList.toggle('zoomed', nuevo > 1);
+      const lbl = body.querySelector('.pax-zoom-pct');
+      if (lbl) lbl.textContent = pct;
+    }
+  }, { passive: false });
+  const finToque = e => {
+    const n = e.touches ? e.touches.length : 0;
+    if (n < 2) paxPinch = null;
+    if (n === 0) {
+      const habiaPend = paxPintarPendiente;
+      paxTocando = false;
+      if (habiaPend) paxPintar(true);
+    }
+  };
+  body.addEventListener('touchend', finToque, { passive: true });
+  body.addEventListener('touchcancel', finToque, { passive: true });
   body.addEventListener('click', e => {
+    const zm = e.target.closest && e.target.closest('[data-pax-zoom]');
+    if (zm) {
+      const acc = zm.dataset.paxZoom;
+      paxZoom = acc === '+' ? paxAjustarZoom(paxZoom + PAX_ZOOM_PASO)
+        : acc === '-' ? paxAjustarZoom(paxZoom - PAX_ZOOM_PASO)
+        : PAX_ZOOM_MIN;
+      if (acc === 'reset' || paxZoom === PAX_ZOOM_MIN) paxScroll = { left: 0, top: 0 };
+      paxPintar(true);
+      return;
+    }
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
+    const altBtn = e.target.closest && e.target.closest('[data-pax-desviar]');
+    if (altBtn) {
+      if (altBtn.disabled) return;
+      altBtn.disabled = true;
+      fetch('/api/cabina/desviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ icao: altBtn.dataset.paxDesviar }) })
+        .then(r => r.json()).then(r => {
+          if (r.pasajeros) { paxPedirAplicado = ++paxPedirSeq; paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros); paxPintar(); }
+          if (!r.ok) { if (typeof aeroAviso === 'function') aeroAviso('Desvío', r.motivo || 'No se pudo desviar'); return; }
+          if (r.reaccion && r.reaccion.texto && typeof cabEncolarReaccion === 'function') {
+            cabEncolarReaccion({
+              turno_id: r.reaccion.id != null ? ('com_' + r.reaccion.id) : null,
+              titulo: 'Desvío · ' + r.icao, texto: '«' + r.reaccion.texto + '»',
+              asiento: r.reaccion.asiento, tono: 'mal', prioridad: 2, cue: 'alerta',
+            });
+          }
+        }).catch(() => {}).finally(() => { altBtn.disabled = false; });
+      return;
+    }
+    const srvBtn = e.target.closest && e.target.closest('[data-pax-servicio]');
+    if (srvBtn) {
+      if (srvBtn.disabled) return;
+      srvBtn.disabled = true;
+      fetch('/api/cabina/servicio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(r => r.json()).then(r => {
+          if (r.pasajeros) { paxPedirAplicado = ++paxPedirSeq; paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros); paxPintar(); }
+          if (!r.ok) { if (typeof aeroAviso === 'function') aeroAviso('Servicio a bordo', r.motivo || 'No disponible'); return; }
+          if (r.reacciones && r.reacciones.length && typeof cabEncolarReaccion === 'function') {
+            r.reacciones.forEach(c => {
+              const titulo = c.responde_a ? ((c.asiento || 'Pasajero') + ' → ' + c.responde_a) : ('Asiento ' + (c.asiento || ''));
+              cabEncolarReaccion({ turno_id: c.id != null ? ('com_' + c.id) : null, titulo, texto: '«' + c.texto + '»', asiento: c.asiento, personalidad: c.perfil || null, tono: c.tono, prioridad: 1 });
+            });
+          }
+        }).catch(() => {}).finally(() => { srvBtn.disabled = false; });
+      return;
+    }
     const dil = e.target.closest && e.target.closest('[data-dilema]');
     if (dil) {
       dil.disabled = true;
@@ -314,5 +633,6 @@ function paxModo(modo) {
     }
   });
   paxPedir();
-  setInterval(paxPedir, 2500);
+  // Si cabTimer ya está consultando /api/cabina (con pasajeros incluidos), evita el segundo polling duplicado
+  setInterval(() => { if (typeof cabTimer === 'undefined' || !cabTimer) paxPedir(); }, 3500);
 })();

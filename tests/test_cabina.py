@@ -419,3 +419,345 @@ def test_a_16x_tambien_suenan_embarque_seguridad_y_despegue():
         # Mismo vuelo comprimido 16 veces en tiempo real
         dichos += cabina.procesar(dict(f, sim_rate=16, local_time=36000 + (t - t0)), t0 + (t - t0) / 16, VIAJE)
     assert claves(dichos)[:3] == ["embarque", "seguridad", "despegue"]
+
+
+def test_fase2_geografia_dinamica_sin_fallback_fijo(monkeypatch):
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKRG", "city": "Medellín", "lat": 6.1645, "lon": -75.4231, "type": "large_airport", "pais": "CO"},
+            {"icao": "SKCL", "city": "Cali", "lat": 3.5432, "lon": -76.3816, "type": "large_airport", "pais": "CO"},
+        ]
+    })
+    # Con fplan activo y sin despacho: resuelve origen y destino reales (Medellín -> Cali)
+    ctx = cabina.contexto({"alt": 12000, "local_time": 40000, "fplan": {"from_icao": "SKRG", "to_icao": "SKCL"}}, {})
+    assert ctx["origen"] == "Medellín" and ctx["destino"] == "Cali"
+    assert ctx["destino_pos"] == (3.5432, -76.3816)
+
+    # Sin despacho ni fplan: fallback estrictamente neutral (None, nunca Bogotá ni Panamá)
+    ctx_vacio = cabina.contexto({"alt": 12000, "local_time": 40000}, {})
+    assert ctx_vacio["origen"] is None and ctx_vacio["destino"] is None
+
+    # probar("frontera") sin posición cercana usa fallback neutral, no "Panamá"
+    a = cabina.probar("frontera", {"alt": 30000, "local_time": 40000}, {})
+    assert a and "Panamá" not in a["texto"] and "espacio aéreo vecino" in a["texto"]
+
+
+def test_fase2_guardas_anuncios_y_inicio_pista_rodando():
+    # Embarque y seguridad bloqueados fuera de tierra / en ascenso
+    assert not cabina.anuncio_permitido("embarque", "ascenso", {"on_ground": False, "alt": 3500, "vs": 1800})
+    assert not cabina.anuncio_permitido("seguridad", "ascenso", {"on_ground": False, "alt": 2500, "vs": 1500})
+    assert cabina.anuncio_permitido("embarque", "puerta", {"on_ground": True, "alt": 7000, "vs": 0})
+    assert cabina.anuncio_permitido("cinturones", "ascenso", {"on_ground": False, "alt": 10500, "vs": 1200})
+
+    # Inicio directo en pista ya acelerando (gs >= 40): entra en despegue con en_pista=True
+    from server.fases import DetectorFases
+    det = DetectorFases()
+    det.en_pista = lambda lat, lon: True
+    evs = det.paso({"lat": 6.16, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 55, "vs": 0, "on_ground": True}, 100.0)
+    assert evs and evs[0]["fase"] == "despegue" and evs[0].get("en_pista") is True
+
+
+def test_fase2_acoplamiento_pestana_anuncios(cliente):
+    cabina.reiniciar()
+    cabina._pasajeros.paso({"lat": 6.16, "lon": -75.42, "alt": 30000, "agl": 23000, "gs": 430, "vs": 0, "on_ground": False}, 10.0, "crucero")
+    humor_antes = cabina._pasajeros.humor
+    r = cliente.post("/api/cabina/probar", json={"clave": "turbulencia"})
+    assert r.status_code == 200
+    d = r.get_json()
+    assert d["ok"] and d["anuncio"]["clave"] == "turbulencia"
+    assert d["reaccion"] is not None and d["reaccion"]["clave"] == "anuncio_turbulencia"
+    assert d["pasajeros"]["humor"] < humor_antes
+    assert d["pasajeros"]["nervios"] is True
+    assert any(m["intencion"] == "anuncio_turbulencia" for m in cabina._pasajeros.memoria_anuncios)
+
+
+def test_msfs_auto_1_crea_viaje_sin_despacho_con_debounce(monkeypatch):
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKRG", "city": "Medellín", "lat": 6.1645, "lon": -75.4231, "type": "large_airport", "pais": "CO"},
+            {"icao": "SKCL", "city": "Cali", "lat": 3.5432, "lon": -76.3816, "type": "large_airport", "pais": "CO"},
+        ]
+    })
+    muestra = {
+        "on_ground": True, "alt": 7030, "local_time": 36000,
+        "atc_airline": "Avianca", "atc_flight_number": "9312", "aircraft": "FBW A320 Avianca",
+        "fplan": {"from_icao": "SKRG", "to_icao": "SKCL"},
+    }
+    est0 = {}
+    # 1.ª lectura: espera debounce (no crea todavía)
+    est1, acc1 = cabina.sincronizar_plan_msfs(muestra, est0, guardar=False)
+    assert acc1 == "esperando_debounce" and not est1.get("viaje")
+    # 2.ª lectura consecutiva estable: crea viaje msfs_auto
+    est2, acc2 = cabina.sincronizar_plan_msfs(muestra, est0, guardar=False)
+    assert acc2 == "creado"
+    v = est2["viaje"]
+    assert v["origen_fuente"] == "msfs_auto"
+    assert v["aerolinea"] == "avianca" and v["callsign"] == "AV9312"
+    assert v["tramos"][0]["origen"] == "SKRG" and v["tramos"][0]["destino"] == "SKCL"
+    assert cabina.pasajeros.region_por_ruta("SKRG", "SKCL") == "es_latam"
+    assert cabina.pasajeros.region_por_ruta("LEMD", "LEBL") == "es_es"
+    assert cabina.pasajeros.region_por_ruta("RJTT", "RJBB") == "asia"
+
+
+def test_msfs_auto_2_reemplaza_viaje_viejo_en_tierra_y_limpia_memoria(monkeypatch):
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKRG", "city": "Medellín", "lat": 6.1645, "lon": -75.4231, "type": "large_airport", "pais": "CO"},
+            {"icao": "SKCG", "city": "Cartagena", "lat": 10.4424, "lon": -75.5130, "type": "large_airport", "pais": "CO"},
+        ]
+    })
+    # Simula memoria previa de otro vuelo y un anuncio viejo en cola
+    cabina._pasajeros.memoria_anuncios.append({"texto": "Anuncio viejo", "intencion": "saludo_despedida", "fase": "puerta", "t": 1.0})
+    cabina._pasajeros._frases_usadas.add("Frase vieja")
+    cabina.cabina["anuncios"].append({"id": 1, "clave": "embarque", "fase": "puerta", "obsoleto": False})
+
+    viaje_viejo = {
+        "aerolinea": "avianca", "posicion": "SKBO", "tramo": 0,
+        "viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A320",
+                  "tramos": [{"vuelo": "AV100", "origen": "SKBO", "origen_nombre": "Bogotá",
+                              "destino": "SKBQ", "destino_nombre": "Barranquilla", "estado": "pendiente"}]},
+    }
+    muestra = {
+        "on_ground": True, "alt": 7030, "local_time": 40000,
+        "atc_airline": "Wingo", "atc_flight_number": "7204", "aircraft": "B738 Wingo",
+        "fplan": {"from_icao": "SKRG", "to_icao": "SKCG"},
+    }
+    cabina.sincronizar_plan_msfs(muestra, viaje_viejo, guardar=False)
+    est_nuevo, acc = cabina.sincronizar_plan_msfs(muestra, viaje_viejo, guardar=False)
+    assert acc == "reemplazado"
+    assert est_nuevo["viaje"]["origen_fuente"] == "msfs_auto"
+    assert est_nuevo["viaje"]["tramos"][0]["origen"] == "SKRG"
+    assert est_nuevo["viaje"]["tramos"][0]["destino"] == "SKCG"
+    assert cabina._pasajeros.memoria_anuncios == []
+    assert len(cabina._pasajeros._frases_usadas) == 0
+    assert cabina.cabina["anuncios"][0]["obsoleto"] is True
+
+
+def test_msfs_auto_3_desvio_en_vuelo_actualiza_destino_sin_borrar_pasajeros(monkeypatch):
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKRG", "city": "Medellín", "lat": 6.1645, "lon": -75.4231, "type": "large_airport", "pais": "CO"},
+            {"icao": "SKCL", "city": "Cali", "lat": 3.5432, "lon": -76.3816, "type": "large_airport", "pais": "CO"},
+            {"icao": "SKPE", "city": "Pereira", "lat": 4.8127, "lon": -75.7395, "type": "medium_airport", "pais": "CO"},
+        ]
+    })
+    est_en_vuelo = {
+        "aerolinea": "avianca", "posicion": "SKRG", "tramo": 0,
+        "viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A320", "origen_fuente": "msfs_auto",
+                  "tramos": [{"vuelo": "AV9312", "origen": "SKRG", "origen_nombre": "Medellín",
+                              "destino": "SKCL", "destino_nombre": "Cali", "estado": "pendiente"}]},
+    }
+    cabina._pasajeros.memoria_anuncios.append({"texto": "Ya en crucero", "intencion": "datos_vuelo", "fase": "crucero", "t": 50.0})
+    vuelo_n_antes = cabina._pasajeros.vuelo_n
+    asientos_antes = dict(cabina._pasajeros.asientos)
+    muestra_desvio = {
+        "on_ground": False, "alt": 24000, "local_time": 42000,
+        "fplan": {"from_icao": "SKRG", "to_icao": "SKPE"},
+    }
+    cabina.sincronizar_plan_msfs(muestra_desvio, est_en_vuelo, guardar=False)
+    est_act, acc = cabina.sincronizar_plan_msfs(muestra_desvio, est_en_vuelo, guardar=False)
+    assert acc == "actualizado_destino"
+    assert est_act["viaje"]["tramos"][0]["destino"] == "SKPE"
+    assert est_act["viaje"]["tramos"][0]["destino_nombre"] == "Pereira"
+    # No reinició pasajeros ni borró memoria corta
+    assert cabina._pasajeros.vuelo_n == vuelo_n_antes
+    assert cabina._pasajeros.asientos == asientos_antes
+    assert len(cabina._pasajeros.memoria_anuncios) == 1
+
+
+def test_msfs_auto_4_cierre_persiste_en_bitacora_con_aerolinea_y_consecuencias():
+    from server import despacho, servicio
+    est = {
+        "aerolinea": "avianca", "posicion": "SKRG", "tramo": 0, "completados": [],
+        "viaje": {
+            "aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A320",
+            "aeronave": "FBW A320 Avianca", "callsign": "AV9312", "origen_fuente": "msfs_auto",
+            "tramos": [{"vuelo": "AV9312", "origen": "SKRG", "origen_nombre": "Medellín",
+                        "destino": "SKCL", "destino_nombre": "Cali", "sta": 40000, "estado": "pendiente"}],
+        },
+    }
+    vuelo_fin = {
+        "id": "v_auto_1", "from_icao": "SKRG", "to_icao": "SKCL", "avion": "FBW A320 Avianca",
+        "flight_min": 42, "distance_nm": 180, "landing_fpm": -1400, "end_time": 1800000000,
+        "takeoff_sim_local": 37200,
+    }
+    est_post, info = despacho.al_archivar(est, vuelo_fin)
+    assert info is not None
+    assert info["origen_fuente"] == "msfs_auto" and info["callsign"] == "AV9312" and info["aerolinea"] == "avianca"
+    # Convive con vuelos manuales previos en servicio.hoja() junto con consecuencias en cabina
+    cons = {"causa": "accidente_impacto", "severidad": 0.65, "ocupacion": 120,
+            "ilesos": 70, "heridos_leves": 35, "heridos_graves": 12, "fallecidos": 3}
+    vuelo_fin["despacho"] = info
+    vuelo_fin["cabina"] = {"estrellas": 1, "puntaje": 35, "estado_emergencia": "EVACUACION_IMPACTO", "consecuencias": cons}
+    vuelo_manual = {
+        "id": "v_man_1", "from_icao": "SKBO", "to_icao": "SKRG", "avion": "A320",
+        "flight_min": 35, "distance_nm": 116, "landing_fpm": -140, "end_time": 1799900000,
+        "despacho": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "origen_fuente": "despacho", "vuelo": "AV9300"},
+        "cabina": {"estrellas": 5, "puntaje": 100},
+    }
+    h = servicio.hoja([vuelo_manual, vuelo_fin])
+    assert h["totales"]["vuelos"] == 2 and h["aerolineas"][0]["vuelos"] == 2
+    assert vuelo_fin["cabina"]["consecuencias"]["fallecidos"] == 3
+
+
+def test_fase7_desvio_alternos_reales_1_a_7(cliente, monkeypatch):
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKPE", "city": "Pereira", "lat": 4.8127, "lon": -75.7395, "type": "medium_airport"},
+            {"icao": "SKCL", "city": "Cali", "lat": 3.5432, "lon": -76.3816, "type": "large_airport"},
+            {"icao": "SKBO", "city": "Bogotá", "lat": 4.7016, "lon": -74.1469, "type": "large_airport"},
+            {"icao": "SKCG", "city": "Cartagena", "lat": 10.4424, "lon": -75.5130, "type": "large_airport"},
+        ]
+    })
+    # 1. Alternos cercanos ordenados por distancia con rumbo_deg y eta_min
+    alts = cabina.alternos_cercanos(5.5, -75.5, gs_kt=360)
+    assert len(alts) == 3
+    assert alts[0]["icao"] == "SKPE"
+    assert all(0 <= a["rumbo_deg"] < 360 and a["eta_min"] >= 1 for a in alts)
+    assert alts[0]["distancia_nm"] <= alts[1]["distancia_nm"] <= alts[2]["distancia_nm"]
+
+    # 2. gs_kt == 0 o None -> sin división por cero
+    alts0 = cabina.alternos_cercanos(5.5, -75.5, gs_kt=0)
+    assert len(alts0) == 3 and all(a["eta_min"] >= 1 for a in alts0)
+
+    # 3 y 4. Selección de alterno actualiza destino sin borrar pasajeros/memoria y purga anuncios previos
+    cabina._pasajeros.paso({"lat": 5.5, "lon": -75.5, "alt": 25000, "gs": 360, "on_ground": False}, 10.0, "crucero")
+    cabina._pasajeros.memoria_anuncios.append({"texto": "En ruta", "intencion": "datos_vuelo", "fase": "crucero", "t": 10.0})
+    cabina.cabina["anuncios"].append({"id": 1, "clave": "crucero", "fase": "crucero", "obsoleto": False})
+    vuelo_n_antes = cabina._pasajeros.vuelo_n
+    asientos_antes = dict(cabina._pasajeros.asientos)
+    est_desp = {
+        "aerolinea": "avianca", "posicion": "SKRG", "tramo": 0,
+        "viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A320",
+                  "tramos": [{"vuelo": "AV9312", "origen": "SKRG", "origen_nombre": "Medellín",
+                              "destino": "SKCL", "destino_nombre": "Cali", "estado": "pendiente"}]},
+    }
+    res = cabina.desviar_a_alterno("SKPE", estado_sim={"lat": 5.5, "lon": -75.5, "gs": 360}, est_despacho=est_desp, guardar=False)
+    assert res["icao"] == "SKPE" and res["destino_original"] == "SKCL"
+    assert cabina.cabina["contexto"]["destino"] == "Pereira"
+    assert cabina.cabina["anuncios"][0]["obsoleto"] is True
+    assert cabina._pasajeros.vuelo_n == vuelo_n_antes and cabina._pasajeros.asientos == asientos_antes
+    assert len(cabina._pasajeros.memoria_anuncios) == 2
+
+    # 5. Persistencia en reseña/bitácora con desvio=True, destino original y alterno
+    resena = cabina._pasajeros.calcular_resena()
+    assert resena["desvio"]["desvio"] is True
+    assert resena["desvio"]["destino_original"] == "SKCL" and resena["desvio"]["destino_alterno"] == "SKPE"
+
+    # 6. Sin aeropuertos en navdata -> lista vacía sin error 500
+    monkeypatch.setattr(cabina.navdata, "NAV", {"airports": []})
+    assert cabina.alternos_cercanos(5.5, -75.5, gs_kt=300) == []
+    assert cliente.get("/api/cabina/alternos").status_code == 200
+
+    # 7. Aterrizaje normal sin desvío -> desvio es None
+    cabina.reiniciar()
+    assert cabina._pasajeros.calcular_resena()["desvio"] is None
+
+
+def test_fase8_simulacion_end_to_end_7_sistemas(monkeypatch):
+    """Simulación encadenada completa: Brief salida -> Servicio a bordo -> Turbulencia ->
+    Noche silenciosa -> Emergencia con clima adverso -> Desvío a alterno real ->
+    Aterrizaje -> Bitácora + Reputación + Pasajero recurrente en vuelo siguiente."""
+    from server import despacho, servicio
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKRG", "city": "Medellín", "lat": 6.1645, "lon": -75.4231, "type": "large_airport", "pais": "CO"},
+            {"icao": "SKPE", "city": "Pereira", "lat": 4.8127, "lon": -75.7395, "type": "medium_airport", "pais": "CO"},
+            {"icao": "SKCL", "city": "Cali", "lat": 3.5432, "lon": -76.3816, "type": "large_airport", "pais": "CO"},
+        ]
+    })
+    p = cabina._pasajeros
+    p._rng = cabina.pasajeros.random.Random(42)
+
+    # 1. Ruta automática MSFS (SKRG -> SKCL) + Brief de salida completo (Fase 4)
+    m0 = {"lat": 6.1645, "lon": -75.4231, "alt": 7030, "agl": 0, "gs": 0, "vs": 0, "on_ground": True,
+          "local_time": 22.0 * 3600, "atc_airline": "Avianca", "atc_flight_number": "9312",
+          "aircraft": "FBW A320 Avianca", "fplan": {"from_icao": "SKRG", "to_icao": "SKCL"}}
+    est, _ = cabina.sincronizar_plan_msfs(m0, {}, guardar=False)
+    est, acc = cabina.sincronizar_plan_msfs(m0, {}, guardar=False)
+    assert acc == "creado" and est["viaje"]["origen_fuente"] == "msfs_auto"
+    p.paso(m0, 0.0, "puerta", ctx={"slug": "avianca", "aerolinea": "Avianca", "duracion_min": 75})
+    r_brief = p.anuncio_voz("Bienvenidos a bordo, volando hacia Cali a 32 mil pies en 65 minutos con clima despejado",
+                            modo="local", tipo_brief="salida", destino_real="Cali")
+    assert r_brief["brief"]["puntaje_brief"] == 100
+
+    # 2. Crucero nocturno estable (22:30): activa modo silencio (Fase 6) y Servicio a bordo (Fase 1)
+    m_cru = {"lat": 5.5, "lon": -75.5, "alt": 32000, "agl": 25000, "gs": 420, "vs": 0,
+             "on_ground": False, "local_time": 22.5 * 3600}
+    p.paso(m_cru, 10.0, "crucero", ctx={"duracion_min": 75})
+    assert p.modo_nocturno_silencio is True and p.servicio["disponible"] is True
+    p.iniciar_servicio(t=11.0, fase="crucero")
+    assert p.servicio["estado"] == "OFRECIENDO_BEBIDA_SNACK"
+
+    # 3. Turbulencia + tormenta real (Fase 3): suspende servicio y levanta silencio nocturno
+    p.paso(m_cru, 15.0, "crucero", vivos=["turbulencia"],
+           ctx={"duracion_min": 75, "metar": "SKPE 172230Z 26024G32KT 1500 +TSRA"})
+    assert p.servicio["estado"] == "SUSPENDIDO_TURBULENCIA"
+    assert p.modo_nocturno_silencio is False
+    assert p.clima_actual["etiqueta"] == "tormenta"
+
+    # 4. Emergencia + desvío a alterno real SKPE (Fase 7)
+    p._escalar_emergencia("EMERGENCIA_ACTIVA", "emergencia_cabina_desmayo", 20.0, severidad=0.0, emitir=False)
+    res_desv = cabina.desviar_a_alterno("SKPE", estado_sim=m_cru, est_despacho=est, guardar=False)
+    assert res_desv["icao"] == "SKPE" and p.desvio["destino_alterno"] == "SKPE"
+
+    # 5. Aterrizaje firme en SKPE + bitácora + reputación (Fase 2) + pasajero recurrente en vuelo 2 (Fase 5)
+    m_at = dict(m_cru, alt=4416, agl=0, gs=90, on_ground=True, aterrizaje={"fpm": -260, "t": 40.0})
+    p.paso(m_at, 40.0, "aterrizaje", eventos=[{"evento": "toque", "fpm": -260, "t": 40.0}])
+    resena = p.calcular_resena()
+    vuelo_cerrado = {
+        "id": "v_e2e_1", "from_icao": "SKRG", "to_icao": "SKPE", "avion": "FBW A320 Avianca",
+        "flight_min": 48, "distance_nm": 95, "landing_fpm": -260, "end_time": 1800000000,
+        "takeoff_sim_local": 22.0 * 3600,
+    }
+    _, info_desp = despacho.al_archivar(res_desv["estado_despacho"], vuelo_cerrado)
+    vuelo_cerrado["despacho"] = info_desp
+    vuelo_cerrado["cabina"] = resena
+    hoja = servicio.hoja([vuelo_cerrado])
+    assert hoja["totales"]["vuelos"] == 1 and hoja["reputacion"]["incidentes_graves"] == 1
+    assert hoja["reputacion"]["accidentes"] == 0
+
+    # Vuelo siguiente en Avianca: aparece 1-2 pasajeros recurrentes del vuelo 1
+    recs = cabina.pasajeros.extraer_recurrentes([vuelo_cerrado], "avianca",
+                                                rng=cabina.pasajeros.random.Random(3), max_n=2, prob=1.0)
+    assert len(recs) >= 1 and recs[0]["ultimo_destino"] == "SKPE"
+
+
+def test_ronda3_desvio_no_se_revierte_se_registra_en_bitacora_y_no_recrea_en_puerta(monkeypatch):
+    from server import despacho
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "SKRG", "city": "Medellín", "lat": 6.1645, "lon": -75.4231, "type": "large_airport"},
+            {"icao": "SKPE", "city": "Pereira", "lat": 4.8127, "lon": -75.7395, "type": "medium_airport"},
+            {"icao": "SKCL", "city": "Cali", "lat": 3.5432, "lon": -76.3816, "type": "large_airport"},
+        ]
+    })
+    buscar = lambda c: cabina._aeropuerto_por_icao(c)
+
+    # A) Un .PLN viejo (SKRG->SKCL) NO revierte un desvío de emergencia activo hacia SKPE
+    est = {"tramo": 0, "viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "origen_fuente": "msfs_auto",
+           "tramos": [{"vuelo": "AV1", "origen": "SKRG", "destino": "SKPE", "destino_original": "SKCL",
+                       "desvio_emergencia": True, "estado": "pendiente"}]}}
+    est2, acc = despacho.sincronizar_msfs_auto(est, {"from_icao": "SKRG", "to_icao": "SKCL"},
+                                               {"on_ground": False, "lat": 5.0, "lon": -75.6}, buscar_ap=buscar)
+    assert acc == "sin_cambio" and est2["viaje"]["tramos"][0]["destino"] == "SKPE"
+
+    # B) Al archivar el aterrizaje en el alterno SKPE, la bitácora marca desviado=True y destino_original=SKCL
+    est_fin, info = despacho.al_archivar(est, {"from_icao": "SKRG", "to_icao": "SKPE", "flight_min": 40})
+    assert info["desviado"] is True and info["destino_original"] == "SKCL"
+
+    # C) Ya terminado en puerta con el .PLN viejo en disco, NO recrea viaje fantasma
+    _, acc_puerta = despacho.sincronizar_msfs_auto(est_fin, {"from_icao": "SKRG", "to_icao": "SKCL"},
+                                                   {"on_ground": True, "lat": 4.8127, "lon": -75.7395}, buscar_ap=buscar)
+    assert acc_puerta == "sin_cambio"
+
+    # D) En vuelo libre sin despacho tras desvío, contexto() conserva el alterno Pereira/SKPE
+    cabina._pasajeros.desvio = {"desvio": True, "destino_original": "Cali", "destino_alterno": "SKPE", "nombre_alterno": "Pereira"}
+    ctx = cabina.contexto({"fplan": {"from_icao": "SKRG", "to_icao": "SKCL"}}, {})
+    assert ctx["destino"] == "Pereira" and ctx["destino_icao"] == "SKPE"

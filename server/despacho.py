@@ -390,6 +390,123 @@ def cancelar(est):
     return est
 
 
+def _icao_valido(cod):
+    s = (cod or "").strip().upper()
+    return s if (3 <= len(s) <= 4 and s.isalnum()) else None
+
+
+def _info_ap(icao, buscar_ap):
+    ap = buscar_ap(icao) if buscar_ap else None
+    if ap:
+        return {
+            "icao": ap.get("icao") or icao,
+            "nombre": ap.get("ciudad") or ap.get("city") or ap.get("nombre") or ap.get("name") or icao,
+            "lat": ap.get("lat"),
+            "lon": ap.get("lon"),
+        }
+    return {"icao": icao, "nombre": icao, "lat": None, "lon": None}
+
+
+def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto):
+    """Regla determinista de prioridad de ruta (MSFS vs. Despacho):
+      - Prioridad 1: plan activo en MSFS con from_icao != to_icao válidos.
+        * En tierra (o sin viaje activo): crea o reemplaza el viaje con origen_fuente='msfs_auto'.
+        * En vuelo (on_ground=False) con mismo origen: actualiza solo destino/ETA (desvío FMC)
+          sin reiniciar el viaje ni los pasajeros.
+      - Prioridad 2/3: sin plan válido en MSFS, mantiene despacho manual o vuelo libre sin destino fijo.
+    Devuelve (est_nuevo, accion) donde accion ∈ {'sin_cambio','creado','reemplazado','actualizado_destino'}."""
+    est = json.loads(json.dumps(est or {}))
+    estado_sim = estado_sim or {}
+    plan = plan_msfs or {}
+    orig = _icao_valido(plan.get("from_icao") or plan.get("departure"))
+    dest = _icao_valido(plan.get("to_icao") or plan.get("destination"))
+    if not orig or not dest or _mismo_aeropuerto(orig, dest):
+        return est, "sin_cambio"
+
+    activo = viaje_activo(est)
+    tramo_act = est["viaje"]["tramos"][est.get("tramo", 0)] if activo else None
+    if activo and _mismo_aeropuerto(tramo_act.get("origen"), orig) and _mismo_aeropuerto(tramo_act.get("destino"), dest):
+        return est, "sin_cambio"
+
+    # Protección: si hay un desvío de emergencia activo, un .PLN viejo con el destino original
+    # (o en vuelo) no debe revertir el desvío.
+    en_tierra = estado_sim.get("on_ground")
+    if activo and tramo_act.get("desvio_emergencia"):
+        if en_tierra is False or _mismo_aeropuerto(tramo_act.get("destino_original"), dest):
+            return est, "sin_cambio"
+
+    # Protección: si el viaje ya terminó en el destino y el .PLN sigue en disco con la misma ruta
+    # mientras el avión está en tierra, no recrear un viaje fantasma que borre la reseña/memoria.
+    if not activo and en_tierra is not False:
+        ult_tramo = ((est.get("viaje") or {}).get("tramos") or [None])[-1]
+        if ult_tramo and ult_tramo.get("estado") in ("hecho", "desviado") \
+                and _mismo_aeropuerto(ult_tramo.get("origen"), orig) \
+                and (_mismo_aeropuerto(ult_tramo.get("destino"), dest) or _mismo_aeropuerto(ult_tramo.get("destino_original"), dest)):
+            return est, "sin_cambio"
+
+    ap_o = _info_ap(orig, buscar_ap)
+    ap_d = _info_ap(dest, buscar_ap)
+    if ap_d["lat"] is None and plan.get("dest_lat") is not None:
+        ap_d["lat"], ap_d["lon"] = plan.get("dest_lat"), plan.get("dest_lon")
+
+    # Cambio de destino en vuelo (desvío / reprogramación en FMC) con mismo origen:
+    # actualiza solo el destino y coordenadas sin borrar el viaje ni la memoria de cabina.
+    if activo and en_tierra is False and _mismo_aeropuerto(tramo_act.get("origen"), orig):
+        tramo_act["destino"] = dest
+        tramo_act["destino_nombre"] = ap_d["nombre"]
+        tramo_act["destino_lat"] = ap_d["lat"]
+        tramo_act["destino_lon"] = ap_d["lon"]
+        if ap_o["lat"] is not None and ap_d["lat"] is not None:
+            tramo_act["nm"] = round(_haversine_nm(ap_o["lat"], ap_o["lon"], ap_d["lat"], ap_d["lon"]))
+        return est, "actualizado_destino"
+
+    # Detección automática de aerolínea y callsign
+    from server import flota
+    atc_air = (estado_sim.get("atc_airline") or "").strip()
+    atc_num = (estado_sim.get("atc_flight_number") or "").strip()
+    atc_id = (estado_sim.get("atc_id") or "").strip()
+    titulo = (estado_sim.get("aircraft") or "").strip()
+    slug = flota.identificar(atc_air, titulo)
+    if slug:
+        aero_nombre = flota.nombre_aerolinea(slug)
+        cod = (flota.AEROLINEAS.get(slug) or {}).get("codigo") or ""
+    else:
+        aero_nombre = atc_air or atc_id or "Vuelo libre"
+        cod = ""
+    callsign = ((cod + atc_num) if (cod and atc_num) else (atc_air + " " + atc_num).strip() or atc_id or (cod + "101" if cod else "MSFS"))
+    tipo = flota.normalizar_tipo(estado_sim.get("ac_icao") or "", titulo)
+    nm = round(_haversine_nm(ap_o["lat"], ap_o["lon"], ap_d["lat"], ap_d["lon"])) if (ap_o["lat"] is not None and ap_d["lat"] is not None) else None
+    sta = None
+    loc = estado_sim.get("local_time")
+    if loc is not None and nm:
+        sta = int((float(loc) + (nm / 420.0 * 3600.0 + 900.0)) % 86400)
+
+    tramo_nuevo = {
+        "vuelo": callsign,
+        "origen": orig,
+        "origen_nombre": ap_o["nombre"],
+        "destino": dest,
+        "destino_nombre": ap_d["nombre"],
+        "destino_lat": ap_d["lat"],
+        "destino_lon": ap_d["lon"],
+        "nm": nm,
+        "sta": sta,
+        "estado": "pendiente",
+    }
+    viaje_nuevo = {
+        "aerolinea": slug,
+        "aerolinea_nombre": aero_nombre,
+        "tipo": tipo,
+        "aeronave": titulo or tipo,
+        "callsign": callsign,
+        "origen_fuente": "msfs_auto",
+        "tramos": [tramo_nuevo],
+    }
+    accion = "reemplazado" if activo else "creado"
+    est.update(aerolinea=slug, posicion=orig, viaje=viaje_nuevo, tramo=0)
+    return est, accion
+
+
 def _dif_reloj_min(a, b):
     """a − b en minutos, sobre un reloj de 24 h (23:50 → 00:10 son +20, no −1420)."""
     d = (a - b) % 86400
@@ -423,6 +540,7 @@ def al_archivar(est, vuelo):
     if not _mismo_aeropuerto(vuelo.get("from_icao"), t["origen"]):
         return est, None
     llego = _mismo_aeropuerto(vuelo.get("to_icao"), t["destino"])
+    fue_desvio = (not llego) or bool(t.get("desvio_emergencia"))
     retraso = a_tiempo = None
     despegue = vuelo.get("takeoff_sim_local")
     if t.get("sta") is not None and despegue is not None and vuelo.get("flight_min") is not None:
@@ -432,8 +550,13 @@ def al_archivar(est, vuelo):
     info = {"aerolinea": v["aerolinea"], "aerolinea_nombre": v["aerolinea_nombre"],
             "tipo": v.get("tipo"),   # para las horas por avión de la hoja de servicio
             "vuelo": t["vuelo"], "tramo": "%d/%d" % (i + 1, len(v["tramos"])),
-            "a_tiempo": a_tiempo, "retraso_min": retraso, "desviado": not llego}
-    t["estado"] = "hecho" if llego else "desviado"
+            "origen_fuente": v.get("origen_fuente", "despacho"),
+            "callsign": v.get("callsign") or t["vuelo"],
+            "aeronave": v.get("aeronave") or vuelo.get("avion"),
+            "a_tiempo": a_tiempo, "retraso_min": retraso, "desviado": fue_desvio}
+    if t.get("destino_original"):
+        info["destino_original"] = t["destino_original"]
+    t["estado"] = "desviado" if fue_desvio else "hecho"
     t["retraso_min"], t["a_tiempo"] = retraso, a_tiempo
     est["completados"] = (est.get("completados") or [])[-199:] + [dict(
         info, origen=t["origen"], destino=vuelo.get("to_icao") or t["destino"],

@@ -19,6 +19,7 @@ import math
 import os
 import random
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -32,7 +33,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, flight_store, flota, navdata, perfiles  # noqa: E402
+from server import cabina, core, despacho, flight_store, flota, navdata, pasajeros, perfiles  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -496,6 +497,33 @@ class AvionPrueba:
                 self.hablando_hasta = time.time() + 3.0 if valor else 0.0
             elif accion == "sync":
                 self.sync_anuncios = not self.sync_anuncios
+            elif accion == "evento_raro":
+                with cabina.lock_cabina:
+                    pax = cabina._pasajeros
+                    if valor == "limpiar":
+                        pax.evento_raro = None
+                        pax.evento_raro_usado = False
+                    elif valor in pasajeros.EVENTOS_RAROS:
+                        if pax.sin_pasajeros:
+                            return "Es un vuelo de carga: no hay pasajeros a bordo."
+                        pax.evento_raro_usado = False
+                        pax._activar_evento_raro(valor, time.time())
+                    else:
+                        return "Evento raro desconocido: %s" % valor
+            elif accion == "simular_desembarque":
+                # Permite probar el desembarque en puerta sin volar 40 minutos
+                self.auto = False
+                self.poner_modo("puerta")
+                self.en_tierra, self.gs, self.vs = True, 0.0, 0.0
+                with cabina.lock_cabina:
+                    pax = cabina._pasajeros
+                    if pax.sin_pasajeros:
+                        return "Es un vuelo de carga: no hay pasajeros a bordo."
+                    if pax.evento_raro and pax.evento_raro.get("requiere_desvio"):
+                        pax.evento_raro = None
+                        pax.evento_raro_usado = False
+                    pax.resena = pax.calcular_resena(0)
+                    pax._iniciar_desembarque()
             elif accion == "reiniciar":     # "Empezar de cero" del tutorial: avión quieto en la puerta
                 self.auto = self.pausado = self.rodaje_rapido = self.v300 = False
                 self.rate, self.toque, self.ya_al_aire = 1.0, "suave", False
@@ -559,6 +587,8 @@ PANEL_JS = r"""
     + B('paso','Descender','descender')+B('paso','Aterrizar','aterrizar')+B('paso','Parar','puerta')+'</div>'
     + '<div class="prb-t">Eventos</div><div class="prb-g">'
     + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+B('cinturones','Señal cinturones')+'</div>'
+    + '<div class="prb-t">Eventos raros en cabina</div><div class="prb-g">'
+    + B('evento_raro','Desmayo','desmayo')+B('evento_raro','Crisis de pánico','crisis_panico')+B('evento_raro','Conflictivo','pasajero_conflictivo')+B('evento_raro','Quitar aviso','limpiar')+B('simular_desembarque','Simular desembarque')+'</div>'
     + '<div class="prb-t">Hora del sim</div><div class="prb-g">'+B('hora','−1 h',-1)+B('hora','+1 h',1)+'</div>'
     + '<div class="prb-t">Tutorial</div><div class="prb-g">'
     + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'
@@ -569,7 +599,10 @@ PANEL_JS = r"""
   d.addEventListener('click', e => {
     const b = e.target.closest('button[data-a]'); if (!b) return;
     fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json()).then(r => { msg(r.motivo); pedir(); });
+      body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json()).then(r => {
+      msg(r.motivo); pedir();
+      if ((b.dataset.a === 'evento_raro' || b.dataset.a === 'simular_desembarque') && typeof paxPedir === 'function') paxPedir();
+    });
   });
   let ultimo = null;   // último /prueba/estado (lo usa el tutorial)
   function pedir(){
@@ -772,6 +805,58 @@ def instalar_rutas(avion):
         return resp
 
 
+def ip_local():
+    """IP local de la PC en la LAN (para mostrar la URL del iPad); fallback 192.168.1.14."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except OSError:
+        pass
+    return "192.168.1.14"
+
+
+def resolver_ssl(argv=None, env=None, cert_dir=None):
+    """Contexto SSL para el modo de prueba: HTTPS activo por defecto usando rutas absolutas
+    desde Path(__file__) (priorizando data/prueba/cert.pem + key.pem de mkcert, con fallback
+    a adhoc). Pasar --no-https, --http o MSFS_HTTPS=0 para arrancar en HTTP."""
+    from pathlib import Path
+    args = list(argv or ())
+    e = env if env is not None else os.environ
+    desactivar = (
+        ("--no-https" in args)
+        or ("--http" in args)
+        or (str(e.get("MSFS_HTTPS") or "").strip().lower() in ("0", "false", "no"))
+    )
+    if desactivar:
+        return None
+    raiz = Path(__file__).resolve().parent.parent
+
+    def _abs(p):
+        if not p:
+            return None
+        ruta = Path(p)
+        return ruta if ruta.is_absolute() else (raiz / ruta)
+
+    cert = (e.get("MSFS_SSL_CERT") or "").strip()
+    key = (e.get("MSFS_SSL_KEY") or "").strip()
+    if "--cert" in args and args.index("--cert") + 1 < len(args):
+        cert = args[args.index("--cert") + 1]
+    if "--key" in args and args.index("--key") + 1 < len(args):
+        key = args[args.index("--key") + 1]
+    cp, kp = _abs(cert), _abs(key)
+    if cp and kp and cp.is_file() and kp.is_file():
+        return (str(cp), str(kp))
+    carpetas = [Path(cert_dir)] if cert_dir is not None else [raiz / "data" / "prueba", raiz / "data" / "certs"]
+    for carpeta in carpetas:
+        c_def, k_def = carpeta / "cert.pem", carpeta / "key.pem"
+        if c_def.is_file() and k_def.is_file():
+            return (str(c_def), str(k_def))
+    return "adhoc"
+
+
 def main():
     aislar_datos()
     sim = simfalso.SimFalso()
@@ -798,8 +883,15 @@ def main():
     threading.Thread(target=avion.bucle, daemon=True).start()
     threading.Thread(target=appmod.telemetry_loop, daemon=True).start()
     threading.Thread(target=cabina.bucle, args=(appmod.state, appmod.lock), daemon=True).start()
-    print("Prueba del modo aerolínea en http://localhost:5001 (datos en data/prueba/).", flush=True)
-    appmod.app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False, threaded=True)
+    ssl_ctx = resolver_ssl(sys.argv[1:], os.environ)
+    proto = "https" if ssl_ctx else "http"
+    ip = ip_local()
+    print("Prueba del modo aerolínea en %s://%s:5001 y %s://localhost:5001 (datos en data/prueba/)." % (proto, ip, proto), flush=True)
+    if isinstance(ssl_ctx, tuple):
+        print("HTTPS activo con certificado local: %s" % ssl_ctx[0], flush=True)
+    elif ssl_ctx == "adhoc":
+        print("HTTPS adhoc (respaldo sin cert.pem/key.pem): en Safari (iPad) acepta el certificado autofirmado.", flush=True)
+    appmod.app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False, threaded=True, ssl_context=ssl_ctx)
 
 
 if __name__ == "__main__":

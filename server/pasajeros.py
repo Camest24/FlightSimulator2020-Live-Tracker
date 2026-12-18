@@ -24,12 +24,15 @@ import math
 import os
 import random
 import re
+import urllib.request
 
 from . import flota
 
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
     FRASES = json.load(_f)
+with open(os.path.join(os.path.dirname(__file__), "datos", "cabina_viva.json"), encoding="utf-8") as _f:
+    CABINA_VIVA = json.load(_f)
 with open(os.path.join(os.path.dirname(__file__), "datos", "nombres.json"), encoding="utf-8") as _f:
     NOMBRES = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
 MEZCLA_NOMBRES = 0.15        # parte de los pasajeros con nombres de otra región
@@ -60,12 +63,112 @@ REGIONES_AEROLINEA = [
 _REGIONES_RE = [(r, re.compile(r"\b(?:%s)\b" % pal)) for r, pal in REGIONES_AEROLINEA]
 
 
-def region_de(*textos):
-    """Región de nombres de la aerolínea (slug o nombre); "default" si no se reconoce."""
+def extraer_recurrentes(historial, aerolinea_slug, rng=None, max_n=2, prob=0.30):
+    """Selecciona 1-2 pasajeros conocidos de vuelos previos en la misma aerolínea.
+    Exclusión mutua estricta: JAMÁS reaparece un pasajero fallecido en vuelos previos."""
+    if not historial or not aerolinea_slug:
+        return []
+    fallecidos = set()
+    for v in historial:
+        if not isinstance(v, dict):
+            continue
+        cab = v.get("cabina") if isinstance(v.get("cabina"), dict) else {}
+        for nom in cab.get("fallecidos_nombres") or ():
+            if nom:
+                fallecidos.add(nom)
+        cons = cab.get("consecuencias") if isinstance(cab.get("consecuencias"), dict) else {}
+        n_fall = int(_num(cons.get("fallecidos"), 0) or 0)
+        if n_fall > 0 and not cab.get("fallecidos_nombres"):
+            for m in cab.get("manifiesto_muestra") or ():
+                if isinstance(m, dict) and m.get("nombre"):
+                    fallecidos.add(m["nombre"])
+
+    candidatos = []
+    vistos = set()
+    for v in reversed(historial):
+        if not isinstance(v, dict):
+            continue
+        d = v.get("despacho") if isinstance(v.get("despacho"), dict) else {}
+        if d.get("aerolinea") != aerolinea_slug:
+            continue
+        cab = v.get("cabina") if isinstance(v.get("cabina"), dict) else {}
+        est_em = cab.get("estado_emergencia") or "NORMAL"
+        sat = _num(cab.get("humor_prom"), _num(cab.get("humor")))
+        retraso = _num(d.get("retraso_min"), 0) or 0
+        hubo_inc = (est_em != "NORMAL") or (retraso > 15)
+        for m in cab.get("manifiesto_muestra") or ():
+            if not isinstance(m, dict):
+                continue
+            nom = (m.get("nombre") or "").strip()
+            if not nom or nom in fallecidos or nom in vistos:
+                continue
+            vistos.add(nom)
+            candidatos.append({
+                "nombre": nom,
+                "perfil": m.get("perfil"),
+                "edad": m.get("edad"),
+                "genero": m.get("genero"),
+                "recurrente": True,
+                "ultimo_vuelo": d.get("vuelo"),
+                "ultimo_destino": v.get("to_icao"),
+                "ultima_satisfaccion": sat,
+                "hubo_incidente": hubo_inc,
+            })
+    if not candidatos:
+        return []
+    r = rng or random.Random()
+    if r.random() > prob:
+        return []
+    k = min(max_n, len(candidatos), r.randint(1, max_n))
+    return r.sample(candidatos, k)
+
+
+def es_horario_nocturno(local_time_seg):
+    """True entre las 21:30 y las 05:30 hora local del sim."""
+    if local_time_seg is None:
+        return False
+    h = (float(local_time_seg) % 86400.0) / 3600.0
+    return h >= 21.5 or h <= 5.5
+
+
+def region_por_ruta(origen_icao=None, destino_icao=None):
+    """Infiere región de nombres de pasajeros desde los códigos ICAO de origen/destino."""
+    for raw in (origen_icao, destino_icao):
+        c = (raw or "").strip().upper()
+        if len(c) < 2:
+            continue
+        p2, p1 = c[:2], c[0]
+        if p2 == "SB":
+            return "pt_br"
+        if p2 in ("SK", "SP", "SC", "SA", "SE", "SV", "MM", "MP", "MR", "MS", "MH", "MG", "MN", "SL", "SG", "SU", "MD", "MU"):
+            return "es_latam"
+        if p2 in ("LE", "GC"):
+            return "es_es"
+        if p2 in ("LF",):
+            return "fr"
+        if p2 in ("ED", "LO", "LS"):
+            return "de"
+        if p2 in ("LI",):
+            return "it"
+        if p2 in ("EG", "EI") or p1 in ("K", "C", "Y"):
+            return "en"
+        if p2 in ("OM", "OT", "OE", "OB", "OO", "HE", "LT", "OJ", "OL", "OK"):
+            return "mena"
+        if p2 in ("RJ", "RK", "VT", "WM", "WS", "WB", "WI", "RP", "VH", "VM", "RC") or p1 == "Z":
+            return "asia"
+        if p1 == "E" or p2 in ("LP", "LG", "LK", "LH"):
+            return "eu_other"
+    return "default"
+
+
+def region_de(*textos, origen_icao=None, destino_icao=None):
+    """Región de nombres de la aerolínea (slug o nombre), con respaldo por ruta ICAO."""
     t = flota.normalizar(" ".join(x for x in textos if x).replace("_", " ").replace("-", " "))
     for region, rx in _REGIONES_RE:
         if t and rx.search(t):
             return region
+    if origen_icao or destino_icao:
+        return region_por_ruta(origen_icao, destino_icao)
     return "default"
 
 MODOS = {"chill": 0.5, "estandar": 1.0, "exigente": 1.5}
@@ -164,6 +267,676 @@ def asientos_de(tipo):
             todos += ["%d%s" % (fila, l) for l in letras if l != "_"]
     return todos
 CARACTER = 18                # ± puntos de humor de cada pasajero respecto del grupo
+# Personalidades de los pasajeros: cada asiento recibe un arquetipo según `peso`, su carácter
+# nace dentro de `sesgo` (-18..+18) y `triggers` indica ante qué claves de comentario suele
+# hablar primero ese tipo de pasajero (con fallback a toda la cabina si ninguno coincide).
+PERSONALIDADES = {
+    "frecuente":  {"etiqueta": "Viajero frecuente",      "peso": 15, "sesgo": (-2, 10),
+                   "triggers": ("aterrizaje_muy_suave", "aterrizaje_suave", "aterrizaje_firme",
+                                "llegada_bien", "llegada_normal", "despegue_pista")},
+    "turista":    {"etiqueta": "Turista",                "peso": 16, "sesgo": (2, 16),
+                   "triggers": ("despegue", "servicio", "aterrizaje_muy_suave", "llegada_bien")},
+    "ejecutivo":  {"etiqueta": "Ejecutivo",              "peso": 11, "sesgo": (-10, 4),
+                   "triggers": ("servicio", "rodaje_rapido", "llegada_bien", "llegada_normal",
+                                "llegada_mal", "despegue_pista")},
+    "nervioso":   {"etiqueta": "Nervioso",               "peso": 10, "sesgo": (-18, -6),
+                   "triggers": ("turbulencia", "banco", "banco_fuerte", "caida",
+                                "motor_y_al_aire", "rebote", "aterrizaje_duro", "aterrizaje_muy_duro")},
+    "exigente":   {"etiqueta": "Exigente",               "peso": 7,  "sesgo": (-18, -8),
+                   "triggers": ("aterrizaje_firme", "aterrizaje_duro", "aterrizaje_muy_duro",
+                                "rebote", "llegada_mal", "banco", "rodaje_rapido")},
+    "durmiente":  {"etiqueta": "Durmiente",              "peso": 7,  "sesgo": (6, 18),
+                   "triggers": ("aterrizaje_duro", "aterrizaje_muy_duro", "rebote",
+                                "banco_fuerte", "aterrizaje_muy_suave")},
+    "impaciente": {"etiqueta": "Impaciente",             "peso": 6,  "sesgo": (-14, -2),
+                   "triggers": ("despegue_pista", "rodaje_rapido", "motor_y_al_aire",
+                                "llegada_mal", "llegada_normal", "servicio")},
+    "medico":     {"etiqueta": "Médico a bordo",         "peso": 3,  "sesgo": (0, 12),
+                   "triggers": ("turbulencia", "banco_fuerte", "caida",
+                                "aterrizaje_duro", "aterrizaje_muy_duro")},
+    "familia":    {"etiqueta": "Familia con niños",      "peso": 9,  "sesgo": (-4, 12),
+                   "triggers": ("despegue", "servicio", "turbulencia", "aterrizaje_muy_suave", "llegada_bien")},
+    "chistoso":   {"etiqueta": "Relajado / chistoso",    "peso": 7,  "sesgo": (4, 18),
+                   "triggers": ("despegue", "despegue_pista", "servicio", "aterrizaje_muy_suave", "llegada_bien")},
+    "esceptico":  {"etiqueta": "Escéptico / quejumbroso", "peso": 5, "sesgo": (-16, -4),
+                   "triggers": ("turbulencia", "banco", "rodaje_rapido", "aterrizaje_firme", "llegada_mal")},
+    "fanatico":   {"etiqueta": "Entusiasta de aviación", "peso": 4,  "sesgo": (6, 18),
+                   "triggers": ("despegue", "despegue_pista", "aterrizaje_muy_suave", "aterrizaje_suave",
+                                "motor_y_al_aire")},
+}
+# Rango de edad por arquetipo y géneros posibles para cada asiento (generados de forma
+# determinista en _llenar() con la semilla del vuelo).
+EDAD_RANGO = {
+    "ejecutivo": (28, 62),
+    "medico": (28, 68),
+    "frecuente": (25, 65),
+    "exigente": (30, 72),
+    "turista": (18, 75),
+    "nervioso": (18, 74),
+    "durmiente": (18, 70),
+    "impaciente": (20, 62),
+    "familia": (26, 52),
+    "chistoso": (20, 58),
+    "esceptico": (32, 74),
+    "fanatico": (18, 60),
+}
+GENEROS = ("F", "M")
+# Eventos raros de cabina: como mucho uno por vuelo (`evento_raro_usado`). Las probabilidades
+# son por ventana de ~30 min de vuelo (`EVENTO_RARO_VENTANA_S`); `EVENTO_RARO_ESCALA` permite
+# desactivarlos en pruebas (conftest la pone en 0) salvo donde se prueban explícitamente.
+EVENTO_RARO_ESCALA = 1.0
+EVENTO_RARO_VENTANA_S = 1800.0
+EVENTOS_RAROS = {
+    "desmayo": {
+        "titulo": "Emergencia médica en cabina",
+        "prob": 0.005,
+        "fases": ("crucero", "descenso"),
+        "requiere_desvio": True,
+        "bonus_si_hay_medico": True,
+        "prefiere": None,
+        "humor": -14,
+        "humor_con_medico": -6,
+    },
+    "crisis_panico": {
+        "titulo": "Crisis de pánico en cabina",
+        "prob": 0.006,
+        "fases": ("ascenso", "crucero"),
+        "requiere_desvio": False,
+        "bonus_si_hay_medico": False,
+        "prefiere": "nervioso",
+        "humor": -10,
+    },
+    "pasajero_conflictivo": {
+        "titulo": "Pasajero conflictivo a bordo",
+        "prob": 0.004,
+        "fases": ("crucero",),
+        "requiere_desvio": True,
+        "bonus_si_hay_medico": False,
+        "prefiere": "exigente",
+        "humor": -12,
+    },
+}
+DESEMBARQUE_PAX_POR_S = 2.5   # pasajeros por segundo de sim al desembarcar en puerta
+# Servicio a bordo interactivo (Fase 1): habilitado en crucero estable en vuelos >= 40 min
+ESTADOS_SERVICIO = ("NO_INICIADO", "OFRECIENDO_BEBIDA_SNACK", "SERVICIO_COMPLETADO", "SUSPENDIDO_TURBULENCIA")
+SERVICIO_DURACION_MIN = 40.0
+SERVICIO_DURACION_S = 180.0
+# Máquina de estados de emergencia y umbrales de incidente/impacto (Fase 2)
+ESTADOS_EMERGENCIA = ("NORMAL", "PRECAUCION", "EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO")
+_NIVEL_EMERGENCIA = {e: i for i, e in enumerate(ESTADOS_EMERGENCIA)}
+TOQUE_DURO_FPM = 600.0
+IMPACTO_FPM = 1100.0
+DESCENSO_CRITICO_VS = -4500.0
+G_FORCE_CRITICA = 2.2
+# Cabina Viva (micrófono del capitán): 8 categorías claras, memoria corta de anuncios,
+# micro-charlas cruzadas (~30%) y anti-repetición estricta (prohibidas muletillas robóticas).
+PROB_MICRO_CHARLA = 0.30
+MEMORIA_ANUNCIOS_MAX = 5
+PROHIBIDAS_VOZ = (
+    "gracias por la actualizacion, capitan",
+    "gracias por la actualizacion capitan",
+    "se agradece que nos mantengan informados",
+    "gracias por mantenernos informados",
+)
+_MULETILLAS_RUIDO = {"eh", "ehm", "mmm", "mm", "uh", "um", "ah", "oh", "alo", "aló", "si", "no", "ok", "test", "probando"}
+
+INTENCIONES_VOZ = [
+    ("emergencia_incidente", (
+        "emergencia", "mayday", "evacu", "fuego", "humo", "falla", "motor", "desvi",
+        "forzoso", "oxigeno", "mascarilla", "descenso rapido", "emergencia medica",
+        "emergency", "evacuate", "divert", "medical",
+    )),
+    ("turbulencia_mal_clima", (
+        "turbulen", "bache", "tormenta", "mal tiempo", "mal clima", "sacud",
+        "viento", "lluvia", "nubosidad", "movimiento fuerte", "bumpy", "storm", "rough air",
+    )),
+    ("seguridad_cabina", (
+        "cinturon", "mesita", "mesa", "cortina", "persiana", "respaldo", "puertas",
+        "armar", "tripulacion a sus puestos", "posicion de aterrizaje", "equipaje de mano",
+        "seatbelt", "tray table", "cabin crew", "doors to",
+    )),
+    ("retraso_demora", (
+        "retras", "demor", "congestion", "espera", "trafico", "mantenimiento", "plataforma",
+        "delay", "holding", "llegar tarde", "llegaremos tarde", "un poco tarde", "mas tarde",
+    )),
+    ("datos_vuelo", (
+        "altitud", "pies", "velocidad", "nudos", "kilometro", "grados", "temperatura",
+        "clima", "despejad", "estimad", "minutos", "hora local", "sobrevolando", "ruta",
+        "crucero", "descenso", "aterrizaremos", "llegaremos", "a tiempo", "altitude", "feet",
+        "knots", "weather", "local time", "eta",
+    )),
+    ("saludo_despedida", (
+        "bienvenid", "buenos dias", "buenas tardes", "buenas noches", "hasta luego",
+        "buen viaje", "feliz estadia", "gracias por volar", "placer tenerlos", "welcome",
+        "good morning", "good afternoon", "good evening", "thank you for flying",
+    )),
+]
+
+SYSTEM_PROMPT_CABINA = (
+    'Eres el motor narrativo "Cabina Viva" de un vuelo comercial en MSFS 2020.\n'
+    "Recibes lo que dijo el piloto por el PA, la fase del vuelo, el ánimo (0-100) y los últimos anuncios del piloto.\n\n"
+    "REGLAS ESTRICTAS:\n"
+    "1. Clasifica primero la intención en UNA sola de estas 8 claves:\n"
+    "   saludo_despedida | datos_vuelo | seguridad_cabina | turbulencia_mal_clima | "
+    "retraso_demora | emergencia_incidente | broma_casual_random | sin_sentido_ruido.\n"
+    "   - Si el piloto hace una pregunta personal, chiste o comentario fuera de protocolo (ej. color favorito, música, comida), "
+    "clasifica SIEMPRE como broma_casual_random. Jamás respondas como anuncio formal.\n"
+    "   - Si el texto parece audio cortado o sin sentido, usa sin_sentido_ruido.\n"
+    "2. Responde como pasajeros reales en cabina (español natural), nunca robóticos.\n"
+    '   - PROHIBIDO usar muletillas como "Gracias por la actualización, capitán" o "Se agradece que nos mantengan informados".\n'
+    "   - Si la memoria reciente contradice el anuncio actual (ej. antes dijo buen clima y ahora hay turbulencia), haz una referencia breve y natural.\n"
+    "3. Arquetipos válidos: " + ", ".join(PERSONALIDADES) + ".\n"
+    "4. Varía longitud y ritmo: mezcla reacciones muy breves (4-6 palabras) con comentarios cotidianos (12-20 palabras), humor seco o dudas prácticas.\n"
+    '5. Micro-charla (~30% de las veces): si micro_charla es true, genera 2 reacciones donde la segunda tiene "responde_a": 0 y le contesta al primer pasajero.\n'
+    "6. Adapta el tono al estado_emergencia actual (NORMAL/PRECAUCION/EMERGENCIA_ACTIVA/EVACUACION_IMPACTO) y al clima real. delta_humor es un entero entre -25 y +15.\n"
+    'Responde SOLO con JSON válido: {"intencion":"...","delta_humor":0,"micro_charla":false,'
+    '"reacciones":[{"personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
+)
+
+
+# Cabina Viva Autónoma: comentarios espontáneos por telemetría/entorno con cooldowns
+# inteligentes (sin spamear en 1x ni 4x). En pruebas conftest pone ESPONTANEO_ESCALA en 0.
+ESPONTANEO_ESCALA = 1.0
+COOLDOWN_ESPONTANEO_CRUCERO = 65.0   # s reales entre comentarios espontáneos en crucero
+COOLDOWN_ESPONTANEO_ACTIVO = 28.0    # s reales en fases activas (ascenso, descenso, aprox)
+ESPONTANEO_MEMORIA_MAX = 10          # últimos 10 disparadores para anti-repetición
+
+SYSTEM_PROMPT_ESPONTANEO = (
+    'Eres el motor "Cabina Viva Autónoma" de un vuelo comercial en MSFS 2020.\n'
+    "Recibes un snapshot JSON con el evento disparador, telemetría resumida, estado de cabina "
+    "y el/los pasajero(s) seleccionado(s) (asiento y arquetipo).\n\n"
+    "REGLAS ESTRICTAS:\n"
+    "1. Genera comentarios espontáneos naturales en español (sin dirigir todo al capitán; los pasajeros hablan entre sí o comentan el vuelo).\n"
+    "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + ") y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes).\n"
+    "3. Varía longitud: observaciones breves (4-12 palabras) o micro-charla de 2 turnos (~30%) donde el segundo lleva responde_a: 0.\n"
+    "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos ni usar muletillas robóticas.\n"
+    'Responde SOLO con JSON válido: {"evento":"...","micro_charla":false,'
+    '"turnos":[{"asiento":"...","personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
+)
+
+
+def clasificar_clima(muestra=None, metar=None):
+    """Clasifica el clima real desde METAR y/o telemetría SimConnect en etiquetas claras.
+    Devuelve None (fallback neutral) si no hay datos climáticos ni METAR."""
+    m = muestra or {}
+    raw_metar = (metar or m.get("metar") or "").strip().upper()
+    wind_kt = _num(m.get("wind_kt"))
+    wind_dir = _num(m.get("wind_dir"))
+    hdg = _num(m.get("heading"))
+    xwind = _num(m.get("crosswind_kt"))
+    vis_m = _num(m.get("visibility_m"))
+    vis_sm = _num(m.get("vis_sm"))
+    precip = m.get("precip")
+    temp_c = _num(m.get("temp_c"))
+
+    if vis_m is None and vis_sm is not None:
+        vis_m = vis_sm * 1609.34
+    if xwind is None and wind_kt is not None and wind_dir is not None and hdg is not None:
+        xwind = abs(wind_kt * math.sin(math.radians(wind_dir - hdg)))
+
+    # Parseo básico de METAR (viento, visibilidad, fenómenos TS/RA/DZ/FG/BR, temperatura)
+    if raw_metar:
+        mw = re.search(r"\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b", raw_metar)
+        if mw:
+            spd = float(mw.group(3) or mw.group(2))
+            if wind_kt is None:
+                wind_kt = spd
+            if mw.group(1) != "VRB" and wind_dir is None:
+                wind_dir = float(mw.group(1))
+                if xwind is None and hdg is not None:
+                    xwind = abs(wind_kt * math.sin(math.radians(wind_dir - hdg)))
+        mv = re.search(r"\b(\d{4})\b", raw_metar)
+        if mv and vis_m is None:
+            v_num = int(mv.group(1))
+            if v_num <= 9999 and not (1900 <= v_num <= 2100):
+                vis_m = float(v_num)
+        mt = re.search(r"\b(M?\d{2})/(M?\d{2})\b", raw_metar)
+        if mt and temp_c is None:
+            t_str = mt.group(1)
+            temp_c = -float(t_str[1:]) if t_str.startswith("M") else float(t_str)
+
+    hay_datos = bool(raw_metar) or any(v is not None for v in (wind_kt, xwind, vis_m, precip, temp_c))
+    if not hay_datos:
+        return None
+
+    etiquetas = []
+    if re.search(r"\b(?:\+|-|VC)?TS\w*\b|\+RA", raw_metar) or str(precip).lower() in ("tormenta", "storm", "thunder"):
+        etiquetas.append("tormenta")
+    if (xwind is not None and xwind >= 15.0) or (wind_kt is not None and wind_kt >= 28.0):
+        etiquetas.append("viento_cruzado_fuerte")
+    if re.search(r"\b(?:FG|BR|HZ|MIFG|BCFG)\b", raw_metar) or (vis_m is not None and vis_m < 3000.0):
+        etiquetas.append("neblina_baja_visibilidad")
+    if ("tormenta" not in etiquetas) and (
+        re.search(r"\b(?:\+|-|VC)?(?:SH)?(?:RA|DZ|SN)\b", raw_metar)
+        or (isinstance(precip, (int, float)) and precip > 2)
+        or (isinstance(precip, str) and precip.lower() in ("lluvia", "rain", "drizzle"))
+    ):
+        etiquetas.append("lluvia_ligera")
+    if temp_c is not None and temp_c >= 36.0:
+        etiquetas.append("calor_extremo")
+    elif temp_c is not None and temp_c <= -5.0 and m.get("on_ground"):
+        etiquetas.append("frio_extremo")
+    if not etiquetas:
+        etiquetas.append("despejado")
+
+    return {
+        "etiqueta": etiquetas[0],
+        "etiquetas": etiquetas,
+        "crosswind_kt": round(xwind, 1) if xwind is not None else None,
+        "wind_kt": round(wind_kt, 1) if wind_kt is not None else None,
+        "visibility_m": round(vis_m) if vis_m is not None else None,
+        "temp_c": round(temp_c, 1) if temp_c is not None else None,
+    }
+
+
+_BRIEF_REGLAS = {
+    "salida": [
+        ("saludo", ("bienvenid", "buenos dias", "buenas tardes", "buenas noches", "hola", "damas", "caballeros", "welcome", "good morning", "good afternoon", "good evening")),
+        ("destino", ("destino", "rumbo a", "hacia", "vuelo a", "volando a", "destination", "bound for", "flight to")),
+        ("tiempo_o_altitud", ("minut", "hora", "pies", "altitud", "crucero", "nivel de vuelo", "altitude", "feet", "minutes", "hours")),
+        ("clima", ("clima", "tiempo", "despejad", "lluvia", "nube", "turbulen", "temperatura", "grados", "weather", "clear", "rain", "wind")),
+    ],
+    "aproximacion": [
+        ("fase_descenso", ("descen", "aproxim", "aterriz", "llegando", "bajando", "descent", "approach", "landing")),
+        ("tiempo_restante", ("minut", "en breve", "pronto", "hora local", "minutes", "shortly", "local time")),
+        ("clima_o_temp", ("clima", "tiempo", "temperatura", "grados", "lluvia", "neblina", "viento", "despejad", "weather", "degrees", "rain", "fog")),
+        ("cinturones", ("cinturon", "mesita", "respaldo", "cortina", "tripulacion", "seatbelt", "tray", "cabin crew")),
+    ],
+}
+
+
+def evaluar_brief_cabina(texto, tipo_brief, destino_real=None, clima_real=None):
+    """Evalúa un brief de cabina (salida o aproximación) devolviendo checklist, puntaje (0-100)
+    y bonus_confianza (o penalización si contradice el destino real)."""
+    tipo = "aproximacion" if str(tipo_brief or "").strip().lower().startswith("aprox") else "salida"
+    norm = flota.normalizar(texto or "")
+    reglas = _BRIEF_REGLAS[tipo]
+    dest_norm = flota.normalizar(destino_real or "")
+    checklist = []
+    cubiertos, faltantes = [], []
+
+    destino_contradicho = False
+    if dest_norm:
+        m_dest = re.search(r"\b(?:hacia|rumbo a|destino|llegando a|aterrizando en|volando a)\s+([a-z]{3,20})\b", norm)
+        if m_dest:
+            mencionado = m_dest.group(1)
+            ignorar = {"nuestro", "su", "el", "la", "los", "las", "pista", "puerta", "tierra", "unos", "un", "una"}
+            if mencionado not in ignorar and mencionado not in dest_norm and dest_norm not in mencionado:
+                destino_contradicho = True
+
+    for nombre, claves in reglas:
+        ok = any(k in norm for k in claves)
+        if nombre == "destino" and dest_norm and dest_norm in norm:
+            ok = True
+        if nombre == "destino" and destino_contradicho:
+            ok = False
+        checklist.append({"item": nombre, "ok": ok})
+        (cubiertos if ok else faltantes).append(nombre)
+
+    puntaje = round(100 * len(cubiertos) / len(reglas)) if reglas else 0
+    if destino_contradicho:
+        puntaje = max(0, puntaje - 40)
+        bonus = -6
+    elif puntaje >= 75:
+        bonus = 8
+    elif puntaje >= 50:
+        bonus = 3
+    else:
+        bonus = 0
+    return {
+        "tipo_brief": tipo,
+        "checklist_brief": checklist,
+        "cubiertos": cubiertos,
+        "faltantes": faltantes,
+        "puntaje_brief": puntaje,
+        "bonus_confianza": bonus,
+        "destino_contradicho": destino_contradicho,
+    }
+
+
+def _es_ruido_voz(texto, norm):
+    """Detecta transcripciones rotas, audio cortado o solo muletillas."""
+    if not norm or len(norm) < 3:
+        return True
+    palabras = [w for w in norm.split() if w]
+    if not palabras:
+        return True
+    if len(palabras) == 1 and (palabras[0] in _MULETILLAS_RUIDO or len(palabras[0]) <= 2):
+        return True
+    if len(palabras) >= 3 and len(set(palabras)) == 1:
+        return True
+    if not re.search(r"[a-z]{2,}", norm):
+        return True
+    return False
+
+
+def _detectar_referencia_cruzada(intencion, memoria_anuncios):
+    """Busca contradicciones o repeticiones respecto a los últimos anuncios del piloto."""
+    if not memoria_anuncios:
+        return None
+    recientes = memoria_anuncios[-4:]
+    if intencion == "turbulencia_mal_clima":
+        if any(m["intencion"] in ("datos_vuelo", "saludo_despedida")
+               and any(w in flota.normalizar(m["texto"]) for w in ("despejad", "tranquil", "suave", "buen clima", "buen tiempo", "smooth"))
+               for m in recientes):
+            return "clima_contradicho"
+    if intencion == "retraso_demora":
+        if any(m["intencion"] == "datos_vuelo"
+               and any(w in flota.normalizar(m["texto"]) for w in ("a tiempo", "adelant", "puntual", "on time"))
+               for m in recientes):
+            return "puntualidad_contradicha"
+    if intencion == "broma_casual_random":
+        if sum(1 for m in recientes if m["intencion"] == "broma_casual_random") >= 1:
+            return "piloto_comediante"
+    if intencion == "seguridad_cabina":
+        if any(m["intencion"] == "seguridad_cabina" for m in recientes):
+            return "repeticion_seguridad"
+    return None
+
+
+def _es_frase_prohibida(texto):
+    norm = flota.normalizar(texto or "")
+    return any(p in norm for p in PROHIBIDAS_VOZ)
+
+
+def clasificar_anuncio_voz(texto, memoria_anuncios=None, humor=HUMOR_BASE):
+    """Clasifica un anuncio del capitán en 8 categorías (Cabina Viva). Preguntas casuales o
+    bromas van a `broma_casual_random`, nunca a un fallback formal robótico."""
+    raw = (texto or "").strip()
+    norm = flota.normalizar(raw)
+    if _es_ruido_voz(raw, norm):
+        intencion = "sin_sentido_ruido"
+    else:
+        intencion = None
+        for nombre, palabras in INTENCIONES_VOZ:
+            if any(p in norm for p in palabras):
+                intencion = nombre
+                break
+        if intencion is None:
+            # Cualquier pregunta casual, broma o frase fuera de protocolo va a broma_casual_random
+            intencion = "broma_casual_random"
+    cat = CABINA_VIVA["categorias"][intencion]
+    delta = cat["delta_humor"]
+    # Si el vuelo viene muy tenso, una broma tiene efecto más moderado
+    if intencion == "broma_casual_random" and humor < 45:
+        delta = 1
+    ref = _detectar_referencia_cruzada(intencion, memoria_anuncios or ())
+    return {
+        "intencion": intencion,
+        "tono": cat["tono"],
+        "delta_humor": delta,
+        "perfiles": tuple(cat["perfiles"]),
+        "reacciones": tuple(cat["frases"]),
+        "n": 1 if intencion == "sin_sentido_ruido" else 2,
+        "referencia": ref,
+    }
+
+
+# Respaldo opcional por IA (v2 sobre /api/anuncio_voz): si el cliente pide modo="ia" y hay
+# GEMINI_API_KEY o GROQ_API_KEY en el entorno, pide JSON estricto y acota delta_humor a
+# -25..+15. Ante cualquier fallo (sin clave, red, timeout, JSON inválido) cae a local.
+IA_DELTA_MIN, IA_DELTA_MAX = -25, 15
+IA_VOZ_TIMEOUT_S = 10.0
+IA_VOZ_MAX_REACCIONES = 3
+IA_GEMINI_MODEL = "gemini-2.0-flash"
+IA_GROQ_MODEL = "openai/gpt-oss-20b"
+IA_GROQ_MODELOS_RESPALDO = (
+    "openai/gpt-oss-20b",
+    "qwen/qwen3-32b",
+    "llama-3.3-70b-versatile",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "llama-3.1-8b-instant",
+)
+_groq_modelo_activo = None
+IA_USER_AGENT = "MSFS-Live-Companion/1.0"
+API_KEYS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "api_keys.env")
+
+
+def _obtener_api_key(nombre):
+    """Lee la API key desde os.environ y, si no está en el proceso actual, desde data/api_keys.env."""
+    v = (os.environ.get(nombre) or "").strip()
+    if v:
+        return v
+    if not API_KEYS_FILE or not os.path.isfile(API_KEYS_FILE):
+        return ""
+    try:
+        with open(API_KEYS_FILE, encoding="utf-8") as f:
+            for linea in f:
+                s = linea.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, val = s.split("=", 1)
+                if k.strip() == nombre:
+                    return val.strip().strip('"').strip("'")
+    except OSError:
+        return ""
+    return ""
+
+
+def _config_ia_voz():
+    """Devuelve (proveedor, api_key) si hay GEMINI_API_KEY o GROQ_API_KEY configurada."""
+    g = _obtener_api_key("GEMINI_API_KEY")
+    if g:
+        return "gemini", g
+    q = _obtener_api_key("GROQ_API_KEY")
+    if q:
+        return "groq", q
+    return None, None
+
+
+def _parsear_respuesta_ia(raw):
+    """Valida y normaliza el JSON devuelto por el modelo (estricto; ValueError si no sirve)."""
+    if isinstance(raw, str):
+        s = raw.strip()
+        if s.startswith("```"):
+            s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s, flags=re.IGNORECASE).strip()
+        data = json.loads(s)
+    elif isinstance(raw, dict):
+        data = raw
+    else:
+        raise ValueError("Respuesta IA no es JSON")
+    if not isinstance(data, dict):
+        raise ValueError("JSON raíz debe ser un objeto")
+    intencion = str(data.get("intencion") or "").strip()[:40]
+    if not intencion:
+        raise ValueError("Falta intencion")
+    delta_raw = _num(data.get("delta_humor"))
+    if delta_raw is None:
+        raise ValueError("Falta delta_humor numérico")
+    delta = max(IA_DELTA_MIN, min(IA_DELTA_MAX, int(round(delta_raw))))
+    tono = data.get("tono")
+    if tono not in ("bien", "mal"):
+        tono = "mal" if delta < 0 else "bien"
+    reacs_raw = data.get("reacciones")
+    if not isinstance(reacs_raw, list):
+        raise ValueError("Falta lista reacciones")
+    reacciones = []
+    for item in reacs_raw[:IA_VOZ_MAX_REACCIONES]:
+        if not isinstance(item, dict):
+            continue
+        txt = str(item.get("texto") or "").strip()[:220]
+        if not txt or _es_frase_prohibida(txt):
+            continue
+        pers = str(item.get("personalidad") or "").strip().lower()
+        t_item = item.get("tono") if item.get("tono") in ("bien", "mal") else tono
+        resp_a = item.get("responde_a")
+        resp_idx = resp_a if isinstance(resp_a, int) and resp_a >= 0 else None
+        reacciones.append({
+            "personalidad": pers if pers in PERSONALIDADES else None,
+            "tono": t_item,
+            "texto": txt,
+            "responde_a": resp_idx,
+        })
+    if not reacciones:
+        raise ValueError("Sin reacciones válidas")
+    micro = bool(data.get("micro_charla")) or any(r["responde_a"] is not None for r in reacciones)
+    return {"intencion": intencion, "tono": tono, "delta_humor": delta,
+            "micro_charla": micro, "reacciones": reacciones}
+
+
+def _modelos_groq():
+    """Orden de modelos Groq a intentar: GROQ_MODEL (env/api_keys.env), último activo y respaldos."""
+    candidatos = []
+    for m in (_obtener_api_key("GROQ_MODEL"), _groq_modelo_activo, IA_GROQ_MODEL, *IA_GROQ_MODELOS_RESPALDO):
+        if m and m not in candidatos:
+            candidatos.append(m)
+    return candidatos
+
+
+def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None):
+    """Consulta Gemini Flash o Groq esperando JSON estricto (stdlib urllib, sin dependencias).
+    En Groq reintenta automáticamente modelos de respaldo si recibe 404/model_not_found."""
+    global _groq_modelo_activo
+    hist = "; ".join(f"[{m['intencion']}] {m['texto']}" for m in (memoria or ())[-4:]) or "ninguno"
+    user_msg = (
+        f"Fase: {fase or 'crucero'} | Ánimo cabina: {round(humor)}/100\n"
+        f"Últimos anuncios del piloto: {hist}\n"
+        f'Anuncio actual del piloto: "{texto}"'
+    )
+    if proveedor == "gemini":
+        url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+               f"{IA_GEMINI_MODEL}:generateContent")
+        body = {
+            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT_CABINA}]},
+            "contents": [{"parts": [{"text": user_msg}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.75},
+        }
+        headers = {"Content-Type": "application/json", "x-goog-api-key": api_key, "User-Agent": IA_USER_AGENT}
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        contenido = payload["candidates"][0]["content"]["parts"][0]["text"]
+        res = _parsear_respuesta_ia(contenido)
+        res["modelo"] = IA_GEMINI_MODEL
+        return res
+    if proveedor == "groq":
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": IA_USER_AGENT}
+        ultimo_err = None
+        for modelo in _modelos_groq():
+            body = {
+                "model": modelo,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT_CABINA},
+                    {"role": "user", "content": user_msg},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.75,
+            }
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                _groq_modelo_activo = modelo
+                contenido = payload["choices"][0]["message"]["content"]
+                res = _parsear_respuesta_ia(contenido)
+                res["modelo"] = modelo
+                return res
+            except urllib.error.HTTPError as e:
+                cuerpo = ""
+                try:
+                    cuerpo = e.read().decode("utf-8", "replace")
+                except Exception:
+                    pass
+                ultimo_err = urllib.error.HTTPError(e.url, e.code, e.msg, e.hdrs, None)
+                ultimo_err._detalle = cuerpo[:180].replace("\n", " ")
+                if e.code in (400, 404) and ("model_not_found" in cuerpo or "decommissioned" in cuerpo):
+                    print(f"[Cabina IA] modelo Groq '{modelo}' no disponible; probando respaldo...", flush=True)
+                    continue
+                raise ultimo_err
+        if ultimo_err is not None:
+            raise ultimo_err
+    raise ValueError("Proveedor IA desconocido")
+
+
+def _sanitizar_log(txt, secreto=""):
+    s = str(txt or "")
+    if secreto:
+        s = s.replace(secreto, "[REDACTED]")
+    return re.sub(r"\b(?:gsk|sk|AIza)[A-Za-z0-9_\-]{8,}\b", "[REDACTED]", s)
+
+
+def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None):
+    """Intenta clasificar con IA si hay API key; registra el motivo exacto (sanitizado) ante fallo y cae a local."""
+    proveedor, api_key = _config_ia_voz()
+    if not proveedor or not api_key:
+        print("[Cabina IA] fallback local: sin API key configurada (GEMINI_API_KEY / GROQ_API_KEY).", flush=True)
+        return None
+    try:
+        res = _llamar_ia_voz(texto, proveedor, api_key, fase=fase, humor=humor, memoria=memoria)
+    except urllib.error.HTTPError as e:
+        detalle = getattr(e, "_detalle", "") or ""
+        if not detalle:
+            try:
+                detalle = e.read().decode("utf-8", "replace")[:180].replace("\n", " ")
+            except Exception:
+                pass
+        print(f"[Cabina IA] fallback local: HTTP {e.code} de {proveedor} ({_sanitizar_log(detalle, api_key)})", flush=True)
+        return None
+    except Exception as e:   # noqa: BLE001 — cualquier error de red/JSON/filtro cae en clasificación local
+        print(f"[Cabina IA] fallback local: {type(e).__name__} en {proveedor}: {_sanitizar_log(e, api_key)}", flush=True)
+        return None
+    print(f"[Cabina IA] OK proveedor={proveedor} modelo={res.get('modelo')} intencion={res['intencion']} delta={res['delta_humor']} n={len(res['reacciones'])}", flush=True)
+    return dict(res, fuente="ia", proveedor=proveedor)
+
+
+# Transcripción STT opcional (POST /api/stt) para navegadores sin SpeechRecognition
+# (como Safari/WebKit en iPadOS). Solo stdlib urllib; nunca se llama bajo lock_cabina.
+STT_TIMEOUT_S = 15.0
+STT_GROQ_MODEL = "whisper-large-v3-turbo"
+STT_OPENAI_MODEL = "whisper-1"
+
+
+def _config_stt():
+    """Devuelve (proveedor, api_key) para STT si hay GROQ_API_KEY o OPENAI_API_KEY."""
+    g = _obtener_api_key("GROQ_API_KEY")
+    if g:
+        return "groq", g
+    o = _obtener_api_key("OPENAI_API_KEY")
+    if o:
+        return "openai", o
+    return None, None
+
+
+def _construir_multipart(campos, archivo_campo, nombre, contenido, mime):
+    """Arma un cuerpo multipart/form-data con stdlib sin dependencias externas."""
+    boundary = "----MSFSLiveSTT7e9a3c"
+    partes = []
+    for k, v in campos.items():
+        partes.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8"))
+    limpio = re.sub(r'["\r\n\\]', "_", nombre or "anuncio.webm")
+    cab = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{archivo_campo}\"; filename=\"{limpio}\"\r\n"
+           f"Content-Type: {mime or 'application/octet-stream'}\r\n\r\n").encode("utf-8")
+    partes.append(cab + contenido + b"\r\n")
+    partes.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(partes), f"multipart/form-data; boundary={boundary}"
+
+
+def transcribir_audio(audio_bytes, lang="es", nombre="anuncio.webm", mime="audio/webm", timeout=STT_TIMEOUT_S):
+    """Transcribe audio con Groq/OpenAI Whisper si hay API key; NotImplementedError si no."""
+    idioma = "en" if str(lang or "").strip().lower().startswith("en") else "es"
+    if not audio_bytes:
+        raise ValueError("No se recibió audio.")
+    proveedor, api_key = _config_stt()
+    if not proveedor or not api_key:
+        raise NotImplementedError("STT no configurado en el servidor; escribe el anuncio manualmente.")
+    url = ("https://api.groq.com/openai/v1/audio/transcriptions" if proveedor == "groq"
+           else "https://api.openai.com/v1/audio/transcriptions")
+    modelo = STT_GROQ_MODEL if proveedor == "groq" else STT_OPENAI_MODEL
+    cuerpo, ctype = _construir_multipart(
+        {"model": modelo, "language": idioma, "response_format": "json"},
+        "file", nombre, audio_bytes, mime,
+    )
+    req = urllib.request.Request(
+        url, data=cuerpo,
+        headers={"Content-Type": ctype, "Authorization": f"Bearer {api_key}", "User-Agent": IA_USER_AGENT},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return {"texto": str(data.get("text") or "").strip(), "lang": idioma, "proveedor": proveedor}
+
+
 T_RODAJE_GRACIA = 20.0       # s de sim al empezar un rodaje: el frenado tras aterrizar no cuenta
 
 
@@ -215,6 +988,9 @@ class Pasajeros:
         self.tipo = None                 # cabina del mapa (CABINAS); None = la por defecto
         self.hora_salida = None          # hora local con la que se llenó (ocupación)
         self.por_peso = None             # pasajeros que da la carga útil del avión
+        self.perfiles = {}               # {"14C": "nervioso"}
+        self.edades = {}                 # {"14C": 34}
+        self.generos = {}                # {"14C": "F" | "M"}
         self.asientos = self._llenar()   # {"14C": carácter}
         self.nombres = {}                # {"14C": "María Gómez"}; se ponen al saber el idioma
         self.vuelo_n = getattr(self, "vuelo_n", 0) + 1   # la página rearma el mapa al cambiar
@@ -231,6 +1007,32 @@ class Pasajeros:
         self.ult_comentario_t = None
         self.comentarios_t = []      # t reales de los últimos comentarios (presupuesto)
         self.resena = None
+        self.evento_raro_usado = False
+        self.evento_raro = None      # {clave, titulo, mensaje, asiento, nombre, requiere_desvio, ...}
+        self.estado_emergencia = "NORMAL"   # NORMAL | PRECAUCION | EMERGENCIA_ACTIVA | EVACUACION_IMPACTO
+        self.incidentes = []         # [{tipo, estado, severidad, t, detalle}]
+        self.consecuencias = None    # {causa, severidad, ocupacion, ilesos, heridos_leves, heridos_graves, fallecidos}
+        self.servicio = {
+            "estado": "NO_INICIADO", "disponible": False, "motivo": "No disponible en esta fase",
+            "progreso": 0, "duracion_vuelo_min": None, "suspensiones": 0, "completado": False,
+        }
+        self._servicio_s = 0.0
+        self._servicio_fase = None
+        self.clima_actual = None
+        self._clima_fases_comentadas = set()
+        self.modo_nocturno_silencio = False
+        self.desvio = None
+        self.recurrentes = {}        # asiento -> {nombre, recurrente, ultimo_vuelo, ultimo_destino, ultima_satisfaccion, hubo_incidente}
+        self.memoria_asientos = {}   # asiento -> {malas, buenas, ultimo_tono, ultima_clave}
+        self.memoria_anuncios = []   # últimos MEMORIA_ANUNCIOS_MAX anuncios del piloto
+        self._frases_usadas = set()  # anti-repetición de reacciones en este vuelo
+        self._esp_eventos_recientes = []  # últimos 10 disparadores autónomos
+        self._esp_ult_t = None       # t real del último comentario espontáneo
+        self._esp_viraje_s = 0.0     # s de sim acumulados en viraje sostenido (holding)
+        self._ultimo_asiento_hablo = None
+        self.desembarque = None      # desembarque simple en tierra tras llegada normal
+        self._cola_desembarque = []
+        self._desembarque_acum = 0.0
         self.en_el_aire = False
         self.toco = False
         self.toque_t = None          # t real del toque mientras se espera su fpm
@@ -252,7 +1054,51 @@ class Pasajeros:
         todos = asientos_de(self.tipo)
         n = (int(len(todos) * rng.uniform(*ocupacion_para(self.hora_salida))) if n is None
              else max(0, min(len(todos), n)))
-        return {a: rng.randint(-CARACTER, CARACTER) for a in sorted(rng.sample(todos, n), key=todos.index)}
+        elegidos = sorted(rng.sample(todos, n), key=todos.index)
+        claves = list(PERSONALIDADES)
+        pesos = [PERSONALIDADES[k]["peso"] for k in claves]
+        self.perfiles = {}
+        self.edades = {}
+        self.generos = {}
+        asientos = {}
+        for a in elegidos:
+            perfil = rng.choices(claves, weights=pesos)[0]
+            lo, hi = PERSONALIDADES[perfil]["sesgo"]
+            self.perfiles[a] = perfil
+            asientos[a] = rng.randint(max(-CARACTER, lo), min(CARACTER, hi))
+        # Edad y género con sub-RNG derivado: deterministas por semilla sin alterar asientos/perfiles
+        drng = random.Random(rng.random())
+        for a in elegidos:
+            elo, ehi = EDAD_RANGO.get(self.perfiles[a], (18, 75))
+            self.edades[a] = drng.randint(elo, ehi)
+            self.generos[a] = drng.choice(GENEROS)
+        return asientos
+
+    def reiniciar_para_ruta_nueva(self):
+        """Limpia memoria corta, frases usadas, emergencias y nombres al cambiar a otra ruta real."""
+        self.memoria_anuncios = []
+        self._frases_usadas = set()
+        self._esp_eventos_recientes = []
+        self._esp_ult_t = None
+        self._esp_viraje_s = 0.0
+        self.estado_emergencia = "NORMAL"
+        self.incidentes = []
+        self.consecuencias = None
+        self.servicio = {
+            "estado": "NO_INICIADO", "disponible": False, "motivo": "No disponible en esta fase",
+            "progreso": 0, "duracion_vuelo_min": None, "suspensiones": 0, "completado": False,
+        }
+        self._servicio_s = 0.0
+        self.clima_actual = None
+        self._clima_fases_comentadas = set()
+        self.modo_nocturno_silencio = False
+        self.desvio = None
+        self.recurrentes = {}
+        self.desembarque = None
+        self._cola_desembarque = []
+        self._desembarque_acum = 0.0
+        self.nombres = {}
+        self.vuelo_n += 1
 
     def _bautizar(self, region):
         """Nombre para cada pasajero, según la región de la aerolínea (REGIONES_AEROLINEA):
@@ -276,15 +1122,47 @@ class Pasajeros:
             usados.add(n)
             self.nombres[a] = n
 
-    def _quien(self, tono):
-        """Qué asiento lo dice: las quejas, más los nerviosos; lo bueno, más los tranquilos."""
+    def _recordar(self, asiento, tono, clave):
+        """Memoria en vuelo por asiento: guarda tono/frecuencia para coherencia de reacciones."""
+        if not asiento:
+            return
+        mem = self.memoria_asientos.setdefault(asiento, {"malas": 0, "buenas": 0, "ultimo_tono": None, "ultima_clave": None})
+        if tono == "mal":
+            mem["malas"] += 1
+        else:
+            mem["buenas"] += 1
+        mem["ultimo_tono"] = tono
+        mem["ultima_clave"] = clave
+        self._ultimo_asiento_hablo = asiento
+
+    def _peso_coherencia(self, asiento, tono):
+        mem = self.memoria_asientos.get(asiento)
+        if not mem:
+            return 1.0
+        if tono == "mal":
+            return (1.0 + 0.35 * mem["malas"]) * max(0.5, 1.0 - 0.15 * mem["buenas"])
+        return (1.0 + 0.25 * mem["buenas"]) * max(0.35, 1.0 - 0.25 * mem["malas"])
+
+    def _quien(self, tono, clave=None):
+        """Qué asiento lo dice: prioriza perfiles con trigger para `clave` y pondera por
+        carácter + memoria en vuelo (coherencia de reacciones)."""
         if not self.asientos:
             return None
-        lista = list(self.asientos.items())
-        if tono == "mal":
-            pesos = [CARACTER + 1 - c for _, c in lista]
-        else:
-            pesos = [CARACTER + 1 + c for _, c in lista]
+        lista = None
+        if clave:
+            afines = [(a, c) for a, c in self.asientos.items()
+                      if clave in PERSONALIDADES.get(self.perfiles.get(a), {}).get("triggers", ())]
+            if afines:
+                lista = afines
+        if not lista:
+            lista = list(self.asientos.items())
+        pesos = []
+        for a, c in lista:
+            base = (CARACTER + 1 - c) if tono == "mal" else (CARACTER + 1 + c)
+            w = base * self._peso_coherencia(a, tono)
+            if len(lista) > 1 and a == self._ultimo_asiento_hablo:
+                w *= 0.5
+            pesos.append(max(0.1, w))
         return self._rng.choices([a for a, _ in lista], weights=pesos)[0]
 
     # -- configuración --
@@ -342,22 +1220,670 @@ class Pasajeros:
         self.ultimo_id += 1
         tono = "bien" if clave in FRASES.get("_buenas", []) else "mal"
         c = {"id": self.ultimo_id, "clave": clave, "texto": frases[n % len(frases)],
-             "tono": tono, "t": t, "asiento": self._quien(tono)}
+             "tono": tono, "t": t, "asiento": self._quien(tono, clave)}
         c["nombre"] = self.nombres.get(c["asiento"])
+        self._recordar(c["asiento"], tono, clave)
         self.comentarios.append(c)
         del self.comentarios[:-20]
         self.ult_comentario_t = t
         self.comentarios_t.append(t)
         return c
 
-    def decir(self, texto, tono, asiento):
-        """Comentario directo de un pasajero (la respuesta a un dilema): sin presupuesto."""
+    def decir(self, texto, tono, asiento, clave="dilema"):
+        """Comentario directo de un pasajero (dilema o evento raro): sin presupuesto."""
         self.ultimo_id += 1
-        c = {"id": self.ultimo_id, "clave": "dilema", "texto": texto, "tono": tono,
+        c = {"id": self.ultimo_id, "clave": clave, "texto": texto, "tono": tono,
              "t": self.ult_t or 0.0, "asiento": asiento, "nombre": self.nombres.get(asiento)}
+        self._recordar(asiento, tono, clave)
         self.comentarios.append(c)
         del self.comentarios[:-20]
         return c
+
+    def _activar_evento_raro(self, clave, t):
+        """Dispara un evento raro de cabina (máximo uno por vuelo) sin alterar self.asientos."""
+        if self.sin_pasajeros or self.evento_raro_usado or not self.asientos or clave not in EVENTOS_RAROS:
+            return None
+        cfg = EVENTOS_RAROS[clave]
+        pref = cfg.get("prefiere")
+        todos = sorted(self.asientos)
+        if pref:
+            compat = [a for a in todos if self.perfiles.get(a) == pref] or todos
+            # Coherencia con memoria en vuelo: si algún perfil compatible ya venía molesto, priorizarlo
+            con_mem = [a for a in compat if (self.memoria_asientos.get(a) or {}).get("malas", 0) > 0]
+            candidatos = con_mem or compat
+        elif cfg.get("bonus_si_hay_medico"):
+            # Si hay otros pasajeros además de médicos, preferimos que el desmayado no sea el médico
+            candidatos = [a for a in todos if self.perfiles.get(a) != "medico"] or todos
+        else:
+            candidatos = todos
+        asiento = self._rng.choice(candidatos)
+        nombre = self.nombres.get(asiento)
+        quien = nombre or ("El pasajero del %s" % asiento)
+        medicos = [a for a in todos if self.perfiles.get(a) == "medico" and a != asiento]
+        hay_medico = bool(cfg.get("bonus_si_hay_medico") and medicos)
+        med_asiento = self._rng.choice(medicos) if hay_medico else None
+        med_nombre = self.nombres.get(med_asiento) if med_asiento else None
+        if clave == "desmayo":
+            if hay_medico:
+                med_txt = ("%s (%s)" % (med_nombre, med_asiento)) if med_nombre else ("asiento %s" % med_asiento)
+                mensaje = ("%s se desmayó en el %s. Un médico a bordo (%s) ya lo está atendiendo; "
+                           "se recomienda evaluar desvío." % (quien, asiento, med_txt))
+            else:
+                mensaje = ("%s se desmayó en el %s. La tripulación solicita asistencia médica "
+                           "y recomienda evaluar desvío." % (quien, asiento))
+        elif clave == "crisis_panico":
+            mensaje = ("%s en el %s sufre una crisis de pánico. La tripulación está "
+                       "calmando la situación." % (quien, asiento))
+        else:
+            mensaje = ("%s en el %s está causando disturbios en cabina. La tripulación "
+                       "pide evaluar un desvío." % (quien, asiento))
+        impulso = cfg["humor_con_medico"] if hay_medico else cfg["humor"]
+        self._impulso(impulso)
+        self.evento_raro_usado = True
+        self.evento_raro = {
+            "clave": clave,
+            "titulo": cfg["titulo"],
+            "mensaje": mensaje,
+            "asiento": asiento,
+            "nombre": nombre,
+            "requiere_desvio": bool(cfg["requiere_desvio"]),
+            "medico_a_bordo": hay_medico,
+            "medico_asiento": med_asiento,
+            "medico_nombre": med_nombre,
+            "t": t,
+        }
+        if cfg["requiere_desvio"]:
+            self._escalar_emergencia("EMERGENCIA_ACTIVA", "emergencia_cabina_" + clave, t, severidad=0.0, emitir=False)
+        return self.decir(mensaje, "mal", asiento, clave=clave)
+
+    def _calcular_consecuencias(self, causa, severidad):
+        """Modelo determinista de consecuencias humanas tras incidente severo o impacto.
+        Garantiza ilesos + heridos_leves + heridos_graves + fallecidos == ocupación."""
+        ocup = len(self.asientos)
+        sev = max(0.0, min(1.0, float(severidad)))
+        if ocup <= 0 or sev <= 0.0:
+            return {"causa": causa, "severidad": round(sev, 2), "ocupacion": ocup,
+                    "ilesos": ocup, "heridos_leves": 0, "heridos_graves": 0, "fallecidos": 0}
+        rng = random.Random(f"cons-{self.vuelo_n}-{causa}-{round(sev, 2)}-{ocup}")
+        if sev < 0.35:
+            leves = min(ocup, max(1, round(ocup * rng.uniform(0.04, 0.14))))
+            graves, fall = 0, 0
+        elif sev < 0.72:
+            leves = min(ocup, max(1, round(ocup * rng.uniform(0.15, 0.35))))
+            graves = min(ocup - leves, max(1, round(ocup * rng.uniform(0.04, 0.16))))
+            fall = min(ocup - leves - graves, round(ocup * rng.uniform(0.0, 0.06)))
+        else:
+            fall = min(ocup, max(1, round(ocup * rng.uniform(0.08, 0.35))))
+            graves = min(ocup - fall, max(1, round(ocup * rng.uniform(0.18, 0.38))))
+            leves = min(ocup - fall - graves, max(1, round(ocup * rng.uniform(0.15, 0.32))))
+        ilesos = max(0, ocup - leves - graves - fall)
+        return {
+            "causa": causa, "severidad": round(sev, 2), "ocupacion": ocup,
+            "ilesos": ilesos, "heridos_leves": leves,
+            "heridos_graves": graves, "fallecidos": fall,
+        }
+
+    def _escalar_emergencia(self, nuevo_estado, causa, t, severidad=0.0, detalle="", emitir=True):
+        """Escala la máquina de estados de emergencia, registra incidente/consecuencias y emite reacción."""
+        if _NIVEL_EMERGENCIA.get(nuevo_estado, 0) > _NIVEL_EMERGENCIA.get(self.estado_emergencia, 0):
+            self.estado_emergencia = nuevo_estado
+        self.incidentes.append({
+            "tipo": causa, "estado": self.estado_emergencia,
+            "severidad": round(float(severidad), 2), "t": t, "detalle": detalle,
+        })
+        if severidad > 0.0 and not self.sin_pasajeros:
+            nuevo_cons = self._calcular_consecuencias(causa, severidad)
+            if self.consecuencias is None or nuevo_cons["severidad"] >= self.consecuencias["severidad"]:
+                self.consecuencias = nuevo_cons
+        if not emitir or self.sin_pasajeros or not self.asientos:
+            return None
+        banco = CABINA_VIVA.get("emergencias", {}).get(causa)
+        if not banco:
+            return None
+        txt = self._elegir_frase_unica(banco.get("frases") or ())
+        if not txt:
+            return None
+        todos = sorted(self.asientos)
+        perfs = set(banco.get("perfiles") or ())
+        if self.modo_nocturno_silencio:
+            compat = [a for a in todos if self.perfiles.get(a) == "durmiente"] or [a for a in todos if self.perfiles.get(a) in perfs]
+        else:
+            compat = [a for a in todos if self.perfiles.get(a) in perfs]
+        asiento = self._rng.choice(compat or todos)
+        return self.decir(txt, banco.get("tono", "mal"), asiento, clave="emerg_" + causa)
+
+    def notificar_anuncio(self, clave, texto, t=None, fase=None):
+        """Acopla cualquier anuncio reproducido (pestaña Anuncios: TTS, MP3 o chime) con
+        Pasajeros: actualiza humor, tensión, memoria_anuncios y devuelve una reacción."""
+        if self.sin_pasajeros or not self.asientos:
+            return None
+        cfg = CABINA_VIVA.get("anuncios_cabina", {}).get(clave) or {"delta": 1, "tono": "bien", "frases": ()}
+        delta = cfg.get("delta", 1)
+        self._impulso(delta)
+        if clave in ("turbulencia", "motor_y_al_aire", "cinturones_on"):
+            self.nervios_hasta = max(self.nervios_hasta or 0.0, self.t_sim + 300.0)
+        elif clave in ("turbulencia_fin", "cinturones", "servicio"):
+            if self.nervios_hasta is not None and self.t_sim < self.nervios_hasta:
+                self.nervios_hasta = min(self.nervios_hasta, self.t_sim + 60.0)
+        self._registrar_memoria_anuncio(texto or clave, "anuncio_" + clave, fase)
+        frases = cfg.get("frases") or ()
+        txt = self._elegir_frase_unica(frases)
+        if not txt:
+            return None
+        asiento = self._rng.choice(sorted(self.asientos))
+        return self.decir(txt, cfg.get("tono", "bien"), asiento, clave="anuncio_" + clave)
+
+    def _estimar_duracion_vuelo_min(self, muestra, ctx):
+        """Estima duración total del vuelo en minutos a partir de despacho/fplan/telemetría."""
+        ctx = ctx or {}
+        if _num(ctx.get("duracion_min")) is not None:
+            return float(ctx["duracion_min"])
+        nm = _num(ctx.get("nm"))
+        if nm is not None and nm > 0:
+            return round(nm / 420.0 * 60.0 + 15.0, 1)
+        sta = _num(ctx.get("sta"))
+        ref = self.hora_salida if self.hora_salida is not None else _num((muestra or {}).get("local_time"))
+        if sta is not None and ref is not None:
+            d = (sta - ref) % 86400
+            if 0 < d < 43200:
+                return round(d / 60.0, 1)
+        dpos = ctx.get("destino_pos")
+        lat, lon = _num((muestra or {}).get("lat")), _num((muestra or {}).get("lon"))
+        if dpos and lat is not None and lon is not None:
+            la1, lo1, la2, lo2 = map(math.radians, (lat, lon, dpos[0], dpos[1]))
+            h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+            dist = 2 * 3440.065 * math.asin(min(1.0, math.sqrt(h)))
+            gs = max(350.0, _num((muestra or {}).get("gs"), 420.0))
+            return round(dist / gs * 60.0 + 12.0, 1)
+        return None
+
+    def _emitir_reaccion_servicio(self, clave_banco, permitir_micro=False):
+        banco = CABINA_VIVA.get("servicio_bordo") or {}
+        if self.sin_pasajeros or not self.asientos:
+            return []
+        todos = sorted(self.asientos)
+        usados = set()
+        salida = []
+        if permitir_micro and len(todos) >= 2:
+            pares = banco.get("micro_charla_inicio") or ()
+            frescos = [p for p in pares if p[0]["texto"] not in self._frases_usadas]
+            if frescos and self._rng.random() < PROB_MICRO_CHARLA:
+                par = self._rng.choice(frescos)
+                for idx, turno in enumerate(par):
+                    pers = turno.get("personalidad")
+                    compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers]
+                    pool = compat or [a for a in todos if a not in usados]
+                    if not pool:
+                        break
+                    asiento = self._rng.choice(pool)
+                    usados.add(asiento)
+                    c = self.decir(turno["texto"], turno["tono"], asiento, clave="serv_" + clave_banco)
+                    self._frases_usadas.add(turno["texto"])
+                    resp_a = salida[0]["asiento"] if idx > 0 and salida else None
+                    salida.append(dict(c, perfil=self.perfiles.get(asiento), responde_a=resp_a))
+                return salida
+        items = banco.get(clave_banco) or ()
+        frescos = [it for it in items if it["texto"] not in self._frases_usadas]
+        elegido = self._rng.choice(frescos or items) if items else None
+        if not elegido:
+            return []
+        pers = elegido.get("personalidad")
+        compat = [a for a in todos if self.perfiles.get(a) == pers]
+        asiento = self._rng.choice(compat or todos)
+        c = self.decir(elegido["texto"], elegido.get("tono", "bien"), asiento, clave="serv_" + clave_banco)
+        self._frases_usadas.add(elegido["texto"])
+        salida.append(dict(c, perfil=self.perfiles.get(asiento), responde_a=None))
+        return salida
+
+    def _emitir_comentario_clima(self, etiqueta, fase):
+        """Emite un comentario climático acorde al arquetipo (máximo 1 vez por etiqueta y fase)."""
+        if self.sin_pasajeros or not self.asientos:
+            return None
+        llave = (fase, etiqueta)
+        if llave in self._clima_fases_comentadas:
+            return None
+        items = (CABINA_VIVA.get("clima") or {}).get(etiqueta) or ()
+        if not items:
+            return None
+        frescos = [it for it in items if it["texto"] not in self._frases_usadas]
+        elegido = self._rng.choice(frescos or items)
+        todos = sorted(self.asientos)
+        pers = elegido.get("personalidad")
+        compat = [a for a in todos if self.perfiles.get(a) == pers]
+        asiento = self._rng.choice(compat or todos)
+        self._clima_fases_comentadas.add(llave)
+        self._frases_usadas.add(elegido["texto"])
+        return self.decir(elegido["texto"], elegido.get("tono", "bien"), asiento, clave="clima_" + etiqueta)
+
+    def inyectar_recurrentes(self, lista):
+        """Asigna 1-2 pasajeros recurrentes (VIP) a asientos ocupados sin duplicar nombres ni asientos."""
+        if not lista or self.sin_pasajeros or not self.asientos:
+            return []
+        asientos_disp = [a for a in sorted(self.asientos) if a not in self.recurrentes]
+        nombres_en_uso = set(self.nombres.values())
+        asignados = []
+        for rec in lista:
+            nombre = (rec.get("nombre") or "").strip()
+            if not nombre or not asientos_disp:
+                continue
+            # Evitar duplicar el mismo nombre dentro del mismo vuelo
+            asiento_dup = next((a for a, n in self.nombres.items() if n == nombre), None)
+            if asiento_dup and asiento_dup in self.recurrentes:
+                continue
+            asiento = asiento_dup if (asiento_dup and asiento_dup in asientos_disp) else asientos_disp[0]
+            asientos_disp.remove(asiento)
+            if asiento_dup is None and nombre in nombres_en_uso:
+                continue
+            self.nombres[asiento] = nombre
+            nombres_en_uso.add(nombre)
+            if rec.get("perfil") in PERSONALIDADES:
+                self.perfiles[asiento] = rec["perfil"]
+            if rec.get("edad") is not None:
+                self.edades[asiento] = rec["edad"]
+            if rec.get("genero") in ("F", "M"):
+                self.generos[asiento] = rec["genero"]
+            info = dict(rec, recurrente=True, asiento=asiento)
+            self.recurrentes[asiento] = info
+            asignados.append(info)
+        return asignados
+
+    def comentario_recurrente(self, asiento=None):
+        """Genera un comentario de pasajero recurrente referenciando su vuelo anterior."""
+        if not self.recurrentes or self.sin_pasajeros:
+            return None
+        a = asiento if (asiento in self.recurrentes) else sorted(self.recurrentes)[0]
+        rec = self.recurrentes[a]
+        dest = rec.get("ultimo_destino") or "el vuelo anterior"
+        if rec.get("hubo_incidente") or (rec.get("ultima_satisfaccion") is not None and rec["ultima_satisfaccion"] < 55):
+            txt = f"Todavía me acuerdo del susto y el retraso de la vez pasada hacia {dest}, ojalá hoy salga todo tranquilo."
+            tono = "mal"
+        else:
+            txt = f"Otra vez volando con esta aerolínea, ojalá hoy lleguemos tan puntual y suave como a {dest}."
+            tono = "bien"
+        return self.decir(txt, tono, a, clave="recurrente_vip")
+
+    def registrar_desvio(self, destino_original, icao_alterno, nombre_alterno, t=None):
+        """Registra desvío a aeropuerto alterno sin borrar pasajeros ni memoria corta."""
+        self.desvio = {
+            "desvio": True,
+            "destino_original": destino_original,
+            "destino_alterno": icao_alterno,
+            "nombre_alterno": nombre_alterno or icao_alterno,
+        }
+        self._registrar_memoria_anuncio(f"Desvío a {nombre_alterno or icao_alterno} ({icao_alterno})", "desvio_emergencia")
+        if self.sin_pasajeros or not self.asientos:
+            return None
+        todos = sorted(self.asientos)
+        compat = [a for a in todos if self.perfiles.get(a) in ("nervioso", "medico", "frecuente", "familia")]
+        asiento = self._rng.choice(compat or todos)
+        txt = f"Nos desviamos a {nombre_alterno or icao_alterno}, qué tranquilidad bajar cuanto antes."
+        return self.decir(txt, "mal", asiento, clave="emerg_desvio")
+
+    def _paso_servicio(self, fase, dt, t, muestra, ctx, vivos):
+        """Evalúa disponibilidad, progreso y suspensión automática del servicio a bordo."""
+        nuevos = []
+        self._servicio_fase = fase
+        est_dur = self._estimar_duracion_vuelo_min(muestra, ctx)
+        if est_dur is not None:
+            prev = self.servicio["duracion_vuelo_min"]
+            self.servicio["duracion_vuelo_min"] = max(prev, est_dur) if prev is not None else est_dur
+        turbulento = (self.estado_emergencia != "NORMAL") or ("turbulencia" in (vivos or ()))
+        estado = self.servicio["estado"]
+
+        if estado == "OFRECIENDO_BEBIDA_SNACK":
+            if turbulento:
+                self.servicio["estado"] = "SUSPENDIDO_TURBULENCIA"
+                self.servicio["suspensiones"] += 1
+                self._impulso(-3)
+                nuevos.extend(self._emitir_reaccion_servicio("suspendido"))
+            elif fase in ("descenso", "aproximacion", "aterrizaje", "rodaje_llegada", "llegada"):
+                if self.servicio["progreso"] >= 70:
+                    self.servicio["estado"] = "SERVICIO_COMPLETADO"
+                    self.servicio["completado"] = True
+                    self.servicio["progreso"] = 100
+                else:
+                    self.servicio["estado"] = "NO_INICIADO"
+                    self.servicio["progreso"] = 0
+                    self._servicio_s = 0.0
+            elif fase == "crucero" and dt > 0:
+                self._servicio_s += dt
+                prog = min(100, round(100 * self._servicio_s / SERVICIO_DURACION_S))
+                self.servicio["progreso"] = prog
+                if prog >= 100:
+                    self.servicio["estado"] = "SERVICIO_COMPLETADO"
+                    self.servicio["completado"] = True
+                    self._impulso(+4)
+                    nuevos.extend(self._emitir_reaccion_servicio("completado"))
+
+        estado = self.servicio["estado"]
+        dur = self.servicio["duracion_vuelo_min"]
+        if self.sin_pasajeros:
+            disp, mot = False, "Vuelo de carga"
+        elif estado == "SERVICIO_COMPLETADO":
+            disp, mot = False, "Servicio completado"
+        elif estado == "OFRECIENDO_BEBIDA_SNACK":
+            disp, mot = False, "Sirviendo bebidas y snacks…"
+        elif turbulento:
+            disp, mot = False, "Suspendido por turbulencia/alerta"
+        elif fase != "crucero":
+            disp, mot = False, "No disponible en esta fase"
+        elif dur is None or dur < SERVICIO_DURACION_MIN:
+            disp, mot = False, "No disponible en vuelo corto (< 40 min)"
+        elif estado == "SUSPENDIDO_TURBULENCIA":
+            disp, mot = True, "Listo para reanudar servicio"
+        else:
+            disp, mot = True, "Listo para iniciar servicio"
+        self.servicio["disponible"] = disp
+        self.servicio["motivo"] = mot
+        return nuevos
+
+    def iniciar_servicio(self, t=None, fase=None):
+        """Activa o reanuda el servicio a bordo en crucero estable (idempotente ante doble clic)."""
+        if self.sin_pasajeros or not self.asientos:
+            raise ValueError("No hay pasajeros a bordo.")
+        est = self.servicio["estado"]
+        if est in ("OFRECIENDO_BEBIDA_SNACK", "SERVICIO_COMPLETADO"):
+            return {"idempotente": True, "servicio": dict(self.servicio), "reacciones": []}
+        if not self.servicio["disponible"]:
+            raise ValueError(self.servicio["motivo"] or "Servicio no disponible.")
+        self.servicio["estado"] = "OFRECIENDO_BEBIDA_SNACK"
+        self.servicio["disponible"] = False
+        self.servicio["motivo"] = "Sirviendo bebidas y snacks…"
+        # Sesgo positivo por arquetipos presentes en cabina
+        pesos_arq = {"familia": 1.6, "turista": 1.4, "exigente": 1.3, "ejecutivo": 1.1}
+        presentes = {self.perfiles.get(a) for a in self.asientos}
+        bonus = 4 + sum(1 for k in pesos_arq if k in presentes)
+        self._impulso(min(9, bonus))
+        self._registrar_memoria_anuncio("Servicio a bordo de bebidas y snacks", "servicio_bordo", fase or self._servicio_fase)
+        reacs = self._emitir_reaccion_servicio("inicio", permitir_micro=True)
+        return {"idempotente": False, "servicio": dict(self.servicio), "reacciones": reacs}
+
+    def _elegir_frase_unica(self, candidatas):
+        """Elige una frase que no se haya repetido en este vuelo (anti-repetición)."""
+        frescas = [f for f in candidatas if f not in self._frases_usadas and not _es_frase_prohibida(f)]
+        pool = frescas or [f for f in candidatas if not _es_frase_prohibida(f)]
+        if not pool:
+            return None
+        elegida = self._rng.choice(pool)
+        self._frases_usadas.add(elegida)
+        return elegida
+
+    def _registrar_memoria_anuncio(self, texto, intencion, fase=None):
+        self.memoria_anuncios.append({
+            "texto": texto, "intencion": intencion, "fase": fase or "crucero", "t": self.ult_t or 0.0,
+        })
+        del self.memoria_anuncios[:-MEMORIA_ANUNCIOS_MAX]
+
+    def anuncio_voz(self, texto, modo="local", ia_res=None, fase=None, tipo_brief=None, destino_real=None):
+        """Procesa un anuncio del capitán por micrófono/texto (Cabina Viva): clasifica en 8
+        intenciones, usa memoria corta de anuncios, anti-repetición, micro-charlas (~30%) y
+        evaluación opcional de brief de cabina (salida / aproximación)."""
+        limpio = (texto or "").strip()
+        if not limpio:
+            raise ValueError("El anuncio está vacío.")
+        brief_ev = (evaluar_brief_cabina(limpio, tipo_brief, destino_real=destino_real, clima_real=self.clima_actual)
+                    if tipo_brief in ("salida", "aproximacion") else None)
+        if self.sin_pasajeros:
+            info = clasificar_anuncio_voz(limpio, self.memoria_anuncios, self.humor)
+            self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
+            out = {"intencion": info["intencion"], "tono": info["tono"], "delta_humor": 0,
+                   "micro_charla": False, "reacciones": [], "fuente": "local"}
+            if brief_ev:
+                out["brief"] = brief_ev
+            return out
+
+        def _aplicar_brief(salida):
+            if not brief_ev:
+                return salida
+            b = brief_ev["bonus_confianza"]
+            if b:
+                self._impulso(b)
+                salida["delta_humor"] = max(IA_DELTA_MIN, min(IA_DELTA_MAX, salida["delta_humor"] + b))
+            if b > 0 and self.nervios_hasta is not None and self.t_sim < self.nervios_hasta:
+                self.nervios_hasta = min(self.nervios_hasta, self.t_sim + 30.0)
+            if brief_ev["destino_contradicho"] and self.asientos:
+                compat = [a for a in sorted(self.asientos) if self.perfiles.get(a) in ("nervioso", "exigente", "frecuente")]
+                asiento = self._rng.choice(compat or sorted(self.asientos))
+                txt_conf = f"¿Cómo así? ¿No íbamos para {destino_real}? Qué confusión con ese anuncio."
+                c_conf = self.decir(txt_conf, "mal", asiento, clave="voz_brief_confusion")
+                salida["reacciones"].insert(0, dict(c_conf, perfil=self.perfiles.get(asiento),
+                                                    personalidad=self.perfiles.get(asiento), responde_a=None))
+                salida["tono"] = "mal"
+            salida["brief"] = brief_ev
+            return salida
+        if modo == "ia":
+            ia = ia_res if ia_res is not None else clasificar_anuncio_voz_ia(
+                limpio, fase=fase, humor=self.humor, memoria=self.memoria_anuncios,
+            )
+            if ia:
+                self._impulso(ia["delta_humor"])
+                todos = sorted(self.asientos)
+                usados = set()
+                reacciones = []
+                for item in ia["reacciones"]:
+                    pers = item.get("personalidad")
+                    compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers] if pers else []
+                    pool = compat or [a for a in todos if a not in usados]
+                    if not pool:
+                        break
+                    asiento = self._rng.choice(pool)
+                    usados.add(asiento)
+                    t_item = item.get("tono") or ia["tono"]
+                    c = self.decir(item["texto"], t_item, asiento, clave="voz_" + ia["intencion"])
+                    self._frases_usadas.add(item["texto"])
+                    resp_idx = item.get("responde_a")
+                    resp_asiento = (reacciones[resp_idx]["asiento"]
+                                    if isinstance(resp_idx, int) and 0 <= resp_idx < len(reacciones) else None)
+                    reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
+                                           personalidad=pers or self.perfiles.get(asiento),
+                                           responde_a=resp_asiento))
+                self._registrar_memoria_anuncio(limpio, ia["intencion"], fase)
+                return _aplicar_brief({"intencion": ia["intencion"], "tono": ia["tono"],
+                        "delta_humor": ia["delta_humor"], "micro_charla": bool(ia.get("micro_charla")),
+                        "reacciones": reacciones, "fuente": "ia", "proveedor": ia.get("proveedor")})
+
+        info = clasificar_anuncio_voz(limpio, self.memoria_anuncios, self.humor)
+        # Anti-contradicción climática: si el piloto promete cielo despejado/buen clima en plena tormenta/lluvia/neblina
+        if self.clima_actual and self.clima_actual["etiqueta"] in ("tormenta", "lluvia_ligera", "neblina_baja_visibilidad"):
+            norm_txt = flota.normalizar(limpio)
+            if any(w in norm_txt for w in ("despejad", "buen clima", "buen tiempo", "sin lluvia", "cielo claro", "clear sky", "smooth")):
+                info["referencia"] = "clima_contradicho"
+                info["tono"] = "mal"
+                info["delta_humor"] = min(info["delta_humor"], -4)
+        self._impulso(info["delta_humor"])
+        todos = sorted(self.asientos)
+        usados = set()
+        reacciones = []
+        micro = False
+
+        # ~30% de probabilidad de micro-charla cruzada entre dos pasajeros (si hay pares frescos)
+        pares = CABINA_VIVA.get("micro_charlas", {}).get(info["intencion"], ())
+        pares_frescos = [p for p in pares if p[0]["texto"] not in self._frases_usadas]
+        if len(todos) >= 2 and pares_frescos and self._rng.random() < PROB_MICRO_CHARLA:
+            par = self._rng.choice(pares_frescos)
+            micro = True
+            for idx, turno in enumerate(par):
+                pers = turno.get("personalidad")
+                compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers]
+                pool = compat or [a for a in todos if a not in usados]
+                if not pool:
+                    break
+                asiento = self._rng.choice(pool)
+                usados.add(asiento)
+                c = self.decir(turno["texto"], turno["tono"], asiento, clave="voz_" + info["intencion"])
+                self._frases_usadas.add(turno["texto"])
+                resp_a = reacciones[0]["asiento"] if idx > 0 and reacciones else None
+                reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
+                                       personalidad=self.perfiles.get(asiento), responde_a=resp_a))
+        else:
+            compatibles = [a for a in todos if self.perfiles.get(a) in info["perfiles"]]
+            n_reacs = min(info["n"], len(todos))
+            # Si hay referencia cruzada con memoria corta, la primera reacción hace alusión a ella
+            ref_frases = CABINA_VIVA.get("referencias_cruzadas", {}).get(info.get("referencia") or "", ())
+            for i in range(n_reacs):
+                pool = [a for a in compatibles if a not in usados] or [a for a in todos if a not in usados]
+                if not pool:
+                    break
+                asiento = self._rng.choice(pool)
+                usados.add(asiento)
+                txt = (self._elegir_frase_unica(ref_frases) if (i == 0 and ref_frases) else None)
+                if not txt:
+                    txt = self._elegir_frase_unica(info["reacciones"])
+                if not txt:
+                    break
+                c = self.decir(txt, info["tono"], asiento, clave="voz_" + info["intencion"])
+                reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
+                                       personalidad=self.perfiles.get(asiento), responde_a=None))
+
+        self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
+        return _aplicar_brief({"intencion": info["intencion"], "tono": info["tono"],
+                "delta_humor": info["delta_humor"], "micro_charla": micro,
+                "reacciones": reacciones, "fuente": "local"})
+
+    def _revisar_evento_raro(self, fase, dt, t):
+        if (self.sin_pasajeros or self.evento_raro_usado or not self.asientos
+                or dt <= 0 or EVENTO_RARO_ESCALA <= 0):
+            return None
+        for clave, cfg in EVENTOS_RAROS.items():
+            if fase not in cfg["fases"]:
+                continue
+            p_tick = cfg["prob"] * EVENTO_RARO_ESCALA * (dt / EVENTO_RARO_VENTANA_S)
+            if self._rng.random() < p_tick:
+                return self._activar_evento_raro(clave, t)
+        return None
+
+    def snapshot_situacional(self, evento, muestra, fase, ctx=None, asientos_sel=()):
+        """Snapshot compacto en JSON para el LLM (o respaldo local) de comentarios espontáneos."""
+        ctx = ctx or {}
+        ult_an = self.memoria_anuncios[-1] if self.memoria_anuncios else None
+        hace_min = round(max(0.0, (self.t_sim - ult_an["t"]) / 60.0), 1) if ult_an else round(self.t_sim / 60.0, 1)
+        return {
+            "evento_disparador": evento,
+            "telemetria": {
+                "altitud_ft": round(_num(muestra.get("alt"), 0.0)),
+                "gs_kt": round(_num(muestra.get("gs"), 0.0)),
+                "vs_fpm": round(_num(muestra.get("vs"), 0.0)),
+                "fase_vuelo": fase,
+                "origen": ctx.get("origen"),
+                "destino": ctx.get("destino"),
+                "progreso_pct": ctx.get("progreso_pct"),
+                "minutos_restantes": ctx.get("minutos_restantes"),
+                "hora_local_sim": _num(muestra.get("local_time")),
+                "fpm_aterrizaje": _num((muestra.get("aterrizaje") or {}).get("fpm")),
+                "clima": self.clima_actual,
+            },
+            "cabina": {
+                "satisfaccion_actual": round(self.humor),
+                "modo_nocturno_silencio": self.modo_nocturno_silencio,
+                "ultimo_anuncio_piloto": ult_an["texto"] if ult_an else None,
+                "hace_cuanto_hablo_piloto_min": hace_min,
+                "ultimos_eventos": list(self._esp_eventos_recientes[-ESPONTANEO_MEMORIA_MAX:]),
+            },
+            "pasajeros": [
+                {"asiento": a, "arquetipo": self.perfiles.get(a), "nombre": self.nombres.get(a),
+                 "recurrente": self.recurrentes.get(a)}
+                for a in asientos_sel
+            ],
+        }
+
+    def _detectar_evento_espontaneo(self, muestra, fase, ctx, dt):
+        """Evalúa telemetría/entorno y devuelve la clave de un evento espontáneo elegible o None."""
+        en_tierra = bool(muestra.get("on_ground"))
+        bank = abs(_num(muestra.get("bank"), 0.0))
+        agl = _num(muestra.get("agl"), _num(muestra.get("alt"), 0.0))
+        loc = _num(muestra.get("local_time"))
+        sta = _num((ctx or {}).get("sta"))
+        ya = set(self._esp_eventos_recientes)
+
+        # Acumulador de virajes sostenidos (holding / vectorización sin ser banco > 30°)
+        if not en_tierra and 14.0 <= bank <= 30.0 and fase in ("crucero", "descenso", "aproximacion"):
+            self._esp_viraje_s += dt
+        else:
+            self._esp_viraje_s = max(0.0, self._esp_viraje_s - dt * 0.5)
+
+        if self._esp_viraje_s >= 35.0 and "holding_virajes" not in ya:
+            self._esp_viraje_s = 0.0
+            return "holding_virajes"
+        if not en_tierra and sta is not None and loc is not None and "retraso_en_ruta" not in ya:
+            d = (loc - sta) % 86400
+            if 600 <= d <= 21600:      # más de 10 min pasado el STA aún en el aire
+                return "retraso_en_ruta"
+        clima_malo = bool(self.clima_actual and self.clima_actual["etiqueta"] in ("tormenta", "neblina_baja_visibilidad"))
+        if fase == "aproximacion" and not en_tierra and agl < 4500 and not clima_malo and "aproximacion_ciudad" not in ya:
+            return "aproximacion_ciudad"
+        if fase == "descenso" and not en_tierra and "inicio_descenso" not in ya:
+            return "inicio_descenso"
+        if fase == "crucero" and not en_tierra and bank < 8.0 and self.t_sim - self.fase_desde >= 30 and "nivelacion_crucero" not in ya:
+            return "nivelacion_crucero"
+        if fase in ("crucero", "descenso") and not en_tierra and self.t_sim >= 600 and "silencio_piloto" not in ya:
+            ult_t = self.memoria_anuncios[-1]["t"] if self.memoria_anuncios else 0.0
+            if self.t_sim - ult_t >= 720:   # >= 12 min de sim sin hablar el piloto
+                return "silencio_piloto"
+        if fase in ("ascenso", "crucero", "descenso") and not en_tierra and loc is not None and not clima_malo:
+            h = (loc % 86400) / 3600.0
+            if 5.25 <= h <= 6.75 and "hora_amanecer" not in ya:
+                return "hora_amanecer"
+            if 17.25 <= h <= 18.75 and "hora_atardecer" not in ya:
+                return "hora_atardecer"
+            if (h >= 20.0 or h <= 4.75) and "vuelo_nocturno" not in ya:
+                return "vuelo_nocturno"
+        if fase == "crucero" and not en_tierra and self.t_sim >= 1500 and "crucero_largo" not in ya:
+            return "crucero_largo"
+        return None
+
+    def _emitir_espontaneo(self, evento, t):
+        """Emite 1 comentario o 1 micro-charla (2 turnos) espontánea respetando anti-repetición."""
+        banco = CABINA_VIVA.get("espontaneos", {}).get(evento)
+        if not banco or not self.asientos or self.sin_pasajeros:
+            return []
+        todos = sorted(self.asientos)
+        usados = set()
+        nuevos = []
+        pares = CABINA_VIVA.get("espontaneos_micro_charlas", {}).get(evento, ())
+        pares_frescos = [p for p in pares if p[0]["texto"] not in self._frases_usadas]
+        if len(todos) >= 2 and pares_frescos and self._rng.random() < PROB_MICRO_CHARLA:
+            par = self._rng.choice(pares_frescos)
+            for idx, turno in enumerate(par):
+                pers = turno.get("personalidad")
+                compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers]
+                pool = compat or [a for a in todos if a not in usados]
+                if not pool:
+                    break
+                asiento = self._rng.choice(pool)
+                usados.add(asiento)
+                c = self.decir(turno["texto"], turno["tono"], asiento, clave="esp_" + evento)
+                c["responde_a"] = nuevos[0]["asiento"] if idx > 0 and nuevos else None
+                self._frases_usadas.add(turno["texto"])
+                nuevos.append(c)
+        else:
+            if self.modo_nocturno_silencio:
+                compat = [a for a in todos if self.perfiles.get(a) == "durmiente"] or [a for a in todos if self.perfiles.get(a) in banco["perfiles"]]
+            else:
+                compat = [a for a in todos if self.perfiles.get(a) in banco["perfiles"]]
+            asiento = self._rng.choice(compat or todos)
+            txt = self._elegir_frase_unica(banco["frases"])
+            if txt:
+                c = self.decir(txt, banco["tono"], asiento, clave="esp_" + evento)
+                c["responde_a"] = None
+                nuevos.append(c)
+        if nuevos:
+            self._esp_ult_t = t
+            self._esp_eventos_recientes.append(evento)
+            del self._esp_eventos_recientes[:-ESPONTANEO_MEMORIA_MAX]
+        return nuevos
+
+    def _evaluar_espontaneo(self, muestra, t, fase, ctx, dt):
+        if self.sin_pasajeros or not self.asientos or dt <= 0 or ESPONTANEO_ESCALA <= 0:
+            return []
+        cooldown = COOLDOWN_ESPONTANEO_CRUCERO if fase == "crucero" else COOLDOWN_ESPONTANEO_ACTIVO
+        if self.modo_nocturno_silencio:
+            cooldown *= 2.0
+        if self._esp_ult_t is not None and (t - self._esp_ult_t) < cooldown:
+            return []
+        evento = self._detectar_evento_espontaneo(muestra, fase, ctx, dt)
+        if not evento:
+            return []
+        return self._emitir_espontaneo(evento, t)
 
     # -- entrada principal --
     def paso(self, muestra, t, fase, eventos=(), vivos=(), ctx=None):
@@ -380,13 +1906,36 @@ class Pasajeros:
             self.tipo, self.hora_salida, self.por_peso = tipo, hora, por_peso
             self.asientos = self._llenar(por_peso)
             self.nombres = {}
+            self.memoria_asientos = {}
+            self.memoria_anuncios = []
+            self._frases_usadas = set()
+            self._esp_eventos_recientes = []
+            self._esp_ult_t = None
+            self._esp_viraje_s = 0.0
+            self._ultimo_asiento_hablo = None
+            self.estado_emergencia = "NORMAL"
+            self.incidentes = []
+            self.consecuencias = None
+            self.servicio = {
+                "estado": "NO_INICIADO", "disponible": False, "motivo": "No disponible en esta fase",
+                "progreso": 0, "duracion_vuelo_min": None, "suspensiones": 0, "completado": False,
+            }
+            self._servicio_s = 0.0
+            self.clima_actual = None
+            self._clima_fases_comentadas = set()
+            self.recurrentes = {}
+            self.desembarque = None
+            self._cola_desembarque = []
+            self._desembarque_acum = 0.0
             self.vuelo_n += 1
         if not self.nombres and not self.sin_pasajeros:
-            self._bautizar(region_de(ctx.get("slug"), ctx.get("aerolinea")))
+            self._bautizar(region_de(ctx.get("slug"), ctx.get("aerolinea"),
+                                     origen_icao=ctx.get("origen_icao"), destino_icao=ctx.get("destino_icao")))
         nuevos = []
         if _num(muestra.get("lat")) is None or muestra.get("pausado"):
             return nuevos
         rate = max(1.0, _num(muestra.get("sim_rate"), 1.0))
+        dt = 0.0
         if self.ult_t is not None:
             dt = min(5.0, max(0.0, t - self.ult_t)) * rate
             self.t_sim += dt
@@ -410,6 +1959,7 @@ class Pasajeros:
         alt = _num(muestra.get("alt"), 0.0)
         agl = _num(muestra.get("agl"), alt)
         menores = rate <= 1.0     # a sim rate alto no cuentan los castigos chicos
+        self.clima_actual = clasificar_clima(muestra, (ctx or {}).get("metar"))
 
         # Eventos del detector
         for e in eventos:
@@ -446,12 +1996,32 @@ class Pasajeros:
                 fpm = self.vs_aire
             if fpm is not None:
                 self.toque_t = None
-                clase, p = clase_aterrizaje(fpm, self.categoria)
-                self._puntos("aterrizaje", "Aterrizaje " + clase.replace("_", " ") + " (%d ft/min)" % round(fpm), p)
-                self._impulso({"muy_suave": 12, "suave": 6, "firme": -8, "duro": -20, "muy_duro": -35}[clase])
-                c = self._comentar("aterrizaje_" + clase, t, grande=True)
-                if c:
-                    nuevos.append(c)
+                afpm = abs(fpm)
+                if afpm >= IMPACTO_FPM or (afpm >= 900 and (ias > 170 or bank > 25)) or muestra.get("impacto"):
+                    sev = min(1.0, max(0.55, (afpm - 700.0) / 1400.0))
+                    self._puntos("aterrizaje", "Impacto severo en aterrizaje (%d ft/min)" % round(fpm), -60)
+                    self._impulso(-45)
+                    c = self._escalar_emergencia("EVACUACION_IMPACTO", "accidente_impacto", t,
+                                                 severidad=sev, detalle=f"{round(fpm)} fpm")
+                    if c:
+                        nuevos.append(c)
+                else:
+                    clase, p = clase_aterrizaje(fpm, self.categoria)
+                    self._puntos("aterrizaje", "Aterrizaje " + clase.replace("_", " ") + " (%d ft/min)" % round(fpm), p)
+                    self._impulso({"muy_suave": 12, "suave": 6, "firme": -8, "duro": -20, "muy_duro": -35}[clase])
+                    if afpm >= TOQUE_DURO_FPM:
+                        sev = 0.22 if afpm >= 750 else 0.0
+                        ce = self._escalar_emergencia("PRECAUCION", "toque_duro", t,
+                                                      severidad=sev, detalle=f"{round(fpm)} fpm")
+                        if ce:
+                            nuevos.append(ce)
+                    c = self._comentar("aterrizaje_" + clase, t, grande=True)
+                    if c:
+                        nuevos.append(c)
+                    if self.clima_actual and "viento_cruzado_fuerte" in self.clima_actual.get("etiquetas", ()):
+                        cx = self._emitir_comentario_clima("viento_cruzado_fuerte", "aterrizaje")
+                        if cx:
+                            nuevos.append(cx)
 
         for clave in vivos:
             if clave == "turbulencia":
@@ -467,10 +2037,20 @@ class Pasajeros:
             self.vs_aire = vs
         if not en_tierra and fase not in (None, "puerta"):
             self.en_el_aire = True
+            gf = _num(muestra.get("g_force"))
+            if (agl < 8000 and self._sostenido("descenso_critico", vs < DESCENSO_CRITICO_VS, 3)) \
+                    or (gf is not None and (gf >= G_FORCE_CRITICA or gf <= -0.5)):
+                if self._puntos("suavidad", "Descenso o carga G crítica", -18, enfriar_s=90):
+                    self._impulso(-22)
+                    ce = self._escalar_emergencia("EMERGENCIA_ACTIVA", "descenso_critico", t,
+                                                  severidad=0.0, detalle=f"vs={round(vs)} g={gf}")
+                    if ce:
+                        nuevos.append(ce)
             # Inclinación: >30° incomoda, >45° asusta (sostenido, no un instante)
             if menores and self._sostenido("banco45", bank > 45, 2):
                 if self._puntos("suavidad", "Inclinación de más de 45°", -8, enfriar_s=120):
                     self._impulso(-15)
+                    self._escalar_emergencia("PRECAUCION", "banco_fuerte", t, severidad=0.0, emitir=False)
                     com("banco_fuerte", grande=True)
             elif menores and self._sostenido("banco30", bank > 30, 3):
                 if self._puntos("suavidad", "Inclinación de más de 30°", -3, enfriar_s=90):
@@ -484,13 +2064,89 @@ class Pasajeros:
             # 250 kt bajo 10.000 ft (MSL), fuera del despegue
             if menores and alt < 10000 and fase not in ("despegue",) and self._sostenido("v250", ias > 260, 10):
                 self._puntos("procedimientos", "Más de 250 kt bajo 10.000 ft", -5, enfriar_s=300)
+        elif en_tierra and self.toco and gs > 35 and (muestra.get("fuera_pista") or bank > 15):
+            if self._puntos("aterrizaje", "Salida de pista tras toque", -30, enfriar_s=120):
+                self._impulso(-28)
+                ce = self._escalar_emergencia("EMERGENCIA_ACTIVA", "salida_pista", t,
+                                              severidad=0.25, detalle=f"gs={round(gs)} kt")
+                if ce:
+                    nuevos.append(ce)
         elif en_tierra and fase in ("rodaje_salida", "rodaje_llegada") \
                 and self.t_sim - self.fase_desde >= T_RODAJE_GRACIA:
             if menores and self._sostenido("rodaje", gs > 30, 8):
                 if self._puntos("procedimientos", "Rodaje a más de 30 kt", -3, enfriar_s=60):
                     self._impulso(-4)
                     com("rodaje_rapido")
+        ev = self._revisar_evento_raro(fase, dt, t)
+        if ev:
+            nuevos.append(ev)
+        # Modo nocturno y silencio automático: activo solo en crucero estable NORMAL de 21:30 a 05:30;
+        # se levanta de inmediato ante turbulencia, emergencia o inicio de descenso.
+        self.modo_nocturno_silencio = bool(
+            fase == "crucero"
+            and not en_tierra
+            and self.estado_emergencia == "NORMAL"
+            and ("turbulencia" not in (vivos or ()))
+            and es_horario_nocturno(_num(muestra.get("local_time")))
+        )
+        serv = self._paso_servicio(fase, dt, t, muestra, ctx, vivos)
+        if serv:
+            nuevos.extend(serv)
+        if (self.clima_actual and not en_tierra and fase in ("descenso", "aproximacion")
+                and agl < 10000 and self.clima_actual["etiqueta"] in ("neblina_baja_visibilidad", "lluvia_ligera", "tormenta")):
+            cc = self._emitir_comentario_clima(self.clima_actual["etiqueta"], fase)
+            if cc:
+                nuevos.append(cc)
+        esp = self._evaluar_espontaneo(muestra, t, fase, ctx, dt)
+        if esp:
+            nuevos.extend(esp)
+        self._avanzar_desembarque(en_tierra, gs, dt)
         return nuevos
+
+    def _iniciar_desembarque(self):
+        """Desembarque simple en puerta tras llegada normal (de adelante hacia atrás)."""
+        if self.sin_pasajeros or not self.asientos:
+            return
+        if self.evento_raro and self.evento_raro.get("requiere_desvio"):
+            return
+        if self.estado_emergencia in ("EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO"):
+            return
+        self._cola_desembarque = list(self.asientos)
+        self._desembarque_acum = 0.0
+        n = len(self._cola_desembarque)
+        m0 = re.match(r"(\d+)", self._cola_desembarque[0]) if self._cola_desembarque else None
+        self.desembarque = {"activo": True, "completado": False, "inicial": n,
+                            "restantes": n, "bajados": 0, "progreso": 0,
+                            "fila_actual": int(m0.group(1)) if m0 else 1,
+                            "asientos_fuera": []}
+
+    def _avanzar_desembarque(self, en_tierra, gs, dt):
+        if not self.desembarque or not self.desembarque["activo"]:
+            return
+        if not en_tierra or gs >= 5 or dt <= 0:
+            return
+        self._desembarque_acum += dt * DESEMBARQUE_PAX_POR_S
+        salen = int(self._desembarque_acum)
+        if salen <= 0:
+            return
+        self._desembarque_acum -= salen
+        fuera = self._cola_desembarque[:salen]
+        del self._cola_desembarque[:salen]
+        self.desembarque["asientos_fuera"].extend(fuera)
+        bajados = len(self.desembarque["asientos_fuera"])
+        inicial = self.desembarque["inicial"]
+        restantes = max(0, inicial - bajados)
+        self.desembarque["bajados"] = bajados
+        self.desembarque["restantes"] = restantes
+        self.desembarque["progreso"] = round(100 * bajados / inicial) if inicial else 100
+        ref = self._cola_desembarque[0] if self._cola_desembarque else (fuera[-1] if fuera else "")
+        mf = re.match(r"(\d+)", ref)
+        if mf:
+            self.desembarque["fila_actual"] = int(mf.group(1))
+        if restantes == 0:
+            self.desembarque["activo"] = False
+            self.desembarque["completado"] = True
+            self.desembarque["progreso"] = 100
 
     def _llegada(self, muestra, ctx):
         # Puntualidad: hora del sim al llegar a la puerta contra la del horario
@@ -510,6 +2166,7 @@ class Pasajeros:
                                  -min(15, math.ceil((retraso - 15) / 5.0)))
                 self._impulso(-min(20, retraso / 3.0))
         self.resena = self.calcular_resena(retraso)
+        self._iniciar_desembarque()
         return self.resena
 
     def calcular_resena(self, retraso=None):
@@ -526,11 +2183,25 @@ class Pasajeros:
         estrellas = max(1, min(5, estrellas))
         frases = (FRASES.get(self.idioma) or FRASES["es"]).get("resena_%d" % estrellas) or FRASES["es"]["resena_%d" % estrellas]
         motivos = sorted(self.puntos, key=lambda x: x[2])
+        muestra_pax = [
+            {"asiento": a, "nombre": self.nombres.get(a), "perfil": self.perfiles.get(a),
+             "edad": self.edades.get(a), "genero": self.generos.get(a)}
+            for a in sorted(self.asientos)[:6] if self.nombres.get(a)
+        ]
+        n_fall = int((self.consecuencias or {}).get("fallecidos") or 0)
+        fallecidos_nombres = [self.nombres[a] for a in sorted(self.asientos)[:n_fall] if self.nombres.get(a)] if n_fall > 0 else []
         return {"puntaje": puntaje, "nota": nota(puntaje), "estrellas": estrellas,
                 "humor": round(self.humor), "humor_prom": round(humor_prom),
                 "texto": None if self.sin_pasajeros else frases[(puntaje + estrellas) % len(frases)],
                 "motivos": [{"categoria": c, "motivo": m, "puntos": p} for c, m, p in motivos if p != 0][:8],
-                "retraso_min": retraso, "modo": self.modo_efectivo()}
+                "retraso_min": retraso, "modo": self.modo_efectivo(),
+                "estado_emergencia": self.estado_emergencia,
+                "consecuencias": self.consecuencias,
+                "incidentes": list(self.incidentes[-10:]),
+                "servicio": dict(self.servicio),
+                "desvio": self.desvio,
+                "manifiesto_muestra": muestra_pax,
+                "fallecidos_nombres": fallecidos_nombres}
 
     def resumen(self, desde=0):
         puntaje = max(0, min(110, round(100 + sum(p for _, _, p in self.puntos))))
@@ -544,8 +2215,21 @@ class Pasajeros:
                 # Mapa de asientos: ~2 KB, va siempre (la página lo pide cada 2,5 s en la LAN)
                 "carga": self.carga, "estado_carga": estado_carga(puntaje) if self.sin_pasajeros else None,
                 "vuelo_n": self.vuelo_n, "asientos": self.asientos, "nombres": self.nombres,
+                "perfiles": self.perfiles, "edades": self.edades, "generos": self.generos,
+                "memoria": self.memoria_asientos,
                 "filas": sum(z[0] for z in self._zonas()),
                 "letras": self._zonas()[-1][1].replace("_", ""),
                 "zonas": [{"filas": f, "letras": l, "clase": c} for f, l, c in self._zonas()],
                 "cabina": flota.TIPOS.get(self.tipo or CABINA_DEFECTO, {}).get("nombre", "A320"),
+                "evento_raro": self.evento_raro,
+                "requiere_desvio": bool(self.evento_raro and self.evento_raro["requiere_desvio"]),
+                "estado_emergencia": self.estado_emergencia,
+                "incidentes": list(self.incidentes[-10:]),
+                "consecuencias": self.consecuencias,
+                "servicio": dict(self.servicio),
+                "clima": self.clima_actual,
+                "modo_nocturno_silencio": self.modo_nocturno_silencio,
+                "desvio": self.desvio,
+                "recurrentes": self.recurrentes,
+                "desembarque": self.desembarque,
                 "resena": self.resena}

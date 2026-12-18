@@ -75,3 +75,18 @@ test('formulario: chips de vuelos nacionales / internacionales', () => {
   assert.ok(h.includes('data-alc="nacional"') && h.includes('data-alc="internacional"') && h.includes('class="dsp-chip on" data-acc="alcance" data-alc=""'));
 });
 
+test('Fase 2: dspHtmlHoja renderiza reputación acumulada, rango y desglose por aerolínea', () => {
+  app.ctx.__h = {
+    totales: { vuelos: 3, horas: 4.5, nm: 420, puntualidad_pct: 100, con_horario: 3, a_tiempo: 3, desviados: 0, fpm_prom: -155, aterrizajes: 3, suaves: 3, duros: 0, aeropuertos: 4, estrellas_prom: 4.8 },
+    racha_a_tiempo: 3,
+    rango: { nombre: 'Primer oficial', siguiente: 'Capitán', faltan_h: 20.5 },
+    reputacion: { indice: 91, rango: 'Top Aerolínea', tasa_sin_emergencias: 100, accidentes: 0, incidentes_graves: 0, satisfaccion_media: 88, bajo_revision: false },
+    aerolineas: [{ slug: 'avianca', nombre: 'Avianca', vuelos: 3, horas: 4.5, puntualidad_pct: 100, reputacion: { indice: 91, rango: 'Top Aerolínea' } }],
+    aviones: [{ nombre: 'Airbus A320neo', vuelos: 3, horas: 4.5 }],
+    ultimos: [],
+  };
+  const html = js('dspHtmlHoja(__h)');
+  assert.ok(html.includes('dsp-rep-global') && html.includes('91/100 · Top Aerolínea') && html.includes('100% sin emergencias'));
+  assert.ok(html.includes('91/100 Top Aerolínea'));
+});
+

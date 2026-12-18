@@ -299,3 +299,998 @@ def test_region_de_los_nombres_segun_la_aerolinea():
     assert r(None, "China Eastern") == "asia" and r(None, "Eastern") == "en" and r(None, "Turkish Airlines") == "mena"
     assert r(None, "KLM") == "eu_other" and r(None, "Airbus") == "default" and r(None, None) == "default"
     assert set(pasajeros.NOMBRES) == {"es_latam", "es_es", "pt_br", "en", "fr", "de", "it", "eu_other", "mena", "asia"}
+
+
+def test_personalidades_sesgo_y_triggers():
+    esperadas = {"frecuente", "nervioso", "ejecutivo", "turista", "exigente", "durmiente",
+                 "medico", "impaciente", "familia", "chistoso", "esceptico", "fanatico"}
+    assert set(pasajeros.PERSONALIDADES) == esperadas
+    assert set(pasajeros.EDAD_RANGO) == esperadas
+    for cfg in pasajeros.PERSONALIDADES.values():
+        lo, hi = cfg["sesgo"]
+        assert cfg["peso"] > 0 and -pasajeros.CARACTER <= lo <= hi <= pasajeros.CARACTER
+        assert cfg["etiqueta"] and cfg["triggers"]
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=7)
+    assert set(p.perfiles) == set(p.asientos)
+    assert p.resumen()["perfiles"] == p.perfiles
+    for a, c in p.asientos.items():
+        lo, hi = pasajeros.PERSONALIDADES[p.perfiles[a]]["sesgo"]
+        assert lo <= c <= hi
+    # Prioriza asientos con trigger coincidente en _quien y _comentar
+    p.asientos = {"1A": -12, "1B": 10, "1C": 8}
+    p.perfiles = {"1A": "nervioso", "1B": "turista", "1C": "durmiente"}
+    p.nombres = {"1A": "Ana", "1B": "Luis", "1C": "Sol"}
+    for _ in range(20):
+        assert p._quien("mal", "turbulencia") == "1A"
+        assert p._quien("bien", "despegue") == "1B"
+    c = p._comentar("turbulencia", 10.0, grande=True)
+    assert c["asiento"] == "1A"
+    # Sin ningún asiento con trigger para la clave: fallback a la cabina entera
+    assert p._quien("mal", "clave_sin_trigger") in p.asientos
+
+
+def test_eventos_raros_definicion_y_desmayo_con_medico():
+    ev = pasajeros.EVENTOS_RAROS
+    assert set(ev) == {"desmayo", "crisis_panico", "pasajero_conflictivo"}
+    assert ev["desmayo"]["requiere_desvio"] and ev["desmayo"]["bonus_si_hay_medico"]
+    assert ev["desmayo"]["fases"] == ("crucero", "descenso")
+    assert not ev["crisis_panico"]["requiere_desvio"] and ev["crisis_panico"]["prefiere"] == "nervioso"
+    assert ev["crisis_panico"]["fases"] == ("ascenso", "crucero")
+    assert ev["pasajero_conflictivo"]["requiere_desvio"] and ev["pasajero_conflictivo"]["prefiere"] == "exigente"
+    assert ev["pasajero_conflictivo"]["fases"] == ("crucero",)
+
+    # Desmayo con médico a bordo
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=11)
+    p.asientos = {"1A": -5, "2B": 8}
+    p.perfiles = {"1A": "turista", "2B": "medico"}
+    p.nombres = {"1A": "Ana Ruiz", "2B": "Dra. Sofía Gil"}
+    asientos_antes = dict(p.asientos)
+    c = p._activar_evento_raro("desmayo", 100.0)
+    assert c and c["clave"] == "desmayo" and "médico" in c["texto"].lower()
+    assert p.evento_raro_usado and p.evento_raro["medico_a_bordo"] and p.evento_raro["medico_asiento"] == "2B"
+    assert p.resumen()["requiere_desvio"] is True and p.resumen()["evento_raro"]["clave"] == "desmayo"
+    assert p.asientos == asientos_antes and all(-18 <= v <= 18 for v in p.asientos.values())
+    humor_con_medico = p.humor
+    # Máximo uno por vuelo
+    assert p._activar_evento_raro("crisis_panico", 200.0) is None
+
+    # Desmayo sin médico a bordo: pega más al humor
+    q = pasajeros.Pasajeros()
+    q.reiniciar(semilla=11)
+    q.asientos = {"1A": -5, "2B": 8}
+    q.perfiles = {"1A": "turista", "2B": "frecuente"}
+    q.nombres = {"1A": "Ana Ruiz", "2B": "Luis Mora"}
+    c2 = q._activar_evento_raro("desmayo", 100.0)
+    assert c2 and not q.evento_raro["medico_a_bordo"] and q.resumen()["requiere_desvio"] is True
+    assert q.humor < humor_con_medico
+
+
+def test_eventos_raros_preferencias_y_disparo_en_paso(monkeypatch):
+    # crisis_panico prefiere nervioso; pasajero_conflictivo prefiere exigente
+    p = pasajeros.Pasajeros()
+    p.asientos = {"1A": -14, "1B": 10, "1C": -15}
+    p.perfiles = {"1A": "nervioso", "1B": "turista", "1C": "exigente"}
+    p.nombres = {"1A": "Nora", "1B": "Tito", "1C": "Eva"}
+    c = p._activar_evento_raro("crisis_panico", 50.0)
+    assert c["asiento"] == "1A" and p.resumen()["requiere_desvio"] is False
+
+    p.reiniciar(semilla=2)
+    assert not p.evento_raro_usado and p.evento_raro is None
+    p.asientos = {"1A": -14, "1B": 10, "1C": -15}
+    p.perfiles = {"1A": "nervioso", "1B": "turista", "1C": "exigente"}
+    p.nombres = {"1A": "Nora", "1B": "Tito", "1C": "Eva"}
+    c2 = p._activar_evento_raro("pasajero_conflictivo", 60.0)
+    assert c2["asiento"] == "1C" and p.resumen()["requiere_desvio"] is True
+
+    # Disparo vía paso() respetando fase, límite de 1 por vuelo y vuelos de carga
+    monkeypatch.setattr(pasajeros, "EVENTO_RARO_ESCALA", 1_000_000.0)
+    v = pasajeros.Pasajeros()
+    v.reiniciar(semilla=3)
+    v.paso(base(on_ground=True), 0, "puerta")
+    v.paso(base(on_ground=True), 1, "puerta")
+    assert not v.evento_raro_usado                            # en puerta no ocurre
+    nuevos = v.paso(base(), 2, "crucero")
+    assert v.evento_raro_usado and any(x["clave"] in pasajeros.EVENTOS_RAROS for x in nuevos)
+    ev1 = v.evento_raro
+    v.paso(base(), 3, "crucero")
+    assert v.evento_raro == ev1                               # no se repite en el mismo vuelo
+    assert all(-18 <= x <= 18 for x in v.asientos.values())
+
+    # Carga: nunca ocurre
+    carga = pasajeros.Pasajeros()
+    carga.paso(base(), 0, "crucero", ctx={"estilo": "carga"})
+    carga.paso(base(), 1, "crucero", ctx={"estilo": "carga"})
+    assert not carga.evento_raro_usado and carga.evento_raro is None
+
+
+def test_anuncio_voz_clasificacion_humor_y_reacciones(monkeypatch):
+    assert pasajeros.clasificar_anuncio_voz("Atención, emergencia en motor derecho")["intencion"] == "emergencia_incidente"
+    assert pasajeros.clasificar_anuncio_voz("Abróchense los cinturones por turbulencia")["intencion"] == "turbulencia_mal_clima"
+    assert pasajeros.clasificar_anuncio_voz("Tripulación a sus puestos, suban las mesitas")["intencion"] == "seguridad_cabina"
+    assert pasajeros.clasificar_anuncio_voz("Tenemos un retraso por tráfico aéreo")["intencion"] == "retraso_demora"
+    assert pasajeros.clasificar_anuncio_voz("Estamos volando a 34 mil pies con cielo despejado")["intencion"] == "datos_vuelo"
+    assert pasajeros.clasificar_anuncio_voz("Buenas tardes, bienvenidos a bordo")["intencion"] == "saludo_despedida"
+    assert pasajeros.clasificar_anuncio_voz("¿Cuál es su color favorito?")["intencion"] == "broma_casual_random"
+    assert pasajeros.clasificar_anuncio_voz("mmm")["intencion"] == "sin_sentido_ruido"
+
+    # Sin micro-charla para probar selección directa + anti-repetición + memoria cruzada
+    monkeypatch.setattr(pasajeros, "PROB_MICRO_CHARLA", 0.0)
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=9)
+    p.asientos = {"1A": -12, "1B": 10, "1C": -8, "2A": -4}
+    p.perfiles = {"1A": "nervioso", "1B": "turista", "1C": "impaciente", "2A": "ejecutivo"}
+    p.nombres = {"1A": "Nora", "1B": "Tito", "1C": "Inés", "2A": "Carlos"}
+    h0 = p.humor
+    res = p.anuncio_voz("Tenemos un retraso de 20 minutos por congestión")
+    assert res["intencion"] == "retraso_demora" and res["tono"] == "mal" and -10 <= res["delta_humor"] < 0
+    assert p.humor < h0 and len(res["reacciones"]) == 2
+    assert all(r["perfil"] in ("impaciente", "ejecutivo", "exigente", "esceptico", "durmiente") for r in res["reacciones"])
+    assert len({r["asiento"] for r in res["reacciones"]}) == 2
+
+    # Pregunta casual: jamás cae en muletilla robótica y no repite frases en el mismo vuelo
+    r_broma1 = p.anuncio_voz("¿Cuál es su color favorito?")
+    r_broma2 = p.anuncio_voz("¿Les gusta el café con leche?")
+    assert r_broma1["intencion"] == "broma_casual_random" and r_broma2["intencion"] == "broma_casual_random"
+    textos = [x["texto"] for x in r_broma1["reacciones"] + r_broma2["reacciones"]]
+    assert len(set(textos)) == len(textos)
+    assert all("gracias por la actualización" not in t.lower() for t in textos)
+
+    # Referencia cruzada en memoria corta: promete cielo despejado y luego avisa turbulencia
+    p.anuncio_voz("Volamos a 35 mil pies, cielo despejado y vuelo suave")
+    r_cross = p.anuncio_voz("Abróchense los cinturones por turbulencia fuerte")
+    assert r_cross["intencion"] == "turbulencia_mal_clima"
+    assert r_cross["reacciones"][0]["texto"] in pasajeros.CABINA_VIVA["referencias_cruzadas"]["clima_contradicho"]
+
+    # Micro-charla cruzada (responde_a apunta al asiento del primer pasajero)
+    monkeypatch.setattr(pasajeros, "PROB_MICRO_CHARLA", 1.0)
+    r_mc = p.anuncio_voz("¿Alguien quiere cantar karaoke?")
+    assert r_mc["micro_charla"] is True and len(r_mc["reacciones"]) == 2
+    assert r_mc["reacciones"][0]["responde_a"] is None
+    assert r_mc["reacciones"][1]["responde_a"] == r_mc["reacciones"][0]["asiento"]
+
+    # Carga: sin reacciones ni cambios de humor
+    p.sin_pasajeros = True
+    res3 = p.anuncio_voz("Emergencia")
+    assert res3["delta_humor"] == 0 and res3["reacciones"] == []
+
+
+def test_api_anuncio_voz(cliente):
+    r_vacio = cliente.post("/api/anuncio_voz", json={"texto": "   "})
+    assert r_vacio.status_code == 400 and not r_vacio.get_json()["ok"]
+
+    r_turb = cliente.post("/api/anuncio_voz", json={"texto": "Señores pasajeros, ligera turbulencia, abrochen cinturones"})
+    d = r_turb.get_json()
+    assert r_turb.status_code == 200 and d["ok"]
+    assert d["intencion"] == "turbulencia_mal_clima" and d["delta_humor"] < 0 and len(d["reacciones"]) >= 1
+    assert d["pasajeros"]["humor"] < 75
+
+    r_ok = cliente.post("/api/anuncio_voz", json={"texto": "Buenos días, bienvenidos a bordo"})
+    d2 = r_ok.get_json()
+    assert r_ok.status_code == 200 and d2["ok"] and d2["intencion"] == "saludo_despedida" and d2["delta_humor"] > 0
+
+    r_cas = cliente.post("/api/anuncio_voz", json={"texto": "¿Cuál es su color favorito?"})
+    d3 = r_cas.get_json()
+    assert r_cas.status_code == 200 and d3["ok"] and d3["intencion"] == "broma_casual_random"
+
+
+def test_parsear_respuesta_ia_acota_delta_y_valida_json():
+    res = pasajeros._parsear_respuesta_ia(
+        '```json\n{"intencion": "emergencia_incidente", "delta_humor": -99, "micro_charla": true, '
+        '"reacciones": [{"personalidad": "medico", "tono": "bien", "texto": "Voy a ayudar.", "responde_a": null}, '
+        '{"personalidad": "inventada", "tono": "mal", "texto": "Qué susto.", "responde_a": 0}]}\n```'
+    )
+    assert res["intencion"] == "emergencia_incidente" and res["delta_humor"] == -25 and res["tono"] == "mal"
+    assert res["micro_charla"] is True
+    assert res["reacciones"][0] == {"personalidad": "medico", "tono": "bien", "texto": "Voy a ayudar.", "responde_a": None}
+    assert res["reacciones"][1] == {"personalidad": None, "tono": "mal", "texto": "Qué susto.", "responde_a": 0}
+
+    # Rechaza muletillas robóticas prohibidas
+    with pytest.raises(ValueError):
+        pasajeros._parsear_respuesta_ia({
+            "intencion": "datos_vuelo", "delta_humor": 2,
+            "reacciones": [{"personalidad": "frecuente", "texto": "Gracias por la actualización, capitán."}],
+        })
+
+    res_pos = pasajeros._parsear_respuesta_ia(
+        {"intencion": "broma_casual_random", "delta_humor": 80,
+         "reacciones": [{"personalidad": "chistoso", "texto": "¡Qué alegría!"}]}
+    )
+    assert res_pos["delta_humor"] == 15 and res_pos["tono"] == "bien"
+
+    for malo in ("no es json", "{}", '{"intencion":"x","delta_humor":0,"reacciones":[]}'):
+        with pytest.raises(ValueError):
+            pasajeros._parsear_respuesta_ia(malo)
+
+
+def test_api_anuncio_voz_modo_ia_con_mock_y_fallback(cliente, monkeypatch):
+    class RespFalsa:
+        def __init__(self, body):
+            self._body = json.dumps(body).encode("utf-8")
+
+        def read(self):
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    # 1) Gemini Flash con mock de urlopen: inyecta reacciones en asientos compatibles
+    llamadas = []
+
+    def fake_gemini(req, timeout=None):
+        llamadas.append((req.full_url, req.get_header("X-goog-api-key")))
+        return RespFalsa({"candidates": [{"content": {"parts": [{"text": json.dumps({
+            "intencion": "turbulencia_fuerte",
+            "delta_humor": -40,
+            "reacciones": [
+                {"personalidad": "nervioso", "texto": "¡Me agarré fuerte del asiento!"},
+                {"personalidad": "medico", "texto": "Tranquilos, respiren profundo."},
+            ],
+        })}]}}]})
+
+    monkeypatch.setenv("GEMINI_API_KEY", "clave-prueba-gemini")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", fake_gemini)
+    cabina._pasajeros.asientos = {"1A": -12, "2B": 8, "3C": 10}
+    cabina._pasajeros.perfiles = {"1A": "nervioso", "2B": "medico", "3C": "turista"}
+    cabina._pasajeros.nombres = {"1A": "Nora", "2B": "Dra. Paz", "3C": "Tito"}
+
+    r = cliente.post("/api/anuncio_voz", json={"texto": "Agárrense, viene turbulencia fuerte", "modo": "ia"})
+    d = r.get_json()
+    assert r.status_code == 200 and d["ok"] and d["fuente"] == "ia" and d["proveedor"] == "gemini"
+    assert d["delta_humor"] == -25                           # acotado a -25..+15
+    assert [x["asiento"] for x in d["reacciones"]] == ["1A", "2B"]
+    assert llamadas and "generativelanguage.googleapis.com" in llamadas[0][0] and llamadas[0][1] == "clave-prueba-gemini"
+
+    # 2) Por defecto (sin modo="ia") NO llama a la IA aunque haya API key
+    n_antes = len(llamadas)
+    r_loc = cliente.post("/api/anuncio_voz", json={"texto": "Bienvenidos a bordo"})
+    assert r_loc.get_json()["fuente"] == "local" and len(llamadas) == n_antes
+
+    # 3) Groq con mock de urlopen
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "clave-prueba-groq")
+
+    def fake_groq(req, timeout=None):
+        assert "api.groq.com" in req.full_url and req.get_header("Authorization") == "Bearer clave-prueba-groq"
+        return RespFalsa({"choices": [{"message": {"content": json.dumps({
+            "intencion": "saludo_calido", "delta_humor": 20,
+            "reacciones": [{"personalidad": "turista", "texto": "¡Qué buen capitán!"}],
+        })}}]})
+
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", fake_groq)
+    r_g = cliente.post("/api/anuncio_voz", json={"texto": "Disfruten la vista", "modo": "ia"}).get_json()
+    assert r_g["ok"] and r_g["fuente"] == "ia" and r_g["proveedor"] == "groq" and r_g["delta_humor"] == 15
+    assert r_g["reacciones"][0]["asiento"] == "3C"
+
+    # 4) Fallback automático a local si falla la red o no hay API key
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("timeout")))
+    r_fb = cliente.post("/api/anuncio_voz", json={"texto": "Tenemos un retraso por tráfico", "modo": "ia"}).get_json()
+    assert r_fb["ok"] and r_fb["fuente"] == "local" and r_fb["intencion"] == "retraso_demora"
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    r_sin = cliente.post("/api/anuncio_voz", json={"texto": "Buenas tardes, bienvenidos", "modo": "ia"}).get_json()
+    assert r_sin["ok"] and r_sin["fuente"] == "local" and r_sin["intencion"] == "saludo_despedida"
+
+
+def test_edad_y_genero_deterministas_por_asiento():
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=19)
+    q = pasajeros.Pasajeros()
+    q.reiniciar(semilla=19)
+    assert set(p.edades) == set(p.asientos) and set(p.generos) == set(p.asientos)
+    assert p.edades == q.edades and p.generos == q.generos
+    assert p.asientos == q.asientos and p.perfiles == q.perfiles
+    assert all(-pasajeros.CARACTER <= c <= pasajeros.CARACTER for c in p.asientos.values())
+    for a, edad in p.edades.items():
+        elo, ehi = pasajeros.EDAD_RANGO[p.perfiles[a]]
+        assert isinstance(edad, int) and elo <= edad <= ehi
+    assert all(g in pasajeros.GENEROS for g in p.generos.values())
+    r = p.resumen()
+    assert r["edades"] == p.edades and r["generos"] == p.generos
+    # Al cambiar tipo/ocupación en tierra, edades y géneros se regeneran alineados con asientos
+    p.paso({"lat": None}, 0.0, "embarque", ctx={"tipo": "AT76", "carga_util_lb": 40 * 230})
+    assert len(p.asientos) == 40 and set(p.edades) == set(p.asientos) and set(p.generos) == set(p.asientos)
+
+
+def test_api_stt_sin_clave_con_mock_y_sin_bloquear_lock(cliente, monkeypatch):
+    import io
+
+    # Sin audio -> 400
+    r0 = cliente.post("/api/stt", data={})
+    assert r0.status_code == 400 and not r0.get_json()["ok"]
+
+    # Sin proveedor configurado -> 501 para caer a texto manual
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    r501 = cliente.post("/api/stt", data={"lang": "es", "audio": (io.BytesIO(b"OggS123"), "voz.webm")},
+                        content_type="multipart/form-data")
+    assert r501.status_code == 501 and not r501.get_json()["ok"]
+
+    # Con Groq mockeado: transcribe en EN y no toca lock_cabina
+    class RespStt:
+        def __init__(self, body):
+            self._b = json.dumps(body).encode("utf-8")
+
+        def read(self):
+            return self._b
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setenv("GROQ_API_KEY", "clave-stt-groq")
+    lock_libre = []
+
+    def fake_stt(req, timeout=None):
+        assert "audio/transcriptions" in req.full_url and req.get_header("Authorization") == "Bearer clave-stt-groq"
+        assert b'name="language"\r\n\r\nen\r\n' in req.data
+        # Verifica que lock_cabina no esté retenido durante la llamada HTTP
+        ok_lock = cabina.lock_cabina.acquire(blocking=False)
+        lock_libre.append(ok_lock)
+        if ok_lock:
+            cabina.lock_cabina.release()
+        return RespStt({"text": "Ladies and gentlemen, light turbulence ahead"})
+
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", fake_stt)
+    r_ok = cliente.post("/api/stt", data={"lang": "en", "audio": (io.BytesIO(b"RIFFdata"), "mic.webm")},
+                        content_type="multipart/form-data")
+    d = r_ok.get_json()
+    assert r_ok.status_code == 200 and d["ok"] and d["lang"] == "en" and d["proveedor"] == "groq"
+    assert d["texto"] == "Ladies and gentlemen, light turbulence ahead" and lock_libre == [True]
+
+    # Fallo de red -> 502 claro
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    r502 = cliente.post("/api/stt", data={"lang": "es", "audio": (io.BytesIO(b"RIFFdata"), "mic.webm")},
+                        content_type="multipart/form-data")
+    assert r502.status_code == 502 and not r502.get_json()["ok"]
+
+
+def test_prueba_cabina_resolver_ssl_opcional(tmp_path):
+    sys.path.insert(0, os.path.join(RAIZ, "tools"))
+    import prueba_cabina as pc
+    # Por defecto arranca en HTTPS (respaldo adhoc si no hay cert.pem/key.pem)
+    assert pc.resolver_ssl([], {}, cert_dir=str(tmp_path)) == "adhoc"
+    assert pc.resolver_ssl(["--https"], {}, cert_dir=str(tmp_path)) == "adhoc"
+    # Desactivar HTTPS solo de forma explícita
+    assert pc.resolver_ssl(["--no-https"], {}, cert_dir=str(tmp_path)) is None
+    assert pc.resolver_ssl(["--http"], {}, cert_dir=str(tmp_path)) is None
+    assert pc.resolver_ssl([], {"MSFS_HTTPS": "0"}, cert_dir=str(tmp_path)) is None
+    # Prioriza data/prueba/cert.pem y key.pem (mkcert) cuando existen
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    cert.write_text("c", encoding="utf-8")
+    key.write_text("k", encoding="utf-8")
+    assert pc.resolver_ssl([], {}, cert_dir=str(tmp_path)) == (str(cert), str(key))
+    assert pc.resolver_ssl(["--no-https"], {}, cert_dir=str(tmp_path)) is None
+    # Mismo comportamiento en app.py (iniciar.bat)
+    import app as appmod
+    assert appmod.resolver_ssl([], {}, cert_dir=str(tmp_path)) == (str(cert), str(key))
+    assert appmod.resolver_ssl(["--http"], {}, cert_dir=str(tmp_path)) is None
+    assert appmod.resolver_ssl([], {}, cert_dir=str(tmp_path / "vacio")) == "adhoc"
+
+
+def test_memoria_de_perfiles_y_eventos_raros_baja_prob():
+    # Probabilidades bajas (~0.5%) en EVENTOS_RAROS
+    probs = [cfg["prob"] for cfg in pasajeros.EVENTOS_RAROS.values()]
+    assert all(0.003 <= pr <= 0.007 for pr in probs)
+    assert abs(sum(probs) / len(probs) - 0.005) < 0.001
+
+    # Memoria de perfiles dentro del vuelo: coherencia de reacciones y conexión con evento raro
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=15)
+    p.asientos = {"1A": -12, "1B": -12, "2C": 10}
+    p.perfiles = {"1A": "nervioso", "1B": "nervioso", "2C": "turista"}
+    p.nombres = {"1A": "Ana", "1B": "Beto", "2C": "Clara"}
+    p.decir("Qué susto esa turbulencia", "mal", "1B", clave="turbulencia")
+    assert p.memoria_asientos["1B"]["malas"] == 1 and p.memoria_asientos["1B"]["ultimo_tono"] == "mal"
+    assert p._peso_coherencia("1B", "mal") > p._peso_coherencia("1A", "mal")
+    assert p._peso_coherencia("1B", "bien") < p._peso_coherencia("1A", "bien")
+    # En crisis_panico prioriza al nervioso que ya venía acumulando malas reacciones (1B)
+    c = p._activar_evento_raro("crisis_panico", 120.0)
+    assert c and c["asiento"] == "1B"
+
+
+def test_desembarque_simple_en_llegada_normal():
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=21)
+    p.asientos = {"1A": 0, "1B": 5, "2A": -4, "2B": 8, "3A": 2}
+    p.perfiles = {a: "turista" for a in p.asientos}
+    p.nombres = {a: "Pax " + a for a in p.asientos}
+    p.paso(base(on_ground=True, gs=0), 0.0, "llegada", eventos=[{"evento": "fase", "fase": "llegada"}])
+    d = p.resumen()["desembarque"]
+    assert d and d["activo"] and not d["completado"] and d["inicial"] == 5 and d["bajados"] == 0
+    # Avanza en tierra quieto de adelante hacia atrás hasta completar
+    p.paso(base(on_ground=True, gs=0), 1.0, "puerta")
+    assert p.desembarque["bajados"] == 2 and p.desembarque["asientos_fuera"] == ["1A", "1B"]
+    p.paso(base(on_ground=True, gs=0), 3.0, "puerta")
+    d_fin = p.resumen()["desembarque"]
+    assert not d_fin["activo"] and d_fin["completado"] and d_fin["progreso"] == 100 and d_fin["restantes"] == 0
+    assert len(p.asientos) == 5 and all(-18 <= v <= 18 for v in p.asientos.values())
+
+    # Carga: sin desembarque
+    q = pasajeros.Pasajeros()
+    q.paso(base(on_ground=True, gs=0), 0.0, "llegada", eventos=[{"evento": "fase", "fase": "llegada"}],
+           ctx={"estilo": "carga"})
+    assert q.desembarque is None
+
+
+def test_memoria_no_monopoliza_y_bordes_de_desembarque_y_stt(cliente, monkeypatch):
+    # 1) Memoria no monopoliza 100% de las reacciones y se limpia al cambiar cabina en tierra
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=31)
+    p.asientos = {"1A": -12, "1B": -12, "1C": -12}
+    p.perfiles = {"1A": "nervioso", "1B": "nervioso", "1C": "nervioso"}
+    p.nombres = {"1A": "Ana", "1B": "Beto", "1C": "Ciro"}
+    p.decir("Qué miedo", "mal", "1A", clave="turbulencia")
+    elegidos = []
+    for _ in range(30):
+        a = p._quien("mal", "turbulencia")
+        elegidos.append(a)
+        p._recordar(a, "mal", "turbulencia")
+    assert len(set(elegidos)) >= 2                            # no monopoliza un solo asiento
+    assert all(-18 <= v <= 18 for v in p.asientos.values())
+    assert p.resumen()["memoria"] == p.memoria_asientos
+    # Cambiar de avión en tierra antes de despegar limpia memoria y desembarque
+    p.paso(base(on_ground=True, gs=0), 1.0, "puerta", ctx={"tipo": "AT76"})
+    assert p.memoria_asientos == {} and p.desembarque is None
+
+    # 2) Desembarque: None antes de llegar; NO inicia si hubo evento raro con desvío;
+    #    pausa si el avión se mueve (gs >= 5) y avanza fila por fila cuando está quieto.
+    d1 = pasajeros.Pasajeros()
+    d1.reiniciar(semilla=40)
+    assert d1.resumen()["desembarque"] is None
+    d1._activar_evento_raro("desmayo", 10.0)
+    d1.paso(base(on_ground=True, gs=0), 20.0, "llegada", eventos=[{"evento": "fase", "fase": "llegada"}])
+    assert d1.resumen()["desembarque"] is None                # desvío: no desembarque normal
+
+    d2 = pasajeros.Pasajeros()
+    d2.reiniciar(semilla=41)
+    d2.asientos = {"1A": 0, "1B": 0, "5A": 0, "5B": 0}
+    d2.perfiles = {a: "turista" for a in d2.asientos}
+    d2.nombres = {a: "Pax " + a for a in d2.asientos}
+    d2.paso(base(on_ground=True, gs=0), 0.0, "llegada", eventos=[{"evento": "fase", "fase": "llegada"}])
+    assert d2.desembarque["fila_actual"] == 1
+    d2.paso(base(on_ground=True, gs=12), 2.0, "rodaje_llegada")   # en movimiento: pausa
+    assert d2.desembarque["bajados"] == 0
+    d2.paso(base(on_ground=False, gs=80), 3.0, "ascenso")         # en el aire: pausa
+    assert d2.desembarque["bajados"] == 0
+    d2.paso(base(on_ground=True, gs=0), 4.0, "puerta")            # quieto: salen fila 1
+    assert d2.desembarque["bajados"] == 2 and d2.desembarque["fila_actual"] == 5
+
+    # 3) POST /api/stt: transcripción vacía -> 422
+    import io
+
+    class RespVacia:
+        def read(self):
+            return b'{"text": "   "}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setenv("GROQ_API_KEY", "clave-test")
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", lambda *a, **k: RespVacia())
+    r422 = cliente.post("/api/stt", data={"lang": "es", "audio": (io.BytesIO(b"RIFF123"), "v.webm")},
+                        content_type="multipart/form-data")
+    assert r422.status_code == 422 and not r422.get_json()["ok"]
+
+
+def test_cabina_viva_autonoma_disparadores_cooldown_snapshot_y_microcharla(monkeypatch):
+    monkeypatch.setattr(pasajeros, "ESPONTANEO_ESCALA", 1.0)
+    monkeypatch.setattr(pasajeros, "PROB_MICRO_CHARLA", 1.0)
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=55)
+    p.asientos = {"1A": -12, "2B": 10, "3C": 4}
+    p.perfiles = {"1A": "nervioso", "2B": "fanatico", "3C": "turista"}
+    p.nombres = {"1A": "Nora", "2B": "Mateo", "3C": "Tito"}
+
+    # Snapshot situacional completo para LLM
+    snap = p.snapshot_situacional("holding_virajes", base(alt=18000, gs=280, vs=0, local_time=18 * 3600),
+                                  "crucero", {"origen": "SKRG", "destino": "SKBO", "progreso_pct": 65, "minutos_restantes": 18},
+                                  asientos_sel=("1A", "2B"))
+    assert snap["evento_disparador"] == "holding_virajes"
+    assert snap["telemetria"]["origen"] == "SKRG" and snap["telemetria"]["progreso_pct"] == 65
+    assert snap["cabina"]["satisfaccion_actual"] == 75 and len(snap["pasajeros"]) == 2
+
+    # Holding por viraje sostenido (bank=20° durante >= 35 s): dispara micro-charla de 2 turnos
+    p.paso(base(bank=20), 0.0, "crucero")
+    nuevos = []
+    for sec in range(1, 40):
+        nuevos += p.paso(base(bank=20), float(sec), "crucero")
+    esp = [c for c in nuevos if c["clave"] == "esp_holding_virajes"]
+    assert len(esp) == 2 and esp[0]["responde_a"] is None and esp[1]["responde_a"] == esp[0]["asiento"]
+
+    # Cooldown activo en crucero: no dispara otro espontáneo inmediatamente
+    esp2 = p.paso(base(local_time=18 * 3600), 50.0, "crucero")
+    assert not any(c["clave"].startswith("esp_") for c in esp2)
+
+    # Pasado el cooldown: primero nivelación en crucero y luego atardecer (18:00), sin repetir holding_virajes
+    esp3 = p.paso(base(local_time=18 * 3600), 130.0, "crucero")
+    assert any(c["clave"] == "esp_nivelacion_crucero" for c in esp3)
+    esp4 = p.paso(base(local_time=18 * 3600), 210.0, "crucero")
+    assert any(c["clave"] == "esp_hora_atardecer" for c in esp4)
+    assert "holding_virajes" in p._esp_eventos_recientes and "hora_atardecer" in p._esp_eventos_recientes
+
+
+def test_fase2_maquina_emergencias_y_consecuencias_impacto():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(11)
+    m_aire = {"lat": 6.16, "lon": -75.42, "alt": 9000, "agl": 2000, "gs": 210, "ias": 195, "vs": -5000, "bank": 10, "on_ground": False}
+    # 1. Descenso crítico sostenido (>= 3 s bajo 8000 ft AGL) -> EMERGENCIA_ACTIVA
+    for sec in range(0, 5):
+        p.paso(m_aire, float(sec), "descenso")
+    assert p.estado_emergencia == "EMERGENCIA_ACTIVA"
+    assert any(i["tipo"] == "descenso_critico" for i in p.incidentes)
+
+    # 2. Impacto catastrófico al tocar (-1650 fpm) -> EVACUACION_IMPACTO + consecuencias exactas
+    m_imp = {"lat": 6.16, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 110, "ias": 110, "vs": 0, "bank": 5,
+             "on_ground": True, "aterrizaje": {"fpm": -1650, "t": 10.0}}
+    evs = [{"evento": "toque", "fpm": -1650, "t": 10.0}]
+    nuevos = p.paso(m_imp, 10.0, "aterrizaje", eventos=evs)
+    assert p.estado_emergencia == "EVACUACION_IMPACTO"
+    assert any(c["clave"] == "emerg_accidente_impacto" for c in nuevos)
+    cons = p.consecuencias
+    assert cons is not None and cons["causa"] == "accidente_impacto"
+    assert cons["ilesos"] + cons["heridos_leves"] + cons["heridos_graves"] + cons["fallecidos"] == len(p.asientos)
+    assert cons["heridos_leves"] + cons["heridos_graves"] + cons["fallecidos"] > 0
+
+    # 3. Al llegar a fase "llegada", NO inicia desembarque normal y la reseña/bitácora guarda consecuencias
+    p.paso(dict(m_imp, gs=0), 30.0, "llegada", eventos=[{"evento": "fase", "fase": "llegada", "t": 30.0}])
+    res = p.resumen()
+    assert res["desembarque"] is None
+    assert res["estado_emergencia"] == "EVACUACION_IMPACTO"
+    assert res["consecuencias"] == cons
+    assert res["resena"]["estado_emergencia"] == "EVACUACION_IMPACTO"
+    assert res["resena"]["consecuencias"] == cons
+
+
+def test_fase2_salida_pista_y_toque_duro():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(19)
+    # Toque duro (-820 fpm) -> PRECAUCION con heridos leves
+    m_duro = {"lat": 6.16, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 90, "ias": 90, "vs": 0, "bank": 2,
+              "on_ground": True, "aterrizaje": {"fpm": -820, "t": 5.0}}
+    p.paso(m_duro, 5.0, "aterrizaje", eventos=[{"evento": "toque", "fpm": -820, "t": 5.0}])
+    assert p.estado_emergencia == "PRECAUCION"
+    assert p.consecuencias is not None and p.consecuencias["heridos_leves"] > 0 and p.consecuencias["fallecidos"] == 0
+
+    # Salida de pista tras toque (fuera_pista=True con gs > 35) -> escala a EMERGENCIA_ACTIVA
+    p.paso(dict(m_duro, gs=55, fuera_pista=True), 8.0, "rodaje_llegada")
+    assert p.estado_emergencia == "EMERGENCIA_ACTIVA"
+    assert any(i["tipo"] == "salida_pista" for i in p.incidentes)
+
+
+def test_fase1_servicio_1_vuelo_corto_no_habilita():
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 24000, "agl": 18000, "gs": 420, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 30})
+    assert p.servicio["estado"] == "NO_INICIADO"
+    assert p.servicio["disponible"] is False
+    assert "40 min" in p.servicio["motivo"]
+    with pytest.raises(ValueError):
+        p.iniciar_servicio()
+
+
+def test_fase1_servicio_2_vuelo_largo_crucero_estable_sube_humor_y_memoria():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(3)
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 85})
+    assert p.servicio["disponible"] is True
+    humor_antes = p.humor
+    res = p.iniciar_servicio(t=1.0, fase="crucero")
+    assert res["idempotente"] is False
+    assert p.servicio["estado"] == "OFRECIENDO_BEBIDA_SNACK"
+    assert p.humor > humor_antes
+    assert len(res["reacciones"]) >= 1
+    assert any(x["intencion"] == "servicio_bordo" for x in p.memoria_anuncios)
+
+
+def test_fase1_servicio_3_turbulencia_suspende_y_bloquea():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(5)
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 90})
+    p.iniciar_servicio(t=1.0, fase="crucero")
+    nuevos = p.paso(m, 5.0, "crucero", vivos=["turbulencia"], ctx={"duracion_min": 90})
+    assert p.servicio["estado"] == "SUSPENDIDO_TURBULENCIA"
+    assert p.servicio["disponible"] is False
+    assert p.servicio["suspensiones"] == 1
+    assert any(c["clave"] == "serv_suspendido" and c["tono"] == "mal" for c in nuevos)
+    with pytest.raises(ValueError):
+        p.iniciar_servicio()
+
+
+def test_fase1_servicio_4_inicio_descenso_cierra_limpio():
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 80})
+    p.iniciar_servicio(t=1.0, fase="crucero")
+    p.paso(dict(m, vs=-1800), 10.0, "descenso", ctx={"duracion_min": 80})
+    assert p.servicio["estado"] == "NO_INICIADO"
+    assert p.servicio["disponible"] is False
+    assert p.servicio["progreso"] == 0
+
+
+def test_fase1_servicio_5_doble_clic_idempotente(cliente):
+    from server import cabina
+    cabina.reiniciar()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    cabina._pasajeros.paso(m, 0.0, "crucero", ctx={"duracion_min": 90})
+    r1 = cliente.post("/api/cabina/servicio", json={}).get_json()
+    humor_tras_1 = cabina._pasajeros.humor
+    r2 = cliente.post("/api/cabina/servicio", json={}).get_json()
+    assert r1["ok"] and r1["idempotente"] is False and len(r1["reacciones"]) >= 1
+    assert r2["ok"] and r2["idempotente"] is True and r2["reacciones"] == []
+    assert cabina._pasajeros.humor == humor_tras_1
+
+
+def test_fase1_servicio_6_recuperacion_tras_turbulencia_y_completado():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(7)
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 90})
+    p.iniciar_servicio(t=1.0, fase="crucero")
+    p.paso(m, 5.0, "crucero", vivos=["turbulencia"], ctx={"duracion_min": 90})
+    assert p.servicio["estado"] == "SUSPENDIDO_TURBULENCIA" and p.servicio["disponible"] is False
+    # Al estabilizarse en crucero (sin turbulencia ni emergencia), permite reanudar
+    p.paso(m, 10.0, "crucero", vivos=[], ctx={"duracion_min": 90})
+    assert p.servicio["disponible"] is True and "reanudar" in p.servicio["motivo"].lower()
+    p.iniciar_servicio(t=11.0, fase="crucero")
+    assert p.servicio["estado"] == "OFRECIENDO_BEBIDA_SNACK"
+    # Avanza 185 s de sim en crucero estable -> SERVICIO_COMPLETADO
+    for sec in range(15, 210, 5):
+        p.paso(m, float(sec), "crucero", ctx={"duracion_min": 90})
+    assert p.servicio["estado"] == "SERVICIO_COMPLETADO" and p.servicio["completado"] is True
+
+
+def test_fase1_servicio_7_persistencia_en_resumen_y_bitacora():
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 80})
+    p.iniciar_servicio(t=1.0, fase="crucero")
+    for sec in range(5, 200, 5):
+        p.paso(m, float(sec), "crucero", ctx={"duracion_min": 80})
+    res = p.resumen()
+    resena = p.calcular_resena()
+    assert res["servicio"]["estado"] == "SERVICIO_COMPLETADO"
+    assert resena["servicio"]["completado"] is True
+
+
+def test_fase3_clima_1_parser_lluvia_neblina_viento_cruzado():
+    c_tor = pasajeros.clasificar_clima({"heading": 360}, metar="SKRG 171800Z 27022G30KT 1200 +TSRA FG 18/17 Q1015")
+    assert c_tor["etiqueta"] == "tormenta"
+    assert "viento_cruzado_fuerte" in c_tor["etiquetas"]
+    assert "neblina_baja_visibilidad" in c_tor["etiquetas"]
+    c_lluv = pasajeros.clasificar_clima({"precip": "rain", "wind_kt": 6, "wind_dir": 180, "heading": 180})
+    assert c_lluv["etiqueta"] == "lluvia_ligera"
+    c_desp = pasajeros.clasificar_clima({"wind_kt": 5, "wind_dir": 90, "heading": 90, "visibility_m": 10000})
+    assert c_desp["etiqueta"] == "despejado"
+
+
+def test_fase3_clima_2_aproximacion_neblina_y_6_anti_repeticion():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(10)
+    m = {"lat": 6.16, "lon": -75.42, "alt": 9500, "agl": 2500, "gs": 160, "vs": -700,
+         "on_ground": False, "visibility_m": 900}
+    n1 = p.paso(m, 1.0, "aproximacion")
+    climas1 = [c for c in n1 if c["clave"] == "clima_neblina_baja_visibilidad"]
+    assert len(climas1) == 1
+    assert p.perfiles[climas1[0]["asiento"]] in ("nervioso", "fanatico", "turista")
+    # Anti-repetición: segunda lectura en la misma fase NO repite el comentario climático
+    n2 = p.paso(m, 5.0, "aproximacion")
+    assert not any(c["clave"] == "clima_neblina_baja_visibilidad" for c in n2)
+
+
+def test_fase3_clima_3_toque_con_viento_cruzado_fuerte():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(12)
+    m = {"lat": 6.16, "lon": -75.42, "alt": 7030, "agl": 0, "gs": 115, "ias": 115, "vs": 0,
+         "heading": 360, "wind_dir": 90, "wind_kt": 22, "on_ground": True,
+         "aterrizaje": {"fpm": -180, "t": 10.0}}
+    nuevos = p.paso(m, 10.0, "aterrizaje", eventos=[{"evento": "toque", "fpm": -180, "t": 10.0}])
+    assert any(c["clave"] == "clima_viento_cruzado_fuerte" for c in nuevos)
+
+
+def test_fase3_clima_4_anuncio_piloto_contradice_tormenta_real():
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(4)
+    m = {"lat": 6.16, "lon": -75.42, "alt": 28000, "agl": 21000, "gs": 420, "vs": 0, "on_ground": False}
+    p.paso(m, 1.0, "crucero", ctx={"metar": "SKRG 171800Z 25020KT 2000 +TSRA"})
+    res = p.anuncio_voz("Señores pasajeros, tenemos cielo despejado y muy buen clima en ruta", modo="local")
+    assert res["tono"] == "mal" and res["delta_humor"] <= -4
+
+
+def test_fase3_clima_5_sin_metar_fallback_neutral():
+    assert pasajeros.clasificar_clima({}, None) is None
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 9500, "agl": 2500, "gs": 160, "vs": -700, "on_ground": False}
+    nuevos = p.paso(m, 1.0, "aproximacion")
+    assert p.clima_actual is None
+    assert not any(c["clave"].startswith("clima_") for c in nuevos)
+
+
+def test_fase3_clima_7_coherencia_espontaneos_no_cielo_despejado_en_tormenta(monkeypatch):
+    monkeypatch.setattr(pasajeros, "ESPONTANEO_ESCALA", 1.0)
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 32000, "agl": 25000, "gs": 430, "vs": 0,
+         "local_time": 18 * 3600, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"metar": "SKRG 171800Z 25025KT 1500 +TSRA"})
+    ev = p._detectar_evento_espontaneo(m, "crucero", {}, 1.0)
+    assert ev not in ("hora_atardecer", "hora_amanecer", "aproximacion_ciudad")
+
+
+def test_fase4_brief_1_salida_completo_puntaje_alto_y_bonus():
+    p = pasajeros.Pasajeros()
+    p.nervios_hasta = 500.0
+    h0 = p.humor
+    res = p.anuncio_voz(
+        "Buenos días bienvenidos a bordo, volando hacia Cali a 32 mil pies en 45 minutos con clima despejado",
+        modo="local", tipo_brief="salida", destino_real="Cali",
+    )
+    b = res["brief"]
+    assert b["puntaje_brief"] == 100 and b["bonus_confianza"] == 8
+    assert b["faltantes"] == [] and p.humor > h0 and p.nervios_hasta <= 30.0
+
+
+def test_fase4_brief_2_salida_incompleto_senala_faltantes():
+    p = pasajeros.Pasajeros()
+    res = p.anuncio_voz("Buenos días a todos", modo="local", tipo_brief="salida", destino_real="Cali")
+    b = res["brief"]
+    assert b["puntaje_brief"] == 25 and b["bonus_confianza"] == 0
+    assert "saludo" in b["cubiertos"] and "destino" in b["faltantes"]
+
+
+def test_fase4_brief_3_aproximacion_completo_con_clima_real():
+    p = pasajeros.Pasajeros()
+    p.clima_actual = pasajeros.clasificar_clima({"precip": "rain", "temp_c": 18})
+    res = p.anuncio_voz(
+        "Iniciamos descenso para aterrizar en 15 minutos, clima con lluvia y 18 grados, abrochen cinturones",
+        modo="local", tipo_brief="aproximacion", destino_real="Medellín",
+    )
+    assert res["brief"]["puntaje_brief"] == 100 and res["brief"]["bonus_confianza"] == 8
+
+
+def test_fase4_brief_4_aproximacion_contradice_destino_real():
+    p = pasajeros.Pasajeros()
+    res = p.anuncio_voz(
+        "Iniciamos descenso llegando a Cartagena en 15 minutos, abrochen cinturones",
+        modo="local", tipo_brief="aproximacion", destino_real="Medellín",
+    )
+    b = res["brief"]
+    assert b["destino_contradicho"] is True and b["bonus_confianza"] < 0
+    assert res["tono"] == "mal"
+    assert any("Medellín" in r["texto"] for r in res["reacciones"])
+
+
+def test_fase4_brief_5_fallo_groq_usa_heuristica_local_y_6_vacio_rechazado(cliente, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    # Vacío -> 400 (cancelación/silencio VAD no evalúa brief)
+    r_vacio = cliente.post("/api/anuncio_voz", json={"texto": "   ", "modo": "ia", "tipo_brief": "salida"})
+    assert r_vacio.status_code == 400
+    # Sin API key -> cae limpio a heurística local y devuelve checklist brief
+    r_ok = cliente.post("/api/anuncio_voz", json={
+        "texto": "Bienvenidos, rumbo a Cali en 40 minutos con clima despejado",
+        "modo": "ia", "tipo_brief": "salida",
+    })
+    assert r_ok.status_code == 200
+    d = r_ok.get_json()
+    assert d["fuente"] == "local" and d["brief"]["puntaje_brief"] == 100
+
+
+def test_fase5_recurrentes_1_a_6():
+    # 1. Sin vuelos previos -> cero recurrentes
+    assert pasajeros.extraer_recurrentes([], "avianca", prob=1.0) == []
+
+    # 2. Historial en la misma aerolínea -> 1-2 recurrentes con nombres únicos
+    hist = [{
+        "to_icao": "SKCG",
+        "despacho": {"aerolinea": "avianca", "vuelo": "AV9310", "retraso_min": 0},
+        "cabina": {
+            "humor_prom": 90, "estado_emergencia": "NORMAL",
+            "manifiesto_muestra": [
+                {"nombre": "Sofía Herrera", "perfil": "frecuente", "edad": 38, "genero": "F"},
+                {"nombre": "Diego Pardo", "perfil": "turista", "edad": 29, "genero": "M"},
+            ],
+        },
+    }]
+    recs = pasajeros.extraer_recurrentes(hist, "avianca", rng=pasajeros.random.Random(1), max_n=2, prob=1.0)
+    assert 1 <= len(recs) <= 2 and all(r["recurrente"] for r in recs)
+
+    # 3. Vuelo previo con excelente satisfacción -> comentario positivo de confianza
+    p = pasajeros.Pasajeros()
+    p.paso({"lat": 6.16, "lon": -75.42, "alt": 7030, "gs": 0, "on_ground": True}, 0.0, "puerta")
+    asig = p.inyectar_recurrentes(recs)
+    assert len(asig) == len(recs)
+    c_pos = p.comentario_recurrente(asig[0]["asiento"])
+    assert c_pos["tono"] == "bien" and "SKCG" in c_pos["texto"]
+
+    # 4. Vuelo previo con incidente/retraso -> comentario escéptico/nervioso
+    p2 = pasajeros.Pasajeros()
+    p2.paso({"lat": 6.16, "lon": -75.42, "alt": 7030, "gs": 0, "on_ground": True}, 0.0, "puerta")
+    asig2 = p2.inyectar_recurrentes([{
+        "nombre": "Carlos Vega", "perfil": "nervioso", "edad": 45, "genero": "M",
+        "ultimo_destino": "SKCL", "ultima_satisfaccion": 40, "hubo_incidente": True,
+    }])
+    c_neg = p2.comentario_recurrente(asig2[0]["asiento"])
+    assert c_neg["tono"] == "mal" and "SKCL" in c_neg["texto"]
+
+    # 5. No duplicar el mismo nombre/asiento dentro del mismo vuelo
+    dup = p2.inyectar_recurrentes([{"nombre": "Carlos Vega", "perfil": "nervioso"}])
+    assert dup == []
+    assert list(p2.nombres.values()).count("Carlos Vega") == 1
+
+    # 6. Exclusión mutua: pasajeros fallecidos JAMÁS reaparecen en vuelos futuros
+    hist_fatal = [{
+        "to_icao": "SKBO",
+        "despacho": {"aerolinea": "avianca", "vuelo": "AV999"},
+        "cabina": {
+            "humor_prom": 15, "estado_emergencia": "EVACUACION_IMPACTO",
+            "consecuencias": {"fallecidos": 1, "heridos_graves": 2, "heridos_leves": 5, "ilesos": 50},
+            "manifiesto_muestra": [
+                {"nombre": "Pedro Fatal", "perfil": "turista", "edad": 50, "genero": "M"},
+                {"nombre": "Lucía Viva", "perfil": "frecuente", "edad": 32, "genero": "F"},
+            ],
+            "fallecidos_nombres": ["Pedro Fatal"],
+        },
+    }]
+    recs_post = pasajeros.extraer_recurrentes(hist_fatal, "avianca", rng=pasajeros.random.Random(2), max_n=2, prob=1.0)
+    assert all(r["nombre"] != "Pedro Fatal" for r in recs_post)
+    assert any(r["nombre"] == "Lucía Viva" for r in recs_post)
+
+
+def test_fase6_modo_nocturno_silencio_automatico(monkeypatch):
+    monkeypatch.setattr(pasajeros, "ESPONTANEO_ESCALA", 1.0)
+    monkeypatch.setattr(pasajeros, "PROB_MICRO_CHARLA", 0.0)
+    p = pasajeros.Pasajeros()
+    p._rng = pasajeros.random.Random(8)
+    m_noche = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 27000, "gs": 440, "vs": 0,
+               "local_time": 23.5 * 3600, "on_ground": False}
+    m_dia = dict(m_noche, local_time=14.0 * 3600)
+
+    # 1. Crucero a las 23:30 en estado NORMAL -> activa modo_nocturno_silencio
+    p.paso(m_noche, 0.0, "crucero")
+    assert p.modo_nocturno_silencio is True
+    assert p.resumen()["modo_nocturno_silencio"] is True
+    assert p.snapshot_situacional("vuelo_nocturno", m_noche, "crucero")["cabina"]["modo_nocturno_silencio"] is True
+
+    # 2. En modo nocturno, cooldown se duplica (130 s > 65 s): a los 80 s NO dispara
+    p._esp_ult_t = 0.0
+    assert p._evaluar_espontaneo(m_noche, 80.0, "crucero", {}, 1.0) == []
+    # A los 140 s sí puede disparar y prioriza 'durmiente' si hay uno en cabina
+    asiento_durm = next((a for a, perf in p.perfiles.items() if perf == "durmiente"), None)
+    if asiento_durm:
+        esp = p._evaluar_espontaneo(m_noche, 140.0, "crucero", {}, 1.0)
+        assert esp and p.perfiles[esp[0]["asiento"]] == "durmiente"
+
+    # 3. Crucero a las 14:00 -> permanece inactivo
+    p.paso(m_dia, 145.0, "crucero")
+    assert p.modo_nocturno_silencio is False
+
+    # 4. Turbulencia o EMERGENCIA_ACTIVA durante la noche -> desactiva silencio de inmediato
+    p.paso(m_noche, 150.0, "crucero")
+    assert p.modo_nocturno_silencio is True
+    p.paso(m_noche, 155.0, "crucero", vivos=["turbulencia"])
+    assert p.modo_nocturno_silencio is False
+
+    # 5. Inicio de descenso durante la noche -> levanta modo silencio para preparar cabina
+    p.paso(m_noche, 160.0, "crucero")
+    assert p.modo_nocturno_silencio is True
+    p.paso(dict(m_noche, vs=-1500), 165.0, "descenso")
+    assert p.modo_nocturno_silencio is False
+
+
+def test_caos_vectores_2_3_4_5(monkeypatch):
+    from server import cabina, despacho, servicio
+
+    # Vector 2: from_icao == to_icao, ICAO malformado, gs_kt NaN/negativo, fronteras nocturnas e historial corrupto
+    est_eq, acc_eq = despacho.sincronizar_msfs_auto({}, {"from_icao": "SKRG", "to_icao": "SKRG"}, {})
+    assert acc_eq == "sin_cambio"
+    est_bad, acc_bad = despacho.sincronizar_msfs_auto({}, {"from_icao": "!!", "to_icao": "1"}, {})
+    assert acc_bad == "sin_cambio"
+    assert pasajeros.es_horario_nocturno(21 * 3600 + 29 * 60) is False
+    assert pasajeros.es_horario_nocturno(21 * 3600 + 30 * 60) is True
+    assert pasajeros.es_horario_nocturno(5 * 3600 + 29 * 60) is True
+    assert pasajeros.es_horario_nocturno(5 * 3600 + 30 * 60) is True
+    assert pasajeros.es_horario_nocturno(5 * 3600 + 31 * 60) is False
+    assert pasajeros.es_horario_nocturno(23 * 3600 + 59 * 60) is True
+    assert pasajeros.es_horario_nocturno(60) is True
+    corrupt = [
+        None, "roto", {}, {"despacho": None},
+        {"despacho": {"aerolinea": "avianca", "retraso_min": "bad"}, "landing_fpm": "bad",
+         "cabina": {"humor_prom": "nan", "consecuencias": {"fallecidos": "bad"},
+                    "manifiesto_muestra": [None, {"nombre": "Ana Ok", "perfil": "frecuente"}]}},
+    ]
+    h_corrupt = servicio.hoja(corrupt)
+    assert 0 <= h_corrupt["reputacion"]["indice"] <= 100
+    rec_corrupt = pasajeros.extraer_recurrentes(corrupt, "avianca", prob=1.0)
+    assert len(rec_corrupt) == 1 and rec_corrupt[0]["nombre"] == "Ana Ok"
+
+    # Vector 3: invariante matemático de consecuencias en múltiples ocupaciones y severidades
+    p = pasajeros.Pasajeros()
+    for occ in (0, 1, 2, 7, 150):
+        p.asientos = {f"{i}A": 0 for i in range(1, occ + 1)}
+        for sev_i in range(0, 105, 10):
+            c = p._calcular_consecuencias("accidente_impacto", sev_i / 100.0)
+            assert c["ilesos"] + c["heridos_leves"] + c["heridos_graves"] + c["fallecidos"] == occ
+            assert min(c["ilesos"], c["heridos_leves"], c["heridos_graves"], c["fallecidos"]) >= 0
+
+    # Vector 4: antimeridiano/polos, gs_kt NaN/negativo y desvío encadenado doble SKRG -> SKPE -> SKBO
+    cabina.reiniciar()
+    monkeypatch.setattr(cabina.navdata, "NAV", {
+        "airports": [
+            {"icao": "NZAA", "city": "Auckland", "lat": -37.0, "lon": 174.79, "type": "large_airport"},
+            {"icao": "NFFN", "city": "Nadi", "lat": -17.75, "lon": 177.44, "type": "medium_airport"},
+            {"icao": "SKPE", "city": "Pereira", "lat": 4.81, "lon": -75.74, "type": "medium_airport"},
+            {"icao": "SKBO", "city": "Bogotá", "lat": 4.70, "lon": -74.15, "type": "large_airport"},
+        ]
+    })
+    assert len(cabina.alternos_cercanos(-17.8, 179.95, gs_kt=float("nan"))) == 3
+    assert cabina.alternos_cercanos(float("nan"), 0.0, gs_kt=200) == []
+    assert len(cabina.alternos_cercanos(89.9, -179.9, gs_kt=-50)) == 3
+    est_d = {"aerolinea": "avianca", "posicion": "SKRG", "tramo": 0,
+             "viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A320",
+                       "tramos": [{"vuelo": "AV1", "origen": "SKRG", "destino": "SKCL", "estado": "pendiente"}]}}
+    cabina._pasajeros.paso({"lat": 5.5, "lon": -75.5, "alt": 25000, "gs": 350, "on_ground": False}, 1.0, "crucero")
+    r1 = cabina.desviar_a_alterno("SKPE", {"lat": 5.5, "lon": -75.5, "gs": 350}, est_d, guardar=False)
+    r2 = cabina.desviar_a_alterno("SKBO", {"lat": 4.9, "lon": -75.0, "gs": 300}, r1["estado_despacho"], guardar=False)
+    assert r2["destino_original"] == "SKCL" and r2["icao"] == "SKBO"
+    assert len(cabina._pasajeros.memoria_anuncios) == 2
+
+    # Vector 5: crucero -> descenso -> crucero a 4x con servicio activo + brief contradiciendo destino y METAR
+    p5 = pasajeros.Pasajeros()
+    m_c = {"lat": 6.16, "lon": -75.42, "alt": 32000, "agl": 25000, "gs": 420, "vs": 0,
+           "sim_rate": 4.0, "on_ground": False}
+    p5.paso(m_c, 0.0, "crucero", ctx={"duracion_min": 80, "metar": "SKCL 171800Z 25020KT 1200 +TSRA"})
+    p5.iniciar_servicio(t=1.0, fase="crucero")
+    p5.paso(dict(m_c, vs=-2000), 2.0, "descenso", ctx={"duracion_min": 80})
+    assert p5.servicio["estado"] == "NO_INICIADO" and p5.servicio["disponible"] is False
+    p5.paso(m_c, 3.0, "crucero", ctx={"duracion_min": 80, "metar": "SKCL 171800Z 25020KT 1200 +TSRA"})
+    assert p5.servicio["disponible"] is True
+    r_contra = p5.anuncio_voz("Llegando a Cartagena con cielo despejado y buen clima",
+                              modo="local", tipo_brief="aproximacion", destino_real="Cali")
+    assert r_contra["brief"]["destino_contradicho"] is True and r_contra["tono"] == "mal"
+
+
+def test_caos_ronda2_persistencia_utf8_y_sanitizacion_secretos_groq(cliente, monkeypatch, tmp_path, capsys):
+    import io, urllib.error
+    from server import despacho, flight_store
+
+    # 1. JSON truncado y escritura atómica UTF-8 (tildes + emojis) sin dejar .tmp
+    p_desp = str(tmp_path / "despacho.json")
+    with open(p_desp, "w", encoding="utf-8") as f:
+        f.write('{"viaje": {"tramos": [')
+    assert isinstance(despacho.cargar(p_desp), dict)
+    despacho.guardar({"viaje": {"tramos": [{"nota": "Café ☕ Bogotá ñ"}]}}, p_desp)
+    assert despacho.cargar(p_desp)["viaje"]["tramos"][0]["nota"] == "Café ☕ Bogotá ñ"
+    assert not (tmp_path / "despacho.json.tmp").exists()
+
+    with open(flight_store.HISTORY_FILE, "w", encoding="utf-8") as f:
+        f.write('[{"id": 1')
+    assert flight_store.read_history() == []
+    flight_store.write_history([{"id": 1, "nota": "Piloto José ✈️"}])
+    assert flight_store.read_history()[0]["nota"] == "Piloto José ✈️"
+
+    # 2. Groq 429/503/timeout y JSON malformado: cae limpio a local SIN filtrar API key en logs
+    secreto = "gsk_SECRETO_PRUEBA_123456789"
+    monkeypatch.setenv("GROQ_API_KEY", secreto)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    err429 = urllib.error.HTTPError("https://api.groq.com", 429, "Too Many Requests", {},
+                                    io.BytesIO(f"rate limit {secreto}".encode("utf-8")))
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", lambda req, timeout=None: (_ for _ in ()).throw(err429))
+    assert pasajeros.clasificar_anuncio_voz_ia("Hola cabina") is None
+    out = capsys.readouterr().out
+    assert secreto not in out and "[REDACTED]" in out
+
+    # /api/stt ante fallo externo 503 -> 502 limpio sin bloquear
+    r_stt = cliente.post("/api/stt?lang=es", data=b"AUDIO_CORRUPTO", content_type="audio/webm")
+    assert r_stt.status_code == 502 and r_stt.get_json()["ok"] is False

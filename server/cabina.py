@@ -57,6 +57,9 @@ _vuelo = {"embarque": False, "cinturones": False, "fase_desde": None,
 # solo vale sin viaje del despacho (el despacho sabe con quién vuelas); el idioma, siempre.
 manual = {"aerolinea": None, "idioma": None}
 _rotacion = {}             # clave -> cuántas veces se usó (para no repetir la misma frase)
+# Debounce / histéresis para detección automática de ruta desde MSFS (evita reinicios por planes a medio cargar)
+MSFS_AUTO_HITS = 2
+_msfs_auto = {"cand": None, "hits": 0}
 
 
 # ----------------------------------------------------------------------------
@@ -111,29 +114,139 @@ def saludo(seg, idioma="es"):
     return "Buenos días" if 4 <= h < 12 else ("Buenas tardes" if h < 19 else "Buenas noches")
 
 
+# Tabla declarativa de guardas por anuncio (Fase 2): evita reproducir anuncios fuera de
+# ventana válida (p. ej. "embarque" o "seguridad" al arrancar en pista o a 4x ya en ascenso).
+GUARDAS_ANUNCIOS = {
+    "embarque":       {"fases_permitidas": ("puerta",), "alt_min_ft": None, "alt_max_ft": 15000, "vs_min": -300, "vs_max": 300, "requiere_tierra": True,  "ttl_ms": 45000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "seguridad":      {"fases_permitidas": ("puerta", "rodaje_salida"), "alt_min_ft": None, "alt_max_ft": 15000, "vs_min": -300, "vs_max": 300, "requiere_tierra": True,  "ttl_ms": 45000, "prioridad": 2, "invalidar_en_cambio_fase": True},
+    "despegue":       {"fases_permitidas": ("rodaje_salida", "despegue"), "alt_min_ft": None, "alt_max_ft": 15000, "vs_min": None, "vs_max": None, "requiere_tierra": None, "ttl_ms": 25000, "prioridad": 2, "invalidar_en_cambio_fase": True},
+    "cinturones":     {"fases_permitidas": ("despegue", "ascenso", "crucero"), "alt_min_ft": 1500, "alt_max_ft": None, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 40000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "cinturones_on":  {"fases_permitidas": ("ascenso", "crucero", "descenso", "aproximacion"), "alt_min_ft": 500, "alt_max_ft": None, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 30000, "prioridad": 2, "invalidar_en_cambio_fase": False},
+    "bienvenida_aire": {"fases_permitidas": ("ascenso", "crucero"), "alt_min_ft": 1500, "alt_max_ft": None, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 50000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "crucero":        {"fases_permitidas": ("crucero",), "alt_min_ft": 2500, "alt_max_ft": None, "vs_min": -800, "vs_max": 800, "requiere_tierra": False, "ttl_ms": 60000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "servicio":       {"fases_permitidas": ("crucero",), "alt_min_ft": 2500, "alt_max_ft": None, "vs_min": -800, "vs_max": 800, "requiere_tierra": False, "ttl_ms": 60000, "prioridad": 0, "invalidar_en_cambio_fase": True},
+    "servicio_corto": {"fases_permitidas": ("crucero",), "alt_min_ft": 2500, "alt_max_ft": None, "vs_min": -800, "vs_max": 800, "requiere_tierra": False, "ttl_ms": 60000, "prioridad": 0, "invalidar_en_cambio_fase": True},
+    "servicio_largo": {"fases_permitidas": ("crucero",), "alt_min_ft": 2500, "alt_max_ft": None, "vs_min": -800, "vs_max": 800, "requiere_tierra": False, "ttl_ms": 60000, "prioridad": 0, "invalidar_en_cambio_fase": True},
+    "capitan_vuelo":  {"fases_permitidas": ("crucero",), "alt_min_ft": 2500, "alt_max_ft": None, "vs_min": -1000, "vs_max": 1000, "requiere_tierra": False, "ttl_ms": 60000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "frontera":       {"fases_permitidas": ("ascenso", "crucero", "descenso"), "alt_min_ft": 1500, "alt_max_ft": None, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 60000, "prioridad": 0, "invalidar_en_cambio_fase": False},
+    "turbulencia":    {"fases_permitidas": ("ascenso", "crucero", "descenso", "aproximacion"), "alt_min_ft": 500, "alt_max_ft": None, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 30000, "prioridad": 2, "invalidar_en_cambio_fase": False},
+    "turbulencia_fin": {"fases_permitidas": ("ascenso", "crucero", "descenso", "aproximacion"), "alt_min_ft": 500, "alt_max_ft": None, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 40000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "descenso":       {"fases_permitidas": ("descenso", "aproximacion"), "alt_min_ft": None, "alt_max_ft": None, "vs_min": None, "vs_max": 500, "requiere_tierra": False, "ttl_ms": 50000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "aproximacion":   {"fases_permitidas": ("aproximacion",), "alt_min_ft": None, "alt_max_ft": 18000, "vs_min": None, "vs_max": 1000, "requiere_tierra": False, "ttl_ms": 35000, "prioridad": 2, "invalidar_en_cambio_fase": True},
+    "motor_y_al_aire": {"fases_permitidas": ("aproximacion", "ascenso", "aterrizaje"), "alt_min_ft": None, "alt_max_ft": 15000, "vs_min": None, "vs_max": None, "requiere_tierra": False, "ttl_ms": 25000, "prioridad": 3, "invalidar_en_cambio_fase": False},
+    "rodaje_llegada": {"fases_permitidas": ("aterrizaje", "rodaje_llegada", "llegada"), "alt_min_ft": None, "alt_max_ft": 15000, "vs_min": -500, "vs_max": 500, "requiere_tierra": True,  "ttl_ms": 45000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+    "llegada":        {"fases_permitidas": ("llegada",), "alt_min_ft": None, "alt_max_ft": 15000, "vs_min": -300, "vs_max": 300, "requiere_tierra": True,  "ttl_ms": 60000, "prioridad": 1, "invalidar_en_cambio_fase": True},
+}
+
+
+def guarda_anuncio(clave):
+    return GUARDAS_ANUNCIOS.get(clave, {"fases_permitidas": None, "alt_min_ft": None, "alt_max_ft": None,
+                                        "vs_min": None, "vs_max": None, "requiere_tierra": None,
+                                        "ttl_ms": 45000, "prioridad": 1, "invalidar_en_cambio_fase": False})
+
+
+def anuncio_permitido(clave, fase, muestra):
+    """Evalúa las precondiciones de `GUARDAS_ANUNCIOS` contra fase y telemetría actual."""
+    g = GUARDAS_ANUNCIOS.get(clave)
+    if not g or not muestra:
+        return True
+    if g["fases_permitidas"] and fase and fase not in g["fases_permitidas"]:
+        return False
+    en_tierra = muestra.get("on_ground")
+    if g["requiere_tierra"] is True and en_tierra is False:
+        return False
+    if g["requiere_tierra"] is False and en_tierra is True:
+        return False
+    alt = muestra.get("alt")
+    if alt is not None:
+        try:
+            alt_f = float(alt)
+            if g["alt_min_ft"] is not None and alt_f < g["alt_min_ft"]:
+                return False
+            if g["alt_max_ft"] is not None and alt_f > g["alt_max_ft"]:
+                return False
+        except (TypeError, ValueError):
+            pass
+    vs = muestra.get("vs")
+    if vs is not None:
+        try:
+            vs_f = float(vs)
+            if g["vs_min"] is not None and vs_f < g["vs_min"]:
+                return False
+            if g["vs_max"] is not None and vs_f > g["vs_max"]:
+                return False
+        except (TypeError, ValueError):
+            pass
+    return True
+
+
+def _aeropuerto_por_icao(icao):
+    if not icao:
+        return None
+    cod = str(icao).strip().upper()
+    for a in navdata.NAV.get("airports") or []:
+        if (a.get("icao") or "").upper() == cod:
+            return a
+    return None
+
+
+def _geo_desde_telemetria(estado_sim):
+    """Resuelve origen/destino/destino_pos desde el plan activo de MSFS o telemetría actual,
+    sin imponer nunca una ciudad fija ajena al vuelo (fallback neutral None)."""
+    out = {}
+    if not estado_sim:
+        return out
+    fp = estado_sim.get("fplan") or {}
+    ap_orig = _aeropuerto_por_icao(fp.get("from_icao") or estado_sim.get("origen_icao"))
+    ap_dest = _aeropuerto_por_icao(fp.get("to_icao") or estado_sim.get("destino_icao"))
+    if not ap_dest and isinstance(fp.get("next"), (list, tuple)) and len(fp["next"]) >= 2:
+        ap_dest = buscar_lugar(fp["next"][0], fp["next"][1], max_nm=25.0)
+    if not ap_orig and estado_sim.get("lat") is not None and estado_sim.get("lon") is not None and estado_sim.get("on_ground"):
+        ap_orig = buscar_lugar(estado_sim["lat"], estado_sim["lon"], max_nm=20.0)
+    if ap_orig:
+        out["origen"] = ap_orig.get("city") or ap_orig.get("name") or ap_orig.get("icao")
+    elif estado_sim.get("origen_nombre"):
+        out["origen"] = estado_sim.get("origen_nombre")
+    if ap_dest:
+        out["destino"] = ap_dest.get("city") or ap_dest.get("name") or ap_dest.get("icao")
+        if ap_dest.get("lat") is not None and ap_dest.get("lon") is not None:
+            out["destino_pos"] = (ap_dest["lat"], ap_dest["lon"])
+    elif estado_sim.get("destino_nombre"):
+        out["destino"] = estado_sim.get("destino_nombre")
+    return out
+
+
 # ----------------------------------------------------------------------------
 # Contexto (aerolínea, vuelo, destino) y armado de textos
 # ----------------------------------------------------------------------------
 
 def contexto(estado_sim, est_despacho=None):
-    """Datos para los textos. El despacho manda; sin despacho, la aerolínea sale del
-    título del avión cargado y no hay destino (las partes [ ] con destino se omiten)."""
+    """Datos para los textos. El despacho manda si hay viaje activo; sin despacho, intenta
+    el plan de vuelo activo de MSFS / telemetría real con fallback neutral (nunca una ciudad fija)."""
     est_despacho = est_despacho or {}
     ctx = {"slug": None, "aerolinea": None, "vuelo": None, "origen": None, "destino": None,
+           "origen_icao": None, "destino_icao": None, "origen_fuente": None, "callsign": None,
            "llegada": None, "destino_pos": None, "sta": None, "tipo": None}
     if despacho.viaje_activo(est_despacho):
         v = est_despacho["viaje"]
         t = v["tramos"][est_despacho.get("tramo", 0)]
         ctx.update(slug=v.get("aerolinea"), aerolinea=v.get("aerolinea_nombre"),
                    vuelo=t.get("vuelo"), origen=t.get("origen_nombre"),
-                   destino=t.get("destino_nombre"), llegada=hora_txt(t.get("sta")),
+                   destino=t.get("destino_nombre"), origen_icao=t.get("origen"),
+                   destino_icao=t.get("destino"), origen_fuente=v.get("origen_fuente", "despacho"),
+                   callsign=v.get("callsign") or t.get("vuelo"),
+                   llegada=hora_txt(t.get("sta")), nm=t.get("nm"),
                    sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"))
         if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
             ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
     else:
-        slug = flota.identificar(None, estado_sim.get("aircraft") or "")
+        slug = flota.identificar(estado_sim.get("atc_airline") or "", estado_sim.get("aircraft") or "")
         if slug:
             ctx.update(slug=slug, aerolinea=flota.nombre_aerolinea(slug))
+        ctx.update(_geo_desde_telemetria(estado_sim))
+        if _pasajeros.desvio and _pasajeros.desvio.get("desvio"):
+            ctx["destino"] = _pasajeros.desvio.get("nombre_alterno") or ctx.get("destino")
+            ctx["destino_icao"] = _pasajeros.desvio.get("destino_alterno") or ctx.get("destino_icao")
     # Categoría del avión (para el modo Auto y los cortes del aterrizaje): el del despacho,
     # si no el ICAO que trae el avión cargado, si no por el peso máximo.
     tipo = ctx["tipo"] or flota.normalizar_tipo(estado_sim.get("ac_icao") or "", estado_sim.get("aircraft") or "")
@@ -324,16 +437,33 @@ def _agregar(clave, ctx, t):
     archivo = audio_para(ctx.get("slug"), clave, vez)
     if archivo:
         _rotacion["audio:" + clave] = vez + 1
+    g = guarda_anuncio(clave)
     with lock_cabina:
         cabina["ultimo_id"] += 1
         a = {"id": cabina["ultimo_id"], "clave": clave, "texto": texto,
              "quien": TEXTOS["quien"].get(clave, "tripulacion"),
              "campana": TEXTOS["campana"].get(clave, 1),
              "idioma": ctx["idioma"], "voz": ctx["voz"], "t": t, "fase": cabina["fase"],
+             "ttl_ms": g["ttl_ms"], "prioridad": g["prioridad"],
+             "invalidar_en_cambio_fase": g["invalidar_en_cambio_fase"],
              "audio": "/api/cabina/audio/%s/%s" % (ctx["slug"], archivo) if archivo else None}
         cabina["anuncios"].append(a)
         del cabina["anuncios"][:-MAX_ANUNCIOS]
     return a
+
+
+def _invalidar_anuncios_fase(nueva_fase):
+    """Marca como obsoletos los anuncios previos con invalidar_en_cambio_fase que ya no aplican
+    a la nueva fase (sin borrar el historial de cabina['anuncios'])."""
+    if not nueva_fase:
+        return
+    with lock_cabina:
+        for a in cabina["anuncios"]:
+            if not a.get("invalidar_en_cambio_fase") or a.get("fase") == nueva_fase:
+                continue
+            permitidas = guarda_anuncio(a.get("clave")).get("fases_permitidas")
+            if permitidas and nueva_fase not in permitidas:
+                a["obsoleto"] = True
 
 
 # ----------------------------------------------------------------------------
@@ -365,14 +495,63 @@ def en_pista(lat, lon, margen_m=15.0):
 _detector.en_pista = en_pista
 
 
+def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSFS_AUTO_HITS):
+    """Sincroniza el plan activo de MSFS con despacho y cabina usando debounce de `hits_min` lecturas.
+    En tierra reemplaza y reinicia memoria corta/anuncios obsoletos; en vuelo solo actualiza destino/ETA."""
+    fp = (muestra or {}).get("fplan") or {}
+    orig = despacho._icao_valido(fp.get("from_icao") or fp.get("departure"))
+    dest = despacho._icao_valido(fp.get("to_icao") or fp.get("destination"))
+    if not orig or not dest or despacho._mismo_aeropuerto(orig, dest):
+        _msfs_auto.update(cand=None, hits=0)
+        return est_despacho, "sin_cambio"
+    clave = (orig, dest)
+    if _msfs_auto["cand"] == clave:
+        _msfs_auto["hits"] += 1
+    else:
+        _msfs_auto.update(cand=clave, hits=1)
+    if _msfs_auto["hits"] < max(1, int(hits_min)):
+        return est_despacho, "esperando_debounce"
+
+    base = est_despacho if est_despacho is not None else despacho.cargar()
+    buscar = lambda cod: (_aeropuerto_por_icao(cod) or despacho.aeropuerto(cod))  # noqa: E731
+    est_nuevo, accion = despacho.sincronizar_msfs_auto(base, fp, muestra, buscar_ap=buscar)
+    if accion == "sin_cambio":
+        return base, "sin_cambio"
+    if guardar:
+        try:
+            with despacho.lock_despacho:
+                despacho.guardar(est_nuevo)
+        except OSError:
+            pass
+    if accion in ("creado", "reemplazado"):
+        _crucero.reiniciar()
+        with lock_cabina:
+            _pasajeros.reiniciar_para_ruta_nueva()
+            for a in cabina["anuncios"]:
+                a["obsoleto"] = True
+    ctx = contexto(muestra, est_nuevo)
+    with lock_cabina:
+        cabina["contexto"] = {
+            "aerolinea": ctx["aerolinea"], "destino": ctx["destino"],
+            "origen": ctx["origen"], "vuelo": ctx["vuelo"],
+            "idioma": ctx["idioma"], "origen_fuente": ctx.get("origen_fuente"),
+        }
+    return est_nuevo, accion
+
+
 def procesar(muestra, t, est_despacho=None):
     """Una vuelta: muestra de `state` -> detector -> anuncios nuevos. Devuelve la lista
     de anuncios agregados (para las pruebas)."""
+    if (muestra or {}).get("fplan") and est_despacho is not None:
+        est_despacho, _ = sincronizar_plan_msfs(muestra, est_despacho, guardar=False)
     at = muestra.get("aterrizaje") or {}
     muestra = dict(muestra, toque_fpm=at.get("fpm"))
+    fase_antes = _detector.fase
     eventos = _detector.paso(muestra, t)
     with lock_cabina:
         cabina["fase"] = _detector.fase
+    if _detector.fase != fase_antes:
+        _invalidar_anuncios_fase(_detector.fase)
     claves = claves_de_eventos(eventos, _detector.t_sim)
     claves += senal_cinturones(muestra.get("cinturones"), not muestra.get("on_ground"), _detector.fase)
     if _vuelo.get("en_pista") and "cinturones" in claves and not _vuelo.get("bienvenida_aire"):
@@ -387,6 +566,8 @@ def procesar(muestra, t, est_despacho=None):
             and _detector.t_sim - _vuelo["fase_desde"] >= T_EMBARQUE):   # segundos de sim
         _vuelo["embarque"] = True
         claves.append("embarque")
+    # Guardas declarativas por fase/altitud/VS: descarta cualquier anuncio fuera de ventana
+    claves = [c for c in claves if anuncio_permitido(c, _detector.fase, muestra)]
     if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo") or e.get("en_pista"))
            for e in eventos):
         with lock_cabina:             # humor y puntaje de cero para el vuelo que viene
@@ -427,13 +608,24 @@ def procesar(muestra, t, est_despacho=None):
 
 
 def probar(clave, estado_sim, est_despacho=None):
-    """Anuncio de prueba (botón del menú): el que se pida, con los datos de ahora."""
+    """Anuncio de prueba (botón del menú): el que se pida, con los datos reales de ahora,
+    acoplado a Pasajeros para alterar humor, tensión, memoria y disparar reacción."""
     if clave not in TEXTOS["quien"]:
         return None
     ctx = contexto(estado_sim, est_despacho)
     ctx.update(_crucero.datos(estado_sim, ctx["destino_pos"], buscar_lugar, ctx["idioma"]))
-    ctx.setdefault("pais", "Panamá" if ctx["idioma"] == "es" else "Panama")   # solo para oírlo
-    return _agregar(clave, ctx, time.time())
+    if clave == "frontera" and not ctx.get("pais"):
+        lat, lon = (estado_sim or {}).get("lat"), (estado_sim or {}).get("lon")
+        ap = buscar_lugar(lat, lon) if (lat is not None and lon is not None) else None
+        pais_real = crucero.nombre_pais(ap.get("pais"), ctx["idioma"]) if ap else None
+        ctx["pais"] = pais_real or ("el espacio aéreo vecino" if ctx["idioma"] == "es" else "neighboring airspace")
+    a = _agregar(clave, ctx, time.time())
+    if a:
+        with lock_cabina:
+            reac = _pasajeros.notificar_anuncio(clave, a["texto"], t=a["t"], fase=cabina.get("fase"))
+        if reac:
+            a = dict(a, reaccion=reac)
+    return a
 
 
 def reiniciar():
@@ -447,6 +639,7 @@ def reiniciar():
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False,
                   en_pista=False, bienvenida_aire=False)
     manual.update(aerolinea=None, idioma=None)
+    _msfs_auto.update(cand=None, hits=0)
     _rotacion.clear()
     with lock_cabina:
         cabina.update(fase=None, anuncios=[], ultimo_id=0, contexto={})
@@ -496,12 +689,19 @@ def poner_manual(aerolinea, idioma):
     return True
 
 
-def resumen_pasajeros(desde=0):
+def resumen_pasajeros(desde=0, estado_sim=None):
     with lock_cabina:
         r = _pasajeros.resumen(desde)
         r["dilema"] = _dilemas.resumen(_pasajeros)
         if r["resena"] is None:      # en la puerta, la del vuelo que acaba de terminar
             r["resena"] = _resultado["resena"]
+        necesita_alt = (r.get("estado_emergencia") == "EMERGENCIA_ACTIVA" or r.get("requiere_desvio"))
+        est = estado_sim or core.state
+        if necesita_alt and est.get("lat") is not None and est.get("lon") is not None:
+            r["alternos"] = alternos_cercanos(est.get("lat"), est.get("lon"), est.get("gs"),
+                                              excluir_icao=(cabina.get("contexto") or {}).get("destino_icao"))
+        else:
+            r["alternos"] = []
         return r
 
 
@@ -509,6 +709,137 @@ def elegir_dilema(did, opcion):
     """Respuesta del piloto a un dilema (POST /api/cabina/dilema). ValueError si no se puede."""
     with lock_cabina:
         return _dilemas.elegir(_pasajeros, did, opcion)
+
+
+def _rumbo_deg(lat1, lon1, lat2, lon2):
+    la1, lo1, la2, lo2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    dlon = lo2 - lo1
+    y = math.sin(dlon) * math.cos(la2)
+    x = math.cos(la1) * math.sin(la2) - math.sin(la1) * math.cos(la2) * math.cos(dlon)
+    return round((math.degrees(math.atan2(y, x)) + 360.0) % 360.0) % 360
+
+
+def alternos_cercanos(lat, lon, gs_kt=None, excluir_icao=None, limite=3):
+    """Devuelve los 2-3 aeropuertos alternos reales más cercanos desde navdata con
+    distancia_nm, rumbo_deg y eta_min (protegido contra NaN/inf/gs<=0 y polos/antimeridiano)."""
+    try:
+        lat_f, lon_f = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return []
+    if not (math.isfinite(lat_f) and math.isfinite(lon_f)) or abs(lat_f) > 90.0:
+        return []
+    lon_f = ((lon_f + 180.0) % 360.0) - 180.0
+    aps = navdata.NAV.get("airports") or []
+    excl = (excluir_icao or "").strip().upper()
+    try:
+        gs_f = float(gs_kt) if gs_kt is not None else 0.0
+        if not math.isfinite(gs_f) or gs_f < 0:
+            gs_f = 0.0
+    except (TypeError, ValueError):
+        gs_f = 0.0
+    vel = max(120.0, gs_f)
+    cand = []
+    for radio in (120.0, 350.0, 99999.0):
+        cand = []
+        for a in aps:
+            if a.get("type") not in ("large_airport", "medium_airport"):
+                continue
+            icao = (a.get("icao") or "").strip().upper()
+            if not icao or icao == excl:
+                continue
+            alat, alon = a.get("lat"), a.get("lon")
+            if alat is None or alon is None:
+                continue
+            d = crucero.dist_nm(lat_f, lon_f, alat, alon)
+            if d <= radio:
+                cand.append({
+                    "icao": icao,
+                    "nombre": a.get("city") or a.get("name") or icao,
+                    "ciudad": a.get("city") or a.get("name") or icao,
+                    "distancia_nm": round(d, 1),
+                    "rumbo_deg": _rumbo_deg(lat_f, lon_f, alat, alon),
+                    "eta_min": max(1, round(d / vel * 60.0 + 4.0)),
+                    "lat": alat,
+                    "lon": alon,
+                    "tipo": a.get("type"),
+                })
+        if len(cand) >= limite:
+            break
+    cand.sort(key=lambda x: x["distancia_nm"])
+    return cand[:limite]
+
+
+def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
+    """Confirma desvío a un aeropuerto alterno real: actualiza destino/contexto sin reiniciar
+    pasajeros ni memoria corta, purga anuncios obsoletos y registra el desvío."""
+    cod = (icao or "").strip().upper()
+    ap = _aeropuerto_por_icao(cod) or despacho.aeropuerto(cod)
+    if not ap:
+        raise ValueError(f"Aeropuerto alterno '{cod}' no encontrado.")
+    nombre_alt = ap.get("city") or ap.get("ciudad") or ap.get("name") or ap.get("nombre") or cod
+    base = est_despacho if est_despacho is not None else despacho.cargar()
+    base = json.loads(json.dumps(base or {}))
+    dest_orig = None
+    if despacho.viaje_activo(base):
+        t = base["viaje"]["tramos"][base.get("tramo", 0)]
+        dest_orig = t.get("destino_original") or t.get("destino")
+        t["destino_original"] = dest_orig
+        t["destino"] = cod
+        t["destino_nombre"] = nombre_alt
+        t["destino_lat"] = ap.get("lat")
+        t["destino_lon"] = ap.get("lon")
+        t["desvio_emergencia"] = True
+        if guardar:
+            try:
+                with despacho.lock_despacho:
+                    despacho.guardar(base)
+            except OSError:
+                pass
+    else:
+        dest_orig = (cabina.get("contexto") or {}).get("destino")
+    with lock_cabina:
+        for a in cabina["anuncios"]:
+            a["obsoleto"] = True
+        reac = _pasajeros.registrar_desvio(dest_orig, cod, nombre_alt, t=time.time())
+        ctx = contexto(estado_sim or {}, base)
+        ctx["destino"] = nombre_alt
+        ctx["destino_icao"] = cod
+        if ap.get("lat") is not None and ap.get("lon") is not None:
+            ctx["destino_pos"] = (ap["lat"], ap["lon"])
+        cabina["contexto"] = {
+            "aerolinea": ctx["aerolinea"], "destino": nombre_alt,
+            "destino_icao": cod, "origen": ctx["origen"],
+            "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
+            "desvio": True, "destino_original": dest_orig,
+        }
+    return {"icao": cod, "nombre": nombre_alt, "destino_original": dest_orig,
+            "contexto": dict(cabina["contexto"]), "reaccion": reac, "estado_despacho": base}
+
+
+def iniciar_servicio():
+    """Activa o reanuda el servicio a bordo en crucero estable (POST /api/cabina/servicio)."""
+    with lock_cabina:
+        return _pasajeros.iniciar_servicio(t=time.time(), fase=cabina.get("fase"))
+
+
+def anuncio_voz(texto, modo="local", tipo_brief=None):
+    """Anuncio del capitán por micrófono o texto (POST /api/anuncio_voz). Si modo=='ia',
+    la consulta externa corre fuera de lock_cabina para no frenar el bucle de 1 Hz."""
+    limpio = (texto or "").strip()
+    if not limpio:
+        raise ValueError("El anuncio está vacío.")
+    ia_res = None
+    with lock_cabina:
+        sin_pax = _pasajeros.sin_pasajeros
+        fase = cabina.get("fase")
+        humor = _pasajeros.humor
+        memoria = list(_pasajeros.memoria_anuncios)
+        destino_real = (cabina.get("contexto") or {}).get("destino")
+    if modo == "ia" and not sin_pax:
+        ia_res = pasajeros.clasificar_anuncio_voz_ia(limpio, fase=fase, humor=humor, memoria=memoria)
+    with lock_cabina:
+        return _pasajeros.anuncio_voz(limpio, modo=modo, ia_res=ia_res, fase=fase,
+                                      tipo_brief=tipo_brief, destino_real=destino_real)
 
 
 def resultado_para_archivar():
@@ -535,7 +866,9 @@ def bucle(state, lock, intervalo=INTERVALO):
         try:
             with lock:
                 muestra = dict(state)
-            procesar(muestra, time.time(), despacho.cargar())
+            est_desp = despacho.cargar()
+            est_desp, _ = sincronizar_plan_msfs(muestra, est_desp, guardar=True)
+            procesar(muestra, time.time(), est_desp)
         except Exception as e:   # noqa: BLE001 — el hilo no se puede morir
             print("cabina:", e, flush=True)
         time.sleep(intervalo)

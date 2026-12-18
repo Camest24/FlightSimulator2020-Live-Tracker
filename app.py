@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, despacho, flota, perfiles, servicio
+from server import cabina, carrera, despacho, flota, pasajeros, perfiles, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -587,6 +587,9 @@ def telemetry_loop():
             # el peso máximo sirve de último recurso para saber el tamaño.
             titulo = _texto_sim(_safe_get(aq, "TITLE"))
             modelo_atc = _texto_sim(_safe_get(aq, "ATC_MODEL"))
+            atc_airline = _texto_sim(_safe_get(aq, "ATC_AIRLINE"))
+            atc_flight_num = _texto_sim(_safe_get(aq, "ATC_FLIGHT_NUMBER"))
+            atc_id = _texto_sim(_safe_get(aq, "ATC_ID"))
             mtow_lb = _safe_get(aq, "MAX_GROSS_WEIGHT")
             peso_total = _safe_get(aq, "TOTAL_WEIGHT")
             peso_vacio = _safe_get(aq, "EMPTY_WEIGHT")
@@ -628,12 +631,17 @@ def telemetry_loop():
                                 best, bestd = [cla, clo], d
                         return best
                     dist = _safe_get(aq, "GPS_WP_DISTANCE")
+                    pln = read_msfs_plan()
                     fplan = {
                         "index": _safe_get(aq, "GPS_FLIGHT_PLAN_WP_INDEX"),
                         "count": _safe_get(aq, "GPS_FLIGHT_PLAN_WP_COUNT"),
                         "next": _fix(_safe_get(aq, "GPS_WP_NEXT_LAT"), _safe_get(aq, "GPS_WP_NEXT_LON")),
                         "prev": _fix(_safe_get(aq, "GPS_WP_PREV_LAT"), _safe_get(aq, "GPS_WP_PREV_LON")),
                         "dist_nm": (dist / 1852.0) if dist else None,
+                        "from_icao": pln.get("departure") if pln.get("ok") else None,
+                        "to_icao": pln.get("destination") if pln.get("ok") else None,
+                        "dest_lat": pln.get("dest_lat") if pln.get("ok") else None,
+                        "dest_lon": pln.get("dest_lon") if pln.get("ok") else None,
                     }
             except Exception:
                 fplan = None
@@ -645,6 +653,12 @@ def telemetry_loop():
                 "taxi": bool(_safe_get(aq, "LIGHT_TAXI")),
             }
             cinturones = _safe_get(aq, "CABIN_SEATBELTS_ALERT_SWITCH")
+            g_force = _safe_get(aq, "G_FORCE")
+            wind_kt = _safe_get(aq, "AMBIENT_WIND_VELOCITY")
+            wind_dir = _safe_get(aq, "AMBIENT_WIND_DIRECTION")
+            temp_c = _safe_get(aq, "AMBIENT_TEMPERATURE")
+            vis_m = _safe_get(aq, "AMBIENT_VISIBILITY")
+            precip = _safe_get(aq, "AMBIENT_PRECIP_STATE")
 
             # Combustible + autonomía (cada campo protegido por si el avión no lo expone)
             fuel_gal = _safe_get(aq, "FUEL_TOTAL_QUANTITY")
@@ -676,12 +690,30 @@ def telemetry_loop():
                 state["on_ground"] = bool(on_ground) if on_ground is not None else None
                 if agl is not None:
                     state["agl"] = agl
+                if g_force is not None:
+                    state["g_force"] = g_force
+                if wind_kt is not None:
+                    state["wind_kt"] = wind_kt
+                if wind_dir is not None:
+                    state["wind_dir"] = wind_dir
+                if temp_c is not None:
+                    state["temp_c"] = temp_c
+                if vis_m is not None:
+                    state["visibility_m"] = vis_m
+                if precip is not None:
+                    state["precip"] = precip
                 state["gear_pct"] = gear_pct
                 state["eng_type"] = int(eng_type) if eng_type is not None else None
                 state["eng_count"] = int(eng_count) if eng_count is not None else None
                 # Las lecturas sin esperar dan None la primera vuelta: no se pisa lo que había.
                 if titulo:
                     state["aircraft"] = titulo
+                if atc_airline:
+                    state["atc_airline"] = atc_airline
+                if atc_flight_num:
+                    state["atc_flight_number"] = atc_flight_num
+                if atc_id:
+                    state["atc_id"] = atc_id
                 if modelo_atc is not None:
                     state["ac_icao"] = _icao_de_modelo_atc(modelo_atc)
                 if mtow_lb:
@@ -1612,7 +1644,91 @@ def api_cabina_probar():
     a = cabina.probar(clave, estado, despacho.cargar())
     if not a:
         return jsonify({"ok": False, "motivo": "No hay anuncio '%s' para esta aerolínea" % clave}), 400
-    return jsonify({"ok": True, "anuncio": a})
+    return jsonify({"ok": True, "anuncio": a, "reaccion": a.get("reaccion"),
+                    "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/cabina/servicio", methods=["POST"])
+def api_cabina_servicio():
+    """Activa o reanuda el servicio a bordo en crucero estable (Fase 1)."""
+    try:
+        res = cabina.iniciar_servicio()
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e), "pasajeros": cabina.resumen_pasajeros()}), 400
+    return jsonify({"ok": True, **res, "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/cabina/alternos")
+def api_cabina_alternos():
+    """Devuelve 2-3 aeropuertos alternos cercanos reales desde navdata (Fase 7)."""
+    with lock:
+        est = dict(state)
+    alts = cabina.alternos_cercanos(est.get("lat"), est.get("lon"), est.get("gs"))
+    return jsonify({"ok": True, "alternos": alts})
+
+
+@app.route("/api/cabina/desviar", methods=["POST"])
+def api_cabina_desviar():
+    """Confirma desvío de emergencia a un aeropuerto alterno real (Fase 7)."""
+    d = request.get_json(silent=True) or {}
+    icao = (d.get("icao") or "").strip().upper()
+    if not icao:
+        return jsonify({"ok": False, "motivo": "Indica un código ICAO alterno."}), 400
+    with lock:
+        est = dict(state)
+    try:
+        res = cabina.desviar_a_alterno(icao, estado_sim=est)
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, "icao": res["icao"], "nombre": res["nombre"],
+                    "destino_original": res["destino_original"], "contexto": res["contexto"],
+                    "reaccion": res["reaccion"], "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/anuncio_voz", methods=["POST"])
+def api_anuncio_voz():
+    """Micrófono del capitán (v1 local, v2 opcional IA con modo='ia' y fallback local)."""
+    d = request.get_json(silent=True) or {}
+    texto = (d.get("texto") or "").strip()
+    modo = "ia" if str(d.get("modo") or "").strip().lower() == "ia" else "local"
+    tb = str(d.get("tipo_brief") or "").strip().lower()
+    tipo_brief = tb if tb in ("salida", "aproximacion") else None
+    if not texto:
+        return jsonify({"ok": False, "motivo": "Escribe o dicta un anuncio primero."}), 400
+    try:
+        res = cabina.anuncio_voz(texto, modo=modo, tipo_brief=tipo_brief)
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, **res, "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/stt", methods=["POST"])
+def api_stt():
+    """Transcribe audio del micrófono (iPadOS sin SpeechRecognition) sin tocar lock_cabina."""
+    f = request.files.get("audio")
+    if f is not None:
+        audio = f.read()
+        nombre = f.filename or "anuncio.webm"
+        mime = f.mimetype or "audio/webm"
+        lang = request.form.get("lang", "es")
+    else:
+        audio = request.get_data() or b""
+        nombre = "anuncio.webm"
+        mime = request.mimetype or "audio/webm"
+        lang = request.args.get("lang", "es")
+    if not audio:
+        return jsonify({"ok": False, "motivo": "No se recibió audio."}), 400
+    try:
+        res = pasajeros.transcribir_audio(audio, lang=lang, nombre=nombre, mime=mime)
+    except NotImplementedError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 501
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    except Exception:   # noqa: BLE001 — fallo externo: la página cae a texto manual
+        return jsonify({"ok": False, "motivo": "No se pudo transcribir el audio; usa el texto manual."}), 502
+    if not res["texto"]:
+        return jsonify({"ok": False, "motivo": "No se entendió el audio; intenta de nuevo o escribe."}), 422
+    return jsonify({"ok": True, **res})
 
 
 @app.route("/api/live_airways_status")
@@ -1695,6 +1811,62 @@ def api_noche(capa, z, x, y):
     return resp
 
 
+def _ip_local():
+    """IP local de la PC en la LAN (para mostrar la URL del iPad); fallback 192.168.1.14."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except OSError:
+        pass
+    return "192.168.1.14"
+
+
+def resolver_ssl(argv=None, env=None, cert_dir=None):
+    """Contexto SSL para el arranque principal: HTTPS activo por defecto usando rutas absolutas
+    desde Path(__file__) (priorizando data/prueba/cert.pem + key.pem de mkcert, luego
+    data/certs/ y data/, con fallback a adhoc). Pasar --no-https, --http o MSFS_HTTPS=0 para HTTP."""
+    from pathlib import Path
+    args = list(argv or ())
+    e = env if env is not None else os.environ
+    desactivar = (
+        ("--no-https" in args)
+        or ("--http" in args)
+        or (str(e.get("MSFS_HTTPS") or "").strip().lower() in ("0", "false", "no"))
+    )
+    if desactivar:
+        return None
+    raiz = Path(__file__).resolve().parent
+
+    def _abs(p):
+        if not p:
+            return None
+        ruta = Path(p)
+        return ruta if ruta.is_absolute() else (raiz / ruta)
+
+    cert = (e.get("MSFS_SSL_CERT") or "").strip()
+    key = (e.get("MSFS_SSL_KEY") or "").strip()
+    if "--cert" in args and args.index("--cert") + 1 < len(args):
+        cert = args[args.index("--cert") + 1]
+    if "--key" in args and args.index("--key") + 1 < len(args):
+        key = args[args.index("--key") + 1]
+    cp, kp = _abs(cert), _abs(key)
+    if cp and kp and cp.is_file() and kp.is_file():
+        return (str(cp), str(kp))
+    carpetas = (
+        [Path(cert_dir)] if cert_dir is not None
+        else [raiz / "data" / "prueba", raiz / "data" / "certs", raiz / "data"]
+    )
+    for carpeta in carpetas:
+        c_def, k_def = carpeta / "cert.pem", carpeta / "key.pem"
+        if c_def.is_file() and k_def.is_file():
+            return (str(c_def), str(k_def))
+    return "adhoc"
+
+
 if __name__ == "__main__":
     if os.environ.get("MSFS_LIVE_QUIET"):
         # Arrancado en segundo plano por iniciar-con-msfs.pyw: el log va a un archivo y no
@@ -1725,4 +1897,12 @@ if __name__ == "__main__":
     # seguro: todo el estado compartido (state, acceso a SimConnect) ya pasa por
     # threading.Lock/RLock (ver lock/sim_lock en server/core.py), pensado desde el
     # principio para convivir con el hilo de telemetry_loop.
-    app.run(host="0.0.0.0", debug=True, port=5001, use_reloader=False, threaded=True)
+    ssl_ctx = resolver_ssl(sys.argv[1:], os.environ)
+    proto = "https" if ssl_ctx else "http"
+    ip = _ip_local()
+    print("MSFS Live Tracker en %s://%s:5001 y %s://localhost:5001" % (proto, ip, proto), flush=True)
+    if isinstance(ssl_ctx, tuple):
+        print("HTTPS activo con certificado local: %s" % ssl_ctx[0], flush=True)
+    elif ssl_ctx == "adhoc":
+        print("HTTPS adhoc (respaldo sin cert.pem/key.pem): en Safari (iPad) acepta el certificado autofirmado.", flush=True)
+    app.run(host="0.0.0.0", debug=True, port=5001, use_reloader=False, threaded=True, ssl_context=ssl_ctx)

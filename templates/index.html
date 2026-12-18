@@ -245,6 +245,7 @@
      propósito aparte de la interfaz de siempre (el usuario no lo quiere mezclado con la barra
      ni con el engranaje). Pestañas: Viaje y Hoja de servicio (despacho.js), Pasajeros
      (pasajeros.js), Anuncios (cabina.js); con tools/prueba_cabina.py, también "Prueba". -->
+<button id="aero-mic-btn" class="glass" type="button" aria-pressed="false" aria-label="Micrófono PA a pasajeros" title="Hablar a pasajeros (PA)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8.5 21h7"/></svg></button>
 <button id="aero-btn" class="glass" title="Modo aerolínea: viaje, pasajeros, anuncios y hoja de servicio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 21l1.5-1.2 1.5 1.2v-1.8l-1-1V13l7 2.5v-1.8L12.5 9.6V4.5a.5.5 0 0 0-1 0v5.1L4.5 13.7v1.8l7-2.5v5.2l-1 1z"/></svg><i id="pax-punto"></i></button>
 <div id="aero-modal" class="hidden">
   <!-- Ventana grande al centro, de tamaño fijo (no salta al cambiar de sección): cabecera
@@ -292,6 +293,8 @@
                 <button data-oir="descenso">Descenso</button><button data-oir="aproximacion">Aproximación</button></div>
             </div>
           </div>
+          <!-- Micrófono del capitán (cabHtmlVoz en cabina.js) -->
+          <div id="cab-voz" class="aero-sec"></div>
           <!-- Aerolínea e idioma a mano, por si la detección falla (cabHtmlManual en cabina.js) -->
           <div id="cab-manual" class="aero-sec"></div>
         </div>
@@ -302,6 +305,7 @@
 <!-- Globito del modo aerolínea, pegado al botón: subtítulo del anuncio que suena (tocarlo
      lo corta) y comentarios de los pasajeros. Lo único del modo que se ve fuera del panel. -->
 <div id="aero-aviso" class="glass hidden"></div>
+<div id="aero-reacciones" class="aero-reac-pila hidden" aria-live="polite"></div>
 <!-- Vuelo del historial (o todos) a la vista en el mapa (ver verTraza y verTodos en
      tools-ui.js): tocarlo abre los datos del vuelo, la ✕ lo saca y vuelve a seguir al avión. -->
 <div id="traza-chip" class="glass hidden"><span id="traza-txt"></span><button id="traza-cerrar" title="Quitar del mapa">✕</button></div>

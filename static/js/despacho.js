@@ -233,6 +233,17 @@ function dspHtmlHoja(h) {
   let html = '<div class="dsp-rango"><span>' + (h.piloto ? 'Rango de ' + dspEsc(h.piloto) : 'Tu rango') + '</span><b>' + dspEsc(r.nombre) + '</b>'
     + '<i><em style="width:' + pct.toFixed(0) + '%"></em></i>'
     + '<small>' + (r.siguiente ? 'Faltan ' + r.faltan_h + ' h para ' + dspEsc(r.siguiente) : 'El rango más alto') + '</small></div>';
+  if (h.reputacion) {
+    const rep = h.reputacion;
+    const repColor = rep.bajo_revision ? '#ef4444' : rep.indice >= 88 ? '#4ade80' : rep.indice >= 72 ? '#38bdf8' : rep.indice >= 52 ? '#a3e635' : '#fbbf24';
+    html += '<div class="dsp-rango dsp-rep-global"><span>Reputación acumulada · ' + rep.tasa_sin_emergencias + '% sin emergencias</span>'
+      + '<b style="color:' + repColor + '">' + rep.indice + '/100 · ' + dspEsc(rep.rango) + '</b>'
+      + '<i><em style="width:' + Math.max(4, rep.indice) + '%;background:' + repColor + '"></em></i>'
+      + '<small>' + (rep.accidentes ? (rep.accidentes + ' accidente(s) · ') : '')
+      + (rep.incidentes_graves ? (rep.incidentes_graves + ' emergencia(s) · ') : '')
+      + (rep.satisfaccion_media != null ? ('Satisfacción media ' + rep.satisfaccion_media + '/100') : 'Carrera activa')
+      + '</small></div>';
+  }
   const celda = (tit, val, sub, color) => '<div><span>' + tit + '</span><b' + (color ? ' style="color:' + color + '"' : '')
     + '>' + val + '</b><small>' + (sub || '') + '</small></div>';
   const c = t.fpm_prom != null ? calificarAterrizaje(t.fpm_prom) : null;
@@ -249,8 +260,9 @@ function dspHtmlHoja(h) {
     + '</div>';
   html += '<div class="hn-titulo">Por aerolínea</div>';
   h.aerolineas.forEach(a => {
+    const repTxt = a.reputacion ? (' · ' + a.reputacion.indice + '/100 ' + dspEsc(a.reputacion.rango)) : '';
     html += '<div class="dsp-fila"><b>' + aeroLogo(a.slug, a.nombre) + '</b><span>' + a.vuelos + ' vuelo' + (a.vuelos > 1 ? 's' : '')
-      + ' · ' + String(a.horas).replace('.', ',') + ' h' + (a.puntualidad_pct != null ? ' · ' + a.puntualidad_pct + '% a tiempo' : '') + '</span></div>';
+      + ' · ' + String(a.horas).replace('.', ',') + ' h' + (a.puntualidad_pct != null ? ' · ' + a.puntualidad_pct + '% a tiempo' : '') + repTxt + '</span></div>';
   });
   html += '<div class="hn-titulo">Por avión</div>';
   h.aviones.forEach(a => {

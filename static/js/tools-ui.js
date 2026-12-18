@@ -530,13 +530,17 @@ function handleRoute(r){
 // cualquier bache de la red atrasaba directamente el siguiente envío — algo que el
 // polling no sufre, porque cada fetch sale independiente de los demás. Confirmado en
 // el iPad real: se sintió más brusco y más espaciado. Se revirtió a propósito.
+let pollEnCurso = false;
 function poll(){
+  if(pollEnCurso) return;
+  pollEnCurso = true;
   fetch('/api/state').then(r=>r.json()).then(handleState)
-    .catch(()=>{ showWaiting(true,false); });   // solo si falla la consulta al backend
+    .catch(()=>{ showWaiting(true,false); })    // solo si falla la consulta al backend
+    .finally(()=>{ pollEnCurso = false; });
 }
 function startTelemetry(){
   poll();
-  setInterval(poll,100);   // 10 lecturas por segundo
+  setInterval(poll,250);   // 4 Hz (igual que SimConnect; sin apilar requests en Wi-Fi)
 }
 
 // ---- Aterrizaje y fin del vuelo ----

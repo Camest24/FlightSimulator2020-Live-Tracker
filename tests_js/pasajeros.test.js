@@ -89,3 +89,168 @@ test('vuelo de carga: manifiesto y estado de la carga', () => {
   assert.ok(h.includes('Flores frescas') && h.includes('15,3 t') && h.includes('perecedera') && h.includes('Bien, algún golpe'));
   assert.ok(!h.includes('pax-avion'));
 });
+
+test('personalidad del pasajero debajo del nombre al tocar un asiento', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 1, letras: 'ABCDEF', asientos: { '1A': -12, '1B': 8 }, nombres: { '1A': 'Laura Ríos', '1B': 'Carlos Díaz' },
+    perfiles: { '1A': 'nervioso', '1B': 'medico' }, todos: [] };
+  const h = js('paxHtmlAsientos(__p, "1A")');
+  assert.ok(h.includes('<div class="pax-asiento-cab"><b>Laura Ríos</b> · 1A</div><div class="pax-asiento-perfil">Nervioso</div>'));
+  assert.ok(js('paxHtmlAsientos(__p, "1B")').includes('<div class="pax-asiento-perfil">Médico a bordo</div>'));
+});
+
+test('evento raro en cabina: desvío recomendado y médico a bordo', () => {
+  app.ctx.__p = { humor: 62, estado: 'Tranquilos', puntaje: 95, nota: 'S', modo: 'auto', modo_efectivo: 'estandar', resena: null, todos: [],
+    evento_raro: { clave: 'desmayo', titulo: 'Emergencia médica en cabina', mensaje: 'Ana se desmayó en 1A <urgente>',
+      requiere_desvio: true, medico_a_bordo: true } };
+  const h = js('paxHtml(__p)');
+  assert.ok(h.includes('pax-evento-raro desvio') && h.includes('Desvío recomendado') && h.includes('Médico a bordo asistiendo') && !h.includes('<urgente>'));
+  assert.equal(js('paxHtmlEventoRaro(null)'), '');
+});
+
+test('edad y género visibles al tocar un asiento, con fallback seguro si faltan', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 1, letras: 'ABCDEF', asientos: { '1A': -12, '1B': 8, '1C': 0 },
+    nombres: { '1A': 'Laura Ríos', '1B': 'Carlos Díaz', '1C': 'Sofía Paz' },
+    perfiles: { '1A': 'nervioso', '1B': 'medico', '1C': 'turista' },
+    edades: { '1A': 25, '1B': 41 }, generos: { '1A': 'F', '1B': 'M' }, todos: [] };
+  const hA = js('paxHtmlAsientos(__p, "1A")');
+  assert.ok(hA.includes('<div class="pax-asiento-perfil">Nervioso</div><div class="pax-asiento-demo">25 años · Mujer</div>'));
+  const hB = js('paxHtmlAsientos(__p, "1B")');
+  assert.ok(hB.includes('<div class="pax-asiento-demo">41 años · Hombre</div>'));
+  const hC = js('paxHtmlAsientos(__p, "1C")');
+  assert.ok(hC.includes('<div class="pax-asiento-perfil">Turista</div>') && !hC.includes('pax-asiento-demo') && !hC.includes('undefined'));
+});
+
+test('zoom en mapa de cabina: controles, códigos de asiento >= 1.35x y tarjeta intacta', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 2, letras: 'ABCDEF', asientos: { '1A': -12, '2C': 8 },
+    nombres: { '1A': 'Laura Ríos', '2C': 'Carlos Díaz' },
+    perfiles: { '1A': 'nervioso', '2C': 'medico' },
+    edades: { '1A': 25, '2C': 41 }, generos: { '1A': 'F', '2C': 'M' }, todos: [] };
+  const h100 = js('paxHtmlAsientos(__p, "1A", 1)');
+  assert.ok(h100.includes('data-pax-zoom="-"') && h100.includes('data-pax-zoom="+"') && h100.includes('data-pax-zoom="reset"') && h100.includes('>100%<'));
+  assert.ok(!h100.includes('pax-asiento-cod'));
+  const h135 = js('paxHtmlAsientos(__p, "1A", 1.35)');
+  assert.ok(h135.includes('>135%<') && h135.includes('style="width:135%"') && h135.includes('class="pax-visor zoomed"'));
+  assert.ok(h135.includes('<text class="pax-asiento-cod"') && h135.includes('>1A</text>') && h135.includes('>2C</text>'));
+  // Mantiene selección y tarjeta con nombre, personalidad, edad y género
+  assert.ok(h135.includes('data-asiento="1A"') && h135.includes('<b>Laura Ríos</b> · 1A')
+    && h135.includes('<div class="pax-asiento-perfil">Nervioso</div><div class="pax-asiento-demo">25 años · Mujer</div>'));
+});
+
+test('pinch-to-zoom con dos dedos y conservación de scroll al redibujar', () => {
+  assert.equal(js('paxDistToques({clientX: 0, clientY: 0}, {clientX: 30, clientY: 40})'), 50);
+  assert.equal(js('paxZoomPorPinch(1, 100, 150)'), 1.5);
+  assert.equal(js('paxZoomPorPinch(1, 100, 400)'), 2.6);   // acotado a PAX_ZOOM_MAX
+  assert.equal(js('paxZoomPorPinch(1.5, 100, 50)'), 1);    // acotado a PAX_ZOOM_MIN
+  assert.equal(js('paxZoomPorPinch(1.4, 0, 100)'), 1.4);   // fallback seguro
+
+  // Al redibujar con paxPintar(): si hay dedo activo pospone; al forzar conserva scrollLeft/Top
+  js(`
+    globalThis.__visor = { scrollLeft: 180, scrollTop: 24, style: {} };
+    globalThis.__body = {
+      innerHTML: '',
+      querySelector: sel => sel === '.pax-visor' ? globalThis.__visor : null
+    };
+    const origGet = document.getElementById;
+    document.getElementById = id => id === 'pax-body' ? globalThis.__body : origGet.call(document, id);
+    aeroAbierto = () => true;
+    dspPestana = 'pasajeros';
+    paxDatos = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar',
+      resena: null, filas: 2, letras: 'ABCDEF', asientos: { '1A': 0 }, todos: [] };
+    paxZoom = 1.5;
+    paxTocando = true;
+    paxPintar();
+    globalThis.__pospuesto = paxPintarPendiente && globalThis.__body.innerHTML === '';
+    paxTocando = false;
+    paxPintar(true);
+    globalThis.__scrollFinal = globalThis.__visor.scrollLeft;
+    document.getElementById = origGet;
+    paxZoom = 1;
+    paxScroll = { left: 0, top: 0 };
+  `);
+  assert.equal(js('__pospuesto'), true);
+  assert.equal(js('__scrollFinal'), 180);
+});
+
+test('desembarque simple en puerta: barra de progreso y asientos atenuados', () => {
+  app.ctx.__p = { humor: 80, estado: 'Contentos', puntaje: 100, nota: 'S', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 1, letras: 'ABCDEF', asientos: { '1A': 0, '1B': 5 },
+    desembarque: { activo: true, completado: false, inicial: 2, bajados: 1, restantes: 1, progreso: 50, asientos_fuera: ['1A'] },
+    todos: [] };
+  const h = js('paxHtml(__p)');
+  assert.ok(h.includes('Desembarcando · 1 / 2 pasajeros') && h.includes('width:50%'));
+  assert.ok(h.includes('class="pax-ocupado bajo" data-asiento="1A"'));
+  assert.ok(js('paxHtmlDesembarque({ completado: true, inicial: 2, progreso: 100 })').includes('Desembarque completo · 2 pasajeros'));
+  assert.equal(js('paxHtmlDesembarque(null)'), '');
+});
+
+test('tarjeta del asiento con memoria en vuelo, desembarque y fila actual con zoom >= 1.35x', () => {
+  app.ctx.__p = { humor: 75, estado: 'Contentos', puntaje: 98, nota: 'S', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 2, letras: 'ABCDEF', asientos: { '1A': -10, '2B': 6 },
+    nombres: { '1A': 'Laura Ríos', '2B': 'Carlos Díaz' },
+    perfiles: { '1A': 'nervioso', '2B': 'frecuente' },
+    edades: { '1A': 29, '2B': 44 }, generos: { '1A': 'F', '2B': 'M' },
+    memoria: { '1A': { malas: 2, buenas: 0 } },
+    desembarque: { activo: true, completado: false, inicial: 2, bajados: 1, restantes: 1, progreso: 50, fila_actual: 2, asientos_fuera: ['1A'] },
+    todos: [] };
+  const h = js('paxHtmlAsientos(__p, "1A", 1.35)');
+  assert.ok(h.includes('class="pax-ocupado sel bajo" data-asiento="1A"'));
+  assert.ok(h.includes('<text class="pax-asiento-cod"') && h.includes('>1A</text>'));
+  assert.ok(h.includes('<b>Laura Ríos</b> · 1A') && h.includes('Nervioso') && h.includes('29 años · Mujer'));
+  assert.ok(h.includes('pax-asiento-mem') && h.includes('2 quejas previas') && h.includes('Ya desembarcó'));
+  assert.ok(js('paxHtmlDesembarque(__p.desembarque)').includes('50% · Fila 2'));
+});
+
+test('Fase 4/5: paxHtmlEmergencia muestra estado de impacto y consecuencias humanas', () => {
+  app.ctx.__pEmerg = {
+    estado_emergencia: 'EVACUACION_IMPACTO',
+    consecuencias: { causa: 'accidente_impacto', severidad: 0.85, ocupacion: 100, ilesos: 40, heridos_leves: 30, heridos_graves: 20, fallecidos: 10 },
+  };
+  const h = js('paxHtmlEmergencia(__pEmerg)');
+  assert.ok(h.includes('pax-emergencia crit'));
+  assert.ok(h.includes('Impacto / Evacuación'));
+  assert.ok(h.includes('Ilesos: <b>40</b>') && h.includes('Heridos leves: <b>30</b>'));
+  assert.ok(h.includes('Heridos graves: <b>20</b>') && h.includes('Fallecidos: <b>10</b>'));
+  assert.equal(js('paxHtmlEmergencia({ estado_emergencia: "NORMAL", consecuencias: null })'), '');
+});
+
+test('Fase 1: paxHtmlServicio renderiza estados disponibles, progreso, suspendido y vuelo corto', () => {
+  const disp = js('paxHtmlServicio({ estado: "NO_INICIADO", disponible: true, motivo: "Listo para iniciar servicio" })');
+  assert.ok(disp.includes('data-pax-servicio="1"') && disp.includes('Iniciar servicio'));
+  const corto = js('paxHtmlServicio({ estado: "NO_INICIADO", disponible: false, motivo: "No disponible en vuelo corto (< 40 min)" })');
+  assert.ok(!corto.includes('data-pax-servicio') && corto.includes('vuelo corto'));
+  const prog = js('paxHtmlServicio({ estado: "OFRECIENDO_BEBIDA_SNACK", disponible: false, progreso: 45, motivo: "Sirviendo…" })');
+  assert.ok(prog.includes('45%') && prog.includes('width:45%'));
+  const susp = js('paxHtmlServicio({ estado: "SUSPENDIDO_TURBULENCIA", disponible: true, motivo: "Listo para reanudar servicio" })');
+  assert.ok(susp.includes('pax-servicio susp') && susp.includes('Reanudar servicio'));
+});
+
+test('Fase 5: badge discreto VIP · Recurrente en mapa y tarjeta de asiento', () => {
+  app.ctx.__pVip = {
+    humor: 80, estado: 'Contentos', puntaje: 96, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 2, letras: 'ABCDEF', asientos: { '1A': 8 },
+    nombres: { '1A': 'Sofía Herrera' }, perfiles: { '1A': 'frecuente' }, edades: { '1A': 38 }, generos: { '1A': 'F' },
+    recurrentes: { '1A': { nombre: 'Sofía Herrera', recurrente: true, ultimo_destino: 'SKCG' } },
+    todos: [],
+  };
+  const h = js('paxHtmlAsientos(__pVip, "1A", 1)');
+  assert.ok(h.includes('pax-ocupado sel vip'));
+  assert.ok(h.includes('pax-vip-badge') && h.includes('VIP · Recurrente'));
+  assert.ok(h.includes('Vuelo previo a SKCG'));
+});
+
+test('Fase 7: paxHtmlEmergencia renderiza botones táctiles de alternos cercanos y estado de desvío', () => {
+  app.ctx.__pAlt = {
+    estado_emergencia: 'EMERGENCIA_ACTIVA',
+    desvio: { desvio: true, destino_original: 'SKCL', destino_alterno: 'SKPE', nombre_alterno: 'Pereira' },
+    alternos: [
+      { icao: 'SKPE', nombre: 'Pereira', distancia_nm: 42.5, rumbo_deg: 195, eta_min: 11 },
+      { icao: 'SKBO', nombre: 'Bogotá', distancia_nm: 88.0, rumbo_deg: 120, eta_min: 19 },
+    ],
+  };
+  const h = js('paxHtmlEmergencia(__pAlt)');
+  assert.ok(h.includes('data-pax-desviar="SKPE"') && h.includes('42.5 NM') && h.includes('195°') && h.includes('~11 min'));
+  assert.ok(h.includes('Desviando a <b>SKPE</b>'));
+});

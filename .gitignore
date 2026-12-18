@@ -45,3 +45,4 @@ data/luces_nasa/
 # Modo aerolínea: perfiles de piloto y sus fotos (personales: el repo es público)
 data/perfiles.json
 data/avatares/
+data/api_keys.env

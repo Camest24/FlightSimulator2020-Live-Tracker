@@ -191,10 +191,20 @@
   #aero-btn{ position:absolute; top:26px; right:16px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
     color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
   #aero-btn.on{ color:var(--amber); }
+  #aero-mic-btn{ position:absolute; top:26px; right:76px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
+    color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+  #aero-mic-btn.on{ color:#f87171; box-shadow:0 0 0 2px rgba(248,113,113,0.75); }
   #aero-aviso{ position:absolute; top:86px; right:16px; z-index:1700; max-width:min(60vw,380px); padding:10px 14px;
     border-radius:14px; font-size:13.5px; line-height:1.35; color:var(--text); cursor:pointer; }
   #aero-aviso.hidden{ display:none; }
   #aero-aviso small{ display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; opacity:.65; margin-bottom:2px; }
+  #aero-reacciones{ position:absolute; top:146px; right:16px; z-index:1650; width:min(60vw,360px);
+    display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
+  #aero-reacciones.hidden{ display:none; }
+  .aero-reac-item{ position:relative; padding:10px 14px; border-radius:14px; font-size:13px; line-height:1.35;
+    color:var(--text); border-left:3px solid #4ade80; }
+  .aero-reac-item.mal{ border-left-color:#f87171; }
+  .aero-reac-item small{ display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; opacity:.7; margin-bottom:2px; }
   #aero-modal{ position:absolute; inset:0; z-index:2100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); }
   #aero-modal.hidden{ display:none; }
   /* Panel del modo aerolínea: ver "PANEL DEL MODO AEROLÍNEA" al final del archivo */
@@ -928,18 +938,30 @@
 
 /* Mapa de asientos de la pestaña Pasajeros (paxHtmlAsientos en pasajeros.js) */
 .pax-mapa{ margin-top:12px; }
+.pax-zoom-bar{ display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.pax-zoom-bar .dsp-chip{ min-width:30px; min-height:28px; padding:3px 9px; font-size:12px; }
+.pax-zoom-pct{ font:600 12px var(--mono); color:var(--text-dim); min-width:40px; text-align:center; }
+.pax-visor{ overflow-x:auto; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; border-radius:10px; }
+.pax-visor.zoomed{ max-height:240px; }
 .pax-avion{ width:100%; height:auto; display:block; }
+.pax-asiento-cod{ fill:#0b0e14; font-size:4.2px; font-weight:700; text-anchor:middle; pointer-events:none; user-select:none; }
+.pax-asiento-cod.pax-cod-libre{ fill:rgba(255,255,255,0.45); }
 .pax-fuselaje{ fill:rgba(255,255,255,0.07); stroke:rgba(255,255,255,0.25); stroke-width:1.5; }
 .pax-cabina{ fill:rgba(56,189,248,0.18); }
 .pax-fila-n{ fill:var(--text-dim); font-size:8px; font-family:inherit; }
 .pax-libre{ fill:rgba(255,255,255,0.08); }
 .pax-ocupado{ cursor:pointer; stroke:rgba(0,0,0,0.35); stroke-width:0.8; }
 .pax-ocupado.dijo{ stroke:#fff; stroke-width:1; }
+.pax-ocupado.bajo{ opacity:0.32; }
+.pax-ocupado.bajo.sel{ opacity:0.92; }
 .pax-ocupado.sel{ stroke:#fff; stroke-width:2.4; }
 .pax-ocupado.habla{ animation:pax-habla 1.2s ease-in-out infinite; }
 @keyframes pax-habla{ 50%{ opacity:0.35; } }
 .pax-asiento-info{ font-size:13px; color:var(--text-dim); margin-top:6px; min-height:18px; }
 .pax-asiento-info b{ color:var(--text); }
+.pax-asiento-perfil{ font-size:12px; color:var(--amber); margin:2px 0 3px; }
+.pax-asiento-demo{ font-size:12px; color:var(--text-dim); margin:0 0 3px; }
+.pax-asiento-mem{ font-size:11.5px; color:#7dd3fc; margin:0 0 3px; }
 .pax-quien{ display:inline-block; font-size:11px; font-weight:700; background:rgba(255,255,255,0.12); border-radius:6px; padding:1px 6px; margin-right:8px; font-style:normal; }
 .pax-com[data-asiento]{ cursor:pointer; }
 
@@ -953,6 +975,24 @@
 .pax-dilema{ border:1px solid rgba(251,191,36,0.55); background:rgba(251,191,36,0.1); border-radius:14px; padding:12px 14px; margin-bottom:12px; }
 .pax-dilema small{ color:var(--amber); font-weight:700; font-size:12px; }
 .pax-dilema p{ margin:6px 0 10px; font-size:14.5px; line-height:1.4; }
+/* Eventos raros de cabina (pestaña Pasajeros) */
+.pax-evento-raro{ border:1px solid rgba(239,68,68,0.55); background:rgba(239,68,68,0.1); border-radius:14px; padding:12px 14px; margin-bottom:12px; }
+.pax-evento-raro small{ color:#f87171; font-weight:700; font-size:12px; }
+.pax-evento-raro p{ margin:6px 0 0; font-size:14px; line-height:1.4; }
+.pax-ev-med{ display:inline-block; margin-top:6px; font-size:12px; color:#4ade80; font-weight:600; }
+.pax-desembarque{ border:1px solid var(--row-border); background:rgba(56,189,248,0.08); border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:13px; color:var(--text); }
+.pax-desembarque-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.pax-desembarque small{ color:var(--text-dim); font:600 12px var(--mono); }
+.pax-desembarque.listo{ background:rgba(74,222,128,0.1); border-color:rgba(74,222,128,0.4); }
+.pax-desembarque i{ display:block; height:6px; border-radius:3px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:6px; }
+.pax-desembarque em{ display:block; height:100%; border-radius:3px; background:#38bdf8; }
+.pax-desembarque.listo em{ background:#4ade80; }
+/* Micrófono del capitán (pestaña Anuncios) */
+.cab-voz-modo{ margin-bottom:10px; }
+.cab-voz-ctrl{ display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+.cab-voz-manual{ display:flex; gap:8px; align-items:center; }
+.cab-voz-manual input{ flex:1; min-width:0; background:rgba(255,255,255,0.06); border:1px solid var(--row-border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:13.5px; }
+.cab-voz-estado{ font-size:12.5px; color:var(--text-dim); margin-top:4px; }
 .pax-dil-btns{ display:flex; flex-direction:column; gap:8px; }
 .pax-dil-btns .dsp-btn{ background:rgba(255,255,255,0.1); color:inherit; text-align:left; height:auto; min-height:44px; padding:8px 14px; }
 #aero-btn.dilema{ box-shadow:0 0 0 3px rgba(251,191,36,0.8); }
@@ -1083,3 +1123,24 @@
 .dsp-logo-sel{ font-style:normal; margin-left:6px; }
 .dsp-logo-sel .aero-logo{ height:16px; }
 .pf-sub .aero-logo{ height:18px; }
+.pax-emergencia{ margin:0 0 10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(251,191,36,.45); background:rgba(251,191,36,.12); }
+.pax-emergencia.alerta{ border-color:rgba(249,115,22,.6); background:rgba(249,115,22,.16); }
+.pax-emergencia.crit{ border-color:rgba(239,68,68,.75); background:rgba(239,68,68,.22); }
+.pax-emergencia small{ display:block; font-weight:700; letter-spacing:.02em; margin-bottom:6px; color:#fef08a; }
+.pax-emergencia.crit small{ color:#fecaca; }
+.pax-cons{ display:flex; flex-wrap:wrap; gap:8px 14px; font-size:12px; color:rgba(255,255,255,.92); }
+.aero-reac-item.hablando{ box-shadow:0 0 0 1.5px rgba(56,189,248,.85), 0 8px 24px rgba(0,0,0,.35); }
+.pax-servicio{ margin:0 0 10px; padding:9px 12px; border-radius:10px; border:1px solid rgba(56,189,248,.35); background:rgba(56,189,248,.09); }
+.pax-servicio.susp{ border-color:rgba(251,191,36,.5); background:rgba(251,191,36,.12); }
+.pax-servicio.listo{ border-color:rgba(74,222,128,.45); background:rgba(74,222,128,.1); }
+.pax-servicio-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:600; }
+.pax-servicio-head small{ font-weight:400; opacity:.82; }
+.pax-servicio i{ display:block; height:5px; margin-top:7px; border-radius:4px; background:rgba(255,255,255,.14); overflow:hidden; }
+.pax-servicio i em{ display:block; height:100%; background:#38bdf8; transition:width .35s ease; }
+.pax-vip-badge{ display:inline-block; margin-left:6px; padding:1px 6px; border-radius:999px; font-size:10px; font-weight:700; background:rgba(251,191,36,.22); color:#fde68a; border:1px solid rgba(251,191,36,.5); vertical-align:middle; }
+.pax-ocupado.vip{ stroke:#fbbf24; stroke-width:1.4; }
+.pax-desvio-activo{ font-size:12px; margin:4px 0 6px; color:#fde68a; }
+.pax-alternos{ margin:6px 0; }
+.pax-alt-tit{ display:block; font-size:11px; opacity:.85; margin-bottom:5px; }
+.pax-alt-btns{ display:flex; flex-wrap:wrap; gap:6px; }
+.pax-alt-btn{ font-size:11.5px; padding:6px 9px; text-align:left; }

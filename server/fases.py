@@ -121,10 +121,11 @@ class DetectorFases:
         self.max_alt = m["alt"]
         self.subio_10k = m["alt"] >= ALT_10K and not m["en_tierra"]
         self.bajo_10k = False
-        if m["en_tierra"] and m["gs"] < GS_CARRERA and self.en_pista and self.en_pista(m["lat"], m["lon"]):
-            # Vuelo empezado en la pista (casi todos los del usuario: a los 10 s ya
-            # despegan). Rodaje sin anunciar; cabina.py dice el "tomar asientos" al toque.
-            self._a("rodaje_salida", t, eventos, silencioso=True, en_pista=True)
+        if m["en_tierra"] and self.en_pista and self.en_pista(m["lat"], m["lon"]):
+            # Vuelo empezado en la pista (detenido o ya rodando/acelerando): no hay embarque
+            # ni seguridad; si ya va en carrera (>= GS_CARRERA), entra directo en despegue.
+            fase_pista = "despegue" if m["gs"] >= GS_CARRERA else "rodaje_salida"
+            self._a(fase_pista, t, eventos, silencioso=True, en_pista=True)
             return
         if m["en_tierra"]:
             fase = "puerta" if m["gs"] < GS_QUIETO else "rodaje_salida"
