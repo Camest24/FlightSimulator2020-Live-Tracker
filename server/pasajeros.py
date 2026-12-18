@@ -444,6 +444,7 @@ SYSTEM_PROMPT_CABINA = (
 ESPONTANEO_ESCALA = 1.0
 COOLDOWN_ESPONTANEO_CRUCERO = 65.0   # s reales entre comentarios espontáneos en crucero
 COOLDOWN_ESPONTANEO_ACTIVO = 28.0    # s reales en fases activas (ascenso, descenso, aprox)
+COOLDOWN_HITO_RUTA_S = 110.0         # s reales mínimos entre hitos de distancia/ETA en crucero largo
 ESPONTANEO_MEMORIA_MAX = 10          # últimos 10 disparadores para anti-repetición
 
 SYSTEM_PROMPT_ESPONTANEO = (
@@ -1428,6 +1429,9 @@ class Pasajeros:
         self.clima_actual = None
         self._clima_fases_comentadas = set()
         self.modo_nocturno_silencio = False
+        self.modo_relax_crucero = False
+        self._hitos_ruta_emitidos = set()
+        self._hito_ult_t = None
         self.desvio = None
         self.recurrentes = {}        # asiento -> {nombre, recurrente, ultimo_vuelo, ultimo_destino, ultima_satisfaccion, hubo_incidente}
         self.memoria_asientos = {}   # asiento -> {malas, buenas, ultimo_tono, ultima_clave}
@@ -1507,6 +1511,9 @@ class Pasajeros:
         self.clima_actual = None
         self._clima_fases_comentadas = set()
         self.modo_nocturno_silencio = False
+        self.modo_relax_crucero = False
+        self._hitos_ruta_emitidos = set()
+        self._hito_ult_t = None
         self.desvio = None
         self.recurrentes = {}
         self.desembarque = None
@@ -2516,6 +2523,8 @@ class Pasajeros:
                 "tono_humor": self.tono_humor,
                 "region_modismo": (resolver_region_modismo(ctx) or {}).get("clave"),
                 "modo_nocturno_silencio": self.modo_nocturno_silencio,
+                "modo_relax_crucero": self.modo_relax_crucero,
+                "hitos_ruta": sorted(self._hitos_ruta_emitidos),
                 "ultimo_anuncio_piloto": ult_an["texto"] if ult_an else None,
                 "hace_cuanto_hablo_piloto_min": hace_min,
                 "ultimos_eventos": list(self._esp_eventos_recientes[-ESPONTANEO_MEMORIA_MAX:]),
@@ -2619,10 +2628,77 @@ class Pasajeros:
             del self._esp_eventos_recientes[:-ESPONTANEO_MEMORIA_MAX]
         return nuevos
 
+    def _evaluar_hito_crucero(self, muestra, t, fase, ctx):
+        """Emite hitos de progreso (25%/50%/75%) o bloques de 100 NM en crucero largo con dedupe y
+        cooldown real (evita spam en vuelos de 4 h / 8 h o a 4x y respeta silencio nocturno)."""
+        if (self.sin_pasajeros or not self.asientos or fase != "crucero"
+                or bool((muestra or {}).get("on_ground")) or self.estado_emergencia != "NORMAL"
+                or ESPONTANEO_ESCALA <= 0):
+            return None
+        cd = COOLDOWN_HITO_RUTA_S * (2.0 if self.modo_nocturno_silencio else 1.0)
+        if self._hito_ult_t is not None and (t - self._hito_ult_t) < cd:
+            return None
+        c = ctx or {}
+        prog = _num(c.get("progreso_pct"))
+        nm_rec = _num(c.get("nm_recorridas"))
+        if nm_rec is None:
+            nm_rec = _num((muestra or {}).get("nm_recorridas"))
+        nm_tot = _num(c.get("nm"))
+        if prog is None and nm_rec is not None and nm_tot and nm_tot > 0:
+            prog = max(0.0, min(100.0, 100.0 * nm_rec / nm_tot))
+
+        clave_hito = None
+        etiqueta = None
+        if prog is not None:
+            for hito_pct in (25, 50, 75):
+                k = f"pct_{hito_pct}"
+                if prog >= hito_pct and k not in self._hitos_ruta_emitidos:
+                    clave_hito = k
+                    etiqueta = f"{hito_pct}%"
+                    break
+        if clave_hito is None and nm_rec is not None and nm_rec >= 100.0:
+            bloque = int(nm_rec // 100) * 100
+            k = f"nm_{bloque}"
+            if k not in self._hitos_ruta_emitidos:
+                clave_hito = k
+                etiqueta = f"{bloque} NM"
+        if not clave_hito:
+            return None
+
+        dest = str(c.get("destino") or "").strip()
+        eta = str(c.get("eta") or c.get("llegada") or "").strip()
+        dest_txt = f" hacia {dest}" if dest else ""
+        eta_txt = f" Llegamos cerca de las {eta}." if eta else ""
+        if self.modo_nocturno_silencio:
+            frases = (
+                f"Ya pasamos el {etiqueta} de ruta{dest_txt}. Todo tranquilo en cabina, a seguir descansando.",
+                f"Llevamos {etiqueta} de vuelo{dest_txt}. Qué calma tan buena para dormir un rato.",
+            )
+        else:
+            frases = (
+                f"Ya llevamos {etiqueta} del trayecto{dest_txt}.{eta_txt} Se siente muy parejo el crucero.",
+                f"Pasamos la marca de {etiqueta}{dest_txt}.{eta_txt} Buen momento para estirar un poco.",
+                f"Vamos avanzando bien, ya completamos {etiqueta}{dest_txt}. Ojalá siga así de suave.",
+            )
+        todos = sorted(self.asientos)
+        if self.modo_nocturno_silencio:
+            compat = [a for a in todos if self.perfiles.get(a) == "durmiente"] or todos
+        else:
+            compat = [a for a in todos if self.perfiles.get(a) in ("frecuente", "turista", "fanatico", "ejecutivo")] or todos
+        asiento = self._rng.choice(compat)
+        txt = self._elegir_frase_unica(frases) or frases[0]
+        txt, _ = validar_coherencia_climatica(txt, self.clima_actual)
+        txt = _formatear_ritmo_tts(txt)
+        self._hitos_ruta_emitidos.add(clave_hito)
+        self._hito_ult_t = t
+        return self.decir(txt, "bien", asiento, clave="hito_" + clave_hito)
+
     def _evaluar_espontaneo(self, muestra, t, fase, ctx, dt):
         if self.sin_pasajeros or not self.asientos or dt <= 0 or ESPONTANEO_ESCALA <= 0:
             return []
         cooldown = COOLDOWN_ESPONTANEO_CRUCERO if fase == "crucero" else COOLDOWN_ESPONTANEO_ACTIVO
+        if self.modo_relax_crucero and fase == "crucero":
+            cooldown *= 1.65
         if self.modo_nocturno_silencio:
             cooldown *= 2.0
         if self._esp_ult_t is not None and (t - self._esp_ult_t) < cooldown:
@@ -2842,6 +2918,15 @@ class Pasajeros:
             and ("turbulencia" not in (vivos or ()))
             and es_horario_nocturno(_num(muestra.get("local_time")))
         )
+        nm_tot = _num((ctx or {}).get("nm")) or 0.0
+        dur_est = self._estimar_duracion_vuelo_min(muestra, ctx) or 0.0
+        self.modo_relax_crucero = bool(
+            fase == "crucero"
+            and not en_tierra
+            and self.estado_emergencia == "NORMAL"
+            and ("turbulencia" not in (vivos or ()))
+            and (rate >= 2.0 or dur_est >= 120.0 or nm_tot >= 500.0 or self.t_sim >= 1800.0)
+        )
         serv = self._paso_servicio(fase, dt, t, muestra, ctx, vivos)
         if serv:
             nuevos.extend(serv)
@@ -2850,6 +2935,9 @@ class Pasajeros:
             cc = self._emitir_comentario_clima(self.clima_actual["etiqueta"], fase)
             if cc:
                 nuevos.append(cc)
+        hito = self._evaluar_hito_crucero(muestra, t, fase, ctx)
+        if hito:
+            nuevos.append(hito)
         esp = self._evaluar_espontaneo(muestra, t, fase, ctx, dt)
         if esp:
             nuevos.extend(esp)
@@ -3026,6 +3114,8 @@ class Pasajeros:
                 "servicio": dict(self.servicio),
                 "clima": self.clima_actual,
                 "modo_nocturno_silencio": self.modo_nocturno_silencio,
+                "modo_relax_crucero": self.modo_relax_crucero,
+                "hitos_ruta": sorted(self._hitos_ruta_emitidos),
                 "desvio": self.desvio,
                 "recurrentes": self.recurrentes,
                 "hechos_confirmados": list(self.hechos_confirmados),

@@ -289,11 +289,19 @@ function cabPedir() {
   if (cabUltimoId != null) qs.push('desde=' + cabUltimoId);
   if (typeof paxUltimoCom !== 'undefined' && paxUltimoCom != null) qs.push('desde_com=' + paxUltimoCom);
   const url = '/api/cabina' + (qs.length ? '?' + qs.join('&') : '');
-  fetch(url).then(r => r.json()).then(d => {
+  fetch(url).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
+    return r.json();
+  }).then(d => {
+    if (!d) return;
     if (seq < cabPedirAplicado) return;   // respuesta vieja fuera de orden: descartar
     cabPedirAplicado = seq;
     if (d.fase) cabCambiarFase(d.fase);
-    if (d.pasajeros && typeof paxProcesarDatos === 'function') paxProcesarDatos(d.pasajeros);
+    if (d.pasajeros) {
+      cabModoNocturno = !!d.pasajeros.modo_nocturno_silencio;
+      cabModoRelax = !!d.pasajeros.modo_relax_crucero;
+      if (typeof paxProcesarDatos === 'function') paxProcesarDatos(d.pasajeros);
+    }
     if (cabUltimoId == null) { cabUltimoId = d.ultimo_id; return; }   // los viejos no
     if (d.ultimo_id < cabUltimoId) cabUltimoId = 0;                    // reinició el server
     if (d.anuncios && d.anuncios.length) {
@@ -415,6 +423,7 @@ let cabReacGen = 0;                 // token de generación: invalida timers al 
 let cabPaxHablando = false;         // true mientras suena TTS de un pasajero (exclusión con VAD)
 let cabMute = false;                // panic mute instantáneo
 let cabModoNocturno = false;        // true en crucero nocturno estable (reduce volumen TTS)
+let cabModoRelax = false;           // true en crucero largo / 4x (espacia ruido)
 const CAB_NOCTURNO_VOL_FACTOR = 0.65;
 let cabIntensidad = (() => {
   try {

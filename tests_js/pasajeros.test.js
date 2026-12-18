@@ -349,3 +349,9 @@ test('Fase 5: badge de alerta con código/causa/acción y cambio de perfil sin m
   assert.equal(js('paxDatos.perfil_vuelo'), 'casual_hermano');
   js(`globalThis.fetch = globalThis.__origFetchF5;`);
 });
+
+test('Fase 6 E2E: paxHtml muestra badge Crucero relax + Silencio nocturno junto a desvío sin perder destino_original', () => {
+  const h = js('paxHtml({ humor: 82, estado: "Contentos", puntaje: 98, nota: "A+", modo: "auto", modo_efectivo: "estandar", modo_relax_crucero: true, modo_nocturno_silencio: true, desvio: { desvio: true, destino_original: "SKBO", destino_alterno: "SKRG", nombre_alterno: "Rionegro" }, estado_emergencia: "EMERGENCIA_ACTIVA", todos: [] })');
+  assert.ok(h.includes('Crucero relax') && h.includes('Silencio nocturno'));
+  assert.ok(h.includes('Desviando a <b>SKRG</b>') && h.includes('antes SKBO'));
+});

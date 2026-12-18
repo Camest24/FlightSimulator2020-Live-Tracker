@@ -392,6 +392,9 @@ function paxHtml(p) {
   if (p.tramo_encadenado > 0) {
     h += '<div class="pax-tramo-encadenado">🔁 Tramo encadenado #' + p.tramo_encadenado + ' · Mismo manifiesto a bordo</div>';
   }
+  if (p.modo_relax_crucero) {
+    h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
+  }
   // Arriba, lado a lado: cómo van (o la carga) y el puntaje del vuelo
   h += '<div class="aero-2col">';
   if (p.sin_pasajeros) {

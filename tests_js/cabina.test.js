@@ -686,3 +686,41 @@ test('Fase 2: selector de tono en UI, envío en cabEnviarVoz y no-mutación ante
   // Restaurar estado limpio
   js(`globalThis.fetch = globalThis.__origFetchF2; cabTonoHumor = 'broma_cabina';`);
 });
+
+test('Fase 6 E2E: crucero relax sincroniza cabModoRelax, no desborda colaReacciones y no muta en error HTTP', async () => {
+  js(`{
+    cabLimpiarReacciones();
+    cabModoRelax = false;
+    cabFaseActual = 'crucero';
+    globalThis.__origFetchF6 = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({
+        fase: 'crucero', ultimo_id: 50, anuncios: [],
+        pasajeros: { modo_relax_crucero: true, modo_nocturno_silencio: true, humor: 80, comentarios: [] },
+      }),
+    });
+    cabPedir();
+  }`);
+  await new Promise(r => setImmediate(r));
+  assert.equal(js('cabModoRelax'), true);
+  assert.equal(js('cabModoNocturno'), true);
+
+  // Ráfaga de 10 hitos/reacciones en modo relax -> nunca desborda CAB_REAC_MAX (4)
+  js(`{
+    for (let i = 0; i < 10; i++) {
+      cabEncolarReaccion({ turno_id: 'hito_' + i, titulo: 'Hito ' + i, texto: 'Avance ' + i + '.', tono: 'bien', prioridad: 1 });
+    }
+  }`);
+  assert.ok(js('cabReacVisibles.length') <= js('CAB_REAC_MAX'));
+
+  // Error HTTP 503 en cabPedir NO muta cabModoRelax ni cabFaseActual
+  js(`{
+    globalThis.fetch = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ ok: false }) });
+    cabPedir();
+  }`);
+  await new Promise(r => setImmediate(r));
+  assert.equal(js('cabModoRelax'), true);
+  assert.equal(js('cabFaseActual'), 'crucero');
+  js(`globalThis.fetch = globalThis.__origFetchF6; cabLimpiarReacciones(); cabModoRelax = false; cabModoNocturno = false;`);
+});

@@ -1665,3 +1665,58 @@ def test_fase5_alertas_motivo_cooldown_y_perfiles_separados(monkeypatch):
     r_bad = cliente.post("/api/cabina/perfil_vuelo", json={"perfil": "loco"})
     assert r_bad.status_code == 400
     cabina.poner_perfil_vuelo("carrera")
+
+
+def test_fase6_e2e_crucero_largo_4x_hitos_relax_y_regresion(monkeypatch):
+    monkeypatch.setattr(pasajeros, "ESPONTANEO_ESCALA", 1.0)
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "B789"
+    p.asientos = {"1A": 6, "5C": 2, "12F": 10}
+    p.nombres = {"1A": "Diana Mora", "5C": "Mateo Silva", "12F": "Carlos Ríos"}
+    p.perfiles = {"1A": "frecuente", "5C": "ejecutivo", "12F": "durmiente"}
+
+    # Hecho confirmado previo que debe sobrevivir todo el crucero largo
+    p.decir("Soy pasajera Diamond en este vuelo largo.", "bien", "1A", clave="voz_saludo")
+    assert any(h["valor"] == "Diamond" for h in p.hechos_confirmados)
+
+    ctx_largo = {
+        "tipo": "B789", "origen": "Bogotá", "destino": "Madrid",
+        "pais_destino": "ES", "nm": 4320.0, "llegada": "06:15", "progreso_pct": 26,
+    }
+    # Tick 1 en crucero a 4x -> activa modo_relax_crucero y emite hito pct_25
+    m_base = {"lat": 12.0, "lon": -68.0, "alt": 38000, "agl": 38000, "gs": 480, "vs": 0,
+              "on_ground": False, "sim_rate": 4.0, "local_time": 15 * 3600}
+    n0 = p.paso(m_base, 100.0, "crucero", [], [], ctx_largo)
+    n1 = p.paso(m_base, 102.0, "crucero", [], [], ctx_largo)
+    assert p.modo_relax_crucero is True
+    assert "pct_25" in p._hitos_ruta_emitidos
+    assert any(c.get("clave") == "hito_pct_25" and "Madrid" in c["texto"] for c in n0)
+    assert not any(c.get("clave") == "hito_pct_25" for c in n1)
+
+    # Dedupe + cooldown real: aunque avance rápido a 50% en los siguientes 20 s reales, NO spamea
+    ctx_50 = dict(ctx_largo, progreso_pct=52)
+    n_spam = []
+    for s in range(105, 135, 3):
+        n_spam.extend(p.paso(m_base, float(s), "crucero", [], [], ctx_50))
+    assert not any(c.get("clave", "").startswith("hito_") for c in n_spam)
+    assert "pct_50" not in p._hitos_ruta_emitidos
+
+    # Tras pasar el cooldown real (>110 s) en horario nocturno (23:00), respeta silencio nocturno y emite pct_50 una sola vez
+    m_noche = dict(m_base, local_time=23 * 3600)
+    p.paso(m_noche, 220.0, "crucero", [], [], ctx_50)
+    assert p.modo_nocturno_silencio is True
+    # En modo nocturno el cooldown de hito se duplica (220 s), así que a t=220 aún no dispara, pero a t=340 sí
+    assert "pct_50" not in p._hitos_ruta_emitidos
+    n_noche = p.paso(m_noche, 340.0, "crucero", [], [], ctx_50)
+    assert "pct_50" in p._hitos_ruta_emitidos
+    hito_50 = [c for c in n_noche if c.get("clave") == "hito_pct_50"]
+    assert len(hito_50) == 1 and hito_50[0]["asiento"] == "12F"  # prioriza durmiente
+
+    # Regresión cruzada: hechos_confirmados y ancla_vuelo intactos; resumen expone modo_relax_crucero y hitos_ruta
+    res = p.resumen()
+    assert res["modo_relax_crucero"] is True
+    assert "pct_25" in res["hitos_ruta"] and "pct_50" in res["hitos_ruta"]
+    assert any(h["valor"] == "Diamond" for h in res["hechos_confirmados"])
+    snap = p.snapshot_situacional("crucero_largo", m_noche, "crucero", ctx=ctx_50)
+    assert "B789" in snap["ancla_vuelo"] and "Madrid" in snap["ancla_vuelo"] and "ES" in snap["ancla_vuelo"]
