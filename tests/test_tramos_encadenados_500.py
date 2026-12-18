@@ -180,3 +180,49 @@ def test_fatiga_vuelo_corto_vs_largo_y_clasificador_ruta():
     assert p_corto.nivel_fatiga < p_largo.nivel_fatiga
     assert p_corto.proporcion_conexion == 0.0
     assert 0.0 < p_largo.proporcion_conexion < 1.0
+
+
+def test_clasificador_generalizado_aeropuertos_no_listados():
+    """Verifica que la clasificación depende de metadatos reales (tipo, pista, país, distancia/duración)
+    y funciona con aeropuertos nunca listados previamente en el código."""
+    # 1. No existen listas hardcodeadas de ICAOs de decisión en pasajeros.py
+    assert not hasattr(pasajeros, "HUBS_CONEXION_ICAO")
+    assert not hasattr(pasajeros, "TERMINALES_REGIONALES_ICAO")
+
+    # 2. Aeropuertos internacionales grandes nunca listados (KJFK, EGLL, SBGR, RJTT) -> hub_conexion por datos reales
+    for icao in ("KJFK", "EGLL", "SBGR", "RJTT"):
+        r = pasajeros.clasificar_ruta_escala("SKBO", icao, distancia_nm=100, duracion_min=30)
+        assert r["categoria"] == "hub_conexion"
+
+    # 3. Aeropuerto nacional regional no listado con pista corta (ej. SKBG Bucaramanga o pista corta sintética)
+    r_pista_corta = pasajeros.clasificar_ruta_escala(
+        aeropuerto_orig={"icao": "XX01", "tipo": "medium_airport", "pista_max_m": 2200, "pais": "CO"},
+        aeropuerto_dest={"icao": "XX02", "tipo": "small_airport", "pista_max_m": 1150, "pais": "CO"},
+        distancia_nm=85, duracion_min=28,
+    )
+    assert r_pista_corta["categoria"] == "regional_terminal"
+    assert r_pista_corta["pista_max_m"] == 1150.0 and r_pista_corta["es_internacional"] is False
+
+    # 4. Aeropuerto con pista larga (>= 2400 m) no listado -> hub_conexion aunque el salto sea corto
+    r_pista_larga = pasajeros.clasificar_ruta_escala(
+        aeropuerto_orig={"icao": "ZZ01", "tipo": "medium_airport", "pista_max_m": 2000, "pais": "PE"},
+        aeropuerto_dest={"icao": "ZZ02", "tipo": "medium_airport", "pista_max_m": 2850, "pais": "PE"},
+        distancia_nm=110, duracion_min=35,
+    )
+    assert r_pista_larga["categoria"] == "hub_conexion"
+
+    # 5. Vuelo internacional corto entre dos países distintos -> hub_conexion por cruce internacional
+    r_intl_corto = pasajeros.clasificar_ruta_escala(
+        aeropuerto_orig={"icao": "AA01", "tipo": "medium_airport", "pista_max_m": 1800, "pais": "CO"},
+        aeropuerto_dest={"icao": "BB01", "tipo": "medium_airport", "pista_max_m": 1800, "pais": "EC"},
+        distancia_nm=95, duracion_min=32,
+    )
+    assert r_intl_corto["categoria"] == "hub_conexion" and r_intl_corto["es_internacional"] is True
+
+    # 6. Degradación segura cuando faltan metadatos de pista (usa distancia/duración o estandar sin fallar)
+    r_sin_pista_largo = pasajeros.clasificar_ruta_escala(
+        aeropuerto_dest={"icao": "YY99", "pais": "CL"}, distancia_nm=420, duracion_min=95,
+    )
+    assert r_sin_pista_largo["categoria"] == "hub_conexion"
+    r_sin_datos = pasajeros.clasificar_ruta_escala(aeropuerto_dest={"icao": "YY98"})
+    assert r_sin_datos["categoria"] == "estandar" and r_sin_datos["pista_max_m"] is None

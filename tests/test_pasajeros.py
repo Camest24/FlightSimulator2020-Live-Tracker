@@ -1720,3 +1720,30 @@ def test_fase6_e2e_crucero_largo_4x_hitos_relax_y_regresion(monkeypatch):
     assert any(h["valor"] == "Diamond" for h in res["hechos_confirmados"])
     snap = p.snapshot_situacional("crucero_largo", m_noche, "crucero", ctx=ctx_50)
     assert "B789" in snap["ancla_vuelo"] and "Madrid" in snap["ancla_vuelo"] and "ES" in snap["ancla_vuelo"]
+
+
+def test_auditoria_forense_generalizacion_modulos_rama():
+    """Regresión sobre módulos auditados en 7f54506..HEAD: resolver_region_modismo sin hardcode
+    por ICAO puntual, es_parking_real en server/fases.py y reputación en server/servicio.py."""
+    from server import fases, servicio
+
+    # 1. resolver_region_modismo soporta pais_destino, metadatos reales de aeropuertos y glosario sin if SEQU
+    assert pasajeros.resolver_region_modismo({"pais_destino": "PE"})["clave"] == "cono_sur_andinos"
+    assert pasajeros.resolver_region_modismo({"destino_icao": "LEBL"})["clave"] == "espana"
+    assert pasajeros.resolver_region_modismo({"destino_icao": "MMUN"})["clave"] == "mexico_centro"
+    assert pasajeros.resolver_region_modismo({"destino": "Quito"})["clave"] == "cono_sur_andinos"
+    assert pasajeros.resolver_region_modismo({"destino": "Nuquí"})["clave"] == "colombia"
+    assert pasajeros.resolver_region_modismo({}) is None
+
+    # 2. server/fases.py: es_parking_real opera solo por telemetría/geometría, nunca por ICAO
+    assert fases.es_parking_real({"on_ground": True, "gs": 0.0, "parking_brake": True, "lat": 10.0, "lon": -75.0}) is True
+    assert fases.es_parking_real({"on_ground": True, "gs": 0.0, "parking_brake": False, "lat": 10.0, "lon": -75.0}) is False
+    assert fases.es_parking_real({"on_ground": True, "gs": 0.0, "parking_brake": True, "en_pista": True}) is False
+    assert fases.es_parking_real({"on_ground": False, "gs": 0.0, "parking_brake": True}) is False
+
+    # 3. server/servicio.py: reputación opera de forma agnóstica al aeropuerto/región
+    rep = servicio._calcular_reputacion([
+        {"despacho": {"aerolinea": "lufthansa", "a_tiempo": True}, "landing_fpm": -150,
+         "cabina": {"humor_prom": 85, "estrellas": 5, "estado_emergencia": "NORMAL", "perfil_vuelo": "carrera"}},
+    ])
+    assert rep["vuelos_totales"] == 1 and rep["indice"] >= 80 and rep["bajo_revision"] is False

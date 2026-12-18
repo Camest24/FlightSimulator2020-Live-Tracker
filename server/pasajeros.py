@@ -529,42 +529,99 @@ def evaluar_salto_hora_sim(sim_anterior, sim_nuevo, en_tierra=False, parking_con
             "escala_min": round(delta_fwd / 60.0, 1), "escala_cumplida": False,
             "sim_time_s": nuevo_mod, "alerta": None}
 
-# Clasificación ligera de aeropuertos/rutas para conexiones parciales realistas en escalas
-HUBS_CONEXION_ICAO = {
-    "SKBO", "SKRG", "SKMD", "SKCL", "SKSP", "SKCG",
-    "SEQU", "SPJC", "SCEL", "SAEZ", "MMMX", "MPTO", "KMIA", "LEMD",
-}
-TERMINALES_REGIONALES_ICAO = {
-    "SKRH", "SKNQ", "SKUI", "SKPS", "SKMZ", "SKPE", "SKLC", "SKPV", "SKBS", "SKTM",
-}
-_HUBS_CIUDAD = {"bogota", "rionegro", "medellin", "cali", "san andres", "cartagena", "quito", "madrid", "miami", "panama", "lima"}
-_REGIONALES_CIUDAD = {"riohacha", "nuqui", "quibdo", "pasto", "manizales", "pereira", "carepa", "providencia", "bahia solano", "tame"}
+# Umbrales generales de clasificación operativa de escalas (sin listas fijas de aeropuertos)
+RUTA_LARGA_NM = 350.0                # >= 350 NM se considera troncal / conexión
+RUTA_LARGA_MIN = 90.0                # >= 90 min se considera troncal / conexión
+RUTA_CORTA_NM = 180.0                # < 180 NM sin hub/pista larga -> regional
+RUTA_CORTA_MIN = 50.0                # < 50 min sin hub/pista larga -> regional
+PISTA_HUB_M = 2400.0                 # >= 2400 m: pista de jets troncales / conexión
+PISTA_REGIONAL_M = 1900.0            # < 1900 m: pista regional / terminal corta
 
 
-def clasificar_ruta_escala(origen=None, destino=None, distancia_nm=None, duracion_min=None):
-    """Clasifica el peso operativo de la ruta previa para estimar conexiones parciales
-    (`hub_conexion`, `regional_terminal` o `estandar`) sin inventar datos faltantes."""
+def _meta_aeropuerto(ref):
+    """Consulta metadatos reales del aeropuerto (tipo, pista_max_m, país) en el catálogo del
+    proyecto (`despacho.aeropuerto` y `navdata.NAV`) sin inventar datos si faltan."""
+    if isinstance(ref, dict):
+        return ref
+    cod = str(ref or "").strip().upper()
+    if not cod:
+        return None
+    try:
+        from . import despacho
+        ap = despacho.aeropuerto(cod)
+        if isinstance(ap, dict):
+            return ap
+    except Exception:
+        pass
+    try:
+        from . import navdata
+        for a in navdata.NAV.get("airports") or ():
+            if (a.get("icao") or "").strip().upper() == cod:
+                rws = a.get("runways") or ()
+                pista_m = max((_num(r.get("len_m"), 0.0) or 0.0 for r in rws), default=None)
+                return {
+                    "icao": cod,
+                    "tipo": a.get("type"),
+                    "pista_max_m": pista_m if (pista_m and pista_m > 0) else None,
+                    "pais": a.get("country"),
+                    "ciudad": a.get("city"),
+                }
+    except Exception:
+        pass
+    return None
+
+
+def clasificar_ruta_escala(origen=None, destino=None, distancia_nm=None, duracion_min=None,
+                           aeropuerto_dest=None, aeropuerto_orig=None):
+    """Clasifica el peso operativo de la ruta previa (`hub_conexion`, `regional_terminal` o
+    `estandar`) usando exclusivamente datos reales: tipo de aeropuerto, longitud de pista,
+    vuelo internacional, distancia NM y duración (sin listas hardcodeadas de ICAOs)."""
     nm = _num(distancia_nm)
     dur = _num(duracion_min)
-    es_largo = bool((nm is not None and nm >= 350.0) or (dur is not None and dur >= 90.0))
-    dest_raw = str(destino or "").strip()
-    dest_up = dest_raw.upper()
-    dest_norm = flota.normalizar(dest_raw) if dest_raw else ""
+    es_largo = bool((nm is not None and nm >= RUTA_LARGA_NM) or (dur is not None and dur >= RUTA_LARGA_MIN))
 
-    if es_largo:
+    ap_dest = _meta_aeropuerto(aeropuerto_dest if aeropuerto_dest is not None else destino)
+    ap_orig = _meta_aeropuerto(aeropuerto_orig if aeropuerto_orig is not None else origen)
+
+    tipo_ap = (ap_dest.get("tipo") or ap_dest.get("type") or "").strip().lower() if ap_dest else ""
+    pista_m = _num(ap_dest.get("pista_max_m")) if ap_dest else None
+    if pista_m is None and ap_dest and ap_dest.get("runways"):
+        pistas = [_num(r.get("len_m")) for r in ap_dest["runways"] if _num(r.get("len_m"))]
+        pista_m = max(pistas) if pistas else None
+
+    pais_dest = str((ap_dest or {}).get("pais") or (ap_dest or {}).get("country") or "").strip().upper()
+    pais_orig = str((ap_orig or {}).get("pais") or (ap_orig or {}).get("country") or "").strip().upper()
+    if pais_orig and pais_dest:
+        es_internacional = (pais_orig != pais_dest)
+    else:
+        o_cod = str(origen or (ap_orig or {}).get("icao") or "").strip().upper()
+        d_cod = str(destino or (ap_dest or {}).get("icao") or "").strip().upper()
+        if len(o_cod) == 4 and o_cod.isalpha() and len(d_cod) == 4 and d_cod.isalpha():
+            po = o_cod[0] if o_cod[0] in ("K", "C", "Y", "Z") else o_cod[:2]
+            pd = d_cod[0] if d_cod[0] in ("K", "C", "Y", "Z") else d_cod[:2]
+            es_internacional = (po != pd)
+        else:
+            es_internacional = False
+
+    if es_largo or es_internacional or tipo_ap == "large_airport" or (pista_m is not None and pista_m >= PISTA_HUB_M):
         cat = "hub_conexion"
-    elif dest_up in HUBS_CONEXION_ICAO or dest_norm in _HUBS_CIUDAD:
-        cat = "hub_conexion"
-    elif dest_up in TERMINALES_REGIONALES_ICAO or dest_norm in _REGIONALES_CIUDAD:
-        cat = "regional_terminal"
-    elif (nm is not None and nm < 180.0) or (dur is not None and dur < 50.0):
+    elif (tipo_ap == "small_airport"
+          or (pista_m is not None and pista_m < PISTA_REGIONAL_M)
+          or (tipo_ap == "medium_airport" and (pista_m is None or pista_m < PISTA_HUB_M))
+          or (nm is not None and nm < RUTA_CORTA_NM)
+          or (dur is not None and dur < RUTA_CORTA_MIN)):
         cat = "regional_terminal"
     else:
         cat = "estandar"
+
+    dest_raw = str(destino or (ap_dest or {}).get("icao") or "").strip()
     return {
         "categoria": cat,
         "destino_ref": dest_raw or None,
         "es_largo": es_largo,
+        "es_internacional": es_internacional,
+        "tipo_aeropuerto": tipo_ap or None,
+        "pista_max_m": round(pista_m, 1) if pista_m is not None else None,
     }
 
 SYSTEM_PROMPT_ESPONTANEO = (
@@ -1017,9 +1074,10 @@ REGIONALISMOS_CABINA = {
 
 
 def resolver_region_modismo(ctx=None):
-    """Resuelve la región de modismos a partir de país/ICAO/ruta activa (None si no hay dato)."""
+    """Resuelve la región de modismos a partir de país/metadatos reales del aeropuerto/prefijo ICAO
+    (None si no hay dato; sin reglas hardcodeadas por aeropuerto puntual)."""
     c = ctx or {}
-    pais = str(c.get("pais") or "").strip().upper()
+    pais = str(c.get("pais_destino") or c.get("pais") or "").strip().upper()
     if pais:
         for clave, info in REGIONALISMOS_CABINA.items():
             if pais in info["paises"]:
@@ -1028,6 +1086,12 @@ def resolver_region_modismo(ctx=None):
         icao = str(cod or "").strip().upper()
         if not icao:
             continue
+        ap = _meta_aeropuerto(icao)
+        ap_pais = str((ap or {}).get("pais") or (ap or {}).get("country") or "").strip().upper()
+        if ap_pais:
+            for clave, info in REGIONALISMOS_CABINA.items():
+                if ap_pais in info["paises"]:
+                    return dict(info, clave=clave)
         for clave, info in REGIONALISMOS_CABINA.items():
             if any(icao.startswith(pref) for pref in info["prefijos"]):
                 return dict(info, clave=clave)
@@ -1037,8 +1101,9 @@ def resolver_region_modismo(ctx=None):
         nl = flota.normalizar(str(lugar))
         for icao_g, ginfo in GLOSARIO_TOPONIMOS.items():
             if nl == flota.normalizar(ginfo["nombre"]) or nl in ginfo["variantes"]:
-                clave_g = "cono_sur_andinos" if icao_g == "SEQU" else "colombia"
-                return dict(REGIONALISMOS_CABINA[clave_g], clave=clave_g)
+                for clave, info in REGIONALISMOS_CABINA.items():
+                    if any(icao_g.startswith(pref) for pref in info["prefijos"]):
+                        return dict(info, clave=clave)
     return None
 
 
