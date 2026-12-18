@@ -24,6 +24,7 @@ import math
 import os
 import random
 import re
+import time
 import urllib.request
 
 from . import flota
@@ -447,6 +448,86 @@ COOLDOWN_ESPONTANEO_ACTIVO = 28.0    # s reales en fases activas (ascenso, desce
 COOLDOWN_HITO_RUTA_S = 110.0         # s reales mínimos entre hitos de distancia/ETA en crucero largo
 ESPONTANEO_MEMORIA_MAX = 10          # últimos 10 disparadores para anti-repetición
 TRAMOS_HISTORIAL_MAX = 5             # tope de tramos encadenados recordados en sesión
+
+# Reloj dual (Fase 8): constantes del reloj del simulador (segundos del día 0..86399)
+ESCALA_MIN_SIM_S = 1800              # 30 min mínimo de escala en puerta
+ESCALA_MARGEN_SIM_S = 900            # 15 min de margen tolerado (25-45+ min suave)
+ESCALA_TOLERANCIA_INF_S = 1500       # 25 min umbral inferior suave de escala
+ESCALA_MAX_SIM_S = 21600             # 6 h tope de escala en puerta
+DELTA_NORMAL_MAX_S = 300             # 5 min avance normal del vuelo
+SALTO_EXTREMO_SIM_S = 43200          # 12 h: deltas mayores son anomalía/reinicio
+
+
+def evaluar_salto_hora_sim(sim_anterior, sim_nuevo, en_tierra=False, parking_confirmado=False):
+    """Clasifica de forma segura un cambio en el reloj del simulador (`sim_time_s` en 0..86399)
+    separado del reloj monotónico. Maneja cruce de medianoche, adelantos de escala en parking,
+    saltos hacia atrás, saltos extremos (>12 h) y entradas corruptas sin lanzar excepciones."""
+    if isinstance(sim_nuevo, bool) or sim_nuevo is None:
+        return {"tipo": "invalido", "aceptar": False, "delta_s": 0.0, "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": sim_anterior, "alerta": "Hora del simulador inválida"}
+    nuevo = _num(sim_nuevo)
+    if nuevo is None or nuevo < 0.0:
+        return {"tipo": "invalido", "aceptar": False, "delta_s": 0.0, "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": sim_anterior, "alerta": "Hora del simulador inválida"}
+
+    ant = _num(sim_anterior) if not isinstance(sim_anterior, bool) else None
+    if ant is None or ant < 0.0 or ant >= 86400.0:
+        if nuevo >= 86400.0:
+            return {"tipo": "salto_extremo", "aceptar": False, "delta_s": 0.0, "escala_min": None,
+                    "escala_cumplida": False, "sim_time_s": None, "alerta": "Hora inicial fuera de rango"}
+        return {"tipo": "inicial", "aceptar": True, "delta_s": 0.0, "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": float(nuevo), "alerta": None}
+
+    if nuevo >= 86400.0:
+        raw_d = nuevo - ant
+        if raw_d > SALTO_EXTREMO_SIM_S or nuevo >= 86400.0 * 2:
+            return {"tipo": "salto_extremo", "aceptar": False, "delta_s": 0.0, "escala_min": None,
+                    "escala_cumplida": False, "sim_time_s": float(ant), "alerta": "Salto extremo de hora (>12 h) ignorado"}
+        nuevo_mod = float(nuevo % 86400.0)
+        delta_fwd = float(raw_d)
+        delta_bwd = 0.0
+    else:
+        nuevo_mod = float(nuevo)
+        delta_fwd = float((nuevo_mod - ant) % 86400.0)
+        delta_bwd = float((ant - nuevo_mod) % 86400.0)
+
+    if delta_fwd == 0.0:
+        return {"tipo": "normal", "aceptar": True, "delta_s": 0.0, "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": nuevo_mod, "alerta": None}
+
+    if delta_fwd > SALTO_EXTREMO_SIM_S and 0.0 < delta_bwd <= ESCALA_MAX_SIM_S:
+        return {"tipo": "salto_atras", "aceptar": False, "delta_s": 0.0, "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": float(ant), "alerta": "Salto de hora hacia atrás ignorado"}
+
+    if delta_fwd > SALTO_EXTREMO_SIM_S:
+        return {"tipo": "salto_extremo", "aceptar": False, "delta_s": 0.0, "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": float(ant), "alerta": "Salto extremo de hora (>12 h) ignorado"}
+
+    if delta_fwd <= DELTA_NORMAL_MAX_S:
+        return {"tipo": "normal", "aceptar": True, "delta_s": round(delta_fwd, 2), "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": nuevo_mod, "alerta": None}
+
+    if not en_tierra:
+        return {"tipo": "adelanto_en_vuelo", "aceptar": True, "delta_s": round(delta_fwd, 2), "escala_min": None,
+                "escala_cumplida": False, "sim_time_s": nuevo_mod, "alerta": None}
+
+    if parking_confirmado and ESCALA_TOLERANCIA_INF_S <= delta_fwd <= ESCALA_MAX_SIM_S:
+        return {"tipo": "escala_completada", "aceptar": True, "delta_s": round(delta_fwd, 2),
+                "escala_min": round(delta_fwd / 60.0, 1), "escala_cumplida": True,
+                "sim_time_s": nuevo_mod, "alerta": None}
+
+    if not parking_confirmado:
+        return {"tipo": "adelanto_en_tierra_sin_parking", "aceptar": True, "delta_s": round(delta_fwd, 2),
+                "escala_min": None, "escala_cumplida": False, "sim_time_s": nuevo_mod, "alerta": None}
+
+    if delta_fwd < ESCALA_TOLERANCIA_INF_S:
+        return {"tipo": "escala_parcial", "aceptar": True, "delta_s": round(delta_fwd, 2),
+                "escala_min": round(delta_fwd / 60.0, 1), "escala_cumplida": False,
+                "sim_time_s": nuevo_mod, "alerta": None}
+
+    return {"tipo": "adelanto_largo_tierra", "aceptar": True, "delta_s": round(delta_fwd, 2),
+            "escala_min": round(delta_fwd / 60.0, 1), "escala_cumplida": False,
+            "sim_time_s": nuevo_mod, "alerta": None}
 
 # Clasificación ligera de aeropuertos/rutas para conexiones parciales realistas en escalas
 HUBS_CONEXION_ICAO = {
@@ -1529,6 +1610,10 @@ class Pasajeros:
         self.categoria_ruta_previa = None
         self.proporcion_conexion = 0.0
         self.asientos_conexion = []
+        self.sim_time_s = None
+        self.escala_cumplida = False
+        self.ultima_escala_min = None
+        self.alerta_reloj_sim = None
         self._ultimo_fpm_tramo = None
         self._turbulencia_max_tramo = 0.0
         self._demora_tramo_min = 0
@@ -2616,6 +2701,10 @@ class Pasajeros:
                 "categoria_ruta_previa": self.categoria_ruta_previa,
                 "proporcion_conexion": self.proporcion_conexion,
                 "asientos_conexion": list(self.asientos_conexion),
+                "escala_min_s": ESCALA_MIN_SIM_S,
+                "escala_cumplida": self.escala_cumplida,
+                "ultima_escala_min": self.ultima_escala_min,
+                "alerta_reloj_sim": self.alerta_reloj_sim,
                 "resumen_tramo_anterior": self.resumen_tramo_anterior(),
                 "ultimo_anuncio_piloto": ult_an["texto"] if ult_an else None,
                 "hace_cuanto_hablo_piloto_min": hace_min,
@@ -2875,6 +2964,13 @@ class Pasajeros:
         agl = _num(muestra.get("agl"), alt)
         menores = rate <= 1.0     # a sim rate alto no cuentan los castigos chicos
         self.clima_actual = clasificar_clima(muestra, (ctx or {}).get("metar"))
+        if "local_time" in muestra:
+            _, c_esc = self.procesar_reloj_sim(
+                muestra.get("local_time"), en_tierra=en_tierra,
+                parking_confirmado=self.parking_confirmado, t_mono=t,
+            )
+            if c_esc:
+                nuevos.append(c_esc)
 
         # Eventos del detector
         for e in eventos:
@@ -3043,6 +3139,37 @@ class Pasajeros:
         self._avanzar_desembarque(en_tierra, gs, dt, parking_brake=pb)
         return nuevos
 
+    def procesar_reloj_sim(self, sim_nuevo, en_tierra=False, parking_confirmado=False, t_mono=None):
+        """Aplica el clasificador seguro de reloj del simulador sin mezclar con el reloj monotónico.
+        En `escala_completada` reduce fatiga, reinicia cooldowns sin avalancha y emite aviso corto."""
+        t_m = time.monotonic() if t_mono is None else t_mono
+        ev = evaluar_salto_hora_sim(
+            self.sim_time_s, sim_nuevo, en_tierra=en_tierra, parking_confirmado=parking_confirmado,
+        )
+        aviso_com = None
+        if ev["aceptar"]:
+            self.sim_time_s = ev["sim_time_s"]
+            if ev["tipo"] == "escala_completada":
+                self.escala_cumplida = True
+                self.ultima_escala_min = ev["escala_min"]
+                self.alerta_reloj_sim = None
+                alivio = min(0.22, 0.08 + (ev["escala_min"] or 30.0) / 400.0)
+                self.nivel_fatiga = max(0.0, round(self.nivel_fatiga - alivio, 3))
+                self._esp_ult_t = t_m
+                self._hito_ult_t = t_m
+                self.ult_comentario_t = t_m
+                if not self.sin_pasajeros and self.asientos:
+                    asiento = self._rng.choice(sorted(self.asientos))
+                    txt = _formatear_ritmo_tts("Escala cumplida. Listos para el siguiente tramo.")
+                    aviso_com = self.decir(txt, "bien", asiento, clave="escala_completada")
+            elif ev["tipo"] in ("adelanto_en_vuelo", "normal"):
+                self.alerta_reloj_sim = None
+        else:
+            if sim_nuevo is not None:
+                self.alerta_reloj_sim = ev["alerta"]
+                print(f"[Reloj Sim] {_sanitizar_log(ev['alerta'])} (tipo={ev['tipo']})", flush=True)
+        return ev, aviso_com
+
     def resumen_tramo_anterior(self):
         """Devuelve el registro compacto del último tramo encadenado o None en el primer tramo."""
         return dict(self.tramos_historial[-1]) if self.tramos_historial else None
@@ -3160,6 +3287,7 @@ class Pasajeros:
         self.toque_t = None
         self.resena = None
         self.parking_confirmado = False
+        self.escala_cumplida = False
         self.desembarque = None
         self._cola_desembarque = []
         self._desembarque_acum = 0.0
@@ -3364,6 +3492,10 @@ class Pasajeros:
                 "categoria_ruta_previa": self.categoria_ruta_previa,
                 "proporcion_conexion": self.proporcion_conexion,
                 "asientos_conexion": list(self.asientos_conexion),
+                "escala_min_s": ESCALA_MIN_SIM_S,
+                "escala_cumplida": self.escala_cumplida,
+                "ultima_escala_min": self.ultima_escala_min,
+                "alerta_reloj_sim": self.alerta_reloj_sim,
                 "resumen_tramo_anterior": self.resumen_tramo_anterior(),
                 "tramos_historial": list(self.tramos_historial),
                 "evacuacion_activa": self.evacuacion_activa,

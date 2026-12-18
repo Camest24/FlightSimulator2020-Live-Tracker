@@ -363,3 +363,8 @@ test('Fase 7: badge de tramo encadenado muestra salto, conexión parcial o sin e
   const hReg = js('paxHtml({ humor: 75, estado: "Contentos", puntaje: 95, nota: "A", modo: "auto", modo_efectivo: "estandar", tramo_encadenado: 1, numero_tramo: 2, nivel_fatiga: 0.04, categoria_ruta_previa: "regional_terminal", proporcion_conexion: 0, resumen_tramo_anterior: { numero_tramo: 1, destino_icao: "SKRH", toque_duro: false, hubo_desvio: false }, todos: [] })');
   assert.ok(hReg.includes('Sin escala en SKRH') && !hReg.includes('Recuerdan toque duro'));
 });
+
+test('Fase 8: badge compacto de escala cumplida (+35 min) en paxHtml', () => {
+  const h = js('paxHtml({ humor: 80, estado: "Contentos", puntaje: 95, nota: "A", modo: "auto", modo_efectivo: "estandar", escala_cumplida: true, ultima_escala_min: 35, todos: [] })');
+  assert.ok(h.includes('Escala cumplida · +35 min'));
+});

@@ -406,6 +406,9 @@ function paxHtml(p) {
     h += '<div class="pax-tramo-encadenado">🔁 Tramo encadenado #' + (p.tramo_encadenado || (numT - 1))
       + ' (Salto ' + numT + ')' + conTxt + (fatPct != null ? (' · Fatiga ' + fatPct + '%') : '') + rec + '</div>';
   }
+  if (p.escala_cumplida && p.ultima_escala_min != null) {
+    h += '<div class="pax-escala-badge">⏱️ Escala cumplida · +' + Math.round(p.ultima_escala_min) + ' min</div>';
+  }
   if (p.modo_relax_crucero) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
   }
