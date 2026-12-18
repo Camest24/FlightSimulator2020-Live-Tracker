@@ -326,8 +326,10 @@ function paxHtmlEmergencia(p) {
   const sevCls = est === 'EVACUACION_IMPACTO' ? ' crit' : (est === 'EMERGENCIA_ACTIVA' ? ' alerta' : '');
   let h = '<div class="pax-emergencia' + sevCls + '"><small>' + paxEsc(etq) + '</small>';
   if (desv && desv.destino_alterno) {
+    const origTxt = desv.destino_original ? (' (antes ' + paxEsc(desv.destino_original) + ')') : '';
     h += '<div class="pax-desvio-activo">✈️ Desviando a <b>' + paxEsc(desv.destino_alterno)
-      + '</b> · ' + paxEsc(desv.nombre_alterno || '') + '</div>';
+      + '</b> · ' + paxEsc(desv.nombre_alterno || '') + origTxt
+      + '<small> · Actualiza el destino en MSFS 2020</small></div>';
   }
   if (alts.length) {
     h += '<div class="pax-alternos"><span class="pax-alt-tit">Aeropuertos alternos cercanos:</span><div class="pax-alt-btns">';
@@ -519,6 +521,46 @@ function paxModo(modo) {
   }).catch(() => {});
 }
 
+function paxDesviarAlterno(icao) {
+  const cod = String(icao || '').trim().toUpperCase();
+  if (!cod) return Promise.resolve({ ok: false, motivo: 'Indica un alterno.' });
+  return fetch('/api/cabina/desviar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ icao: cod }),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo desviar.' }))
+        : { ok: false, motivo: 'No se pudo desviar.' };
+    }
+    return r.json();
+  }).then(r => {
+    if (!r || !r.ok) {
+      if (typeof aeroAviso === 'function') aeroAviso('Desvío', (r && r.motivo) || 'No se pudo desviar', 4000);
+      return r || { ok: false };
+    }
+    if (r.pasajeros) {
+      paxPedirAplicado = ++paxPedirSeq;
+      paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros);
+      paxPintar();
+    }
+    if (r.aviso_plan && typeof aeroAviso === 'function') {
+      aeroAviso('Desvío · MSFS', r.aviso_plan, 5500);
+    }
+    if (r.reaccion && r.reaccion.texto && typeof cabEncolarReaccion === 'function') {
+      cabEncolarReaccion({
+        turno_id: r.reaccion.id != null ? ('com_' + r.reaccion.id) : null,
+        titulo: 'Desvío · ' + r.icao, texto: '«' + r.reaccion.texto + '»',
+        asiento: r.reaccion.asiento, tono: 'mal', prioridad: 2, cue: 'alerta',
+      });
+    }
+    return r;
+  }).catch(() => {
+    if (typeof aeroAviso === 'function') aeroAviso('Desvío', 'Sin conexión; el destino no cambió.', 4000);
+    return { ok: false, motivo: 'Sin conexión' };
+  });
+}
+
 (function paxEnganchar() {
   const body = document.getElementById('pax-body');
   if (!body) return;
@@ -586,19 +628,7 @@ function paxModo(modo) {
     if (altBtn) {
       if (altBtn.disabled) return;
       altBtn.disabled = true;
-      fetch('/api/cabina/desviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ icao: altBtn.dataset.paxDesviar }) })
-        .then(r => r.json()).then(r => {
-          if (r.pasajeros) { paxPedirAplicado = ++paxPedirSeq; paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros); paxPintar(); }
-          if (!r.ok) { if (typeof aeroAviso === 'function') aeroAviso('Desvío', r.motivo || 'No se pudo desviar'); return; }
-          if (r.reaccion && r.reaccion.texto && typeof cabEncolarReaccion === 'function') {
-            cabEncolarReaccion({
-              turno_id: r.reaccion.id != null ? ('com_' + r.reaccion.id) : null,
-              titulo: 'Desvío · ' + r.icao, texto: '«' + r.reaccion.texto + '»',
-              asiento: r.reaccion.asiento, tono: 'mal', prioridad: 2, cue: 'alerta',
-            });
-          }
-        }).catch(() => {}).finally(() => { altBtn.disabled = false; });
+      paxDesviarAlterno(altBtn.dataset.paxDesviar).finally(() => { altBtn.disabled = false; });
       return;
     }
     const srvBtn = e.target.closest && e.target.closest('[data-pax-servicio]');

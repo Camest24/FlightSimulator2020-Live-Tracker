@@ -433,7 +433,7 @@ SYSTEM_PROMPT_CABINA = (
     "3. Arquetipos válidos: " + ", ".join(PERSONALIDADES) + ".\n"
     "4. Varía longitud y ritmo: mezcla reacciones muy breves (4-6 palabras) con comentarios cotidianos (12-20 palabras), humor seco o dudas prácticas.\n"
     '5. Micro-charla (~30% de las veces): si micro_charla es true, genera 2 reacciones donde la segunda tiene "responde_a": 0 y le contesta al primer pasajero.\n'
-    "6. Adapta el tono al estado_emergencia actual (NORMAL/PRECAUCION/EMERGENCIA_ACTIVA/EVACUACION_IMPACTO), al clima real y al ancla del vuelo (aeronave, ruta/destino, país, hora local/ETA) sin inventar otros lugares. delta_humor es un entero entre -25 y +15.\n"
+    "6. Adapta el tono al estado_emergencia actual (NORMAL/PRECAUCION/EMERGENCIA_ACTIVA/EVACUACION_IMPACTO), al clima real y al ancla del vuelo (aeronave, ruta/destino, país, hora local/ETA) sin inventar otros lugares. Si hay niebla o visibilidad baja, JAMÁS elogies la vista ni la ciudad; si no hay lluvia/precipitación en el clima real, JAMÁS menciones gotas ni lluvia activa. delta_humor es un entero entre -25 y +15.\n"
     'Responde SOLO con JSON válido: {"intencion":"...","delta_humor":0,"micro_charla":false,'
     '"reacciones":[{"personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
 )
@@ -452,7 +452,7 @@ SYSTEM_PROMPT_ESPONTANEO = (
     "y el/los pasajero(s) seleccionado(s) (asiento y arquetipo).\n\n"
     "REGLAS ESTRICTAS:\n"
     "1. Genera comentarios espontáneos naturales en español (sin dirigir todo al capitán; los pasajeros hablan entre sí o comentan el vuelo).\n"
-    "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + "), ancla_vuelo (aeronave, ruta/destino, país, hora local/ETA) y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes) sin inventar otros lugares.\n"
+    "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + "), ancla_vuelo (aeronave, ruta/destino, país, hora local/ETA) y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes) sin inventar otros lugares ni contradecir la visibilidad o precipitación real.\n"
     "3. Varía longitud: observaciones breves (4-12 palabras), con comas y puntos limpios para pausas de TTS (cero párrafos apelmazados), o micro-charla de 2 turnos (~30%) donde el segundo lleva responde_a: 0.\n"
     "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos, usar muletillas robóticas o contradecir hechos_confirmados del vuelo. Respeta tono_humor y usa como máximo 1 a 2 modismos suaves de la región del vuelo.\n"
     'Responde SOLO con JSON válido: {"evento":"...","micro_charla":false,'
@@ -1047,6 +1047,40 @@ def normalizar_toponimos_stt(texto, ctx=None, origen_icao=None, destino_icao=Non
     return resultado, correcciones
 
 
+_ELOGIO_VISUAL_RE = re.compile(
+    r"\b(?:qu[eé]\s+(?:bonit[ao]|lind[ao]|hermos[ao]|clar[ao])\s+(?:se\s+ve\s+)?(?:la\s+ciudad|el\s+paisaje|la\s+vista|el\s+cielo)|"
+    r"se\s+ve\s+toda\s+la\s+ciudad|vista\s+espectacular|cielo\s+despejado|sin\s+una\s+nube|paisaje\s+hermoso)\b",
+    re.IGNORECASE,
+)
+_AFIRMA_LLUVIA_RE = re.compile(
+    r"\b(?:gotas\s+en\s+(?:la\s+ventanilla|las\s+nubes|el\s+vidrio)|est[aá]\s+lloviendo|lluvia\s+fuerte|"
+    r"qu[eé]\s+aguacero|tormenta\s+all[aá]\s+afuera|caen\s+gotas)\b",
+    re.IGNORECASE,
+)
+
+
+def validar_coherencia_climatica(texto, clima):
+    """Guardia de coherencia climática y visual contra el snapshot METAR/visibilidad real.
+    Devuelve (texto_coherente, bloqueado_motivo_o_None)."""
+    s = str(texto or "").strip()
+    if not s or not isinstance(clima, dict):
+        return s, None
+    etiquetas = set(clima.get("etiquetas") or ())
+    et = clima.get("etiqueta")
+    if et:
+        etiquetas.add(et)
+    vis = _num(clima.get("visibility_m"))
+    sin_visibilidad = ("neblina_baja_visibilidad" in etiquetas or "tormenta" in etiquetas
+                       or (vis is not None and vis < 3000.0))
+    con_precipitacion = bool(etiquetas & {"lluvia_ligera", "tormenta"})
+
+    if sin_visibilidad and _ELOGIO_VISUAL_RE.search(s):
+        return "Con esta neblina no se ve nada por la ventanilla.", "sin_visibilidad"
+    if not con_precipitacion and _AFIRMA_LLUVIA_RE.search(s):
+        return "Por acá afuera se ve seco, sin señal de lluvia.", "sin_precipitacion"
+    return s, None
+
+
 def _ancla_vuelo(ctx):
     """Devuelve una sola línea compacta con conciencia del vuelo actual (omite campos faltantes)."""
     c = ctx or {}
@@ -1062,10 +1096,15 @@ def _ancla_vuelo(ctx):
         partes.append(f"Destino: {destino}")
     elif origen:
         partes.append(f"Origen: {origen}")
-    pais = str(c.get("pais") or "").strip()
+    pais = str(c.get("pais_destino") or c.get("pais") or "").strip()
     if pais:
         partes.append(f"País: {pais}")
-    hora = str(c.get("hora_local") or "").strip()
+    hora_raw = c.get("hora_local") if c.get("hora_local") not in (None, "") else c.get("hora_local_sim")
+    if isinstance(hora_raw, (int, float)) and math.isfinite(hora_raw):
+        tot = int(hora_raw) % 86400
+        hora = f"{tot // 3600:02d}:{(tot % 3600) // 60:02d}"
+    else:
+        hora = str(hora_raw or "").strip()
     if hora:
         partes.append(f"Hora local: {hora}")
     eta = str(c.get("eta") or c.get("llegada") or "").strip()
@@ -2155,6 +2194,9 @@ class Pasajeros:
         self._detectar_hechos_en_texto(limpio, fuente="piloto")
 
         def _aplicar_brief(salida):
+            ctx_ancla = dict(ctx or {}, fase=(ctx or {}).get("fase") or fase,
+                             aeronave=(ctx or {}).get("aeronave") or (ctx or {}).get("tipo") or self.tipo)
+            salida["ancla_vuelo"] = _ancla_vuelo(ctx_ancla)
             salida["tono_humor"] = tono_ef
             salida["region_modismo"] = region_info["clave"] if region_info else None
             salida["target_pasajero"] = target
@@ -2199,7 +2241,8 @@ class Pasajeros:
                         asiento = self._rng.choice(pool)
                     usados.add(asiento)
                     t_item = item.get("tono") or ia["tono"]
-                    txt_item = _formatear_ritmo_tts(item["texto"])
+                    txt_coh, _ = validar_coherencia_climatica(item["texto"], self.clima_actual)
+                    txt_item = _formatear_ritmo_tts(txt_coh)
                     c = self.decir(txt_item, t_item, asiento, clave="voz_" + ia["intencion"])
                     self._frases_usadas.add(txt_item)
                     resp_idx = item.get("responde_a")
@@ -2345,6 +2388,7 @@ class Pasajeros:
                     break
                 if i == 0 and region_info and info["intencion"] in ("saludo_despedida", "broma_casual_random", "datos_vuelo"):
                     txt = _aplicar_modismo_suave(txt, region_info, tono_ef, self._rng)
+                txt, _ = validar_coherencia_climatica(txt, self.clima_actual)
                 txt = _formatear_ritmo_tts(txt)
                 c = self.decir(txt, info["tono"], asiento, clave="voz_" + info["intencion"])
                 reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
@@ -2477,7 +2521,9 @@ class Pasajeros:
                     break
                 asiento = self._rng.choice(pool)
                 usados.add(asiento)
-                c = self.decir(turno["texto"], turno["tono"], asiento, clave="esp_" + evento)
+                txt_esp, _ = validar_coherencia_climatica(turno["texto"], self.clima_actual)
+                txt_esp = _formatear_ritmo_tts(txt_esp)
+                c = self.decir(txt_esp, turno["tono"], asiento, clave="esp_" + evento)
                 c["responde_a"] = nuevos[0]["asiento"] if idx > 0 and nuevos else None
                 self._frases_usadas.add(turno["texto"])
                 nuevos.append(c)
@@ -2489,7 +2535,9 @@ class Pasajeros:
             asiento = self._rng.choice(compat or todos)
             txt = self._elegir_frase_unica(banco["frases"])
             if txt:
-                c = self.decir(txt, banco["tono"], asiento, clave="esp_" + evento)
+                txt_esp, _ = validar_coherencia_climatica(txt, self.clima_actual)
+                txt_esp = _formatear_ritmo_tts(txt_esp)
+                c = self.decir(txt_esp, banco["tono"], asiento, clave="esp_" + evento)
                 c["responde_a"] = None
                 nuevos.append(c)
         if nuevos:

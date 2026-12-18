@@ -266,3 +266,37 @@ test('Fase 1: paxHtmlAsientos muestra hecho confirmado (Estatus: Diamond) en la 
   const h = js('paxHtmlAsientos(__pHecho, "2A", 1)');
   assert.ok(h.includes('Estatus: Diamond'));
 });
+
+test('Fase 3: paxHtmlEmergencia muestra destino alterno + destino_original y paxDesviarAlterno no muta ante fallo de red', async () => {
+  app.ctx.__pDesvF3 = {
+    estado_emergencia: 'EMERGENCIA_ACTIVA',
+    desvio: { desvio: true, destino_original: 'SKCL', destino_alterno: 'SKPE', nombre_alterno: 'Pereira' },
+  };
+  const h = js('paxHtmlEmergencia(__pDesvF3)');
+  assert.ok(h.includes('Desviando a <b>SKPE</b>') && h.includes('antes SKCL') && h.includes('MSFS 2020'));
+
+  // Fallo de red en paxDesviarAlterno NO muta paxDatos
+  js(`{
+    paxDatos = { humor: 70, desvio: { desvio: false, destino_original: 'SKCL' } };
+    globalThis.__origFetchF3 = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error('NetworkError'));
+  }`);
+  const rErr = await app.ctx.paxDesviarAlterno('SKPE');
+  assert.equal(rErr.ok, false);
+  assert.equal(js('paxDatos.desvio.desvio'), false);
+
+  // Éxito actualiza paxDatos preservando destino_original
+  js(`globalThis.fetch = () => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve({
+      ok: true, icao: 'SKPE', nombre: 'Pereira', destino_original: 'SKCL',
+      aviso_plan: 'Desvío activo a Pereira (SKPE). Recuerda actualizar el destino en MSFS 2020.',
+      pasajeros: { humor: 65, desvio: { desvio: true, destino_original: 'SKCL', destino_alterno: 'SKPE', nombre_alterno: 'Pereira' } },
+    }),
+  });`);
+  const rOk = await app.ctx.paxDesviarAlterno('SKPE');
+  assert.equal(rOk.ok, true);
+  assert.equal(js('paxDatos.desvio.destino_alterno'), 'SKPE');
+  assert.equal(js('paxDatos.desvio.destino_original'), 'SKCL');
+  js(`globalThis.fetch = globalThis.__origFetchF3;`);
+});

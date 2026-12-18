@@ -276,6 +276,7 @@ def contexto(estado_sim, est_despacho=None):
     ctx["altitud"] = altitud_hablada(estado_sim.get("alt"), ctx["idioma"])
     ap_pais = _aeropuerto_por_icao(ctx.get("destino_icao") or ctx.get("origen_icao"))
     ctx["pais"] = (ap_pais.get("country") if ap_pais else None) or None
+    ctx["pais_destino"] = ctx["pais"]
     return ctx
 
 
@@ -506,6 +507,17 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
     if not orig or not dest or despacho._mismo_aeropuerto(orig, dest):
         _msfs_auto.update(cand=None, hits=0)
         return est_despacho, "sin_cambio"
+    # Protección contra reversión por .PLN viejo tras un desvío activo en vuelo:
+    # si ya estamos desviados a un alterno y MSFS sigue reportando el destino original en aire, no pisar el alterno.
+    with lock_cabina:
+        desv_activo = dict(_pasajeros.desvio) if (_pasajeros.desvio and _pasajeros.desvio.get("desvio")) else None
+    if desv_activo and not bool((muestra or {}).get("on_ground")):
+        dest_orig = str(desv_activo.get("destino_original") or "").strip().upper()
+        dest_alt = str(desv_activo.get("destino_alterno") or "").strip().upper()
+        if dest != dest_alt and (dest == dest_orig or (dest_alt and dest != dest_alt)):
+            # Solo acepta el nuevo plan si el piloto realmente actualizó MSFS al alterno o a otro nuevo en tierra
+            if dest == dest_orig:
+                return est_despacho, "desvio_protegido"
     clave = (orig, dest)
     if _msfs_auto["cand"] == clave:
         _msfs_auto["hits"] += 1
@@ -837,14 +849,17 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
             ctx["destino_pos"] = (ap["lat"], ap["lon"])
         cabina["contexto"] = {
             "aerolinea": ctx["aerolinea"], "destino": nombre_alt,
-            "destino_icao": cod, "origen": ctx["origen"],
-            "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
+            "origen_icao": ctx.get("origen_icao"), "destino_icao": cod,
+            "origen": ctx["origen"], "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
             "aeronave": ctx.get("tipo") or _pasajeros.tipo,
             "pais": ap.get("country") or ctx.get("pais"),
+            "pais_destino": ap.get("country") or ctx.get("pais"),
             "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
             "desvio": True, "destino_original": dest_orig,
         }
+    aviso_plan = f"Desvío activo a {nombre_alt} ({cod}). Recuerda actualizar el destino en el plan/FMC de MSFS 2020."
     return {"icao": cod, "nombre": nombre_alt, "destino_original": dest_orig,
+            "aviso_plan": aviso_plan,
             "contexto": dict(cabina["contexto"]), "reaccion": reac, "estado_despacho": base}
 
 

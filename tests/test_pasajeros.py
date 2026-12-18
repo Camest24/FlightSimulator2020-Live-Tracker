@@ -1478,3 +1478,69 @@ def test_fase2_tonos_humor_regionalismos_y_filtro_bromas(monkeypatch):
     r_bad = cliente.post("/api/cabina/tono", json={"tono": "invalido"})
     assert r_bad.status_code == 400
     cabina.poner_tono_humor("broma_cabina")
+
+
+def test_fase3_ancla_guardia_climatica_y_desvio_protegido(monkeypatch):
+    # 1. Ancla consolidada con pais_destino y hora_local_sim numérica (omite faltantes sin inventar)
+    ancla = pasajeros._ancla_vuelo({
+        "aeronave": "A320", "origen": "Medellín", "destino": "Cartagena",
+        "pais_destino": "CO", "hora_local_sim": 18 * 3600 + 45 * 60, "eta": "19:30", "fase": "crucero",
+    })
+    assert "A320" in ancla and "Medellín -> Cartagena" in ancla and "País: CO" in ancla and "18:45" in ancla and "19:30" in ancla
+    assert "ETA" not in pasajeros._ancla_vuelo({"aeronave": "A320", "destino": "Cali"})
+
+    # 2. Guardia climática y visual: bloquea elogio de ciudad con niebla y bloquea lluvia cuando está despejado
+    niebla = {"etiqueta": "neblina_baja_visibilidad", "etiquetas": ["neblina_baja_visibilidad"], "visibility_m": 800}
+    txt_n, mot_n = pasajeros.validar_coherencia_climatica("¡Uy, qué bonita se ve la ciudad desde aquí!", niebla)
+    assert mot_n == "sin_visibilidad" and "ciudad" not in txt_n.lower()
+
+    despejado = {"etiqueta": "despejado", "etiquetas": ["despejado"], "visibility_m": 9999}
+    txt_d, mot_d = pasajeros.validar_coherencia_climatica("Miren las gotas en la ventanilla, está lloviendo.", despejado)
+    assert mot_d == "sin_precipitacion" and "lloviendo" not in txt_d.lower()
+
+    # También aplicado en anuncio_voz con IA simulada
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    p.asientos = {"5A": 4}
+    p.nombres = {"5A": "Laura Vélez"}
+    p.perfiles = {"5A": "turista"}
+    p.clima_actual = niebla
+    ia_fake = {"intencion": "datos_vuelo", "tono": "bien", "delta_humor": 2, "micro_charla": False,
+               "reacciones": [{"personalidad": "turista", "tono": "bien", "texto": "Qué bonita la ciudad allá abajo.", "responde_a": None}],
+               "proveedor": "groq"}
+    res_voz = p.anuncio_voz("Estamos en aproximación", modo="ia", ia_res=ia_fake, fase="aproximacion",
+                            ctx={"aeronave": "A320", "destino": "Pereira", "pais_destino": "CO"})
+    assert "ciudad" not in res_voz["reacciones"][0]["texto"].lower()
+    assert "A320" in res_voz["ancla_vuelo"] and "Pereira" in res_voz["ancla_vuelo"]
+
+    # 3. Desvío a alterno actualiza contexto, conserva destino_original, emite aviso_plan y bloquea reversión por .PLN viejo
+    from server import cabina, despacho
+    monkeypatch.setattr(cabina, "_aeropuerto_por_icao", lambda c: {
+        "SKPE": {"icao": "SKPE", "city": "Pereira", "country": "CO", "lat": 4.81, "lon": -75.74},
+        "SKCL": {"icao": "SKCL", "city": "Cali", "country": "CO", "lat": 3.54, "lon": -76.38},
+        "SKMD": {"icao": "SKMD", "city": "Medellín", "country": "CO", "lat": 6.22, "lon": -75.59},
+    }.get(str(c or "").upper()))
+    est = {"viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A320",
+                     "tramos": [{"origen": "SKMD", "origen_nombre": "Medellín",
+                                 "destino": "SKCL", "destino_nombre": "Cali"}]}, "tramo": 0}
+    cabina._pasajeros.reiniciar()
+    cabina._pasajeros.modo = "comercial"
+    cabina._pasajeros.tipo = "A320"
+    cabina._pasajeros.asientos = {"1A": 0}
+    cabina._pasajeros.nombres = {"1A": "Ana López"}
+    cabina._pasajeros.perfiles = {"1A": "frecuente"}
+    res_desv = cabina.desviar_a_alterno("SKPE", estado_sim={"on_ground": False}, est_despacho=est, guardar=False)
+    assert res_desv["icao"] == "SKPE" and res_desv["destino_original"] == "SKCL"
+    assert res_desv["contexto"]["destino"] == "Pereira" and res_desv["contexto"]["pais_destino"] == "CO"
+    assert "MSFS 2020" in res_desv["aviso_plan"]
+
+    # Un .PLN viejo en vuelo que aún apunta a SKCL NO revierte el alterno SKPE
+    est_post, accion = cabina.sincronizar_plan_msfs(
+        {"on_ground": False, "fplan": {"from_icao": "SKMD", "to_icao": "SKCL"}},
+        est_despacho=res_desv["estado_despacho"], guardar=False, hits_min=1,
+    )
+    assert accion == "desvio_protegido"
+    assert est_post["viaje"]["tramos"][0]["destino"] == "SKPE"
+    assert est_post["viaje"]["tramos"][0]["destino_original"] == "SKCL"
+    assert despacho.viaje_activo(est_post)

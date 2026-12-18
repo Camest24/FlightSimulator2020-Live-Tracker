@@ -1681,8 +1681,9 @@ def api_cabina_desviar():
     except ValueError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 400
     return jsonify({"ok": True, "icao": res["icao"], "nombre": res["nombre"],
-                    "destino_original": res["destino_original"], "contexto": res["contexto"],
-                    "reaccion": res["reaccion"], "pasajeros": cabina.resumen_pasajeros()})
+                    "destino_original": res["destino_original"], "aviso_plan": res.get("aviso_plan"),
+                    "contexto": res["contexto"], "reaccion": res["reaccion"],
+                    "pasajeros": cabina.resumen_pasajeros()})
 
 
 @app.route("/api/cabina/tono", methods=["POST"])
