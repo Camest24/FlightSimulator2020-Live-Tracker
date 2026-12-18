@@ -264,9 +264,9 @@ function paxHtmlResena(r) {
   return h + '</div>';
 }
 
-// Desembarque simple en puerta tras llegada normal
+// Desembarque simple en puerta tras llegada normal (bloqueado si no hay parking confirmado)
 function paxHtmlDesembarque(d) {
-  if (!d) return '';
+  if (!d || d.parking_confirmado === false) return '';
   const txt = d.completado
     ? ('Desembarque completo · ' + d.inicial + ' pasajeros')
     : ('Desembarcando · ' + d.bajados + ' / ' + d.inicial + ' pasajeros');
@@ -382,7 +382,10 @@ function paxHtml(p) {
   let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
   h += paxHtmlServicio(p.servicio);
-  h += paxHtmlDesembarque(p.desembarque);
+  h += paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
+  if (p.tramo_encadenado > 0) {
+    h += '<div class="pax-tramo-encadenado">🔁 Tramo encadenado #' + p.tramo_encadenado + ' · Mismo manifiesto a bordo</div>';
+  }
   // Arriba, lado a lado: cómo van (o la carga) y el puntaje del vuelo
   h += '<div class="aero-2col">';
   if (p.sin_pasajeros) {
@@ -507,7 +510,11 @@ let paxPedirAplicado = 0;
 function paxPedir() {
   const seq = ++paxPedirSeq;
   const url = '/api/cabina?desde=999999999' + (paxUltimoCom == null ? '' : '&desde_com=' + paxUltimoCom);
-  fetch(url).then(r => r.json()).then(d => {
+  fetch(url).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
+    return r.json();
+  }).then(d => {
+    if (!d || !d.pasajeros) return;
     if (seq < paxPedirAplicado) return;   // descarta respuesta vieja fuera de orden
     paxPedirAplicado = seq;
     paxProcesarDatos(d.pasajeros);

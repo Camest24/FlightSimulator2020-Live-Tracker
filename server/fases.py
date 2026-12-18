@@ -58,6 +58,33 @@ def _bool(v):
     return bool(v)
 
 
+def _bool_opt(v):
+    """Booleano opcional: conserva None cuando la telemetría no expone el flag."""
+    if v is None:
+        return None
+    return _bool(v)
+
+
+def es_parking_real(muestra, en_pista_fn=None):
+    """Evalúa si la aeronave cumple condiciones instantáneas de parking en puerta/plataforma:
+    en tierra + velocidad cercana a 0 + fuera de pista + freno de parqueo activo (si se expone)."""
+    m = muestra or {}
+    if not _bool(m.get("on_ground")):
+        return False
+    gs = _num(m.get("gs"), 0.0)
+    if gs >= GS_QUIETO:
+        return False
+    pb = _bool_opt(m.get("parking_brake") if "parking_brake" in m else m.get("freno_parqueo"))
+    if pb is False:
+        return False
+    lat, lon = _num(m.get("lat")), _num(m.get("lon"))
+    if en_pista_fn and lat is not None and lon is not None and en_pista_fn(lat, lon):
+        return False
+    if _bool(m.get("en_pista")):
+        return False
+    return True
+
+
 def _dist_nm(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
@@ -150,6 +177,8 @@ class DetectorFases:
             "gs": _num(muestra.get("gs"), 0.0),
             "vs": _num(muestra.get("vs"), 0.0),
             "en_tierra": _bool(muestra.get("on_ground")),
+            "parking_brake": _bool_opt(muestra.get("parking_brake") if "parking_brake" in muestra else muestra.get("freno_parqueo")),
+            "en_pista_flag": _bool(muestra.get("en_pista")),
             "lat": lat, "lon": lon,
         }
 
@@ -237,11 +266,19 @@ class DetectorFases:
             elif m["gs"] < GS_CARRERA:
                 self._a("rodaje_llegada", t, eventos)
         elif f == "rodaje_llegada":
-            if self._sostenido("quieto", m["gs"] < GS_QUIETO, t, T_LLEGADA):
+            sobre_pista = m["en_pista_flag"] or bool(self.en_pista and self.en_pista(m["lat"], m["lon"]))
+            parking_ok = (m["en_tierra"] and m["gs"] < GS_QUIETO and not sobre_pista
+                          and m["parking_brake"] is not False)
+            if self._sostenido("quieto", parking_ok, t, T_LLEGADA):
                 self.vuelos += 1
-                self._a("llegada", t, eventos)
+                self._a("llegada", t, eventos, parking_confirmado=True)
+            elif m["en_tierra"] and m["gs"] >= GS_CARRERA:
+                # Re-aceleración a despegue tras tocar sin haber parqueado en puerta: tramo encadenado
+                self.max_alt, self.subio_10k, self.bajo_10k = m["alt"], False, False
+                self._a("despegue", t, eventos, tramo_encadenado=True)
             elif not m["en_tierra"]:
-                self._deducir(m, t, eventos)
+                self.max_alt, self.subio_10k, self.bajo_10k = m["alt"], False, False
+                self._a("ascenso", t, eventos, tramo_encadenado=True)
         elif f == "llegada":
             # Sale otra vez: vuelo nuevo desde esta puerta
             if m["en_tierra"] and self._sostenido("rueda", m["gs"] >= GS_QUIETO, t, T_SALIR_PUERTA):

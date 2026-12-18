@@ -1544,3 +1544,71 @@ def test_fase3_ancla_guardia_climatica_y_desvio_protegido(monkeypatch):
     assert est_post["viaje"]["tramos"][0]["destino"] == "SKPE"
     assert est_post["viaje"]["tramos"][0]["destino_original"] == "SKCL"
     assert despacho.viaje_activo(est_post)
+
+
+def test_fase4_parking_real_bloqueo_desembarque_y_turnaround_encadenado():
+    from server import fases
+    det = fases.DetectorFases()
+    det.en_pista = lambda lat, lon: abs(lat - 6.16) < 0.001
+
+    # 1. Frenar en pista o con parking_brake=False NO dispara llegada ni desembarque
+    det.fase = "rodaje_llegada"
+    det.t_real = 0.0
+    det.t_sim = 0.0
+    det.ultimo_pos = (6.16, -75.42)
+    det.ultimo_t = 0.0
+    for s in range(1, 25):
+        evs = det.paso({"lat": 6.16, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 0.0, "vs": 0.0,
+                        "on_ground": True, "parking_brake": True}, float(s))
+        assert not any(e.get("fase") == "llegada" for e in evs)
+    # Fuera de pista pero con parking_brake=False (ej. detenido en calle de rodaje) tampoco dispara llegada
+    for s in range(25, 45):
+        evs = det.paso({"lat": 6.17, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 0.0, "vs": 0.0,
+                        "on_ground": True, "parking_brake": False}, float(s))
+        assert not any(e.get("fase") == "llegada" for e in evs)
+    assert det.fase == "rodaje_llegada"
+
+    # 2. Re-acelerar y despegar sin parking real abre tramo_encadenado conservando manifiesto y heredando ánimo
+    evs_re = det.paso({"lat": 6.17, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 50.0, "vs": 0.0,
+                       "on_ground": True, "parking_brake": False}, 46.0)
+    assert any(e.get("fase") == "despegue" and e.get("tramo_encadenado") for e in evs_re)
+
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    p.asientos = {"1A": 5, "2B": -4}
+    p.nombres = {"1A": "Elena Ríos", "2B": "Carlos Paz"}
+    p.perfiles = {"1A": "frecuente", "2B": "nervioso"}
+    p.humor = 50.0
+    p.toco = True
+    noms_antes = dict(p.nombres)
+    nuevos = p.paso({"lat": 6.17, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 50.0, "vs": 0.0, "on_ground": True},
+                    46.0, "despegue", evs_re, [], {"tipo": "A320"})
+    assert p.tramo_encadenado == 1
+    assert p.nombres == noms_antes
+    assert 50.0 < p.humor < 75.0
+    assert p.desembarque is None and not p.parking_confirmado
+    assert any(c.get("clave") == "tramo_encadenado" for c in nuevos)
+
+    # 3. Parking real sostenido (fuera de pista + gs<3 + parking_brake=True) sí habilita llegada y desembarque
+    det.fase = "rodaje_llegada"
+    det.cond = det.cond_desde = None
+    llegado = False
+    for s in range(50, 75):
+        evs = det.paso({"lat": 6.17, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 0.0, "vs": 0.0,
+                        "on_ground": True, "parking_brake": True}, float(s))
+        if any(e.get("fase") == "llegada" and e.get("parking_confirmado") for e in evs):
+            llegado = True
+            p.paso({"lat": 6.17, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 0.0, "vs": 0.0,
+                    "on_ground": True, "parking_brake": True}, float(s), "llegada", evs, [], {"tipo": "A320"})
+            break
+    assert llegado and p.parking_confirmado is True
+    assert p.desembarque is not None and p.desembarque["parking_confirmado"] is True
+
+    # 4. Evacuación/impacto se distingue del desembarque normal
+    p2 = pasajeros.Pasajeros()
+    p2.modo = "comercial"
+    p2.asientos = {"1A": 0}
+    p2.estado_emergencia = "EVACUACION_IMPACTO"
+    p2._iniciar_desembarque(parking_confirmado=True)
+    assert p2.evacuacion_activa is True and p2.desembarque is None

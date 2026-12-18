@@ -300,3 +300,24 @@ test('Fase 3: paxHtmlEmergencia muestra destino alterno + destino_original y pax
   assert.equal(js('paxDatos.desvio.destino_original'), 'SKCL');
   js(`globalThis.fetch = globalThis.__origFetchF3;`);
 });
+
+test('Fase 4: paxHtmlDesembarque bloquea desembarque sin parking confirmado y paxPedir conserva estado ante error HTTP', async () => {
+  assert.equal(js('paxHtmlDesembarque({ activo: true, parking_confirmado: false, bajados: 1, inicial: 10, progreso: 10 })'), '');
+  const okHtml = js('paxHtmlDesembarque({ activo: true, parking_confirmado: true, bajados: 4, inicial: 10, progreso: 40, fila_actual: 2 })');
+  assert.ok(okHtml.includes('Desembarcando · 4 / 10'));
+
+  const panelEnc = js('paxHtml({ humor: 68, estado: "Tranquilos", puntaje: 92, nota: "A", modo: "auto", modo_efectivo: "estandar", tramo_encadenado: 1, evacuacion_activa: false, desembarque: null, todos: [] })');
+  assert.ok(panelEnc.includes('Tramo encadenado #1'));
+
+  // Error HTTP 500 en paxPedir conserva paxDatos intacto
+  js(`{
+    paxDatos = { humor: 77, estado: 'Contentos', tramo_encadenado: 1, desembarque: null };
+    globalThis.__origFetchF4 = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false }) });
+    paxPedir();
+  }`);
+  await new Promise(r => setImmediate(r));
+  assert.equal(js('paxDatos.humor'), 77);
+  assert.equal(js('paxDatos.tramo_encadenado'), 1);
+  js(`globalThis.fetch = globalThis.__origFetchF4;`);
+});

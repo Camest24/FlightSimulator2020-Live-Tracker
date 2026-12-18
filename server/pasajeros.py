@@ -1399,6 +1399,9 @@ class Pasajeros:
         self.desembarque = None      # desembarque simple en tierra tras llegada normal
         self._cola_desembarque = []
         self._desembarque_acum = 0.0
+        self.parking_confirmado = False
+        self.tramo_encadenado = 0
+        self.evacuacion_activa = False
         self.en_el_aire = False
         self.toco = False
         self.toque_t = None          # t real del toque mientras se espera su fpm
@@ -2652,10 +2655,14 @@ class Pasajeros:
                 self._puntos("procedimientos", "Motor y al aire", -2)
                 self._impulso(-10)
                 com("motor_y_al_aire", grande=True)
+            elif e["evento"] == "fase" and e.get("tramo_encadenado"):
+                ct = self.iniciar_tramo_encadenado(t)
+                if ct:
+                    nuevos.append(ct)
             elif e["evento"] == "fase" and e["fase"] == "despegue" and not e.get("silencioso"):
                 com("despegue_pista" if self.desde_pista else "despegue")
             elif e["evento"] == "fase" and e["fase"] == "llegada":
-                r = self._llegada(muestra, ctx)
+                r = self._llegada(muestra, ctx, parking_confirmado=e.get("parking_confirmado", True))
                 com("llegada_" + ("bien" if r["estrellas"] >= 4 else
                                   "mal" if r["estrellas"] <= 2 else "normal"), grande=True)
 
@@ -2774,30 +2781,66 @@ class Pasajeros:
         esp = self._evaluar_espontaneo(muestra, t, fase, ctx, dt)
         if esp:
             nuevos.extend(esp)
-        self._avanzar_desembarque(en_tierra, gs, dt)
+        pb = muestra.get("parking_brake") if "parking_brake" in muestra else muestra.get("freno_parqueo")
+        self._avanzar_desembarque(en_tierra, gs, dt, parking_brake=pb)
         return nuevos
 
-    def _iniciar_desembarque(self):
-        """Desembarque simple en puerta tras llegada normal (de adelante hacia atrás)."""
+    def iniciar_tramo_encadenado(self, t=None):
+        """Re-despegue tras tocar y frenar sin haber completado parking real: conserva el
+        manifiesto embarcado, hereda parte del ánimo/reputación y avisa con frase corta."""
+        self.tramo_encadenado += 1
+        self.humor = max(0.0, min(100.0, round(self.humor * 0.65 + HUMOR_BASE * 0.35, 1)))
+        self.toco = False
+        self.toque_t = None
+        self.resena = None
+        self.parking_confirmado = False
+        self.desembarque = None
+        self._cola_desembarque = []
+        self._desembarque_acum = 0.0
+        # Conserva los últimos 4 hitos de reputación/suavidad como memoria del tramo anterior
+        if len(self.puntos) > 4:
+            self.puntos = self.puntos[-4:]
         if self.sin_pasajeros or not self.asientos:
+            return None
+        todos = sorted(self.asientos)
+        compat = [a for a in todos if self.perfiles.get(a) in ("frecuente", "turista", "chistoso", "nervioso")]
+        asiento = self._rng.choice(compat or todos)
+        frases = (
+            "¿Seguimos de una vez al próximo tramo? Bueno, aquí seguimos con el cinturón puesto.",
+            "Parece que hoy toca escala exprés sin bajar en puerta. Listos para despegar otra vez.",
+            "Otra vez al aire sin desembarcar, capitán. Ojalá este tramo sea igual de suave.",
+        )
+        txt = _formatear_ritmo_tts(self._elegir_frase_unica(frases) or frases[0])
+        return self.decir(txt, "bien" if self.humor >= 50 else "mal", asiento, clave="tramo_encadenado")
+
+    def _iniciar_desembarque(self, parking_confirmado=True):
+        """Desembarque simple en puerta tras llegada normal con parking real confirmado."""
+        if self.sin_pasajeros or not self.asientos:
+            return
+        if self.estado_emergencia == "EVACUACION_IMPACTO":
+            self.evacuacion_activa = True
+            return
+        if not parking_confirmado:
             return
         if self.evento_raro and self.evento_raro.get("requiere_desvio"):
             return
-        if self.estado_emergencia in ("EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO"):
+        if self.estado_emergencia == "EMERGENCIA_ACTIVA":
             return
+        self.parking_confirmado = True
+        self.evacuacion_activa = False
         self._cola_desembarque = list(self.asientos)
         self._desembarque_acum = 0.0
         n = len(self._cola_desembarque)
         m0 = re.match(r"(\d+)", self._cola_desembarque[0]) if self._cola_desembarque else None
-        self.desembarque = {"activo": True, "completado": False, "inicial": n,
-                            "restantes": n, "bajados": 0, "progreso": 0,
+        self.desembarque = {"activo": True, "completado": False, "parking_confirmado": True,
+                            "inicial": n, "restantes": n, "bajados": 0, "progreso": 0,
                             "fila_actual": int(m0.group(1)) if m0 else 1,
                             "asientos_fuera": []}
 
-    def _avanzar_desembarque(self, en_tierra, gs, dt):
+    def _avanzar_desembarque(self, en_tierra, gs, dt, parking_brake=None):
         if not self.desembarque or not self.desembarque["activo"]:
             return
-        if not en_tierra or gs >= 5 or dt <= 0:
+        if not en_tierra or gs >= 5 or dt <= 0 or parking_brake is False:
             return
         self._desembarque_acum += dt * DESEMBARQUE_PAX_POR_S
         salen = int(self._desembarque_acum)
@@ -2822,7 +2865,7 @@ class Pasajeros:
             self.desembarque["completado"] = True
             self.desembarque["progreso"] = 100
 
-    def _llegada(self, muestra, ctx):
+    def _llegada(self, muestra, ctx, parking_confirmado=True):
         # Puntualidad: hora del sim al llegar a la puerta contra la del horario
         sta, loc = ctx.get("sta"), _num(muestra.get("local_time"))
         retraso = None
@@ -2840,7 +2883,9 @@ class Pasajeros:
                                  -min(15, math.ceil((retraso - 15) / 5.0)))
                 self._impulso(-min(20, retraso / 3.0))
         self.resena = self.calcular_resena(retraso)
-        self._iniciar_desembarque()
+        pb = muestra.get("parking_brake") if "parking_brake" in muestra else muestra.get("freno_parqueo")
+        puede_bajar = bool(parking_confirmado) and (pb is not False) and not bool(muestra.get("en_pista"))
+        self._iniciar_desembarque(parking_confirmado=puede_bajar)
         return self.resena
 
     def calcular_resena(self, retraso=None):
@@ -2908,5 +2953,8 @@ class Pasajeros:
                 "recurrentes": self.recurrentes,
                 "hechos_confirmados": list(self.hechos_confirmados),
                 "ultimo_emisor": self._ultimo_emisor,
+                "parking_confirmado": self.parking_confirmado,
+                "tramo_encadenado": self.tramo_encadenado,
+                "evacuacion_activa": self.evacuacion_activa,
                 "desembarque": self.desembarque,
                 "resena": self.resena}
