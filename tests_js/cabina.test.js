@@ -724,3 +724,15 @@ test('Fase 6 E2E: crucero relax sincroniza cabModoRelax, no desborda colaReaccio
   assert.equal(js('cabFaseActual'), 'crucero');
   js(`globalThis.fetch = globalThis.__origFetchF6; cabLimpiarReacciones(); cabModoRelax = false; cabModoNocturno = false;`);
 });
+
+test('Fase 9: cabNormalizarTts limpia puntuación/símbolos y cabEncolar evita repetición consecutiva', () => {
+  assert.equal(js('cabNormalizarTts("  Hola  ()  *cabina*  ,  todo bien  ")'), 'Hola cabina, todo bien.');
+  assert.equal(js('cabNormalizarTts("«Listos para despegar»")'), 'Listos para despegar.');
+  assert.equal(js('cabNormalizarTts("   ")'), '');
+
+  // Anti-repetición consecutiva en cabEncolar
+  const cola = js('cabEncolar([{ id: 1, texto: "Crucero estable.", t: 100 }], [{ id: 2, texto: "Crucero estable", t: 101 }, { id: 3, texto: "Descenso iniciado.", t: 102 }], 105, "crucero")');
+  assert.equal(cola.length, 2);
+  assert.equal(cola[0].id, 1);
+  assert.equal(cola[1].id, 3);
+});

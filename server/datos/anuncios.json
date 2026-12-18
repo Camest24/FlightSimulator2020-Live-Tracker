@@ -356,5 +356,360 @@
         "Ladies and gentlemen, this is your captain. We have just entered the airspace of {pais}."
       ]
     }
+  },
+  "variantes_contextuales": {
+    "embarque": {
+      "base": [
+        "Bienvenidos a bordo[ de {aerolinea}][, vuelo {numero_vuelo}][ hacia {destino}]. Por favor, guarden su equipaje y tomen asiento.",
+        "Nos alegra recibirlos[ en {aerolinea}][ rumbo a {destino}]. Despejen el pasillo para salir puntuales.",
+        "Bienvenidos[ desde la puerta {puerta}][, vuelo {numero_vuelo}]. Acomoden sus maletas y pónganse cómodos."
+      ],
+      "carrera": [
+        "Señoras y señores, bienvenidos[ al vuelo {numero_vuelo} de {aerolinea}][ con destino a {destino}]. Por favor, ubiquen su equipaje de mano y mantengan libre el pasillo.",
+        "Tripulación recibiendo pasajeros[ en puerta {puerta}]. Les pedimos ocupar su asiento con prontitud para cumplir el itinerario[ hacia {destino}]."
+      ],
+      "casual_hermano": [
+        "¡Qué más, gente! Bienvenidos[ al vuelo {numero_vuelo}][ hacia {destino}]. Guarden sus cosas sin afán, que ya casi arrancamos.",
+        "Bienvenidos a bordo[, parche]. Acomoden la maleta arriba y pónganse cómodos[ para el salto a {destino}]."
+      ],
+      "broma_cabina": [
+        "Bienvenidos[ a {aerolinea}][ rumbo a {destino}]. El que guarde la maleta rápido gana mejor vista, así que manos a la obra.",
+        "Hola a todos[ en el vuelo {numero_vuelo}]. Acomoden ese equipaje, que el capitán ya está calentando motores."
+      ],
+      "encadenado_fatiga": [
+        "Bienvenidos al siguiente tramo[ hacia {destino}]. A quienes siguen en conexión, gracias por la paciencia y la buena energía.",
+        "Continuamos el recorrido[ con {aerolinea}][ rumbo a {destino}]. Tomen asiento y descansen mientras preparamos cabina."
+      ]
+    },
+    "cierre_puertas": {
+      "base": [
+        "Puertas cerradas. Tripulación, armen toboganes y verifiquen cruce.",
+        "Embarque completo[ para el vuelo {numero_vuelo}]. Tripulación, puertas en automático y verificación cruzada.",
+        "Cerramos cabina[ en {origen}]. En unos minutos iniciamos el retroceso[ hacia {destino}]."
+      ],
+      "carrera": [
+        "Tripulación de cabina, puertas en automático, verificación cruzada y reporte a consola.",
+        "Puertas aseguradas[ para el vuelo {numero_vuelo} de {aerolinea}]. Iniciamos lista previa al retroceso."
+      ],
+      "casual_hermano": [
+        "Puertas listas y cerradas. Acomodados todos, que ya nos vamos[ para {destino}].",
+        "Listo el embarque. Tripulación, todo asegurado y vámonos de una."
+      ],
+      "encadenado_fatiga": [
+        "Puertas cerradas para este nuevo salto[ hacia {destino}]. Gracias a quienes siguen con nosotros en conexión.",
+        "Todo asegurado en cabina para continuar el itinerario. Relájense, que ya salimos."
+      ]
+    },
+    "rodaje_salida": {
+      "base": [
+        "Iniciamos el rodaje hacia la pista activa[ en {origen}]. Mantengan el cinturón abrochado y el respaldo recto.",
+        "Ya estamos rodando[ rumbo a cabecera]. Por favor, guarden mesas y dispositivos grandes.",
+        "Comenzamos el traslado a pista[ para nuestro vuelo {numero_vuelo}]. En breve estaremos en el aire."
+      ],
+      "carrera": [
+        "Autorizados al rodaje[ en {origen}]. Les recordamos mantener el cinturón ajustado, la mesa plegada y la persiana abierta.",
+        "Rodando hacia pista de despegue[ con {aerolinea}]. Tripulación, completen la verificación de cabina."
+      ],
+      "casual_hermano": [
+        "Arrancamos el rodaje[ en {origen}]. Cinturón puesto y vista a la ventana, que ya salimos.",
+        "Vamos camino a la pista[ para volar a {destino}]. Todo guardado y sin afán."
+      ],
+      "clima_adverso": [
+        "Rodamos con precaución por las condiciones del tiempo[ en {origen}]. Mantengan el cinturón bien ajustado.",
+        "Camino a pista bajo clima húmedo. Todo bajo control en cabina de mando, gracias por su calma."
+      ]
+    },
+    "cinturones_despegue": {
+      "base": [
+        "Verificación final de cinturones. Aseguren su hebilla y mantengan el pasillo despejado.",
+        "Señal de cinturones activa para el despegue. Por favor, confirmen que todo esté bien guardado.",
+        "Último chequeo antes de pista. Cinturones ajustados, mesas arriba y respaldos en posición vertical."
+      ],
+      "carrera": [
+        "Control operativo de cabina: cinturones abrochados, equipaje bajo el asiento delantero y dispositivos en modo avión.",
+        "Confirmación de seguridad para despegue[ del vuelo {numero_vuelo}]. Tripulación, reporte cabina asegurada."
+      ],
+      "casual_hermano": [
+        "Última revisada al cinturón antes de acelerar. Mesita arriba y listos para el empujón.",
+        "Cinturón firme, que ya nos alineamos en pista. ¡A disfrutar el despegue!"
+      ]
+    },
+    "despegue": {
+      "base": [
+        "Tripulación de cabina, asientos para el despegue.",
+        "Autorizados a despegar[ rumbo a {destino}]. Tripulación, ocupen sus puestos.",
+        "Alineados en pista. En segundos iniciamos la carrera de despegue."
+      ],
+      "carrera": [
+        "Tripulación, tomen sus asientos. Despegue inminente[ del vuelo {numero_vuelo}].",
+        "Cabina asegurada para despegue[ desde {origen}]. Tripulación en posición."
+      ],
+      "casual_hermano": [
+        "¡Vámonos para arriba! Tripulación a sus puestos y a sentir esos motores.",
+        "Pista libre[ hacia {destino}]. Agárrense bien, que arrancamos."
+      ],
+      "broma_cabina": [
+        "Motores listos y pista despejada. Tripulación a sus puestos, que despegamos sin miedo al éxito.",
+        "Alineados y listos. Si sienten el empujón en la espalda, es buena señal."
+      ]
+    },
+    "ascenso": {
+      "base": [
+        "Ascendiendo con normalidad[ hacia nuestro nivel de crucero]. Mantengan el cinturón abrochado hasta que se apague la señal.",
+        "Dejamos atrás {origen} y continuamos subiendo[ rumbo a {destino}]. En breve nivelaremos.",
+        "El ascenso avanza estable. Gracias por permanecer sentados mientras ganamos altitud."
+      ],
+      "carrera": [
+        "En fase de ascenso inicial[ del vuelo {numero_vuelo}]. Esperamos nivelar en los próximos minutos.",
+        "Ascenso estable[ rumbo a {destino}]. Tripulación, esperen la señal de cabina para iniciar servicio."
+      ],
+      "casual_hermano": [
+        "Ya estamos en el aire y subiendo sabroso[ rumbo a {destino}]. Un par de minutos y nos nivelamos.",
+        "Subiendo parejo y sin sobresaltos. Ya casi apagamos el letrero de cinturones."
+      ],
+      "clima_adverso": [
+        "Ascendemos atravesando capas de nubes. Puede haber algo de movimiento, mantengan el cinturón puesto.",
+        "Subiendo para buscar aire más limpio por encima del mal tiempo. Todo controlado en cabina."
+      ]
+    },
+    "crucero_normal": {
+      "base": [
+        "Alcanzamos altitud de crucero[ rumbo a {destino}]. Pueden desabrochar el cinturón si necesitan levantarse, pero recomendamos mantenerlo puesto al estar sentados.",
+        "Nivelados en crucero[ del vuelo {numero_vuelo}]. Todo avanza según lo previsto.",
+        "Crucero estable[ hacia {destino}]. Les deseamos un trayecto muy agradable."
+      ],
+      "carrera": [
+        "Señoras y señores, habla el capitán. Estamos nivelados en crucero[ hacia {destino}]. Mantengan el cinturón abrochado mientras permanezcan en su asiento.",
+        "Fase de crucero establecida[ en el vuelo {numero_vuelo} de {aerolinea}]. Operación normal en todos los sistemas."
+      ],
+      "casual_hermano": [
+        "Ya nivelamos arriba[ camino a {destino}]. Pueden estirar las piernas, que el vuelo va en seda.",
+        "Crucero listo y parejito. Relájense, que todavía queda buen paseo."
+      ],
+      "broma_cabina": [
+        "Nivelados y sin baches[ hacia {destino}]. El piloto automático hace lo suyo y nosotros vigilamos el café.",
+        "Ya estamos en crucero. Pueden soltar el apoyabrazos, que ya pasó la parte movida."
+      ],
+      "encadenado_fatiga": [
+        "Nivelados en este nuevo tramo[ hacia {destino}]. Aprovechen para descansar un poco, sobre todo quienes vienen en conexión.",
+        "Crucero estable en el salto actual. Bajen el ritmo y pónganse cómodos."
+      ]
+    },
+    "crucero_relax": {
+      "base": [
+        "Seguimos en crucero tranquilo[ rumbo a {destino}]. Disfruten la calma de cabina.",
+        "Todo sereno en ruta. Mantendremos las comunicaciones breves para que puedan descansar.",
+        "Avanzamos parejos[ hacia {destino}]. Gracias por la tranquilidad a bordo."
+      ],
+      "carrera": [
+        "Crucero prolongado estable[ en el vuelo {numero_vuelo}]. Reducimos avisos para favorecer el descanso en cabina.",
+        "Operación en ruta sin novedades[ hacia {destino}]. Volveremos a informar al iniciar el descenso."
+      ],
+      "casual_hermano": [
+        "Modo relax prendido en cabina. Todo en calma[ camino a {destino}], aprovechen para dormir un ratico.",
+        "Vamos suave y sin ruido. Si toca siesta, este es el momento."
+      ],
+      "encadenado_fatiga": [
+        "Mantenemos la cabina en modo tranquilo para que descansen tras los tramos previos.",
+        "Silencio y buen ritmo[ rumbo a {destino}]. Descansen lo que puedan antes de la llegada."
+      ]
+    },
+    "hito_ruta": {
+      "base": [
+        "Actualización breve: avanzamos bien en ruta[ hacia {destino}]. Todo marcha en horario.",
+        "Buen progreso del trayecto[ en el vuelo {numero_vuelo}]. Continuamos estables en crucero.",
+        "Seguimos sumando millas[ rumbo a {destino}]. Gracias por acompañarnos."
+      ],
+      "carrera": [
+        "Reporte de ruta[ del vuelo {numero_vuelo}]: progreso conforme al plan[ hacia {destino}]. Sin novedades.",
+        "Superamos un nuevo tramo de la ruta[ con {aerolinea}]. Mantenemos velocidad y nivel asignados."
+      ],
+      "casual_hermano": [
+        "Vamos volando juiciosos[ hacia {destino}]. Ya falta menos para llegar.",
+        "Buen avance por acá arriba. Todo tranquilo y parejo en el camino."
+      ]
+    },
+    "turbulencia": {
+      "base": [
+        "Atención, entramos en una zona de turbulencia. Por favor, regresen a sus asientos y abróchense el cinturón.",
+        "Notamos aire inestable en ruta. Mantengan el cinturón ajustado mientras buscamos un nivel más suave.",
+        "Señal de cinturones encendida por turbulencia. Tripulación, aseguren los carros y tomen asiento."
+      ],
+      "carrera": [
+        "Señoras y señores, habla el capitán. Atravesamos turbulencia moderada. Permanezcan sentados con el cinturón abrochado hasta nuevo aviso.",
+        "Tripulación, suspendan el servicio temporalmente por turbulencia. Pasajeros, aseguren su cinturón."
+      ],
+      "casual_hermano": [
+        "Se puso movido el camino, gente. Todos sentados y cinturón firme mientras pasamos este bache.",
+        "Un poquito de baile allá afuera. Cinturón abrochado, que ya estamos buscando aire más limpio."
+      ],
+      "crudo_controlado": [
+        "Llegaron los baches sin pedir permiso. Cinturón bien puesto y sin caminar por el pasillo, por favor.",
+        "El aire está picado hoy. Todos sentados y firmes, que aquí arriba nadie gana peleando con la turbulencia."
+      ],
+      "clima_adverso": [
+        "El clima en ruta genera movimiento en cabina. Mantengan el cinturón abrochado, estamos rodeando la zona más activa.",
+        "Atravesamos nubosidad densa con turbulencia. Todo controlado en mando, permanezcan sentados."
+      ]
+    },
+    "descenso": {
+      "base": [
+        "Iniciamos el descenso[ hacia {destino}]. Por favor, vuelvan a sus asientos y abróchense el cinturón.",
+        "Comenzamos a bajar altitud[ para llegar a {destino}]. En breve prepararemos la cabina.",
+        "Descendiendo[ en el vuelo {numero_vuelo}]. Guarden sus pertenencias y aseguren el cinturón."
+      ],
+      "carrera": [
+        "Señoras y señores, habla el capitán. Hemos iniciado el descenso[ hacia {destino}]. Tripulación, preparen la cabina para el aterrizaje.",
+        "En descenso autorizado[ con {aerolinea}]. Por favor, plieguen mesas, enderecen respaldos y abróchense el cinturón."
+      ],
+      "casual_hermano": [
+        "Ya vamos bajando[ para {destino}]. Cinturón puesto y cosas guardadas, que llegamos pronto.",
+        "Arrancó el descenso. Recojan lo que tengan suelto y prepárense para el toque."
+      ],
+      "clima_adverso": [
+        "Descendemos[ hacia {destino}] con nubosidad y clima activo en el área. Mantengan el cinturón bien ajustado.",
+        "Iniciamos descenso bajo condiciones de visibilidad reducida. Todo preparado en cabina para una aproximación segura."
+      ]
+    },
+    "aproximacion": {
+      "base": [
+        "En aproximación final[ a {destino}]. Tripulación, ocupen sus puestos para el aterrizaje.",
+        "Estamos a minutos de tocar pista[ en {destino}]. Verifiquen su cinturón por última vez.",
+        "Aproximación establecida. Mantengan mesas arriba, respaldos rectos y persianas abiertas."
+      ],
+      "carrera": [
+        "Tripulación de cabina, asientos para el aterrizaje[ en {destino}].",
+        "Aproximación final[ del vuelo {numero_vuelo}]. Cabina asegurada y lista para toma de contacto."
+      ],
+      "casual_hermano": [
+        "Ya se siente la pista[ en {destino}]. Cinturón firme, que vamos a aterrizar.",
+        "Últimos minutos en el aire. Tripulación a sus puestos y listos para tocar tierra."
+      ],
+      "clima_adverso": [
+        "Aproximación final con clima exigente[ en {destino}]. Permanezcan sentados con el cinturón firme hasta detenernos por completo.",
+        "Entrando a final con viento y nubosidad. Cabina asegurada, todo bajo control."
+      ]
+    },
+    "aterrizaje_suave": {
+      "base": [
+        "Toque suave y limpio[ en {destino}]. Permanezcan sentados mientras reducimos velocidad.",
+        "Excelente toma de contacto[ en {destino}]. Mantengan el cinturón abrochado hasta llegar a plataforma.",
+        "Aterrizaje muy suave. Gracias por permanecer sentados durante el frenado."
+      ],
+      "carrera": [
+        "Toma de contacto nominal[ en {destino}]. Por favor, mantengan sus cinturones abrochados hasta detenernos en posición.",
+        "Bienvenidos[ a {destino}]. Permanezcan sentados mientras liberamos la pista activa."
+      ],
+      "casual_hermano": [
+        "¡Qué toque tan fino[ en {destino}]! Ni se sintió. Todavía sentados hasta llegar al parqueadero.",
+        "Aterrizaje en mantequilla. Un minutico más sentados mientras salimos de la pista."
+      ],
+      "broma_cabina": [
+        "Toque de manual[ en {destino}]. Ese sí se merece aplauso, pero sin soltarse el cinturón todavía.",
+        "Suavecito, como debe ser. Quédense sentados mientras llegamos a la puerta."
+      ]
+    },
+    "aterrizaje_duro": {
+      "base": [
+        "Toma de contacto firme[ en {destino}]. Permanezcan sentados con el cinturón puesto mientras frenamos en pista.",
+        "Ya estamos en tierra[ en {destino}]. Mantengan la calma y el cinturón abrochado hasta detenernos.",
+        "Aterrizaje firme completado. Todo controlado, seguimos rodando hacia plataforma."
+      ],
+      "carrera": [
+        "Aeronave en tierra[ en {destino}]. Permanezcan sentados con el cinturón asegurado mientras desalojamos la pista.",
+        "Toma firme completada. Tripulación, verifiquen cabina y mantengan a los pasajeros sentados."
+      ],
+      "casual_hermano": [
+        "Bueno, llegamos con carácter[ a {destino}]. Todos bien y en tierra, quédense sentados un momento.",
+        "Toque fuertecito para despertar al que venía dormido. Todo bajo control, vamos a plataforma."
+      ],
+      "crudo_controlado": [
+        "Eso confirmó que el tren de aterrizaje está bien pagado. Todos sentados hasta apagar motores, por favor.",
+        "Llegamos firmes[ a {destino}]. Respiren hondo y mantengan el cinturón hasta llegar a puerta."
+      ]
+    },
+    "rodaje_llegada": {
+      "base": [
+        "Rodando hacia la plataforma[ en {destino}]. Mantengan el cinturón abrochado hasta que se apague la señal.",
+        "Ya dejamos la pista atrás. En pocos minutos llegaremos a nuestra posición de parqueo.",
+        "En rodaje de llegada[ en {destino}]. Por favor, no abran los compartimentos hasta detenernos por completo."
+      ],
+      "carrera": [
+        "Bienvenidos[ a {destino}][ en nombre de {aerolinea}]. Permanezcan sentados con el cinturón abrochado hasta el apagado de la señal.",
+        "Rodaje hacia posición asignada[ en puerta {puerta}]. Recuerden revisar sus pertenencias antes de bajar."
+      ],
+      "casual_hermano": [
+        "Ya casi parqueamos[ en {destino}]. No se paren todavía, que falta el último cruce.",
+        "Camino a la puerta. Un minutico más sentados y ya abrimos."
+      ]
+    },
+    "desembarque": {
+      "base": [
+        "Hemos llegado a posición[ en {destino}]. Pueden desabrocharse el cinturón y desembarcar por filas con calma.",
+        "Puertas abiertas[ en {destino}]. Gracias por volar[ con {aerolinea}], les deseamos una excelente estadía.",
+        "Desembarque habilitado. Tengan cuidado al abrir los compartimentos superiores y revisen su asiento."
+      ],
+      "carrera": [
+        "Llegada completada[ del vuelo {numero_vuelo} en {destino}]. Tripulación, desarmen toboganes. Gracias por elegir {aerolinea}.",
+        "Posición de parqueo asegurada. Les pedimos desembarcar de adelante hacia atrás de forma ordenada."
+      ],
+      "casual_hermano": [
+        "¡Listo el pollo! Ya pueden soltar el cinturón y bajar con calma[ en {destino}]. ¡Buen resto de día!",
+        "Llegamos sanos y salvos. Revisen que no se quede el celular y gracias por el paseo."
+      ],
+      "encadenado_fatiga": [
+        "Llegamos a destino tras una jornada larga. Gracias por la paciencia, bajen con calma y descansen.",
+        "Desembarque listo[ en {destino}]. A quienes terminan aquí, feliz descanso; a quienes conectan, buen viaje."
+      ]
+    },
+    "desvio_alterno": {
+      "base": [
+        "Atención cabina: por seguridad hemos decidido desviar hacia el alterno {destino}. Mantengan la calma y el cinturón abrochado.",
+        "Actualización importante: cambiamos nuestro destino hacia {destino} como medida preventiva. Les informaremos apenas aterricemos.",
+        "Por condiciones operativas nos dirigimos ahora hacia {destino}. Todo está controlado en cabina de mando."
+      ],
+      "carrera": [
+        "Señoras y señores, habla el capitán. Hemos coordinado un desvío preventivo hacia {destino}. La seguridad es prioridad; permanezcan sentados.",
+        "Desvío confirmado hacia aeropuerto alterno {destino}. Tripulación, preparen la cabina conforme al procedimiento."
+      ],
+      "casual_hermano": [
+        "Cambio de planes por seguridad, gente: vamos para {destino}. Todo controlado, quédense tranquilos con el cinturón puesto.",
+        "Nos toca desviar a {destino} para aterrizar seguros. Apenas bajemos les contamos los detalles."
+      ]
+    },
+    "tramo_encadenado": {
+      "base": [
+        "Continuamos hacia el siguiente tramo[ rumbo a {destino}]. A quienes siguen en conexión, gracias por permanecer a bordo.",
+        "Listos para el nuevo salto[ hacia {destino}]. Verifiquen su cinturón mientras preparamos el despegue.",
+        "Nuevo tramo en marcha[ con {aerolinea}]. Deseamos que este vuelo sea muy cómodo."
+      ],
+      "carrera": [
+        "Iniciamos el siguiente tramo operativo[ hacia {destino}]. Pasajeros en conexión, mantengan su asiento asignado y cinturón listo.",
+        "Continuidad de itinerario[ en el vuelo {numero_vuelo}]. Tripulación, confirmen cabina lista para salida."
+      ],
+      "casual_hermano": [
+        "Seguimos de largo para el próximo salto[ hacia {destino}]. A los que siguen en conexión, ¡acomodados que nos fuimos!",
+        "Otro tramo más en la cuenta. Cinturón puesto y buena actitud, que despegamos."
+      ],
+      "encadenado_fatiga": [
+        "Sabemos que la jornada ha sido larga para quienes siguen en conexión. Haremos este tramo[ a {destino}] lo más sereno posible.",
+        "Gracias por aguantar el ritmo en este nuevo salto. Pónganse cómodos y descansen en cabina."
+      ]
+    },
+    "escala_cumplida": {
+      "base": [
+        "Escala cumplida en plataforma. En breve iniciamos el siguiente tramo[ hacia {destino}].",
+        "Tiempo de escala completado. Todo listo en cabina para continuar el viaje.",
+        "Concluimos la escala[ en {origen}]. Gracias por la espera, ya estamos listos para salir."
+      ],
+      "carrera": [
+        "Escala operativa completada conforme a itinerario. Tripulación, preparen el embarque y cierre para el siguiente tramo.",
+        "Tiempo de escala cumplido[ con {aerolinea}]. Iniciamos preparación de cabina[ rumbo a {destino}]."
+      ],
+      "casual_hermano": [
+        "Escala lista y recargados. Ya casi soltamos frenos para el siguiente salto.",
+        "Listo el descanso en puerta. Acomódense, que seguimos la ruta."
+      ]
+    }
   }
 }

@@ -287,21 +287,122 @@ _OPCIONAL = re.compile(r"\[([^\[\]]*)\]")
 def rellenar(plantilla, datos):
     """{campo} -> valor; [ ... ] se borra entero si adentro falta algún campo. Los
     corchetes se pueden anidar ("[ a {destino}[ hacia las {llegada}].]": la hora solo
-    si hay destino). Devuelve None si falta un campo fuera de corchetes (esa variante
-    no sirve)."""
+    si hay destino). Soporta alias {numero_vuelo} <-> {vuelo} y garantiza cero placeholders huérfanos."""
+    d = dict(datos or {})
+    if d.get("vuelo") and not d.get("numero_vuelo"):
+        d["numero_vuelo"] = d["vuelo"]
+    elif d.get("numero_vuelo") and not d.get("vuelo"):
+        d["vuelo"] = d["numero_vuelo"]
+
     def opcional(m):
         trozo = m.group(1)
-        if any(not datos.get(c) for c in _CAMPO.findall(trozo)):
+        if any(not d.get(c) for c in _CAMPO.findall(trozo)):
             return ""
-        return _CAMPO.sub(lambda c: str(datos[c.group(1)]), trozo)
+        return _CAMPO.sub(lambda c: str(d[c.group(1)]), trozo)
     texto, antes = plantilla, None
     while texto != antes:          # de adentro hacia afuera
         antes, texto = texto, _OPCIONAL.sub(opcional, texto)
-    if any(not datos.get(c) for c in _CAMPO.findall(texto)):
+    if any(not d.get(c) for c in _CAMPO.findall(texto)):
         return None
-    texto = _CAMPO.sub(lambda c: str(datos[c.group(1)]), texto)
-    texto = re.sub(r"\s+([.,])", r"\1", re.sub(r"\s{2,}", " ", texto))
+    texto = _CAMPO.sub(lambda c: str(d[c.group(1)]), texto)
+    if _CAMPO.search(texto):
+        return None
+    texto = re.sub(r"\s+([.,!?;:])", r"\1", re.sub(r"\s{2,}", " ", texto))
     return re.sub(r"\.{2,}", ".", texto).strip()   # "pies.." cuando se omitió lo del medio
+
+
+# Memoria corta anti-repetición de variantes de anuncios (por fase + historial global)
+ultimas_variantes_anuncio = {"por_fase": {}, "global": []}
+_anuncio_mono_t = {}
+_ANUNCIO_MEM_FASE_MAX = 4
+_ANUNCIO_MEM_GLOBAL_MAX = 12
+_ALIAS_FASE_ANUNCIO = {
+    "seguridad": "rodaje_salida",
+    "crucero": "crucero_normal",
+    "llegada": "desembarque",
+    "cinturones": "crucero_normal",
+    "cinturones_on": "cinturones_despegue",
+}
+
+
+def seleccionar_variante_anuncio(fase, ctx=None, estado_pax=None, memoria=None, t_mono=None, cooldown_s=0.0):
+    """Selecciona una variante contextual de `anuncios.json['variantes_contextuales']` con
+    anti-repetición por fase/global, cooldown por reloj monotónico y respaldo local limpio."""
+    c = dict(ctx or {})
+    if c.get("estilo") == "carga":
+        return None
+    clave = str(fase or "").strip().lower()
+    banco_raiz = TEXTOS.get("variantes_contextuales") or {}
+    if clave not in banco_raiz:
+        clave = _ALIAS_FASE_ANUNCIO.get(clave, clave)
+    cubos = banco_raiz.get(clave)
+    if not isinstance(cubos, dict):
+        return None
+
+    ahora_m = time.monotonic() if t_mono is None else float(t_mono)
+    if cooldown_s and cooldown_s > 0:
+        ult_m = _anuncio_mono_t.get(clave)
+        if ult_m is not None and (ahora_m - ult_m) < float(cooldown_s):
+            return None
+
+    pax = estado_pax if isinstance(estado_pax, dict) else {}
+    perfil = str(pax.get("perfil_vuelo") or c.get("perfil_vuelo") or "carrera").strip().lower()
+    tono = str(pax.get("tono_humor") or c.get("tono_humor") or "broma_cabina").strip().lower()
+    num_tramo = int(pax.get("numero_tramo") or c.get("numero_tramo") or 1)
+    fatiga = float(pax.get("nivel_fatiga") or c.get("nivel_fatiga") or 0.0)
+    prop_con = pax.get("proporcion_conexion")
+    cat_prev = pax.get("categoria_ruta_previa")
+    clima = pax.get("clima") or c.get("clima")
+    clima_adv = bool(isinstance(clima, dict) and clima.get("etiqueta") in (
+        "tormenta", "lluvia_ligera", "neblina_baja_visibilidad", "viento_cruzado_fuerte"
+    ))
+    encadenado_ok = (num_tramo >= 2 or fatiga >= 0.45) and not (cat_prev == "regional_terminal" and prop_con == 0.0)
+
+    orden_cubos = []
+    if clima_adv and "clima_adverso" in cubos:
+        orden_cubos.append("clima_adverso")
+    if encadenado_ok and "encadenado_fatiga" in cubos:
+        orden_cubos.append("encadenado_fatiga")
+    if perfil == "casual_hermano" and "casual_hermano" in cubos:
+        orden_cubos.append("casual_hermano")
+    if tono in ("crudo_controlado", "broma_cabina") and tono in cubos:
+        orden_cubos.append(tono)
+    if perfil == "carrera" and "carrera" in cubos:
+        orden_cubos.append("carrera")
+    if "base" in cubos:
+        orden_cubos.append("base")
+
+    candidatas = []
+    for cubo in orden_cubos:
+        for tpl in cubos.get(cubo) or ():
+            resuelto = rellenar(tpl, c)
+            if resuelto:
+                fmt = pasajeros._formatear_ritmo_tts(resuelto)
+                if fmt and fmt not in candidatas:
+                    candidatas.append(fmt)
+    if not candidatas:
+        return None
+
+    mem = ultimas_variantes_anuncio if memoria is None else memoria
+    por_fase = mem.setdefault("por_fase", {})
+    rec_fase = list(por_fase.get(clave) or ())
+    rec_glob = list(mem.get("global") or ())
+
+    frescas = [t for t in candidatas if t not in rec_fase and t not in rec_glob]
+    if not frescas:
+        frescas = [t for t in candidatas if t not in rec_fase]
+    if not frescas:
+        ultima = rec_fase[-1] if rec_fase else None
+        sin_ultima = [t for t in candidatas if t != ultima]
+        frescas = sin_ultima or candidatas
+
+    elegida = frescas[0]
+    rec_fase.append(elegida)
+    por_fase[clave] = rec_fase[-_ANUNCIO_MEM_FASE_MAX:]
+    rec_glob.append(elegida)
+    mem["global"] = rec_glob[-_ANUNCIO_MEM_GLOBAL_MAX:]
+    _anuncio_mono_t[clave] = ahora_m
+    return elegida
 
 
 def armar(clave, ctx, rotacion=None):
@@ -309,6 +410,10 @@ def armar(clave, ctx, rotacion=None):
     de carga: no hay pasajeros). Va rotando entre las variantes que sirven."""
     if ctx.get("estilo") == "carga":
         return None
+    if ctx.get("usar_variantes"):
+        v = seleccionar_variante_anuncio(clave, ctx)
+        if v:
+            return v
     rotacion = _rotacion if rotacion is None else rotacion
     por_estilo = TEXTOS.get(ctx.get("idioma", "es"), TEXTOS["es"]).get(clave) or {}
     variantes = list(por_estilo.get(ctx.get("estilo"), [])) or list(por_estilo.get("*", []))
@@ -316,7 +421,7 @@ def armar(clave, ctx, rotacion=None):
     if not textos:   # al estilo le faltan datos (p. ej. sin aerolínea): las genéricas
         textos = [x for x in (rellenar(p, ctx) for p in por_estilo.get("*", [])) if x]
     if not textos:
-        return None
+        return seleccionar_variante_anuncio(clave, ctx)
     n = rotacion.get(clave, 0)
     rotacion[clave] = n + 1
     return textos[n % len(textos)]

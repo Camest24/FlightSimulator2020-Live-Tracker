@@ -1747,3 +1747,58 @@ def test_auditoria_forense_generalizacion_modulos_rama():
          "cabina": {"humor_prom": 85, "estrellas": 5, "estado_emergencia": "NORMAL", "perfil_vuelo": "carrera"}},
     ])
     assert rep["vuelos_totales"] == 1 and rep["indice"] >= 80 and rep["bajo_revision"] is False
+
+
+def test_fase9_variantes_anuncios_antirepeticion_reloj_dual_y_sin_placeholders():
+    from server import cabina
+
+    fases_esperadas = (
+        "embarque", "cierre_puertas", "rodaje_salida", "cinturones_despegue", "despegue",
+        "ascenso", "crucero_normal", "crucero_relax", "hito_ruta", "turbulencia",
+        "descenso", "aproximacion", "aterrizaje_suave", "aterrizaje_duro", "rodaje_llegada",
+        "desembarque", "desvio_alterno", "tramo_encadenado", "escala_cumplida",
+    )
+    banco = cabina.TEXTOS["variantes_contextuales"]
+    ctx_min = {"aerolinea": "Avianca", "numero_vuelo": "AV9312", "origen": "Medellín", "destino": "Cartagena"}
+
+    # 1. Todas las 19 fases producen texto limpio, sin placeholders {...} y sin repetición consecutiva
+    mem = {"por_fase": {}, "global": []}
+    for fase in fases_esperadas:
+        assert fase in banco
+        t1 = cabina.seleccionar_variante_anuncio(fase, ctx_min, memoria=mem, t_mono=100.0)
+        t2 = cabina.seleccionar_variante_anuncio(fase, ctx_min, memoria=mem, t_mono=200.0)
+        assert t1 and t2
+        assert "{" not in t1 and "}" not in t1 and "{" not in t2 and "}" not in t2
+        assert t1[-1] in ".!?…" and t2[-1] in ".!?…"
+        assert t1 != t2
+
+    # 2. También sin campos opcionales (ni puerta ni aerolínea) -> cero placeholders huérfanos
+    t_vacio = cabina.seleccionar_variante_anuncio("embarque", {}, memoria={"por_fase": {}, "global": []}, t_mono=300.0)
+    assert t_vacio and "{" not in t_vacio and "}" not in t_vacio
+
+    # 3. Selección contextual: casual_hermano, encadenado_fatiga y clima_adverso
+    t_cas = cabina.seleccionar_variante_anuncio(
+        "crucero_relax", ctx_min, estado_pax={"perfil_vuelo": "casual_hermano"},
+        memoria={"por_fase": {}, "global": []}, t_mono=400.0,
+    )
+    assert any(w in t_cas.lower() for w in ("relax", "siesta", "ratico", "suave"))
+
+    t_fat = cabina.seleccionar_variante_anuncio(
+        "embarque", ctx_min, estado_pax={"numero_tramo": 3, "nivel_fatiga": 0.5, "proporcion_conexion": 0.35},
+        memoria={"por_fase": {}, "global": []}, t_mono=450.0,
+    )
+    assert "tramo" in t_fat.lower() or "conexión" in t_fat.lower() or "recorrido" in t_fat.lower()
+
+    t_cl = cabina.seleccionar_variante_anuncio(
+        "descenso", ctx_min, estado_pax={"clima": {"etiqueta": "neblina_baja_visibilidad"}},
+        memoria={"por_fase": {}, "global": []}, t_mono=500.0,
+    )
+    assert "nubosidad" in t_cl.lower() or "visibilidad" in t_cl.lower() or "clima" in t_cl.lower()
+
+    # 4. Cooldown monotónico respeta t_mono (bloquea dentro de ventana y permite al pasar)
+    cabina._anuncio_mono_t.clear()
+    mem_cd = {"por_fase": {}, "global": []}
+    a1 = cabina.seleccionar_variante_anuncio("hito_ruta", ctx_min, memoria=mem_cd, t_mono=1000.0, cooldown_s=60.0)
+    a2 = cabina.seleccionar_variante_anuncio("hito_ruta", ctx_min, memoria=mem_cd, t_mono=1020.0, cooldown_s=60.0)
+    a3 = cabina.seleccionar_variante_anuncio("hito_ruta", ctx_min, memoria=mem_cd, t_mono=1070.0, cooldown_s=60.0)
+    assert a1 is not None and a2 is None and a3 is not None and a3 != a1

@@ -40,16 +40,36 @@ function cabVoz(voces, lang) {
     || null;
 }
 
-// Agrega los nuevos a la cola: descarta obsoletos, vencidos por ttl_ms/CAB_MAX_EDAD y fuera de fase
+// Normaliza texto para TTS y lectura limpia en iPad: sin dobles espacios, paréntesis vacíos
+// ni símbolos sueltos, y con puntuación final limpia para pausas naturales.
+function cabNormalizarTts(texto) {
+  let s = String(texto == null ? '' : texto)
+    .replace(/[«»*_#|]/g, ' ')
+    .replace(/\(\s*\)/g, '')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!s) return '';
+  if (!/[.!?…]$/.test(s)) s += '.';
+  return s;
+}
+
+// Agrega los nuevos a la cola: descarta obsoletos, vencidos por ttl_ms/CAB_MAX_EDAD, fuera de fase
+// y duplicados consecutivos con el mismo texto normalizado.
 function cabEncolar(cola, nuevos, ahora, faseActual) {
-  const frescos = nuevos.filter(a => {
-    if (!a || a.obsoleto) return false;
-    if (a.invalidar_en_cambio_fase && faseActual && a.fase && a.fase !== faseActual) return false;
+  let ultTxt = cola.length ? cabNormalizarTts(cola[cola.length - 1].texto) : '';
+  const frescos = [];
+  (nuevos || []).forEach(a => {
+    if (!a || a.obsoleto) return;
+    if (a.invalidar_en_cambio_fase && faseActual && a.fase && a.fase !== faseActual) return;
     if (ahora != null && a.t != null) {
       const maxS = a.ttl_ms ? (a.ttl_ms / 1000) : CAB_MAX_EDAD;
-      if (ahora - a.t > maxS) return false;
+      if (ahora - a.t > maxS) return;
     }
-    return true;
+    const norm = cabNormalizarTts(a.texto);
+    if (norm && norm === ultTxt) return;
+    ultTxt = norm;
+    frescos.push(a);
   });
   return cola.concat(frescos).slice(-CAB_MAX_COLA);
 }
@@ -125,8 +145,9 @@ function cabClick(luego) {
 
 function cabDecir(texto, lang, quien, fin) {
   const ss = window.speechSynthesis;
-  if (!ss || typeof SpeechSynthesisUtterance === 'undefined') { fin(); return; }
-  const u = new SpeechSynthesisUtterance(texto);
+  const limpio = cabNormalizarTts(texto);
+  if (!ss || typeof SpeechSynthesisUtterance === 'undefined' || !limpio) { fin(); return; }
+  const u = new SpeechSynthesisUtterance(limpio);
   u.lang = lang;
   const v = cabVoz(ss.getVoices(), lang);
   if (v) u.voice = v;
@@ -136,7 +157,7 @@ function cabDecir(texto, lang, quien, fin) {
   const terminar = () => { if (!listo) { listo = true; fin(); } };
   u.onend = terminar; u.onerror = terminar;
   // Safari a veces no avisa el final: por las dudas, según el largo del texto
-  setTimeout(terminar, 4000 + texto.length * 95);
+  setTimeout(terminar, 4000 + limpio.length * 95);
   ss.speak(u);
 }
 
@@ -551,7 +572,7 @@ function cabHablarPasajero(item, fin) {
     if (fin) fin();
     return false;
   }
-  const limpio = String(item.texto || '').replace(/[«»]/g, '').trim();
+  const limpio = cabNormalizarTts(item.texto);
   if (!limpio) { if (fin) fin(); return false; }
   const perf = cabPerfilVozPasajero(item.asiento, item.personalidad, item.genero);
   const u = new SpeechSynthesisUtterance(limpio);
