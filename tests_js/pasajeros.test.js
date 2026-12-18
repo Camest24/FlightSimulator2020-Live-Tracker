@@ -254,3 +254,15 @@ test('Fase 7: paxHtmlEmergencia renderiza botones táctiles de alternos cercanos
   assert.ok(h.includes('data-pax-desviar="SKPE"') && h.includes('42.5 NM') && h.includes('195°') && h.includes('~11 min'));
   assert.ok(h.includes('Desviando a <b>SKPE</b>'));
 });
+
+test('Fase 1: paxHtmlAsientos muestra hecho confirmado (Estatus: Diamond) en la tarjeta del asiento', () => {
+  app.ctx.__pHecho = {
+    humor: 78, estado: 'Contentos', puntaje: 95, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
+    filas: 2, letras: 'ABCDEF', asientos: { '2A': 4 },
+    nombres: { '2A': 'Camila Soto' }, perfiles: { '2A': 'ejecutivo' }, edades: { '2A': 34 }, generos: { '2A': 'F' },
+    hechos_confirmados: [{ tipo: 'estatus', valor: 'Diamond', asiento: '2A', resumen: 'Camila Soto (2A) tiene estatus Diamond' }],
+    todos: [],
+  };
+  const h = js('paxHtmlAsientos(__pHecho, "2A", 1)');
+  assert.ok(h.includes('Estatus: Diamond'));
+});

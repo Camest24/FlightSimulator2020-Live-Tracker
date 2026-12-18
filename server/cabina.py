@@ -274,6 +274,8 @@ def contexto(estado_sim, est_despacho=None):
     ctx["hora_seg"] = seg        # la ocupación depende de la hora de salida
     ctx["saludo"] = saludo(seg, ctx["idioma"])
     ctx["altitud"] = altitud_hablada(estado_sim.get("alt"), ctx["idioma"])
+    ap_pais = _aeropuerto_por_icao(ctx.get("destino_icao") or ctx.get("origen_icao"))
+    ctx["pais"] = (ap_pais.get("country") if ap_pais else None) or None
     return ctx
 
 
@@ -533,8 +535,11 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
     with lock_cabina:
         cabina["contexto"] = {
             "aerolinea": ctx["aerolinea"], "destino": ctx["destino"],
-            "origen": ctx["origen"], "vuelo": ctx["vuelo"],
+            "origen": ctx["origen"], "origen_icao": ctx.get("origen_icao"),
+            "destino_icao": ctx.get("destino_icao"), "vuelo": ctx["vuelo"],
             "idioma": ctx["idioma"], "origen_fuente": ctx.get("origen_fuente"),
+            "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
+            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
         }
     return est_nuevo, accion
 
@@ -585,15 +590,20 @@ def procesar(muestra, t, est_despacho=None):
     # Los comentarios quedan en _pasajeros.comentarios; la página los pide por /api/cabina.
     # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
     with lock_cabina:
+        cabina["contexto"] = {
+            "aerolinea": ctx["aerolinea"], "destino": ctx["destino"],
+            "origen_icao": ctx.get("origen_icao"), "destino_icao": ctx.get("destino_icao"),
+            "origen": ctx.get("origen"), "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
+            "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
+            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
+            "destino_original": (cabina.get("contexto") or {}).get("destino_original"),
+        }
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
         _dilemas.paso(_pasajeros, _detector.fase, _pasajeros.t_sim - (_pasajeros.fase_desde or 0.0))
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
     if not claves and not vivos:
         return []
-    with lock_cabina:
-        cabina["contexto"] = {"aerolinea": ctx["aerolinea"], "destino": ctx["destino"],
-                              "vuelo": ctx["vuelo"], "idioma": ctx["idioma"]}
     nuevos = []
     for c in claves:
         datos = ctx
@@ -810,6 +820,9 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
             "aerolinea": ctx["aerolinea"], "destino": nombre_alt,
             "destino_icao": cod, "origen": ctx["origen"],
             "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
+            "aeronave": ctx.get("tipo") or _pasajeros.tipo,
+            "pais": ap.get("country") or ctx.get("pais"),
+            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
             "desvio": True, "destino_original": dest_orig,
         }
     return {"icao": cod, "nombre": nombre_alt, "destino_original": dest_orig,
@@ -820,6 +833,23 @@ def iniciar_servicio():
     """Activa o reanuda el servicio a bordo en crucero estable (POST /api/cabina/servicio)."""
     with lock_cabina:
         return _pasajeros.iniciar_servicio(t=time.time(), fase=cabina.get("fase"))
+
+
+def contexto_stt(estado_sim=None):
+    """Copia rápida del contexto activo de ruta (ICAO/ciudad/coords) para normalizar STT sin bloquear."""
+    with lock_cabina:
+        ctx = dict(cabina.get("contexto") or {})
+    est = estado_sim or core.state
+    if est:
+        fp = est.get("fplan") or {}
+        if not ctx.get("origen_icao") and fp.get("from_icao"):
+            ctx["origen_icao"] = fp.get("from_icao")
+        if not ctx.get("destino_icao") and fp.get("to_icao"):
+            ctx["destino_icao"] = fp.get("to_icao")
+        if est.get("lat") is not None and est.get("lon") is not None:
+            ctx["lat"] = est.get("lat")
+            ctx["lon"] = est.get("lon")
+    return ctx
 
 
 def anuncio_voz(texto, modo="local", tipo_brief=None):
@@ -834,12 +864,27 @@ def anuncio_voz(texto, modo="local", tipo_brief=None):
         fase = cabina.get("fase")
         humor = _pasajeros.humor
         memoria = list(_pasajeros.memoria_anuncios)
-        destino_real = (cabina.get("contexto") or {}).get("destino")
+        hechos = list(_pasajeros.hechos_confirmados)
+        ctx_voz = dict(cabina.get("contexto") or {})
+        if not ctx_voz.get("aeronave") and _pasajeros.tipo:
+            ctx_voz["aeronave"] = _pasajeros.tipo
+        limpio_norm, corrs = pasajeros.normalizar_toponimos_stt(limpio, ctx=ctx_voz)
+        target = None if sin_pax else _pasajeros.resolver_target_pasajero(limpio_norm)
+        destino_real = ctx_voz.get("destino")
     if modo == "ia" and not sin_pax:
-        ia_res = pasajeros.clasificar_anuncio_voz_ia(limpio, fase=fase, humor=humor, memoria=memoria)
+        ia_res = pasajeros.clasificar_anuncio_voz_ia(
+            limpio_norm, fase=fase, humor=humor, memoria=memoria,
+            ctx=ctx_voz, hechos=hechos, target=target,
+        )
     with lock_cabina:
-        return _pasajeros.anuncio_voz(limpio, modo=modo, ia_res=ia_res, fase=fase,
-                                      tipo_brief=tipo_brief, destino_real=destino_real)
+        res = _pasajeros.anuncio_voz(
+            limpio_norm, modo=modo, ia_res=ia_res, fase=fase,
+            tipo_brief=tipo_brief, destino_real=destino_real, ctx=ctx_voz,
+        )
+    if corrs:
+        res["texto_normalizado"] = limpio_norm
+        res["correcciones_toponimos"] = corrs
+    return res
 
 
 def resultado_para_archivar():

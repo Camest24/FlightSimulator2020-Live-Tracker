@@ -423,12 +423,16 @@ SYSTEM_PROMPT_CABINA = (
     "clasifica SIEMPRE como broma_casual_random. Jamás respondas como anuncio formal.\n"
     "   - Si el texto parece audio cortado o sin sentido, usa sin_sentido_ruido.\n"
     "2. Responde como pasajeros reales en cabina (español natural), nunca robóticos.\n"
+    "   - Frases cortas (1 a 2 oraciones breves), con comas y puntos bien marcados para pausas naturales en TTS e iPad. Cero párrafos apelmazados.\n"
     '   - PROHIBIDO usar muletillas como "Gracias por la actualización, capitán" o "Se agradece que nos mantengan informados".\n'
     "   - Si la memoria reciente contradice el anuncio actual (ej. antes dijo buen clima y ahora hay turbulencia), haz una referencia breve y natural.\n"
+    "   - Respeta TODOS los hechos_confirmados del vuelo (estatus Diamond/VIP, roles declarados, promesas del piloto, último emisor). JAMÁS contradigas un hecho ya confirmado.\n"
+    "   - Si el piloto nombra a un pasajero que SÍ está a bordo, contesta ese pasajero manteniendo su asiento, tono y tensión; si NO está a bordo, nadie finge ser ese nombre: responde otro con humor de cobertura aclarando que no hay nadie con ese nombre.\n"
+    "   - Trata bromas o piques de cabina como broma_casual_random, NUNCA como amenaza grave ni emergencia si no hay señal de emergencia real.\n"
     "3. Arquetipos válidos: " + ", ".join(PERSONALIDADES) + ".\n"
     "4. Varía longitud y ritmo: mezcla reacciones muy breves (4-6 palabras) con comentarios cotidianos (12-20 palabras), humor seco o dudas prácticas.\n"
     '5. Micro-charla (~30% de las veces): si micro_charla es true, genera 2 reacciones donde la segunda tiene "responde_a": 0 y le contesta al primer pasajero.\n'
-    "6. Adapta el tono al estado_emergencia actual (NORMAL/PRECAUCION/EMERGENCIA_ACTIVA/EVACUACION_IMPACTO) y al clima real. delta_humor es un entero entre -25 y +15.\n"
+    "6. Adapta el tono al estado_emergencia actual (NORMAL/PRECAUCION/EMERGENCIA_ACTIVA/EVACUACION_IMPACTO), al clima real y al ancla del vuelo (aeronave, ruta/destino, país, hora local/ETA) sin inventar otros lugares. delta_humor es un entero entre -25 y +15.\n"
     'Responde SOLO con JSON válido: {"intencion":"...","delta_humor":0,"micro_charla":false,'
     '"reacciones":[{"personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
 )
@@ -447,9 +451,9 @@ SYSTEM_PROMPT_ESPONTANEO = (
     "y el/los pasajero(s) seleccionado(s) (asiento y arquetipo).\n\n"
     "REGLAS ESTRICTAS:\n"
     "1. Genera comentarios espontáneos naturales en español (sin dirigir todo al capitán; los pasajeros hablan entre sí o comentan el vuelo).\n"
-    "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + ") y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes).\n"
-    "3. Varía longitud: observaciones breves (4-12 palabras) o micro-charla de 2 turnos (~30%) donde el segundo lleva responde_a: 0.\n"
-    "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos ni usar muletillas robóticas.\n"
+    "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + "), ancla_vuelo (aeronave, ruta/destino, país, hora local/ETA) y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes) sin inventar otros lugares.\n"
+    "3. Varía longitud: observaciones breves (4-12 palabras), con comas y puntos limpios para pausas de TTS (cero párrafos apelmazados), o micro-charla de 2 turnos (~30%) donde el segundo lleva responde_a: 0.\n"
+    "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos, usar muletillas robóticas o contradecir hechos_confirmados del vuelo.\n"
     'Responde SOLO con JSON válido: {"evento":"...","micro_charla":false,'
     '"turnos":[{"asiento":"...","personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
 )
@@ -754,7 +758,7 @@ def _parsear_respuesta_ia(raw):
     for item in reacs_raw[:IA_VOZ_MAX_REACCIONES]:
         if not isinstance(item, dict):
             continue
-        txt = str(item.get("texto") or "").strip()[:220]
+        txt = _formatear_ritmo_tts(str(item.get("texto") or "").strip()[:220])
         if not txt or _es_frase_prohibida(txt):
             continue
         pers = str(item.get("personalidad") or "").strip().lower()
@@ -783,12 +787,197 @@ def _modelos_groq():
     return candidatos
 
 
-def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None):
+def _formatear_ritmo_tts(texto):
+    """Limpia espacios y favorece pausas naturales con comas/puntos para TTS e iPad (UTF-8 seguro)."""
+    s = re.sub(r"\s+", " ", str(texto or "")).strip()
+    if not s:
+        return ""
+    # Evita párrafos apelmazados largos sin pausa interna
+    if len(s) > 95 and not re.search(r"[.!?;]\s", s):
+        s = re.sub(r"(?<!,)\s+(pero|porque|aunque|sin embargo|entonces)\s+", r", \1 ", s, count=2, flags=re.IGNORECASE)
+    if s[-1] not in ".!?…":
+        s += "."
+    return s
+
+
+# Glosario ligero de topónimos Colombia / Pacífico / Andes para desambiguar STT con contexto ICAO
+GLOSARIO_TOPONIMOS = {
+    "SKNQ": {"nombre": "Nuquí", "lat": 5.71, "lon": -77.25,
+             "variantes": ("nuqui", "nuquí", "nuki", "nu ky", "noqui", "muqui", "nukui", "loqui", "reyes murillo")},
+    "SKUI": {"nombre": "Quibdó", "lat": 5.69, "lon": -76.64,
+             "variantes": ("quibdo", "quibdó", "kibdo", "quido", "quibbo", "quibo", "el carano", "el caraño")},
+    "SEQU": {"nombre": "Quito", "lat": -0.13, "lon": -78.36,
+             "variantes": ("quito", "kito", "mariscal sucre")},
+    "SKBO": {"nombre": "Bogotá", "lat": 4.70, "lon": -74.15,
+             "variantes": ("bogota", "bogotá", "el dorado", "bogota dc")},
+    "SKRG": {"nombre": "Rionegro", "lat": 6.16, "lon": -75.42,
+             "variantes": ("rionegro", "rio negro", "río negro", "jose maria cordova", "josé maría córdova", "jmc")},
+    "SKMD": {"nombre": "Medellín", "lat": 6.22, "lon": -75.59,
+             "variantes": ("medellin", "medellín", "olaya herrera", "medallo")},
+    "SKCL": {"nombre": "Cali", "lat": 3.54, "lon": -76.38,
+             "variantes": ("cali", "palmaseca", "alfonso bonilla")},
+    "SKPE": {"nombre": "Pereira", "lat": 4.81, "lon": -75.74,
+             "variantes": ("pereira", "matecana", "matecaña")},
+    "SKSP": {"nombre": "San Andrés", "lat": 12.58, "lon": -81.71,
+             "variantes": ("san andres", "san andrés", "gustavo rojas pinilla")},
+    "SKCG": {"nombre": "Cartagena", "lat": 10.44, "lon": -75.51,
+             "variantes": ("cartagena", "rafael nunez", "rafael núñez")},
+    "SKPS": {"nombre": "Pasto", "lat": 1.40, "lon": -77.29,
+             "variantes": ("pasto", "chachagui", "chachagüí")},
+    "SKMZ": {"nombre": "Manizales", "lat": 5.03, "lon": -75.46,
+             "variantes": ("manizales", "la nubia")},
+}
+COLISIONES_TOPONIMOS = {
+    "SKNQ": ("SKUI", "SEQU"),
+    "SKUI": ("SKNQ", "SEQU"),
+    "SEQU": ("SKUI", "SKNQ"),
+    "SKRG": ("SKMD",),
+    "SKMD": ("SKRG",),
+}
+_CAMBIO_EXPLICITO_RE = re.compile(
+    r"\b(?:nos\s+desviamos|desviamos\s+a|desvio\s+a|desvío\s+a|alterno\s+a|alternar\s+a|"
+    r"cambiamos\s+(?:de\s+)?destino|cambio\s+de\s+destino|ahora\s+vamos\s+(?:a|para)|"
+    r"en\s+vez\s+de|en\s+lugar\s+de|no\s+vamos\s+a|diverting\s+to|divert\s+to|changing\s+destination)\b",
+    re.IGNORECASE,
+)
+
+
+def _icaos_de_contexto(ctx=None, origen_icao=None, destino_icao=None, destino_original=None):
+    """Resuelve los códigos ICAO activos del plan (origen, destino, alterno/original y proximidad)."""
+    c = ctx or {}
+    activos = set()
+    for cod in (origen_icao, destino_icao, destino_original,
+                c.get("origen_icao"), c.get("destino_icao"), c.get("destino_original_icao")):
+        if cod:
+            k = str(cod).strip().upper()
+            if k in GLOSARIO_TOPONIMOS:
+                activos.add(k)
+    for nombre_txt in (c.get("origen"), c.get("destino"), c.get("destino_original"), destino_original):
+        if not nombre_txt:
+            continue
+        nt = flota.normalizar(str(nombre_txt))
+        for icao, info in GLOSARIO_TOPONIMOS.items():
+            if nt == flota.normalizar(info["nombre"]) or any(v == nt for v in info["variantes"]):
+                activos.add(icao)
+    # Proximidad geográfica si no se pudo inferir ningún ICAO del plan
+    if not activos and c.get("lat") is not None and c.get("lon") is not None:
+        lat, lon = _num(c.get("lat")), _num(c.get("lon"))
+        if lat is not None and lon is not None:
+            mejor, dist_min = None, 999.0
+            for icao, info in GLOSARIO_TOPONIMOS.items():
+                d = math.hypot(lat - info["lat"], lon - info["lon"])
+                if d < dist_min:
+                    mejor, dist_min = icao, d
+            if mejor and dist_min <= 1.2:
+                activos.add(mejor)
+    return activos
+
+
+def normalizar_toponimos_stt(texto, ctx=None, origen_icao=None, destino_icao=None, destino_original=None):
+    """Normaliza topónimos ruidosos de STT (Colombia/Pacífico/Andes) y desambigua colisiones
+    usando el plan activo sin sobreescribir cambios explícitos del piloto."""
+    original = str(texto or "")
+    if not original.strip():
+        return original, []
+    activos = _icaos_de_contexto(ctx, origen_icao, destino_icao, destino_original)
+    cambio_exp = bool(_CAMBIO_EXPLICITO_RE.search(original))
+    resultado = original
+    correcciones = []
+
+    # 1. Normalización ortográfica/fonética directa (ej. nuki -> Nuquí, kibdo -> Quibdó, rionegro -> Rionegro)
+    for icao, info in GLOSARIO_TOPONIMOS.items():
+        canon = info["nombre"]
+        for var in info["variantes"]:
+            pat = re.compile(r"(?<!\w)" + re.escape(var) + r"(?!\w)", re.IGNORECASE)
+            if pat.search(resultado):
+                nuevo = pat.sub(canon, resultado)
+                if nuevo != resultado:
+                    correcciones.append({"original": var, "corregido": canon, "icao": icao, "motivo": "fonetica"})
+                    resultado = nuevo
+
+    # 2. Desambiguación contextual de colisiones (ej. Nuquí <-> Quibdó <-> Quito) si no hay cambio explícito
+    if activos and not cambio_exp:
+        for icao_mencionado, vecinos in COLISIONES_TOPONIMOS.items():
+            if icao_mencionado in activos:
+                continue
+            destinos_activos = [v for v in vecinos if v in activos]
+            if len(destinos_activos) != 1:
+                continue
+            icao_real = destinos_activos[0]
+            nombre_mal = GLOSARIO_TOPONIMOS[icao_mencionado]["nombre"]
+            nombre_bien = GLOSARIO_TOPONIMOS[icao_real]["nombre"]
+            pat = re.compile(r"(?<!\w)" + re.escape(nombre_mal) + r"(?!\w)", re.IGNORECASE)
+            if pat.search(resultado):
+                nuevo = pat.sub(nombre_bien, resultado)
+                if nuevo != resultado:
+                    correcciones.append({
+                        "original": nombre_mal, "corregido": nombre_bien,
+                        "icao": icao_real, "motivo": f"colision_{icao_mencionado}_a_{icao_real}",
+                    })
+                    resultado = nuevo
+
+    if correcciones:
+        resumen = "; ".join(f"{c['original']} -> {c['corregido']} ({c['icao']}, {c['motivo']})" for c in correcciones)
+        print(f"[STT Topónimos] {_sanitizar_log(resumen)}", flush=True)
+    return resultado, correcciones
+
+
+def _ancla_vuelo(ctx):
+    """Devuelve una sola línea compacta con conciencia del vuelo actual (omite campos faltantes)."""
+    c = ctx or {}
+    partes = []
+    aeronave = str(c.get("aeronave") or c.get("tipo") or "").strip()
+    if aeronave:
+        partes.append(f"Aeronave: {aeronave}")
+    origen = str(c.get("origen") or "").strip()
+    destino = str(c.get("destino") or "").strip()
+    if origen and destino:
+        partes.append(f"Ruta: {origen} -> {destino}")
+    elif destino:
+        partes.append(f"Destino: {destino}")
+    elif origen:
+        partes.append(f"Origen: {origen}")
+    pais = str(c.get("pais") or "").strip()
+    if pais:
+        partes.append(f"País: {pais}")
+    hora = str(c.get("hora_local") or "").strip()
+    if hora:
+        partes.append(f"Hora local: {hora}")
+    eta = str(c.get("eta") or c.get("llegada") or "").strip()
+    if eta:
+        partes.append(f"ETA: {eta}")
+    fase = str(c.get("fase") or "").strip()
+    if fase:
+        partes.append(f"Fase: {fase}")
+    return " | ".join(partes)
+
+
+def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None):
     """Consulta Gemini Flash o Groq esperando JSON estricto (stdlib urllib, sin dependencias).
     En Groq reintenta automáticamente modelos de respaldo si recibe 404/model_not_found."""
     global _groq_modelo_activo
     hist = "; ".join(f"[{m['intencion']}] {m['texto']}" for m in (memoria or ())[-4:]) or "ninguno"
+    ancla = _ancla_vuelo(dict(ctx or {}, fase=(ctx or {}).get("fase") or fase))
+    linea_ancla = f"Vuelo actual: {ancla}\n" if ancla else ""
+    hechos_txt = "; ".join(h.get("resumen") or str(h.get("valor") or "") for h in (hechos or ())[-6:])
+    linea_hechos = f"Hechos confirmados del vuelo: {hechos_txt}\n" if hechos_txt else ""
+    linea_target = ""
+    if isinstance(target, dict) and target.get("estado"):
+        if target["estado"] in ("exacto", "ambiguo"):
+            ult = f' | último comentario: "{target["ultimo_comentario"]}"' if target.get("ultimo_comentario") else ""
+            linea_target = (
+                f"Objetivo nombrado por el piloto: {target.get('nombre')} (asiento {target.get('asiento')}, "
+                f"perfil {target.get('perfil')}, tensión {target.get('tension', 0)}{ult}). Debe contestar ese pasajero.\n"
+            )
+        elif target["estado"] == "sin_coincidencia":
+            linea_target = (
+                f'Objetivo nombrado por el piloto: "{target.get("nombre_buscado")}" NO existe en esta cabina. '
+                "Nadie debe fingir ser ese nombre; responde con humor de cobertura aclarando que no hay nadie con ese nombre.\n"
+            )
     user_msg = (
+        f"{linea_ancla}"
+        f"{linea_hechos}"
+        f"{linea_target}"
         f"Fase: {fase or 'crucero'} | Ánimo cabina: {round(humor)}/100\n"
         f"Últimos anuncios del piloto: {hist}\n"
         f'Anuncio actual del piloto: "{texto}"'
@@ -856,14 +1045,17 @@ def _sanitizar_log(txt, secreto=""):
     return re.sub(r"\b(?:gsk|sk|AIza)[A-Za-z0-9_\-]{8,}\b", "[REDACTED]", s)
 
 
-def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None):
+def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None):
     """Intenta clasificar con IA si hay API key; registra el motivo exacto (sanitizado) ante fallo y cae a local."""
     proveedor, api_key = _config_ia_voz()
     if not proveedor or not api_key:
         print("[Cabina IA] fallback local: sin API key configurada (GEMINI_API_KEY / GROQ_API_KEY).", flush=True)
         return None
     try:
-        res = _llamar_ia_voz(texto, proveedor, api_key, fase=fase, humor=humor, memoria=memoria)
+        res = _llamar_ia_voz(
+            texto, proveedor, api_key, fase=fase, humor=humor, memoria=memoria,
+            ctx=ctx, hechos=hechos, target=target,
+        )
     except urllib.error.HTTPError as e:
         detalle = getattr(e, "_detalle", "") or ""
         if not detalle:
@@ -1025,6 +1217,8 @@ class Pasajeros:
         self.recurrentes = {}        # asiento -> {nombre, recurrente, ultimo_vuelo, ultimo_destino, ultima_satisfaccion, hubo_incidente}
         self.memoria_asientos = {}   # asiento -> {malas, buenas, ultimo_tono, ultima_clave}
         self.memoria_anuncios = []   # últimos MEMORIA_ANUNCIOS_MAX anuncios del piloto
+        self.hechos_confirmados = [] # hechos estructurados del vuelo (estatus, roles, promesas, último emisor)
+        self._ultimo_emisor = None   # {asiento, nombre, texto, tono}
         self._frases_usadas = set()  # anti-repetición de reacciones en este vuelo
         self._esp_eventos_recientes = []  # últimos 10 disparadores autónomos
         self._esp_ult_t = None       # t real del último comentario espontáneo
@@ -1077,6 +1271,8 @@ class Pasajeros:
     def reiniciar_para_ruta_nueva(self):
         """Limpia memoria corta, frases usadas, emergencias y nombres al cambiar a otra ruta real."""
         self.memoria_anuncios = []
+        self.hechos_confirmados = []
+        self._ultimo_emisor = None
         self._frases_usadas = set()
         self._esp_eventos_recientes = []
         self._esp_ult_t = None
@@ -1229,12 +1425,197 @@ class Pasajeros:
         self.comentarios_t.append(t)
         return c
 
+    def registrar_hecho(self, tipo, valor, resumen, asiento=None, nombre=None, fuente="cabina"):
+        """Registra un hecho confirmado del vuelo (estatus Diamond/VIP, rol, promesa) sin duplicar."""
+        val_norm = flota.normalizar(str(valor or ""))
+        if not tipo or not val_norm:
+            return None
+        hecho = {
+            "tipo": tipo,
+            "valor": str(valor).strip()[:60],
+            "resumen": str(resumen).strip()[:160],
+            "asiento": asiento,
+            "nombre": nombre,
+            "fuente": fuente,
+            "t": self.ult_t or 0.0,
+        }
+        for i, h in enumerate(self.hechos_confirmados):
+            if h["tipo"] == tipo and flota.normalizar(h["valor"]) == val_norm and h.get("asiento") == asiento:
+                self.hechos_confirmados[i] = hecho
+                return hecho
+        self.hechos_confirmados.append(hecho)
+        del self.hechos_confirmados[:-12]
+        return hecho
+
+    def _detectar_hechos_en_texto(self, texto, fuente="piloto", asiento=None, nombre=None):
+        """Extrae estatus (Diamond/VIP), roles declarados y promesas de servicio del texto."""
+        raw = (texto or "").strip()
+        if not raw:
+            return []
+        norm = flota.normalizar(raw)
+        nuevos = []
+        quien = nombre or (f"Asiento {asiento}" if asiento else ("El piloto" if fuente == "piloto" else "Un pasajero"))
+        # 1. Estatus VIP / Diamond / Platino / Oro
+        for clave, etiqueta in (
+            ("diamond", "Diamond"), ("diamante", "Diamond"),
+            ("platino", "Platino"), ("platinum", "Platino"),
+            ("vip", "VIP"), ("oro", "Oro"), ("gold", "Oro"),
+        ):
+            if re.search(r"\b" + clave + r"\b", norm):
+                if fuente == "pasajero":
+                    res = f"{quien} ({asiento}) tiene estatus {etiqueta}" if asiento else f"{quien} tiene estatus {etiqueta}"
+                    nuevos.append(self.registrar_hecho("estatus", etiqueta, res, asiento=asiento, nombre=nombre, fuente=fuente))
+                else:
+                    # Si el piloto confirma o menciona Diamond, no sobreescribe el asiento si ya existe uno
+                    if not any(h["tipo"] == "estatus" and flota.normalizar(h["valor"]) == flota.normalizar(etiqueta)
+                               for h in self.hechos_confirmados):
+                        res = f"El piloto reconoció estatus {etiqueta} en cabina"
+                        nuevos.append(self.registrar_hecho("estatus", etiqueta, res, fuente=fuente))
+        # 2. Promesas de servicio hechas por el piloto
+        if fuente == "piloto":
+            m_prom = re.search(
+                r"\b(comida\s+extra|snack\s+extra|doble\s+(?:comida|snack|bebida)|"
+                r"(?:comida|bebida|cafe|trago|vino|champana|cortesia)\s+(?:extra|gratis|de\s+cortesia)|"
+                r"les\s+(?:invito|daremos|vamos\s+a\s+dar)\s+[^.!?,]{3,40})",
+                norm,
+            )
+            if m_prom:
+                frag = m_prom.group(1).strip()
+                nuevos.append(self.registrar_hecho(
+                    "promesa", frag, f"Promesa del piloto: {frag}", fuente="piloto"
+                ))
+        # 3. Roles declarados por un pasajero
+        if fuente == "pasajero":
+            for pat, rol in (
+                (r"\b(?:soy\s+)?(?:medico|medica|doctor|doctora)\b", "Médico a bordo"),
+                (r"\b(?:es\s+mi\s+)?cumpleanos\b", "Cumpleaños a bordo"),
+                (r"\bluna\s+de\s+miel\b", "Luna de miel"),
+                (r"\bprimer\s+vuelo\b", "Primer vuelo"),
+            ):
+                if re.search(pat, norm):
+                    res = f"{quien} ({asiento}): {rol}" if asiento else f"{quien}: {rol}"
+                    nuevos.append(self.registrar_hecho("rol", rol, res, asiento=asiento, nombre=nombre, fuente=fuente))
+        return [h for h in nuevos if h]
+
+    def _fila_de(self, asiento):
+        m = re.match(r"^(\d+)", str(asiento or ""))
+        return int(m.group(1)) if m else 999
+
+    def _ultimo_comentario_asiento(self, asiento):
+        for c in reversed(self.comentarios):
+            if c.get("asiento") == asiento:
+                return c.get("texto")
+        return None
+
+    def _tension_asiento(self, asiento):
+        mem = self.memoria_asientos.get(asiento) or {}
+        humor_a = max(0, min(100, round(self.humor + self.asientos.get(asiento, 0))))
+        return max(0, min(100, round((100 - humor_a) * 0.6 + mem.get("malas", 0) * 12)))
+
+    def resolver_target_pasajero(self, texto):
+        """Resuelve si el piloto se dirige a un pasajero por nombre:
+        - exacto: coincidencia única en cabina
+        - ambiguo: 2+ coincidencias -> prioriza al que habló más reciente o asiento más cercano
+        - sin_coincidencia: vocativo claro de un nombre que no está a bordo -> cobertura con humor"""
+        raw = (texto or "").strip()
+        if not raw or not self.asientos:
+            return None
+        norm = flota.normalizar(raw)
+        palabras_norm = set(re.findall(r"[a-z]{3,20}", norm))
+
+        # 1. Buscar coincidencias por primer nombre contra pasajeros activos
+        coincidencias = []
+        for asiento, nombre in self.nombres.items():
+            if asiento not in self.asientos or not nombre:
+                continue
+            primer = flota.normalizar(nombre.split()[0])
+            if len(primer) >= 3 and primer in palabras_norm:
+                coincidencias.append((asiento, nombre, primer))
+
+        if coincidencias:
+            # Si hay varios nombres distintos mencionados, nos quedamos con el que aparece primero en el texto
+            coincidencias.sort(key=lambda x: norm.find(x[2]))
+            primer_elegido = coincidencias[0][2]
+            grupo = [c for c in coincidencias if c[2] == primer_elegido]
+            estado = "exacto" if len(grupo) == 1 else "ambiguo"
+
+            # Orden de desempate en ambigüedad: habló más reciente > asiento más cercano al último turno
+            ult_ids = {}
+            for c in self.comentarios:
+                if c.get("asiento"):
+                    ult_ids[c["asiento"]] = c.get("id", 0)
+            fila_ref = self._fila_de(self._ultimo_asiento_hablo)
+
+            def _clave_prioridad(item):
+                a = item[0]
+                hablo_ult = 1 if a == self._ultimo_asiento_hablo else 0
+                id_rec = ult_ids.get(a, -1)
+                dist_fila = -abs(self._fila_de(a) - fila_ref) if self._ultimo_asiento_hablo else 0
+                return (hablo_ult, id_rec, dist_fila)
+
+            elegido = max(grupo, key=_clave_prioridad)
+            a_sel, n_sel, _ = elegido
+            return {
+                "estado": estado,
+                "nombre_buscado": n_sel.split()[0],
+                "asiento": a_sel,
+                "nombre": n_sel,
+                "perfil": self.perfiles.get(a_sel),
+                "candidatos": [g[0] for g in grupo],
+                "ultimo_comentario": self._ultimo_comentario_asiento(a_sel),
+                "tension": self._tension_asiento(a_sel),
+            }
+
+        # 2. Vocativo explícito a un nombre propio que NO está a bordo
+        stop = {
+            "hola", "buenos", "buenas", "damas", "caballeros", "pasajeros", "pasajero", "pasajera",
+            "tripulacion", "cabina", "capitan", "todos", "todas", "atencion", "bienvenidos", "bienvenidas",
+            "gracias", "senores", "senoras", "amigos", "amigas", "familia", "equipo", "vuelo", "destino",
+            "tiempo", "clima", "favor", "piloto", "copiloto", "azafata", "gente", "chicos", "muchachos",
+            "estimados", "estimadas", "queridos", "queridas", "disculpen", "perdon", "aviso", "anuncio",
+            "cinturones", "turbulencia", "descenso", "aterrizaje", "despegue", "crucero", "servicio",
+        }
+        for info_t in GLOSARIO_TOPONIMOS.values():
+            stop.add(flota.normalizar(info_t["nombre"]))
+            for v in info_t["variantes"]:
+                stop.add(flota.normalizar(v))
+
+        m_voc = re.match(
+            r"^\s*(?:(?:oye|oiga|mira|a\s+ver|ey|hey|para|señor|senor|señora|senora|don|doña|dona)\s+)?"
+            r"([A-ZÁÉÍÓÚÑa-záéíóúñ]{3,20})(?:\s*[,!:]|\s+(?:respet|calla|calma|tranquil|sient|escuch|por\s+favor|pues))",
+            raw,
+        )
+        if not m_voc:
+            m_voc = re.search(
+                r"\b(?:oye|oiga|para|señor|senor|señora|senora|don|doña|dona)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,20})\b",
+                raw,
+            )
+        if m_voc:
+            cand = m_voc.group(1).strip()
+            cand_norm = flota.normalizar(cand)
+            if cand_norm not in stop and len(cand_norm) >= 3:
+                return {
+                    "estado": "sin_coincidencia",
+                    "nombre_buscado": cand[:1].upper() + cand[1:],
+                    "asiento": None,
+                    "nombre": None,
+                    "perfil": None,
+                    "candidatos": [],
+                    "ultimo_comentario": None,
+                    "tension": 0,
+                }
+        return None
+
     def decir(self, texto, tono, asiento, clave="dilema"):
         """Comentario directo de un pasajero (dilema o evento raro): sin presupuesto."""
         self.ultimo_id += 1
+        nombre = self.nombres.get(asiento)
         c = {"id": self.ultimo_id, "clave": clave, "texto": texto, "tono": tono,
-             "t": self.ult_t or 0.0, "asiento": asiento, "nombre": self.nombres.get(asiento)}
+             "t": self.ult_t or 0.0, "asiento": asiento, "nombre": nombre}
         self._recordar(asiento, tono, clave)
+        self._ultimo_asiento_hablo = asiento
+        self._ultimo_emisor = {"asiento": asiento, "nombre": nombre, "texto": texto, "tono": tono}
+        self._detectar_hechos_en_texto(texto, fuente="pasajero", asiento=asiento, nombre=nombre)
         self.comentarios.append(c)
         del self.comentarios[:-20]
         return c
@@ -1614,10 +1995,10 @@ class Pasajeros:
         })
         del self.memoria_anuncios[:-MEMORIA_ANUNCIOS_MAX]
 
-    def anuncio_voz(self, texto, modo="local", ia_res=None, fase=None, tipo_brief=None, destino_real=None):
+    def anuncio_voz(self, texto, modo="local", ia_res=None, fase=None, tipo_brief=None, destino_real=None, ctx=None):
         """Procesa un anuncio del capitán por micrófono/texto (Cabina Viva): clasifica en 8
-        intenciones, usa memoria corta de anuncios, anti-repetición, micro-charlas (~30%) y
-        evaluación opcional de brief de cabina (salida / aproximación)."""
+        intenciones, usa memoria corta de anuncios, hechos confirmados, resolución de objetivo
+        por nombre (`target_pasajero`), anti-repetición, micro-charlas (~30%) y brief opcional."""
         limpio = (texto or "").strip()
         if not limpio:
             raise ValueError("El anuncio está vacío.")
@@ -1627,12 +2008,18 @@ class Pasajeros:
             info = clasificar_anuncio_voz(limpio, self.memoria_anuncios, self.humor)
             self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
             out = {"intencion": info["intencion"], "tono": info["tono"], "delta_humor": 0,
-                   "micro_charla": False, "reacciones": [], "fuente": "local"}
+                   "micro_charla": False, "reacciones": [], "fuente": "local",
+                   "target_pasajero": None, "hechos_confirmados": list(self.hechos_confirmados)}
             if brief_ev:
                 out["brief"] = brief_ev
             return out
 
+        target = self.resolver_target_pasajero(limpio)
+        self._detectar_hechos_en_texto(limpio, fuente="piloto")
+
         def _aplicar_brief(salida):
+            salida["target_pasajero"] = target
+            salida["hechos_confirmados"] = list(self.hechos_confirmados)
             if not brief_ev:
                 return salida
             b = brief_ev["bonus_confianza"]
@@ -1644,7 +2031,7 @@ class Pasajeros:
             if brief_ev["destino_contradicho"] and self.asientos:
                 compat = [a for a in sorted(self.asientos) if self.perfiles.get(a) in ("nervioso", "exigente", "frecuente")]
                 asiento = self._rng.choice(compat or sorted(self.asientos))
-                txt_conf = f"¿Cómo así? ¿No íbamos para {destino_real}? Qué confusión con ese anuncio."
+                txt_conf = _formatear_ritmo_tts(f"¿Cómo así? ¿No íbamos para {destino_real}? Qué confusión con ese anuncio.")
                 c_conf = self.decir(txt_conf, "mal", asiento, clave="voz_brief_confusion")
                 salida["reacciones"].insert(0, dict(c_conf, perfil=self.perfiles.get(asiento),
                                                     personalidad=self.perfiles.get(asiento), responde_a=None))
@@ -1654,23 +2041,28 @@ class Pasajeros:
         if modo == "ia":
             ia = ia_res if ia_res is not None else clasificar_anuncio_voz_ia(
                 limpio, fase=fase, humor=self.humor, memoria=self.memoria_anuncios,
+                ctx=ctx, hechos=self.hechos_confirmados, target=target,
             )
             if ia:
                 self._impulso(ia["delta_humor"])
                 todos = sorted(self.asientos)
                 usados = set()
                 reacciones = []
-                for item in ia["reacciones"]:
+                for idx_i, item in enumerate(ia["reacciones"]):
                     pers = item.get("personalidad")
-                    compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers] if pers else []
-                    pool = compat or [a for a in todos if a not in usados]
-                    if not pool:
-                        break
-                    asiento = self._rng.choice(pool)
+                    if idx_i == 0 and target and target.get("estado") in ("exacto", "ambiguo") and target.get("asiento") in self.asientos:
+                        asiento = target["asiento"]
+                    else:
+                        compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers] if pers else []
+                        pool = compat or [a for a in todos if a not in usados]
+                        if not pool:
+                            break
+                        asiento = self._rng.choice(pool)
                     usados.add(asiento)
                     t_item = item.get("tono") or ia["tono"]
-                    c = self.decir(item["texto"], t_item, asiento, clave="voz_" + ia["intencion"])
-                    self._frases_usadas.add(item["texto"])
+                    txt_item = _formatear_ritmo_tts(item["texto"])
+                    c = self.decir(txt_item, t_item, asiento, clave="voz_" + ia["intencion"])
+                    self._frases_usadas.add(txt_item)
                     resp_idx = item.get("responde_a")
                     resp_asiento = (reacciones[resp_idx]["asiento"]
                                     if isinstance(resp_idx, int) and 0 <= resp_idx < len(reacciones) else None)
@@ -1683,10 +2075,15 @@ class Pasajeros:
                         "reacciones": reacciones, "fuente": "ia", "proveedor": ia.get("proveedor")})
 
         info = clasificar_anuncio_voz(limpio, self.memoria_anuncios, self.humor)
+        norm_limpio = flota.normalizar(limpio)
+        # Piques o bromas con nombre sin señal real de emergencia no escalan a emergencia_incidente
+        _emerg_reales = ("fuego", "humo", "falla", "motor", "despresur", "mayday", "pan-pan",
+                         "evacu", "desvio", "desmayo", "emergencia", "medico", "oxigeno")
+        if target and info["intencion"] == "emergencia_incidente" and not any(w in norm_limpio for w in _emerg_reales):
+            info = dict(info, intencion="broma_casual_random", tono="bien", delta_humor=max(1, info["delta_humor"]))
         # Anti-contradicción climática: si el piloto promete cielo despejado/buen clima en plena tormenta/lluvia/neblina
         if self.clima_actual and self.clima_actual["etiqueta"] in ("tormenta", "lluvia_ligera", "neblina_baja_visibilidad"):
-            norm_txt = flota.normalizar(limpio)
-            if any(w in norm_txt for w in ("despejad", "buen clima", "buen tiempo", "sin lluvia", "cielo claro", "clear sky", "smooth")):
+            if any(w in norm_limpio for w in ("despejad", "buen clima", "buen tiempo", "sin lluvia", "cielo claro", "clear sky", "smooth")):
                 info["referencia"] = "clima_contradicho"
                 info["tono"] = "mal"
                 info["delta_humor"] = min(info["delta_humor"], -4)
@@ -1695,6 +2092,66 @@ class Pasajeros:
         usados = set()
         reacciones = []
         micro = False
+
+        # Cobertura con humor si el piloto nombró a alguien que NO está a bordo
+        if target and target.get("estado") == "sin_coincidencia" and todos:
+            nb = target["nombre_buscado"]
+            coberturas = (
+                f"Acá no hay ningún {nb}, capitán. ¿Hablaba con el copiloto?",
+                f"En esta cabina no viaja ningún {nb}, capitán. ¿Seguro que no se equivocó de vuelo?",
+                f"Nadie levantó la mano por {nb}, capitán. Parece que el radio le está jugando una broma.",
+            )
+            compat_c = [a for a in todos if self.perfiles.get(a) in ("chistoso", "frecuente", "turista")]
+            asiento = self._rng.choice(compat_c or todos)
+            txt_c = _formatear_ritmo_tts(self._elegir_frase_unica(coberturas) or coberturas[0])
+            c = self.decir(txt_c, "bien", asiento, clave="voz_cobertura_nombre")
+            reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
+                                   personalidad=self.perfiles.get(asiento), responde_a=None))
+            self._registrar_memoria_anuncio(limpio, "broma_casual_random", fase)
+            return _aplicar_brief({"intencion": "broma_casual_random", "tono": "bien",
+                    "delta_humor": max(1, info["delta_humor"]), "micro_charla": False,
+                    "reacciones": reacciones, "fuente": "local"})
+
+        # Continuidad con hechos confirmados (ej. Diamond + promesa de comida/bebida extra)
+        hecho_estatus = next((h for h in reversed(self.hechos_confirmados)
+                              if h["tipo"] == "estatus" and h.get("asiento") in self.asientos
+                              and flota.normalizar(h["valor"]) in norm_limpio), None)
+        if hecho_estatus and not target:
+            a_h = hecho_estatus["asiento"]
+            et_h = hecho_estatus["valor"]
+            frases_h = (
+                f"Aquí reportándose desde el {a_h}, capitán. Con gusto recibo ese detalle {et_h}.",
+                f"Al fin reconocen el estatus {et_h} en cabina. Muchas gracias, capitán.",
+                f"Tomo la palabra desde el {a_h}, capitán. Los {et_h} sí que lo agradecemos.",
+            )
+            txt_h = _formatear_ritmo_tts(self._elegir_frase_unica(frases_h) or frases_h[0])
+            c = self.decir(txt_h, "bien", a_h, clave="voz_hecho_" + info["intencion"])
+            reacciones.append(dict(c, perfil=self.perfiles.get(a_h),
+                                   personalidad=self.perfiles.get(a_h), responde_a=None))
+            self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
+            return _aplicar_brief({"intencion": info["intencion"], "tono": "bien",
+                    "delta_humor": max(2, info["delta_humor"]), "micro_charla": False,
+                    "reacciones": reacciones, "fuente": "local"})
+
+        # Si hay target exacto o ambiguo en cabina, ese pasajero responde primero
+        if target and target.get("estado") in ("exacto", "ambiguo") and target.get("asiento") in self.asientos:
+            a_t = target["asiento"]
+            usados.add(a_t)
+            tenso = target.get("tension", 0) >= 50
+            piques_t = (
+                ("Tranquilo, capitán, que acá estoy sentado juicioso. Solo era un comentario.", "mal" if tenso else "bien"),
+                ("Ay capitán, no se lo tome tan personal. Mejor concentre esos ojos en la ruta.", "bien"),
+                ("Listo, capitán, ya me quedo callado por aquí. Pero sígame avisando cómo vamos.", "mal" if tenso else "bien"),
+            )
+            txt_t, tono_t = self._rng.choice(piques_t)
+            txt_t = _formatear_ritmo_tts(txt_t)
+            c = self.decir(txt_t, tono_t, a_t, clave="voz_target_" + info["intencion"])
+            reacciones.append(dict(c, perfil=self.perfiles.get(a_t),
+                                   personalidad=self.perfiles.get(a_t), responde_a=None))
+            self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
+            return _aplicar_brief({"intencion": info["intencion"], "tono": tono_t,
+                    "delta_humor": info["delta_humor"], "micro_charla": False,
+                    "reacciones": reacciones, "fuente": "local"})
 
         # ~30% de probabilidad de micro-charla cruzada entre dos pasajeros (si hay pares frescos)
         pares = CABINA_VIVA.get("micro_charlas", {}).get(info["intencion"], ())
@@ -1710,7 +2167,8 @@ class Pasajeros:
                     break
                 asiento = self._rng.choice(pool)
                 usados.add(asiento)
-                c = self.decir(turno["texto"], turno["tono"], asiento, clave="voz_" + info["intencion"])
+                txt_m = _formatear_ritmo_tts(turno["texto"])
+                c = self.decir(txt_m, turno["tono"], asiento, clave="voz_" + info["intencion"])
                 self._frases_usadas.add(turno["texto"])
                 resp_a = reacciones[0]["asiento"] if idx > 0 and reacciones else None
                 reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
@@ -1731,6 +2189,7 @@ class Pasajeros:
                     txt = self._elegir_frase_unica(info["reacciones"])
                 if not txt:
                     break
+                txt = _formatear_ritmo_tts(txt)
                 c = self.decir(txt, info["tono"], asiento, clave="voz_" + info["intencion"])
                 reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
                                        personalidad=self.perfiles.get(asiento), responde_a=None))
@@ -1757,8 +2216,15 @@ class Pasajeros:
         ctx = ctx or {}
         ult_an = self.memoria_anuncios[-1] if self.memoria_anuncios else None
         hace_min = round(max(0.0, (self.t_sim - ult_an["t"]) / 60.0), 1) if ult_an else round(self.t_sim / 60.0, 1)
+        ctx_ancla = dict(ctx, fase=fase, aeronave=ctx.get("aeronave") or ctx.get("tipo") or self.tipo)
+        if not ctx_ancla.get("hora_local"):
+            loc = _num(muestra.get("local_time"))
+            if loc is not None:
+                tot = int(loc) % 86400
+                ctx_ancla["hora_local"] = f"{tot // 3600:02d}:{(tot % 3600) // 60:02d}"
         return {
             "evento_disparador": evento,
+            "ancla_vuelo": _ancla_vuelo(ctx_ancla),
             "telemetria": {
                 "altitud_ft": round(_num(muestra.get("alt"), 0.0)),
                 "gs_kt": round(_num(muestra.get("gs"), 0.0)),
@@ -1778,6 +2244,8 @@ class Pasajeros:
                 "ultimo_anuncio_piloto": ult_an["texto"] if ult_an else None,
                 "hace_cuanto_hablo_piloto_min": hace_min,
                 "ultimos_eventos": list(self._esp_eventos_recientes[-ESPONTANEO_MEMORIA_MAX:]),
+                "hechos_confirmados": list(self.hechos_confirmados[-6:]),
+                "ultimo_emisor": self._ultimo_emisor,
             },
             "pasajeros": [
                 {"asiento": a, "arquetipo": self.perfiles.get(a), "nombre": self.nombres.get(a),
@@ -2231,5 +2699,7 @@ class Pasajeros:
                 "modo_nocturno_silencio": self.modo_nocturno_silencio,
                 "desvio": self.desvio,
                 "recurrentes": self.recurrentes,
+                "hechos_confirmados": list(self.hechos_confirmados),
+                "ultimo_emisor": self._ultimo_emisor,
                 "desembarque": self.desembarque,
                 "resena": self.resena}

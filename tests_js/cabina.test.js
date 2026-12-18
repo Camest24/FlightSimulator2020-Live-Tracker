@@ -634,3 +634,32 @@ test('Caos Ronda 3: cabPanicMute bloquea también cabSiguiente() aunque lleguen 
   assert.equal(js('__habloEnMute'), false);
   assert.equal(js('__colaQuedo'), 1);
 });
+
+test('Fase 1: cabAplicarReaccionVoz respeta target_pasajero y cabEnviarVoz no muta ante error de red', async () => {
+  js(`{
+    cabLimpiarReacciones();
+    cabAplicarReaccionVoz({
+      ok: true,
+      intencion: 'broma_casual_random',
+      tono: 'bien',
+      delta_humor: 2,
+      target_pasajero: { estado: 'exacto', asiento: '3A', nombre: 'Óscar Gómez' },
+      reacciones: [{ id: 801, asiento: '3A', nombre: 'Óscar Gómez', texto: 'Tranquilo, capitán.', tono: 'bien', perfil: 'esceptico' }],
+    });
+  }`);
+  assert.equal(js('cabReacVisibles.length'), 1);
+  assert.ok(js('cabReacVisibles[0].titulo').includes('Óscar Gómez') && js('cabReacVisibles[0].titulo').includes('3A'));
+
+  // Error de red/API en cabEnviarVoz -> no muta cabUltimoBrief ni encola reacciones nuevas
+  js(`{
+    globalThis.__briefAntes = cabUltimoBrief = { tipo_brief: 'salida', puntaje_brief: 80, checklist_brief: [] };
+    globalThis.__visAntes = cabReacVisibles.length;
+    globalThis.__origFetchF1 = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error('NetworkError'));
+  }`);
+  const r = await app.ctx.cabEnviarVoz('Hola cabina', 'ia');
+  assert.equal(r, null);
+  assert.equal(js('cabUltimoBrief.puntaje_brief'), 80);
+  assert.equal(js('cabReacVisibles.length'), js('__visAntes'));
+  js(`globalThis.fetch = globalThis.__origFetchF1; cabLimpiarReacciones();`);
+});

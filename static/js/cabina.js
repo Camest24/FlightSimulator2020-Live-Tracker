@@ -897,16 +897,26 @@ function cabAplicarReaccionVoz(d) {
   if (typeof paxPedir === 'function') paxPedir();
   else if (typeof paxPintar === 'function') paxPintar();
   const dh = (d.delta_humor > 0 ? '+' : '') + (d.delta_humor || 0);
+  const tgt = d.target_pasajero || null;
   const tituloBase = 'Pasajeros · ' + (d.intencion || 'cabina');
   const tonoBase = (d.tono === 'mal' || (d.delta_humor || 0) < 0) ? 'mal' : 'bien';
   const lista = (d.reacciones && d.reacciones.length) ? d.reacciones : [null];
   lista.forEach((r, idx) => {
     const esRespuesta = !!(r && r.responde_a);
-    const titulo = esRespuesta
-      ? ((r.asiento ? r.asiento + ' → ' : 'Respuesta → ') + r.responde_a)
-      : tituloBase;
+    let titulo = tituloBase;
+    if (esRespuesta) {
+      titulo = (r.asiento ? r.asiento + ' → ' : 'Respuesta → ') + r.responde_a;
+    } else if (idx === 0 && tgt && (tgt.estado === 'exacto' || tgt.estado === 'ambiguo') && r && r.asiento === tgt.asiento) {
+      titulo = (tgt.nombre ? tgt.nombre + ' · ' : '') + r.asiento;
+    } else if (idx === 0 && tgt && tgt.estado === 'sin_coincidencia' && r && r.asiento) {
+      titulo = (r.nombre ? r.nombre + ' · ' : 'Asiento ') + r.asiento;
+    }
+    const yaTieneAsiento = idx === 0 && tgt && r && r.asiento && (
+      ((tgt.estado === 'exacto' || tgt.estado === 'ambiguo') && r.asiento === tgt.asiento)
+      || tgt.estado === 'sin_coincidencia'
+    );
     const txt = r
-      ? ((r.asiento && !esRespuesta ? r.asiento + ': ' : '') + '«' + r.texto + '»' + (idx === 0 ? ' (' + dh + ')' : ''))
+      ? ((r.asiento && !esRespuesta && !yaTieneAsiento ? r.asiento + ': ' : '') + '«' + r.texto + '»' + (idx === 0 ? ' (' + dh + ')' : ''))
       : ('Cabina reaccionó (' + d.intencion + ', ' + dh + ')');
     const tono = (r && (r.tono === 'bien' || r.tono === 'mal')) ? r.tono : tonoBase;
     cabEncolarReaccion({
@@ -929,16 +939,26 @@ function cabEnviarVoz(texto, modo, tipoBrief) {
   return fetch('/api/anuncio_voz', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
-  }).then(r => r.json()).then(d => {
-    if (!d.ok) {
-      aeroAviso('Micrófono', d.motivo || 'No se pudo enviar', 4000);
-      return d;
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, motivo: 'Error del servidor al enviar anuncio.' }))
+        : { ok: false, motivo: 'Error del servidor al enviar anuncio.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      aeroAviso('Micrófono', (d && d.motivo) || 'No se pudo enviar', 4000);
+      return d || null;
     }
     if (d.brief) cabUltimoBrief = d.brief;
-    aeroAviso('Capitán', limpio, 4000);
+    aeroAviso('Capitán', d.texto_normalizado || limpio, 4000);
     cabProgramarReaccionVoz(d);
     return d;
-  }).catch(() => null);
+  }).catch(() => {
+    aeroAviso('Micrófono', 'Sin conexión con la cabina; no se modificó el estado.', 3500);
+    return null;
+  });
 }
 
 function cabEnviarStt(blob, lang) {

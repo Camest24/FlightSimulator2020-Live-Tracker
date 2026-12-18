@@ -205,6 +205,10 @@ function paxHtmlAsientos(p, elegido, zoom) {
     }
     const rec = p.recurrentes && p.recurrentes[elegido];
     if (rec && rec.ultimo_destino) memPartes.push('Vuelo previo a ' + rec.ultimo_destino);
+    const hechosAs = (p.hechos_confirmados || []).filter(hc => hc && hc.asiento === elegido && hc.valor);
+    hechosAs.forEach(hc => {
+      memPartes.push((hc.tipo === 'estatus' ? 'Estatus: ' : '') + hc.valor);
+    });
     if (fuera[elegido]) memPartes.push('Ya desembarcó');
     const memTxt = memPartes.join(' · ');
     const vipBadge = rec ? '<span class="pax-vip-badge">VIP · Recurrente</span>' : '';

@@ -1728,6 +1728,21 @@ def api_stt():
         return jsonify({"ok": False, "motivo": "No se pudo transcribir el audio; usa el texto manual."}), 502
     if not res["texto"]:
         return jsonify({"ok": False, "motivo": "No se entendió el audio; intenta de nuevo o escribe."}), 422
+    # Normaliza topónimos ruidosos (Colombia/Pacífico/Andes) sin adquirir lock_cabina
+    ctx_stt = dict(cabina.cabina.get("contexto") or {})
+    with lock:
+        fp = state.get("fplan") or {}
+        if not ctx_stt.get("origen_icao") and fp.get("from_icao"):
+            ctx_stt["origen_icao"] = fp.get("from_icao")
+        if not ctx_stt.get("destino_icao") and fp.get("to_icao"):
+            ctx_stt["destino_icao"] = fp.get("to_icao")
+        if state.get("lat") is not None and state.get("lon") is not None:
+            ctx_stt["lat"] = state.get("lat")
+            ctx_stt["lon"] = state.get("lon")
+    texto_norm, corrs = pasajeros.normalizar_toponimos_stt(res["texto"], ctx=ctx_stt)
+    res["texto"] = texto_norm
+    if corrs:
+        res["correcciones_toponimos"] = corrs
     return jsonify({"ok": True, **res})
 
 

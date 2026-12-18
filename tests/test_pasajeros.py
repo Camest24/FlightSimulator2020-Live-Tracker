@@ -1294,3 +1294,139 @@ def test_caos_ronda2_persistencia_utf8_y_sanitizacion_secretos_groq(cliente, mon
     # /api/stt ante fallo externo 503 -> 502 limpio sin bloquear
     r_stt = cliente.post("/api/stt?lang=es", data=b"AUDIO_CORRUPTO", content_type="audio/webm")
     assert r_stt.status_code == 502 and r_stt.get_json()["ok"] is False
+
+
+def test_ancla_vuelo_en_voz_espontaneo_y_desvio(monkeypatch):
+    ctx = {
+        "aeronave": "A320",
+        "origen": "Medellín",
+        "destino": "Cartagena",
+        "pais": "CO",
+        "hora_local": "18:30",
+        "eta": "19:25",
+        "fase": "crucero",
+    }
+    ancla = pasajeros._ancla_vuelo(ctx)
+    assert "A320" in ancla and "Medellín -> Cartagena" in ancla and "CO" in ancla and "18:30" in ancla and "19:25" in ancla
+    assert "País" not in pasajeros._ancla_vuelo({"aeronave": "B738", "destino": "Cali"})
+
+    # Inyección en snapshot espontáneo y actualización automática al desviar a alterno
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    snap1 = p.snapshot_situacional("crucero_estable", {"alt": 32000, "gs": 430, "vs": 0}, "crucero", ctx=ctx)
+    assert "Cartagena" in snap1["ancla_vuelo"] and "A320" in snap1["ancla_vuelo"]
+
+    ctx_desvio = dict(ctx, destino="Barranquilla", eta="19:10")
+    snap2 = p.snapshot_situacional("desvio_alterno", {"alt": 18000, "gs": 320, "vs": -1200}, "descenso", ctx=ctx_desvio)
+    assert "Barranquilla" in snap2["ancla_vuelo"] and "Cartagena" not in snap2["ancla_vuelo"]
+
+    # Inyección en el prompt enviado al LLM en modo voz
+    capturado = {}
+
+    class _FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": json.dumps({
+                "intencion": "datos_vuelo", "delta_humor": 2, "micro_charla": False,
+                "reacciones": [{"personalidad": "frecuente", "tono": "bien", "texto": "Buen desvío a Barranquilla."}]
+            })}}]}).encode("utf-8")
+
+    def _fake_urlopen(req, timeout=None):
+        capturado["body"] = json.loads(req.data.decode("utf-8"))
+        return _FakeResp()
+
+    monkeypatch.setattr(pasajeros.urllib.request, "urlopen", _fake_urlopen)
+    res = pasajeros._llamar_ia_voz("Nos desviamos por clima", "groq", "gsk_test1234567890", fase="descenso", ctx=ctx_desvio)
+    assert res["intencion"] == "datos_vuelo"
+    user_txt = capturado["body"]["messages"][1]["content"]
+    assert "Vuelo actual:" in user_txt and "A320" in user_txt and "Barranquilla" in user_txt and "18:30" in user_txt
+
+
+def test_fase1_hechos_confirmados_diamond_y_promesa():
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    p.asientos = {"2A": 4, "8C": -2}
+    p.nombres = {"2A": "Camila Soto", "8C": "Luis Pérez"}
+    p.perfiles = {"2A": "ejecutivo", "8C": "turista"}
+
+    # Pasajera declara estatus Diamond en turno 1
+    p.decir("Por cierto, soy pasajera Diamond de la aerolínea.", "bien", "2A", clave="voz_saludo")
+    assert any(h["tipo"] == "estatus" and h["valor"] == "Diamond" and h["asiento"] == "2A"
+               for h in p.hechos_confirmados)
+
+    # En el turno siguiente el piloto promete comida extra a los Diamond -> se preserva hecho y contesta 2A
+    r = p.anuncio_voz("Les daremos comida extra a los pasajeros Diamond en cabina", modo="local", fase="crucero")
+    assert any(h["tipo"] == "estatus" and h["valor"] == "Diamond" for h in r["hechos_confirmados"])
+    assert any(h["tipo"] == "promesa" for h in r["hechos_confirmados"])
+    assert r["reacciones"][0]["asiento"] == "2A"
+    assert "Diamond" in r["reacciones"][0]["texto"]
+    assert "no hay ningún diamond" not in r["reacciones"][0]["texto"].lower()
+    # También expuesto en resumen() y snapshot_situacional()
+    assert len(p.resumen()["hechos_confirmados"]) >= 2
+    snap = p.snapshot_situacional("crucero_estable", {"alt": 30000, "gs": 420, "vs": 0}, "crucero")
+    assert snap["cabina"]["hechos_confirmados"]
+
+
+def test_fase1_target_pasajero_exacto_ambiguo_y_cobertura():
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    p.asientos = {"3A": -12, "10B": 6, "14C": 2}
+    p.nombres = {"3A": "Óscar Gómez", "10B": "Mateo Ruiz", "14C": "Mateo Díaz"}
+    p.perfiles = {"3A": "esceptico", "10B": "turista", "14C": "frecuente"}
+
+    # 1. Coincidencia exacta + pique con nombre NO escala a emergencia
+    p.decir("Este avión se mueve mucho hoy.", "mal", "3A", clave="turbulencia")
+    r1 = p.anuncio_voz("Óscar, respétame pues", modo="local", fase="crucero")
+    assert r1["target_pasajero"]["estado"] == "exacto"
+    assert r1["target_pasajero"]["asiento"] == "3A"
+    assert r1["target_pasajero"]["ultimo_comentario"] == "Este avión se mueve mucho hoy."
+    assert r1["reacciones"][0]["asiento"] == "3A"
+    assert r1["intencion"] != "emergencia_incidente"
+
+    # 2. Ambigüedad (dos Mateos): prioriza al que habló más reciente (14C)
+    p.decir("Qué buen vuelo llevamos.", "bien", "14C", clave="despegue")
+    r2 = p.anuncio_voz("Mateo, ¿todo bien atrás?", modo="local", fase="crucero")
+    assert r2["target_pasajero"]["estado"] == "ambiguo"
+    assert r2["target_pasajero"]["asiento"] == "14C"
+    assert r2["reacciones"][0]["asiento"] == "14C"
+
+    # 3. Sin coincidencia: cobertura con humor, nadie finge ser "Rodrigo"
+    r3 = p.anuncio_voz("Rodrigo, respétame pues", modo="local", fase="crucero")
+    assert r3["target_pasajero"]["estado"] == "sin_coincidencia"
+    assert r3["target_pasajero"]["nombre_buscado"] == "Rodrigo"
+    assert "Rodrigo" in r3["reacciones"][0]["texto"]
+    assert r3["intencion"] == "broma_casual_random"
+
+
+def test_fase1_normalizador_stt_toponimos_y_puntuacion_tts(capsys):
+    # Nuquí vs Quibdó cuando el destino activo es SKNQ (Nuquí)
+    txt1, c1 = pasajeros.normalizar_toponimos_stt(
+        "Bienvenidos al vuelo hacia Quibdó", ctx={"origen_icao": "SKMD", "destino_icao": "SKNQ"}
+    )
+    assert "Nuquí" in txt1 and "Quibdó" not in txt1 and len(c1) == 1
+    assert "[STT Topónimos]" in capsys.readouterr().out
+
+    # Quibdó vs Quito cuando el destino activo es SKUI (Quibdó)
+    txt2, c2 = pasajeros.normalizar_toponimos_stt(
+        "Estamos descendiendo hacia Quito en diez minutos", ctx={"origen_icao": "SKMD", "destino_icao": "SKUI"}
+    )
+    assert "Quibdó" in txt2 and "Quito" not in txt2 and len(c2) == 1
+
+    # Cambio explícito del piloto NO se sobreescribe aunque colisione
+    txt3, _ = pasajeros.normalizar_toponimos_stt(
+        "Atención, nos desviamos a Quito por mal clima", ctx={"origen_icao": "SKMD", "destino_icao": "SKUI"}
+    )
+    assert "Quito" in txt3
+
+    # Variantes fonéticas directas (nuki -> Nuquí, rionegro -> Rionegro)
+    txt4, c4 = pasajeros.normalizar_toponimos_stt("Salimos de rionegro rumbo a nuki")
+    assert "Rionegro" in txt4 and "Nuquí" in txt4 and len(c4) >= 2
+
+    # Puntuación y ritmo TTS (cierra oración y agrega pausa en frases largas)
+    larga = "Estamos volando sobre la cordillera pero el viento en cabina se siente tranquilo porque subimos de nivel"
+    fmt = pasajeros._formatear_ritmo_tts(larga)
+    assert fmt.endswith(".") and ", pero " in fmt
