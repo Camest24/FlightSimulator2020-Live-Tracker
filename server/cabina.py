@@ -668,6 +668,7 @@ def cargar_modo():
         cfg = {}
     m = cfg.get("modo", "auto")
     _pasajeros.modo = m if m in pasajeros.NOMBRE_MODO else "auto"
+    _pasajeros.tono_humor = pasajeros.normalizar_tono_humor(cfg.get("tono_humor"))
     manual["aerolinea"] = cfg.get("aerolinea") if cfg.get("aerolinea") in flota.AEROLINEAS else None
     manual["idioma"] = cfg.get("idioma") if cfg.get("idioma") in ("es", "en") else None
     return _pasajeros.modo
@@ -675,8 +676,15 @@ def cargar_modo():
 
 def _guardar_config():
     tmp = CONFIG_FILE + ".tmp"
+    datos = {
+        "modo": _pasajeros.modo,
+        "aerolinea": manual["aerolinea"],
+        "idioma": manual["idioma"],
+    }
+    if _pasajeros.tono_humor != pasajeros.TONO_HUMOR_DEFECTO:
+        datos["tono_humor"] = _pasajeros.tono_humor
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"modo": _pasajeros.modo, "aerolinea": manual["aerolinea"], "idioma": manual["idioma"]}, f)
+        json.dump(datos, f)
     os.replace(tmp, CONFIG_FILE)
 
 
@@ -684,6 +692,17 @@ def poner_modo(modo):
     if modo not in pasajeros.NOMBRE_MODO:
         return False
     _pasajeros.modo = modo
+    _guardar_config()
+    return True
+
+
+def poner_tono_humor(tono):
+    """Configura y persiste el nivel de tono/humor (familiar | broma_cabina | crudo_controlado)."""
+    t = str(tono or "").strip().lower()
+    if t not in pasajeros.TONOS_HUMOR:
+        return False
+    with lock_cabina:
+        _pasajeros.tono_humor = t
     _guardar_config()
     return True
 
@@ -852,7 +871,7 @@ def contexto_stt(estado_sim=None):
     return ctx
 
 
-def anuncio_voz(texto, modo="local", tipo_brief=None):
+def anuncio_voz(texto, modo="local", tipo_brief=None, tono_humor=None):
     """Anuncio del capitán por micrófono o texto (POST /api/anuncio_voz). Si modo=='ia',
     la consulta externa corre fuera de lock_cabina para no frenar el bucle de 1 Hz."""
     limpio = (texto or "").strip()
@@ -863,6 +882,7 @@ def anuncio_voz(texto, modo="local", tipo_brief=None):
         sin_pax = _pasajeros.sin_pasajeros
         fase = cabina.get("fase")
         humor = _pasajeros.humor
+        tono_ef = pasajeros.normalizar_tono_humor(tono_humor if tono_humor is not None else _pasajeros.tono_humor)
         memoria = list(_pasajeros.memoria_anuncios)
         hechos = list(_pasajeros.hechos_confirmados)
         ctx_voz = dict(cabina.get("contexto") or {})
@@ -874,12 +894,12 @@ def anuncio_voz(texto, modo="local", tipo_brief=None):
     if modo == "ia" and not sin_pax:
         ia_res = pasajeros.clasificar_anuncio_voz_ia(
             limpio_norm, fase=fase, humor=humor, memoria=memoria,
-            ctx=ctx_voz, hechos=hechos, target=target,
+            ctx=ctx_voz, hechos=hechos, target=target, tono_humor=tono_ef,
         )
     with lock_cabina:
         res = _pasajeros.anuncio_voz(
             limpio_norm, modo=modo, ia_res=ia_res, fase=fase,
-            tipo_brief=tipo_brief, destino_real=destino_real, ctx=ctx_voz,
+            tipo_brief=tipo_brief, destino_real=destino_real, ctx=ctx_voz, tono_humor=tono_ef,
         )
     if corrs:
         res["texto_normalizado"] = limpio_norm

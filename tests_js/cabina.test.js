@@ -663,3 +663,26 @@ test('Fase 1: cabAplicarReaccionVoz respeta target_pasajero y cabEnviarVoz no mu
   assert.equal(js('cabReacVisibles.length'), js('__visAntes'));
   js(`globalThis.fetch = globalThis.__origFetchF1; cabLimpiarReacciones();`);
 });
+
+test('Fase 2: selector de tono en UI, envío en cabEnviarVoz y no-mutación ante error de red', async () => {
+  const html = js('cabHtmlVoz(true, false, "", "ia", "es")');
+  assert.ok(html.includes('data-cab-tono="familiar"') && html.includes('data-cab-tono="broma_cabina"') && html.includes('data-cab-tono="crudo_controlado"'));
+
+  // Cambio exitoso actualiza cabTonoHumor
+  js(`{
+    globalThis.__origFetchF2 = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, tono_humor: 'crudo_controlado' }) });
+  }`);
+  const okRes = await app.ctx.cabCambiarTono('crudo_controlado');
+  assert.equal(okRes.ok, true);
+  assert.equal(js('cabTonoHumor'), 'crudo_controlado');
+
+  // Error de red NO muta cabTonoHumor
+  js(`globalThis.fetch = () => Promise.reject(new Error('Offline'));`);
+  const errRes = await app.ctx.cabCambiarTono('familiar');
+  assert.equal(errRes.ok, false);
+  assert.equal(js('cabTonoHumor'), 'crudo_controlado');
+
+  // Restaurar estado limpio
+  js(`globalThis.fetch = globalThis.__origFetchF2; cabTonoHumor = 'broma_cabina';`);
+});

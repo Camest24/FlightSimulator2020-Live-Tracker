@@ -423,6 +423,41 @@ let cabIntensidad = (() => {
   } catch (e) { return 'realista'; }
 })();
 
+const CAB_TONOS_HUMOR = ['familiar', 'broma_cabina', 'crudo_controlado'];
+let cabTonoHumor = (() => {
+  try {
+    const v = localStorage.getItem('cabina.tono_humor');
+    return CAB_TONOS_HUMOR.includes(v) ? v : 'broma_cabina';
+  } catch (e) { return 'broma_cabina'; }
+})();
+
+function cabCambiarTono(nuevo) {
+  const t = String(nuevo || '').trim().toLowerCase();
+  if (!CAB_TONOS_HUMOR.includes(t)) return Promise.resolve({ ok: false, motivo: 'Tono inválido' });
+  return fetch('/api/cabina/tono', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tono: t }),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo guardar el tono.' }))
+        : { ok: false, motivo: 'No se pudo guardar el tono.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      if (typeof aeroAviso === 'function') aeroAviso('Tono de cabina', (d && d.motivo) || 'No se pudo cambiar el tono', 3500);
+      return d || { ok: false };
+    }
+    cabTonoHumor = d.tono_humor || t;
+    try { localStorage.setItem('cabina.tono_humor', cabTonoHumor); } catch (e) {}
+    return d;
+  }).catch(() => {
+    if (typeof aeroAviso === 'function') aeroAviso('Tono de cabina', 'Sin conexión; el tono no cambió.', 3500);
+    return { ok: false, motivo: 'Sin conexión' };
+  });
+}
+
 const CAB_INTENSIDAD_GAIN = { suave: 0.0, realista: 0.22, dramatico: 0.40 };
 
 // Perfil vocal determinista por asiento/arquetipo/género (distinto del capitán 0.90 y tripulación 1.08)
@@ -868,6 +903,11 @@ function cabHtmlVoz(soporta, escuchando, estado, modo, lang) {
     + '<button class="dsp-chip' + (cabIntensidad === 'realista' ? ' on' : '') + '" data-cab-int="realista">Realista</button>'
     + '<button class="dsp-chip' + (cabIntensidad === 'dramatico' ? ' on' : '') + '" data-cab-int="dramatico">Dramático</button>'
     + '</div></div>';
+  h += '<div class="dsp-tiempo cab-voz-modo"><span>Tono</span><div class="seg">'
+    + '<button class="dsp-chip' + (cabTonoHumor === 'familiar' ? ' on' : '') + '" data-cab-tono="familiar">Familiar</button>'
+    + '<button class="dsp-chip' + (cabTonoHumor === 'broma_cabina' ? ' on' : '') + '" data-cab-tono="broma_cabina">Broma</button>'
+    + '<button class="dsp-chip' + (cabTonoHumor === 'crudo_controlado' ? ' on' : '') + '" data-cab-tono="crudo_controlado">Crudo</button>'
+    + '</div></div>';
   h += '<div class="dsp-tiempo cab-voz-modo"><span>Tipo PA</span><div class="seg">'
     + '<button class="dsp-chip' + (!cabBriefTipo ? ' on' : '') + '" data-cab-brief="">Normal</button>'
     + '<button class="dsp-chip' + (cabBriefTipo === 'salida' ? ' on' : '') + '" data-cab-brief="salida">Brief salida</button>'
@@ -935,7 +975,9 @@ function cabEnviarVoz(texto, modo, tipoBrief) {
   cabCancelarReaccionPendiente();
   const m = (modo || cabVozModo) === 'ia' ? 'ia' : 'local';
   const tb = tipoBrief !== undefined ? tipoBrief : cabBriefTipo;
-  const payload = tb ? { texto: limpio, modo: m, tipo_brief: tb } : { texto: limpio, modo: m };
+  const payload = tb
+    ? { texto: limpio, modo: m, tipo_brief: tb, tono_humor: cabTonoHumor }
+    : { texto: limpio, modo: m, tono_humor: cabTonoHumor };
   return fetch('/api/anuncio_voz', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
@@ -1240,6 +1282,11 @@ function cabIniciarMic(alTexto, alEstado, lang) {
             try { localStorage.setItem('cabina.intensidad', cabIntensidad); } catch (err) {}
             pintarVoz();
           }
+          return;
+        }
+        const vt = e.target.closest && e.target.closest('[data-cab-tono]');
+        if (vt) {
+          cabCambiarTono(vt.dataset.cabTono).then(() => pintarVoz());
           return;
         }
         const vb = e.target.closest && e.target.closest('[data-cab-brief]');

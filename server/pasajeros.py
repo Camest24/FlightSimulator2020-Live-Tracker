@@ -428,7 +428,8 @@ SYSTEM_PROMPT_CABINA = (
     "   - Si la memoria reciente contradice el anuncio actual (ej. antes dijo buen clima y ahora hay turbulencia), haz una referencia breve y natural.\n"
     "   - Respeta TODOS los hechos_confirmados del vuelo (estatus Diamond/VIP, roles declarados, promesas del piloto, último emisor). JAMÁS contradigas un hecho ya confirmado.\n"
     "   - Si el piloto nombra a un pasajero que SÍ está a bordo, contesta ese pasajero manteniendo su asiento, tono y tensión; si NO está a bordo, nadie finge ser ese nombre: responde otro con humor de cobertura aclarando que no hay nadie con ese nombre.\n"
-    "   - Trata bromas o piques de cabina como broma_casual_random, NUNCA como amenaza grave ni emergencia si no hay señal de emergencia real.\n"
+    "   - Trata bromas, sarcasmo o piques de cabina como broma_casual_random, NUNCA como amenaza grave ni emergencia si no hay señal real de fallo o peligro.\n"
+    "   - Respeta el nivel de tono_humor indicado (familiar | broma_cabina | crudo_controlado; sin groserías pesadas ni insultos discriminatorios) y usa como máximo 1 a 2 modismos suaves de la región del vuelo para que el TTS en iPad suene natural y claro.\n"
     "3. Arquetipos válidos: " + ", ".join(PERSONALIDADES) + ".\n"
     "4. Varía longitud y ritmo: mezcla reacciones muy breves (4-6 palabras) con comentarios cotidianos (12-20 palabras), humor seco o dudas prácticas.\n"
     '5. Micro-charla (~30% de las veces): si micro_charla es true, genera 2 reacciones donde la segunda tiene "responde_a": 0 y le contesta al primer pasajero.\n'
@@ -453,7 +454,7 @@ SYSTEM_PROMPT_ESPONTANEO = (
     "1. Genera comentarios espontáneos naturales en español (sin dirigir todo al capitán; los pasajeros hablan entre sí o comentan el vuelo).\n"
     "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + "), ancla_vuelo (aeronave, ruta/destino, país, hora local/ETA) y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes) sin inventar otros lugares.\n"
     "3. Varía longitud: observaciones breves (4-12 palabras), con comas y puntos limpios para pausas de TTS (cero párrafos apelmazados), o micro-charla de 2 turnos (~30%) donde el segundo lleva responde_a: 0.\n"
-    "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos, usar muletillas robóticas o contradecir hechos_confirmados del vuelo.\n"
+    "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos, usar muletillas robóticas o contradecir hechos_confirmados del vuelo. Respeta tono_humor y usa como máximo 1 a 2 modismos suaves de la región del vuelo.\n"
     'Responde SOLO con JSON válido: {"evento":"...","micro_charla":false,'
     '"turnos":[{"asiento":"...","personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
 )
@@ -787,14 +788,138 @@ def _modelos_groq():
     return candidatos
 
 
+TONOS_HUMOR = ("familiar", "broma_cabina", "crudo_controlado")
+TONO_HUMOR_DEFECTO = "broma_cabina"
+TONO_HUMOR_INFO = {
+    "familiar": {
+        "etiqueta": "Familiar",
+        "guia": "amable, cálido y apto para toda la familia, sin sarcasmo ácido ni picante",
+    },
+    "broma_cabina": {
+        "etiqueta": "Broma de cabina",
+        "guia": "cercano, divertido, ironía ligera y réplicas con chispa natural",
+    },
+    "crudo_controlado": {
+        "etiqueta": "Crudo controlado",
+        "guia": "picante de cabina, humor seco y directo, sin groserías pesadas ni insultos discriminatorios",
+    },
+}
+
+
+def normalizar_tono_humor(tono):
+    t = str(tono or "").strip().lower()
+    return t if t in TONOS_HUMOR else TONO_HUMOR_DEFECTO
+
+
+REGIONALISMOS_CABINA = {
+    "colombia": {
+        "etiqueta": "Colombia",
+        "paises": ("CO",),
+        "prefijos": ("SK",),
+        "modismos_suaves": ("de una", "tranquilos", "qué susto", "fresco", "juicioso"),
+        "modismos_broma": ("parce", "de una", "qué susto", "fresco", "tranquilos"),
+        "guia": "base Colombia con modismos suaves (ej. parce, de una, tranquilos, qué susto; máx. 1-2 por intervención)",
+    },
+    "cono_sur_andinos": {
+        "etiqueta": "Cono Sur / Andinos",
+        "paises": ("AR", "CL", "PE", "EC", "UY", "BO"),
+        "prefijos": ("SA", "SC", "SP", "SE", "SU", "SL"),
+        "modismos_suaves": ("tranqui", "bárbaro", "genial", "qué bien"),
+        "modismos_broma": ("che", "tranqui", "bárbaro", "bacán", "chévere"),
+        "guia": "Cono Sur / Andinos con modismos suaves (ej. che, tranqui, bárbaro, bacán; máx. 1-2 por intervención)",
+    },
+    "mexico_centro": {
+        "etiqueta": "México / Centroamérica",
+        "paises": ("MX", "CR", "PA", "GT", "SV", "HN", "NI", "DO"),
+        "prefijos": ("MM", "MR", "MP", "MG", "MS", "MH", "MN", "MD"),
+        "modismos_suaves": ("qué padre", "ahorita", "todo bien", "qué gusto"),
+        "modismos_broma": ("órale", "qué padre", "ni modo", "ahorita"),
+        "guia": "México / Centroamérica con modismos suaves (ej. órale, qué padre, ahorita, ni modo; máx. 1-2 por intervención)",
+    },
+    "espana": {
+        "etiqueta": "España",
+        "paises": ("ES",),
+        "prefijos": ("LE", "GC", "GE"),
+        "modismos_suaves": ("vale", "genial", "qué bien", "estupendo"),
+        "modismos_broma": ("vale", "qué pasada", "hombre", "genial"),
+        "guia": "España con modismos suaves (ej. vale, qué pasada, hombre; máx. 1-2 por intervención)",
+    },
+    "brasil_eeuu": {
+        "etiqueta": "Brasil / EE. UU.",
+        "paises": ("BR", "US", "CA"),
+        "prefijos": ("SB", "SD", "SI", "SJ", "SN", "SS", "SW", "K", "C"),
+        "modismos_suaves": ("todo bien", "súper", "buen viaje", "tranquilo"),
+        "modismos_broma": ("súper", "todo bien", "tranquilo", "qué nivel"),
+        "guia": "Brasil / EE. UU. en tono internacional cercano (máx. 1-2 giros suaves por intervención)",
+    },
+}
+
+
+def resolver_region_modismo(ctx=None):
+    """Resuelve la región de modismos a partir de país/ICAO/ruta activa (None si no hay dato)."""
+    c = ctx or {}
+    pais = str(c.get("pais") or "").strip().upper()
+    if pais:
+        for clave, info in REGIONALISMOS_CABINA.items():
+            if pais in info["paises"]:
+                return dict(info, clave=clave)
+    for cod in (c.get("destino_icao"), c.get("origen_icao")):
+        icao = str(cod or "").strip().upper()
+        if not icao:
+            continue
+        for clave, info in REGIONALISMOS_CABINA.items():
+            if any(icao.startswith(pref) for pref in info["prefijos"]):
+                return dict(info, clave=clave)
+    for lugar in (c.get("destino"), c.get("origen")):
+        if not lugar:
+            continue
+        nl = flota.normalizar(str(lugar))
+        for icao_g, ginfo in GLOSARIO_TOPONIMOS.items():
+            if nl == flota.normalizar(ginfo["nombre"]) or nl in ginfo["variantes"]:
+                clave_g = "cono_sur_andinos" if icao_g == "SEQU" else "colombia"
+                return dict(REGIONALISMOS_CABINA[clave_g], clave=clave_g)
+    return None
+
+
+def _aplicar_modismo_suave(texto, region, tono_humor="broma_cabina", rng=None):
+    """Añade como máximo 1 modismo suave coherente con la región sin saturar el TTS."""
+    s = (texto or "").strip()
+    if not s or not region or len(s) > 105:
+        return s
+    norm = flota.normalizar(s)
+    todos_mod = region["modismos_suaves"] + region["modismos_broma"]
+    if any(flota.normalizar(m) in norm for m in todos_mod):
+        return s
+    pool = region["modismos_suaves"] if tono_humor == "familiar" else region["modismos_broma"]
+    if not pool:
+        return s
+    elegido = (rng.choice(pool) if rng else pool[0])
+    # Inserción natural al inicio solo si es una frase corta y sin signos de apertura
+    if s[0] not in "¿¡" and len(s.split()) <= 14:
+        return f"{elegido[:1].upper() + elegido[1:]}, {s[:1].lower() + s[1:]}"
+    return s
+
+
+_MULETILLAS_INICIO_RE = re.compile(
+    r"^(?:gracias\s+por\s+la\s+actualizaci[oó]n(?:,\s*capit[aá]n)?[.,!:\s]+|"
+    r"se\s+agradece\s+que\s+nos\s+mantengan\s+informados[.,!:\s]+)",
+    re.IGNORECASE,
+)
+
+
 def _formatear_ritmo_tts(texto):
-    """Limpia espacios y favorece pausas naturales con comas/puntos para TTS e iPad (UTF-8 seguro)."""
+    """Limpia muletillas robóticas, espacios y favorece pausas naturales con comas/puntos para TTS e iPad (UTF-8 seguro)."""
     s = re.sub(r"\s+", " ", str(texto or "")).strip()
+    s = _MULETILLAS_INICIO_RE.sub("", s).strip()
     if not s:
         return ""
+    if s[0].islower():
+        s = s[0].upper() + s[1:]
     # Evita párrafos apelmazados largos sin pausa interna
     if len(s) > 95 and not re.search(r"[.!?;]\s", s):
         s = re.sub(r"(?<!,)\s+(pero|porque|aunque|sin embargo|entonces)\s+", r", \1 ", s, count=2, flags=re.IGNORECASE)
+    if len(s) > 125 and not re.search(r"[.!?]\s", s):
+        s = re.sub(r",\s+(pero|sin embargo|entonces)\s+", r". \1 ", s, count=1, flags=re.IGNORECASE)
     if s[-1] not in ".!?…":
         s += "."
     return s
@@ -952,13 +1077,18 @@ def _ancla_vuelo(ctx):
     return " | ".join(partes)
 
 
-def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None):
+def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None, tono_humor=None):
     """Consulta Gemini Flash o Groq esperando JSON estricto (stdlib urllib, sin dependencias).
     En Groq reintenta automáticamente modelos de respaldo si recibe 404/model_not_found."""
     global _groq_modelo_activo
     hist = "; ".join(f"[{m['intencion']}] {m['texto']}" for m in (memoria or ())[-4:]) or "ninguno"
     ancla = _ancla_vuelo(dict(ctx or {}, fase=(ctx or {}).get("fase") or fase))
     linea_ancla = f"Vuelo actual: {ancla}\n" if ancla else ""
+    tono_key = normalizar_tono_humor(tono_humor)
+    tono_guia = TONO_HUMOR_INFO[tono_key]["guia"]
+    region_info = resolver_region_modismo(ctx)
+    linea_tono = f"Tono cabina: {tono_key} ({tono_guia})\n"
+    linea_reg = f"Regionalismo: {region_info['guia']}\n" if region_info else ""
     hechos_txt = "; ".join(h.get("resumen") or str(h.get("valor") or "") for h in (hechos or ())[-6:])
     linea_hechos = f"Hechos confirmados del vuelo: {hechos_txt}\n" if hechos_txt else ""
     linea_target = ""
@@ -976,6 +1106,8 @@ def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=Non
             )
     user_msg = (
         f"{linea_ancla}"
+        f"{linea_tono}"
+        f"{linea_reg}"
         f"{linea_hechos}"
         f"{linea_target}"
         f"Fase: {fase or 'crucero'} | Ánimo cabina: {round(humor)}/100\n"
@@ -1045,7 +1177,7 @@ def _sanitizar_log(txt, secreto=""):
     return re.sub(r"\b(?:gsk|sk|AIza)[A-Za-z0-9_\-]{8,}\b", "[REDACTED]", s)
 
 
-def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None):
+def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, ctx=None, hechos=None, target=None, tono_humor=None):
     """Intenta clasificar con IA si hay API key; registra el motivo exacto (sanitizado) ante fallo y cae a local."""
     proveedor, api_key = _config_ia_voz()
     if not proveedor or not api_key:
@@ -1054,7 +1186,7 @@ def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, 
     try:
         res = _llamar_ia_voz(
             texto, proveedor, api_key, fase=fase, humor=humor, memoria=memoria,
-            ctx=ctx, hechos=hechos, target=target,
+            ctx=ctx, hechos=hechos, target=target, tono_humor=tono_humor,
         )
     except urllib.error.HTTPError as e:
         detalle = getattr(e, "_detalle", "") or ""
@@ -1173,6 +1305,7 @@ def _num(v, defecto=None):
 class Pasajeros:
     def __init__(self):
         self.modo = "auto"
+        self.tono_humor = TONO_HUMOR_DEFECTO
         self.reiniciar()
 
     def reiniciar(self, semilla=None):
@@ -1995,13 +2128,16 @@ class Pasajeros:
         })
         del self.memoria_anuncios[:-MEMORIA_ANUNCIOS_MAX]
 
-    def anuncio_voz(self, texto, modo="local", ia_res=None, fase=None, tipo_brief=None, destino_real=None, ctx=None):
+    def anuncio_voz(self, texto, modo="local", ia_res=None, fase=None, tipo_brief=None, destino_real=None, ctx=None, tono_humor=None):
         """Procesa un anuncio del capitán por micrófono/texto (Cabina Viva): clasifica en 8
         intenciones, usa memoria corta de anuncios, hechos confirmados, resolución de objetivo
-        por nombre (`target_pasajero`), anti-repetición, micro-charlas (~30%) y brief opcional."""
+        por nombre (`target_pasajero`), tono de humor (`familiar`/`broma_cabina`/`crudo_controlado`),
+        regionalismos suaves, anti-repetición, micro-charlas (~30%) y brief opcional."""
         limpio = (texto or "").strip()
         if not limpio:
             raise ValueError("El anuncio está vacío.")
+        tono_ef = normalizar_tono_humor(tono_humor if tono_humor is not None else self.tono_humor)
+        region_info = resolver_region_modismo(ctx)
         brief_ev = (evaluar_brief_cabina(limpio, tipo_brief, destino_real=destino_real, clima_real=self.clima_actual)
                     if tipo_brief in ("salida", "aproximacion") else None)
         if self.sin_pasajeros:
@@ -2009,6 +2145,7 @@ class Pasajeros:
             self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
             out = {"intencion": info["intencion"], "tono": info["tono"], "delta_humor": 0,
                    "micro_charla": False, "reacciones": [], "fuente": "local",
+                   "tono_humor": tono_ef, "region_modismo": region_info["clave"] if region_info else None,
                    "target_pasajero": None, "hechos_confirmados": list(self.hechos_confirmados)}
             if brief_ev:
                 out["brief"] = brief_ev
@@ -2018,6 +2155,8 @@ class Pasajeros:
         self._detectar_hechos_en_texto(limpio, fuente="piloto")
 
         def _aplicar_brief(salida):
+            salida["tono_humor"] = tono_ef
+            salida["region_modismo"] = region_info["clave"] if region_info else None
             salida["target_pasajero"] = target
             salida["hechos_confirmados"] = list(self.hechos_confirmados)
             if not brief_ev:
@@ -2041,7 +2180,7 @@ class Pasajeros:
         if modo == "ia":
             ia = ia_res if ia_res is not None else clasificar_anuncio_voz_ia(
                 limpio, fase=fase, humor=self.humor, memoria=self.memoria_anuncios,
-                ctx=ctx, hechos=self.hechos_confirmados, target=target,
+                ctx=ctx, hechos=self.hechos_confirmados, target=target, tono_humor=tono_ef,
             )
             if ia:
                 self._impulso(ia["delta_humor"])
@@ -2076,11 +2215,17 @@ class Pasajeros:
 
         info = clasificar_anuncio_voz(limpio, self.memoria_anuncios, self.humor)
         norm_limpio = flota.normalizar(limpio)
-        # Piques o bromas con nombre sin señal real de emergencia no escalan a emergencia_incidente
+        # Bromas, sarcasmo o piques (con o sin nombre) sin señal real de peligro NUNCA escalan a emergencia
         _emerg_reales = ("fuego", "humo", "falla", "motor", "despresur", "mayday", "pan-pan",
-                         "evacu", "desvio", "desmayo", "emergencia", "medico", "oxigeno")
-        if target and info["intencion"] == "emergencia_incidente" and not any(w in norm_limpio for w in _emerg_reales):
+                         "evacu", "desvio", "desmayo", "emergencia", "medico", "oxigeno",
+                         "hidraulic", "incendio", "forzoso")
+        _pistas_broma = ("broma", "chiste", "paracaidas", "respetame", "callate", "aplaud",
+                         "doy la vuelta", "te bajo", "bajar aqui", "jaja", "jeje", "sarcasm")
+        es_broma_o_pique = bool(target) or any(w in norm_limpio for w in _pistas_broma)
+        if es_broma_o_pique and info["intencion"] == "emergencia_incidente" and not any(w in norm_limpio for w in _emerg_reales):
             info = dict(info, intencion="broma_casual_random", tono="bien", delta_humor=max(1, info["delta_humor"]))
+        elif es_broma_o_pique and info["intencion"] != "emergencia_incidente" and not any(w in norm_limpio for w in _emerg_reales):
+            info["delta_humor"] = max(1, info["delta_humor"])
         # Anti-contradicción climática: si el piloto promete cielo despejado/buen clima en plena tormenta/lluvia/neblina
         if self.clima_actual and self.clima_actual["etiqueta"] in ("tormenta", "lluvia_ligera", "neblina_baja_visibilidad"):
             if any(w in norm_limpio for w in ("despejad", "buen clima", "buen tiempo", "sin lluvia", "cielo claro", "clear sky", "smooth")):
@@ -2133,24 +2278,33 @@ class Pasajeros:
                     "delta_humor": max(2, info["delta_humor"]), "micro_charla": False,
                     "reacciones": reacciones, "fuente": "local"})
 
-        # Si hay target exacto o ambiguo en cabina, ese pasajero responde primero
+        # Si hay target exacto o ambiguo en cabina, ese pasajero responde primero según tono_humor
         if target and target.get("estado") in ("exacto", "ambiguo") and target.get("asiento") in self.asientos:
             a_t = target["asiento"]
             usados.add(a_t)
             tenso = target.get("tension", 0) >= 50
-            piques_t = (
-                ("Tranquilo, capitán, que acá estoy sentado juicioso. Solo era un comentario.", "mal" if tenso else "bien"),
-                ("Ay capitán, no se lo tome tan personal. Mejor concentre esos ojos en la ruta.", "bien"),
-                ("Listo, capitán, ya me quedo callado por aquí. Pero sígame avisando cómo vamos.", "mal" if tenso else "bien"),
-            )
-            txt_t, tono_t = self._rng.choice(piques_t)
-            txt_t = _formatear_ritmo_tts(txt_t)
+            bancos_target = {
+                "familiar": (
+                    ("Con mucho gusto, capitán, aquí sigo tranquilo disfrutando el vuelo.", "bien"),
+                    ("Todo en orden por acá, capitán. Gracias por estar pendiente.", "bien"),
+                ),
+                "broma_cabina": (
+                    ("Tranquilo, capitán, que acá estoy sentado juicioso. Solo era un comentario.", "bien"),
+                    ("Ay capitán, no se lo tome tan personal. Mejor concentre esos ojos en la ruta.", "bien"),
+                ),
+                "crudo_controlado": (
+                    ("Uy, qué delicado salió el capitán hoy. Tranquilo, que acá me quedo quieto.", "bien"),
+                    ("Listo, capitán, ya bajo la voz. Pero aterrice suave para que quedemos a mano.", "mal" if tenso else "bien"),
+                ),
+            }
+            txt_t, tono_t = self._rng.choice(bancos_target[tono_ef])
+            txt_t = _formatear_ritmo_tts(_aplicar_modismo_suave(txt_t, region_info, tono_ef, self._rng))
             c = self.decir(txt_t, tono_t, a_t, clave="voz_target_" + info["intencion"])
             reacciones.append(dict(c, perfil=self.perfiles.get(a_t),
                                    personalidad=self.perfiles.get(a_t), responde_a=None))
             self._registrar_memoria_anuncio(limpio, info["intencion"], fase)
             return _aplicar_brief({"intencion": info["intencion"], "tono": tono_t,
-                    "delta_humor": info["delta_humor"], "micro_charla": False,
+                    "delta_humor": max(1, info["delta_humor"]), "micro_charla": False,
                     "reacciones": reacciones, "fuente": "local"})
 
         # ~30% de probabilidad de micro-charla cruzada entre dos pasajeros (si hay pares frescos)
@@ -2189,6 +2343,8 @@ class Pasajeros:
                     txt = self._elegir_frase_unica(info["reacciones"])
                 if not txt:
                     break
+                if i == 0 and region_info and info["intencion"] in ("saludo_despedida", "broma_casual_random", "datos_vuelo"):
+                    txt = _aplicar_modismo_suave(txt, region_info, tono_ef, self._rng)
                 txt = _formatear_ritmo_tts(txt)
                 c = self.decir(txt, info["tono"], asiento, clave="voz_" + info["intencion"])
                 reacciones.append(dict(c, perfil=self.perfiles.get(asiento),
@@ -2240,6 +2396,8 @@ class Pasajeros:
             },
             "cabina": {
                 "satisfaccion_actual": round(self.humor),
+                "tono_humor": self.tono_humor,
+                "region_modismo": (resolver_region_modismo(ctx) or {}).get("clave"),
                 "modo_nocturno_silencio": self.modo_nocturno_silencio,
                 "ultimo_anuncio_piloto": ult_an["texto"] if ult_an else None,
                 "hace_cuanto_hablo_piloto_min": hace_min,
@@ -2677,6 +2835,7 @@ class Pasajeros:
                 "nervios": self.nervios_hasta is not None and self.t_sim < self.nervios_hasta,
                 "puntaje": puntaje, "nota": nota(puntaje),
                 "modo": self.modo, "modo_efectivo": self.modo_efectivo(),
+                "tono_humor": self.tono_humor,
                 "sin_pasajeros": self.sin_pasajeros,
                 "comentarios": [c for c in self.comentarios if c["id"] > desde],
                 "ultimo_comentario": self.ultimo_id,

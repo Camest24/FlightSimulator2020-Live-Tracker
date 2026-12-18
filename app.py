@@ -1685,6 +1685,16 @@ def api_cabina_desviar():
                     "reaccion": res["reaccion"], "pasajeros": cabina.resumen_pasajeros()})
 
 
+@app.route("/api/cabina/tono", methods=["POST"])
+def api_cabina_tono():
+    """Configura y persiste el tono/humor de cabina (familiar | broma_cabina | crudo_controlado)."""
+    d = request.get_json(silent=True) or {}
+    tono = str(d.get("tono") or "").strip().lower()
+    if not cabina.poner_tono_humor(tono):
+        return jsonify({"ok": False, "motivo": "Tono inválido (usa familiar, broma_cabina o crudo_controlado)."}), 400
+    return jsonify({"ok": True, "tono_humor": tono})
+
+
 @app.route("/api/anuncio_voz", methods=["POST"])
 def api_anuncio_voz():
     """Micrófono del capitán (v1 local, v2 opcional IA con modo='ia' y fallback local)."""
@@ -1693,10 +1703,12 @@ def api_anuncio_voz():
     modo = "ia" if str(d.get("modo") or "").strip().lower() == "ia" else "local"
     tb = str(d.get("tipo_brief") or "").strip().lower()
     tipo_brief = tb if tb in ("salida", "aproximacion") else None
+    tono_raw = str(d.get("tono_humor") or "").strip().lower()
+    tono_humor = tono_raw if tono_raw in pasajeros.TONOS_HUMOR else None
     if not texto:
         return jsonify({"ok": False, "motivo": "Escribe o dicta un anuncio primero."}), 400
     try:
-        res = cabina.anuncio_voz(texto, modo=modo, tipo_brief=tipo_brief)
+        res = cabina.anuncio_voz(texto, modo=modo, tipo_brief=tipo_brief, tono_humor=tono_humor)
     except ValueError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 400
     return jsonify({"ok": True, **res, "pasajeros": cabina.resumen_pasajeros()})

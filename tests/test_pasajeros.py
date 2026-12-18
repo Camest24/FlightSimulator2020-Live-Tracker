@@ -1430,3 +1430,51 @@ def test_fase1_normalizador_stt_toponimos_y_puntuacion_tts(capsys):
     larga = "Estamos volando sobre la cordillera pero el viento en cabina se siente tranquilo porque subimos de nivel"
     fmt = pasajeros._formatear_ritmo_tts(larga)
     assert fmt.endswith(".") and ", pero " in fmt
+
+
+def test_fase2_tonos_humor_regionalismos_y_filtro_bromas(monkeypatch):
+    p = pasajeros.Pasajeros()
+    p.modo = "comercial"
+    p.tipo = "A320"
+    p.asientos = {"4A": 2, "9B": -5}
+    p.nombres = {"4A": "Óscar Méndez", "9B": "Valeria Cruz"}
+    p.perfiles = {"4A": "chistoso", "9B": "frecuente"}
+
+    # 1. Tres niveles de tono/humor válidos y propagación en prompt IA y resumen
+    assert pasajeros.TONOS_HUMOR == ("familiar", "broma_cabina", "crudo_controlado")
+    for nivel in ("familiar", "broma_cabina", "crudo_controlado"):
+        r = p.anuncio_voz("Óscar, respétame pues", modo="local", fase="crucero", tono_humor=nivel,
+                          ctx={"pais": "CO", "destino_icao": "SKMD"})
+        assert r["tono_humor"] == nivel
+        assert r["region_modismo"] == "colombia"
+        assert r["intencion"] != "emergencia_incidente"
+        assert r["delta_humor"] >= 1
+        assert p.estado_emergencia == "NORMAL"
+
+    # 2. Regionalismo Colombia vs. Cono Sur / España / sin dato (no inventa)
+    assert pasajeros.resolver_region_modismo({"pais": "CO"})["clave"] == "colombia"
+    assert pasajeros.resolver_region_modismo({"destino_icao": "SAEZ"})["clave"] == "cono_sur_andinos"
+    assert pasajeros.resolver_region_modismo({"pais": "ES"})["clave"] == "espana"
+    assert pasajeros.resolver_region_modismo({"pais": "MX"})["clave"] == "mexico_centro"
+    assert pasajeros.resolver_region_modismo({"pais": "US"})["clave"] == "brasil_eeuu"
+    assert pasajeros.resolver_region_modismo({}) is None
+
+    # 3. Broma sin nombre tampoco escala a emergencia, pero emergencia real sí se conserva
+    r_broma = p.anuncio_voz("Si no aplauden al aterrizar los bajo en paracaídas jaja", modo="local", fase="crucero")
+    assert r_broma["intencion"] != "emergencia_incidente"
+    r_emerg = p.anuncio_voz("Atención cabina, emergencia por fuego en motor izquierdo", modo="local", fase="crucero")
+    assert r_emerg["intencion"] == "emergencia_incidente"
+
+    # 4. Limpieza de muletillas robóticas en _formatear_ritmo_tts
+    assert pasajeros._formatear_ritmo_tts("Gracias por la actualización, capitán. Todo bien acá") == "Todo bien acá."
+
+    # 5. Persistencia vía endpoint POST /api/cabina/tono
+    import app as flask_app
+    from server import cabina
+    cliente = flask_app.app.test_client()
+    monkeypatch.setattr(cabina, "_guardar_config", lambda: None)
+    r_ok = cliente.post("/api/cabina/tono", json={"tono": "crudo_controlado"})
+    assert r_ok.status_code == 200 and r_ok.get_json()["tono_humor"] == "crudo_controlado"
+    r_bad = cliente.post("/api/cabina/tono", json={"tono": "invalido"})
+    assert r_bad.status_code == 400
+    cabina.poner_tono_humor("broma_cabina")
