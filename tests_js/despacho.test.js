@@ -135,3 +135,164 @@ test('Paso 2B: vuelo preplaneado desde menú muestra etiqueta de aerolínea y av
   assert.ok(hMenu.includes('Trazar ruta a SKNQ'));
 });
 
+test('Paso 5: Bento Hub renderiza Vuelo libre, Vuelo de línea con checklist, Continuar guardado y conflicto de avión sin mutar en error', async () => {
+  app.ctx.__bentoSt = {
+    visible: true,
+    estadoSim: 'En menú / Permanencia',
+    perfil: 'carrera',
+    ultimoSlotAbierto: 2,
+    preparativo: {
+      origen_icao: 'SKBO', destino_icao: 'SKRG', aerolinea_icao: 'AVA', avion_icao: 'A320',
+      modo_jornada: 'dia_normal', combustible_objetivo_kg: 3800, peso_carga_borrador_kg: 12000,
+      checklist: [
+        { id: 'ruta_y_pista', titulo: 'Origen SKBO y destino SKRG verificados', ok: true },
+        { id: 'plan_cargado_sim', titulo: 'Plan cargado en MSFS / SimBrief antes de pasar a cabina', ok: false },
+      ],
+    },
+    slots: [
+      {
+        slot_id: 2, etiqueta: 'Noche en Medellín', modo_jornada: 'dia_normal',
+        indice_tramo_jornada: 2, total_tramos_jornada: 4, tramo_pendiente: 3,
+        avion_icao: 'AT46', aerolinea_icao: 'NSE', origen_icao: 'SKMD', destino_icao: 'SKUI',
+        horas_servicio_estimadas: 4.5, nivel_fatiga_final: 0.42, delta_combustible_kg: 650,
+        es_ultimo_abierto: true,
+      },
+    ],
+    conflictoAvion: { conflicto_avion: true, motivo: 'El guardado requiere AT46, pero tienes B788.' },
+  };
+  const h = js('bentoHtmlHub(__bentoSt)');
+  assert.ok(h.includes('data-bento-card="libre"') && h.includes('Vuelo libre'));
+  assert.ok(h.includes('data-bento-card="linea"') && h.includes('Plan cargado en MSFS / SimBrief'));
+  assert.ok(h.includes('data-bento-card="saves"') && h.includes('Último abierto'));
+  assert.ok(h.includes('Tramo 2 de 4 · Continuar en Tramo 3') && h.includes('+650 kg'));
+  assert.ok(h.includes('Conflicto de avión') && h.includes('AT46'));
+
+  // No-mutación ante fallo HTTP 500 o error de red
+  js(`{ globalThis.__origFetchB5 = globalThis.fetch; bentoEstado.preparativo = null; bentoEstado.ultimoSlotAbierto = 2; }`);
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false, motivo: 'Error interno' }) });`);
+  const rErr = await app.ctx.bentoEnviarPreparativo({ origen_icao: 'SKBO', destino_icao: 'SKRG' });
+  assert.equal(rErr.ok, false);
+  assert.equal(js('bentoEstado.preparativo'), null);
+
+  js(`globalThis.fetch = () => Promise.reject(new Error('Offline'));`);
+  const rNet = await app.ctx.bentoRestaurarSlot(2, 'AT46', false);
+  assert.equal(rNet, null);
+  assert.equal(js('bentoEstado.ultimoSlotAbierto'), 2);
+  js(`globalThis.fetch = globalThis.__origFetchB5;`);
+});
+
+test('Paso 5 Aceptación (27–29, 32–36, 40–41): sin overlay bloqueante, pills de estado, delta Sin dato y aislamiento DOM', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const htmlIdx = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+  const cssMain = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');
+
+  // 27 & 36: sin #waiting bloqueante y #aero-btn/#aero-modal/#aero-aviso intactos fuera de #bento-hub
+  assert.ok(!htmlIdx.includes('id="waiting"'));
+  assert.ok(htmlIdx.includes('id="bento-hub"') && htmlIdx.includes('id="sim-estado-pill"'));
+  assert.ok(htmlIdx.includes('id="aero-btn"') && htmlIdx.includes('id="aero-modal"') && htmlIdx.includes('id="aero-aviso"'));
+  // 35: CSS responsivo horizontal/vertical en iPad + barra flotante, 1.jpeg/2.jpeg y ocultación de telemetría
+  assert.ok(cssMain.includes('.bento-hub') && cssMain.includes('.bento-grid-2') && cssMain.includes('.bento-topbar') && cssMain.includes('@media (max-width: 720px)'));
+  assert.ok(cssMain.includes("url('/static/img/1.jpeg')") && cssMain.includes("url('/static/img/2.jpeg')"));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'static', 'img', '1.jpeg')));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'static', 'img', '2.jpeg')));
+  assert.ok(cssMain.includes('body.bento-activo #dock-pila') && cssMain.includes('body.bento-activo #dock-estante') && cssMain.includes('body.bento-activo #toolbar'));
+
+  // Telemetría oculta cuando #bento-hub está visible (bento-activo) y visible al cerrarlo
+  js(`{
+    const cl = new Set();
+    document.body = { classList: { toggle: (c, on) => on ? cl.add(c) : cl.delete(c), contains: c => cl.has(c) } };
+    bentoActualizarEstado(true, true, false);
+  }`);
+  assert.equal(js('document.body.classList.contains("bento-activo")'), true);
+  js('bentoActualizarEstado(false, true, false);');
+  assert.equal(js('document.body.classList.contains("bento-activo")'), false);
+
+  const h5b = js('bentoHtmlHub(__bentoSt)');
+  assert.ok(h5b.includes('bento-topbar') && h5b.includes('bento-grid-2') && h5b.includes('bento-hero-libre') && h5b.includes('bento-hero-linea'));
+  assert.ok(h5b.includes('Acceso directo a mapa, telemetría y cabina sin turno, sin límite de servicio ni penalizaciones.'));
+  assert.ok(h5b.includes('Preparativo en menú') && h5b.includes('Combustible (kg)') && h5b.includes('Carga de combustible (kg)'));
+  assert.ok(h5b.includes('Entrar a vuelo libre') && h5b.includes('Preparar vuelo') && h5b.includes('bento-saves-tray'));
+
+  // 29: pill para los 4 estados reales
+  js('bentoEstado.vueloLibreActivo = false;');
+  js('bentoActualizarEstado(false, true, false);');
+  assert.equal(js('bentoEstado.estadoSim'), 'En vuelo');
+  js('bentoActualizarEstado(false, true, true);');
+  assert.equal(js('bentoEstado.estadoSim'), 'Pausa en simulador');
+  js('bentoActualizarEstado(true, true, false);');
+  assert.equal(js('bentoEstado.estadoSim'), 'En menú / Permanencia');
+  js('bentoActualizarEstado(true, false, false);');
+  assert.equal(js('bentoEstado.estadoSim'), 'Sin enlace SimConnect');
+
+  // 32: delta null -> "Sin dato"
+  app.ctx.__bentoSinDelta = {
+    visible: true, estadoSim: 'En menú / Permanencia', perfil: 'carrera', ultimoSlotAbierto: 1,
+    slots: [{ slot_id: 1, etiqueta: 'S1', modo_jornada: 'dia_normal', indice_tramo_jornada: 1, total_tramos_jornada: 3, tramo_pendiente: 2, avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG', delta_combustible_kg: null }],
+  };
+  const hSin = js('bentoHtmlHub(__bentoSinDelta)');
+  assert.ok(hSin.includes('Delta comb.: Sin dato') && hSin.includes('Último abierto'));
+
+  // 40: HTTP 409 / 404 no borra slots ni muta ultimoSlotAbierto
+  js(`{ globalThis.__origFetchA5 = globalThis.fetch; bentoEstado.slots = __bentoSinDelta.slots; bentoEstado.ultimoSlotAbierto = 1; }`);
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, conflicto_avion: true, motivo: 'Conflicto B788' }) });`);
+  const r409 = await app.ctx.bentoRestaurarSlot(1, 'B788', false);
+  assert.equal(r409.conflicto_avion, true);
+  assert.equal(js('bentoEstado.slots.length'), 1);
+  assert.equal(js('bentoEstado.ultimoSlotAbierto'), 1);
+  js(`globalThis.fetch = globalThis.__origFetchA5; bentoEstado.conflictoAvion = null;`);
+});
+
+test('Paso 5C: long-press dispara confirmación sin cargar, scroll cancela y error HTTP/red no muta slots', async () => {
+  js(`{
+    bentoEstado.slots = [
+      { slot_id: 1, etiqueta: 'S1', modo_jornada: 'dia_normal', indice_tramo_jornada: 1, total_tramos_jornada: 3, avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' },
+      { slot_id: 2, etiqueta: 'S2', modo_jornada: 'dia_normal', indice_tramo_jornada: 2, total_tramos_jornada: 3, avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKRG', destino_icao: 'SKCL' },
+    ];
+    bentoEstado.ultimoSlotAbierto = 2;
+    bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.visible = true;
+  }`);
+
+  // 1. Cancelación por scroll (> 10 px) antes de 700 ms NO abre confirmación
+  js('bentoIniciarLongPress(2, 100, 100, null); bentoMoverLongPress(100, 125);');
+  assert.equal(js('bentoLp.timer'), null);
+  assert.equal(js('bentoEstado.confirmarEliminarSlot'), null);
+
+  // 2. Completar long-press abre confirmación explícita y marca disparado (bloqueando click accidental)
+  js(`{
+    const origSetTimeout = globalThis.setTimeout;
+    globalThis.__lpCb = null;
+    globalThis.setTimeout = (fn) => { globalThis.__lpCb = fn; return 999; };
+    bentoIniciarLongPress(2, 100, 100, null);
+    globalThis.__lpCb();
+    globalThis.setTimeout = origSetTimeout;
+  }`);
+  assert.equal(js('bentoLp.disparado'), true);
+  assert.equal(js('bentoEstado.confirmarEliminarSlot'), 2);
+  const hConf = js('bentoHtmlHub(bentoEstado)');
+  assert.ok(hConf.includes('data-bento-confirmar-del="2"') && hConf.includes('Eliminar slot') && hConf.includes('Cancelar'));
+
+  // 3. Error HTTP 500 o error de red en bentoEliminarSlot NO muta bentoEstado.slots
+  js(`globalThis.__origFetch5C = globalThis.fetch;`);
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false, motivo: 'Fallo disco' }) });`);
+  const rErr = await app.ctx.bentoEliminarSlot(2);
+  assert.equal(rErr.ok, false);
+  assert.equal(js('bentoEstado.slots.length'), 2);
+
+  js(`globalThis.fetch = () => Promise.reject(new Error('Offline'));`);
+  const rNet = await app.ctx.bentoEliminarSlot(2);
+  assert.equal(rNet, null);
+  assert.equal(js('bentoEstado.slots.length'), 2);
+
+  // 4. Borrado exitoso actualiza slots y ultimoSlotAbierto
+  js(`globalThis.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, slot_eliminado: 2, ultimo_slot_abierto: 1 }) });`);
+  const rOk = await app.ctx.bentoEliminarSlot(2);
+  assert.equal(rOk.ok, true);
+  assert.equal(js('bentoEstado.slots.length'), 1);
+  assert.equal(js('bentoEstado.ultimoSlotAbierto'), 1);
+  assert.equal(js('bentoEstado.confirmarEliminarSlot'), null);
+
+  js(`globalThis.fetch = globalThis.__origFetch5C; bentoLp.disparado = false;`);
+});
+

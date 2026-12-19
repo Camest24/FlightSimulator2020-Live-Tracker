@@ -473,12 +473,19 @@ async function reqWakeLock(){ try{ if('wakeLock' in navigator){ wakeLock=await n
 reqWakeLock();
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') reqWakeLock(); });
 
-function showWaiting(show, connected){
-  const w=document.getElementById('waiting'); if(!w) return;
-  w.classList.toggle('hidden', !show);
-  // Sin textos: lo único que cambia es la ruedita, que se cierra en verde cuando el
-  // simulador ya respondió y solo falta que entres a un vuelo.
-  if(show) w.classList.toggle('listo', !!connected);
+function showWaiting(show, connected, paused){
+  const pill = document.getElementById('sim-estado-pill');
+  if (pill) {
+    const txt = !show
+      ? (paused ? 'Pausa en simulador' : 'En vuelo')
+      : (connected ? 'En menú / Permanencia' : 'Sin enlace SimConnect');
+    pill.textContent = txt;
+    pill.classList.toggle('en-vuelo', !show && !paused);
+    pill.classList.toggle('en-pausa', !show && !!paused);
+  }
+  if (typeof bentoActualizarEstado === 'function') {
+    bentoActualizarEstado(show, connected, paused);
+  }
 }
 // La ruta volada (hasta 6000 puntos) viaja aparte del estado liviano — de a ~1 vez por
 // segundo, sea por WS (mensaje {type:'route'}) o por HTTP (/api/route) — es la única parte

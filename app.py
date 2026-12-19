@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, despacho, flota, pasajeros, perfiles, servicio
+from server import cabina, carrera, despacho, flota, pasajeros, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1706,6 +1706,125 @@ def api_cabina_perfil_vuelo():
     if not cabina.poner_perfil_vuelo(perfil):
         return jsonify({"ok": False, "motivo": "Perfil inválido (usa carrera o casual_hermano)."}), 400
     return jsonify({"ok": True, "perfil_vuelo": perfil})
+
+
+@app.route("/api/jornada/saves", methods=["GET"])
+def api_jornada_saves():
+    """Lista slots guardados (1..5) aislados por perfil + ultimo_slot_abierto."""
+    perfil = request.args.get("perfil")
+    return jsonify(permanencia.listar_slots(perfil=perfil))
+
+
+@app.route("/api/jornada/guardar", methods=["POST"])
+def api_jornada_guardar():
+    """Guarda el estado actual de la jornada en slot_id (1..5) o auto-slot."""
+    d = request.get_json(silent=True) or {}
+    with lock:
+        est_sim = dict(state)
+    try:
+        res = permanencia.guardar_slot(
+            perfil=d.get("perfil"),
+            slot_id=d.get("slot_id"),
+            etiqueta=d.get("etiqueta"),
+            es_autosave=bool(d.get("es_autosave")),
+            estado_sim=est_sim,
+            est_despacho=despacho.cargar(),
+        )
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify(res)
+
+
+@app.route("/api/jornada/cargar", methods=["POST"])
+def api_jornada_cargar():
+    """Restaura un save state validando mismo avión obligatorio; 409 en conflicto_avion."""
+    d = request.get_json(silent=True) or {}
+    with lock:
+        est_sim = dict(state)
+    avion_act = d.get("avion_icao_actual")
+    if not avion_act and est_sim.get("connected"):
+        avion_act = flota.normalizar_tipo(est_sim.get("ac_icao") or "", est_sim.get("aircraft") or "")
+    res = permanencia.cargar_slot(
+        d.get("slot_id"),
+        perfil=d.get("perfil"),
+        avion_icao_actual=avion_act,
+        solo_lectura=bool(d.get("solo_lectura")),
+        guardar_despacho=True,
+    )
+    if not res.get("ok"):
+        return jsonify(res), int(res.get("status") or 400)
+    return jsonify(res)
+
+
+@app.route("/api/jornada/saves/<int:slot_id>", methods=["DELETE"])
+def api_jornada_eliminar_rest(slot_id):
+    """Elimina un slot guardado (1..5) del perfil indicado sin tocar el otro perfil."""
+    d = request.get_json(silent=True) or {}
+    perfil = request.args.get("perfil") or d.get("perfil")
+    res = permanencia.eliminar_slot(slot_id, perfil=perfil)
+    if not res.get("ok"):
+        return jsonify(res), int(res.get("status") or 400)
+    return jsonify(res)
+
+
+@app.route("/api/jornada/eliminar", methods=["POST"])
+def api_jornada_eliminar():
+    """Elimina un slot guardado vía POST `{perfil, slot_id}`."""
+    d = request.get_json(silent=True) or {}
+    res = permanencia.eliminar_slot(d.get("slot_id"), perfil=d.get("perfil"))
+    if not res.get("ok"):
+        return jsonify(res), int(res.get("status") or 400)
+    return jsonify(res)
+
+
+@app.route("/api/jornada/preparativo", methods=["POST"])
+def api_jornada_preparativo():
+    """Guarda borrador de vuelo en menú y devuelve checklist automático (estimado=True)."""
+    d = request.get_json(silent=True) or {}
+    indice = despacho.indice_nav(NAV["airports"])
+    try:
+        borrador = permanencia.crear_preparativo_menu(
+            origen_icao=d.get("origen_icao"),
+            destino_icao=d.get("destino_icao"),
+            aerolinea_icao=d.get("aerolinea_icao"),
+            avion_icao=d.get("avion_icao"),
+            modo_jornada=d.get("modo_jornada", "dia_normal"),
+            combustible_objetivo_kg=d.get("combustible_objetivo_kg"),
+            peso_carga_borrador_kg=d.get("peso_carga_borrador_kg"),
+            perfil=d.get("perfil"),
+            buscar_ap=lambda i: despacho.aeropuerto(i, indice),
+        )
+    except (ValueError, despacho.DespachoError) as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, "preparativo": borrador})
+
+
+@app.route("/api/jornada/permanencia", methods=["GET", "POST"])
+def api_jornada_permanencia():
+    """Consulta o actualiza estado de Modo Permanencia (pausa_sim vs. menu_sim)."""
+    if request.method == "GET":
+        return jsonify({"ok": True, "permanencia": permanencia.estado_permanencia()})
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({"ok": False, "motivo": "Payload JSON inválido para permanencia."}), 400
+    if "estado_sim" in d and d["estado_sim"] is not None and not isinstance(d["estado_sim"], dict):
+        return jsonify({"ok": False, "motivo": "estado_sim debe ser un objeto JSON."}), 400
+    if "campos_editados" in d and d["campos_editados"] is not None and not isinstance(d["campos_editados"], list):
+        return jsonify({"ok": False, "motivo": "campos_editados debe ser una lista."}), 400
+    if d.get("perfil") is not None and str(d.get("perfil")).strip().lower() not in permanencia.PERFILES_VALIDOS:
+        return jsonify({"ok": False, "motivo": "Perfil inválido para permanencia."}), 400
+    with lock:
+        est_sim = dict(state)
+    if isinstance(d.get("estado_sim"), dict):
+        est_sim = dict(est_sim, **d["estado_sim"])
+    res = permanencia.actualizar_permanencia(
+        estado_sim=est_sim,
+        editado_en_menu=d.get("editado_en_menu"),
+        campos_editados=d.get("campos_editados"),
+        est_despacho=despacho.cargar(),
+        perfil=d.get("perfil"),
+    )
+    return jsonify({"ok": True, "permanencia": res})
 
 
 @app.route("/api/cabina/turnaround", methods=["GET"])

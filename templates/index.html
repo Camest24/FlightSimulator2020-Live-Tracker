@@ -24,15 +24,9 @@
   window.MAPBOX_TOKEN = "{{ mapbox_token|e }}";
 </script>
 
-<div id="waiting">
-  <!-- El ícono en dos capas: el cuadro quieto y el avión flotando encima. Sin textos:
-       la ruedita se pone verde cuando el simulador responde. -->
-  <div class="w-icon" role="img" aria-label="MSFS Live Tracker">
-    <img class="w-icon-bg" src="/static/icon-bg.png" alt="">
-    <img class="w-icon-plane" src="/static/icon-plane.png" alt="">
-  </div>
-  <div class="w-spinner"></div>
-</div>
+<!-- Pill discreto no bloqueante de estado real del simulador + Bento Hub (Paso 5) -->
+<div id="sim-estado-pill" class="glass" role="status" aria-live="polite">Sin enlace SimConnect</div>
+<section id="bento-hub" class="bento-hub hidden" aria-label="Centro de vuelo"></section>
 
 <!-- Solo aparece cuando el server arrancó con --debug (avión de mentira, ver app.py). -->
 <div id="debug-badge" class="hidden">DEBUG</div>
