@@ -2782,10 +2782,12 @@ class Pasajeros:
                     2,
                 ),
                 "modo_jornada": ctx.get("modo_jornada"),
+                "origen_plan": ctx.get("origen_plan"),
                 "indice_tramo_jornada": ctx.get("indice_tramo_jornada"),
                 "total_tramos_jornada": ctx.get("total_tramos_jornada"),
                 "horas_servicio_estimadas": ctx.get("horas_servicio_estimadas"),
                 "fin_jornada": bool(ctx.get("fin_jornada")) if ctx.get("modo_jornada") else False,
+                "aviso_compatibilidad": ctx.get("aviso_compatibilidad"),
                 "cansancio_jornada": bool(
                     ctx.get("modo_jornada") == "dia_normal"
                     and self.perfil_vuelo != "casual_hermano"

@@ -118,3 +118,20 @@ test('Paso 2: formulario solo expone Vuelo rápido y Día normal y tarjeta muest
   assert.ok(hRap.includes('Vuelo rápido · 1 tramo · Servicio est. ~1.8 h'));
 });
 
+test('Paso 2B: vuelo preplaneado desde menú muestra etiqueta de aerolínea y aviso no bloqueante', () => {
+  app.ctx.__vm = {
+    viaje: Object.assign({}, VIAJE, {
+      modo_jornada: 'vuelo_rapido',
+      origen_plan: 'menu_aerolinea',
+      aviso_compatibilidad: { codigo: 'incompatibilidad_pista', detalle: 'Pista insuficiente en SKNQ (1200 m < 1900 m para A320).', bloqueante: false },
+      tramos: [Object.assign({}, VIAJE.tramos[1], { origen: 'SKMD', destino: 'SKNQ' })],
+      resumen_jornada: { modo: 'vuelo_rapido', tramos_asignados: 1, horas_servicio_estimadas: 1.4 },
+    }),
+    tramo: 0,
+  };
+  const hMenu = js('dspHtmlViaje(__vm)');
+  assert.ok(hMenu.includes('Vuelo rápido · Asignado por aerolínea'));
+  assert.ok(hMenu.includes('dsp-aviso-compat') && hMenu.includes('Pista insuficiente en SKNQ'));
+  assert.ok(hMenu.includes('Trazar ruta a SKNQ'));
+});
+

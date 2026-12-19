@@ -931,14 +931,91 @@ def _info_ap(icao, buscar_ap):
     return {"icao": icao, "nombre": icao, "lat": None, "lon": None}
 
 
-def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto):
+_PRIORIDAD_AEROLINEAS_CO = ("AVA", "ARE", "RPB", "JEC", "CMP", "EFY", "NSE")
+
+
+def _resolver_aerolinea_menu(plan, estado_sim, orig, dest, tipo_avion, slug_previo=None, ruta_archivo=None):
+    """Resuelve (slug, aero_icao, aero_nombre, cod_iata) para un vuelo preplaneado desde menú:
+      1) Aerolínea explícita en plan / callsign / livery (SimConnect).
+      2) Catálogo `rutas_colombia_2026.txt` para (orig, dest) compatible con `tipo_avion`
+         priorizando AVA, ARE, RPB, JEC, CMP, EFY, NSE.
+      3) Aerolínea previa seleccionada o fallback neutro sin inventar marcas."""
+    from server import flota
+    atc_air = (estado_sim.get("atc_airline") or "").strip()
+    atc_id = (estado_sim.get("atc_id") or "").strip()
+    titulo = (estado_sim.get("aircraft") or "").strip()
+    explicita = (plan.get("aerolinea_icao") or plan.get("aerolinea") or "").strip()
+
+    slug = None
+    if explicita:
+        aero_exp = _normalizar_aerolinea_icao(explicita)
+        slug = AEROLINEA_ICAO_A_SLUG.get(aero_exp) if aero_exp else flota.identificar(explicita, "")
+    if not slug:
+        slug = flota.identificar(atc_air, titulo)
+
+    # 2. Catálogo rutas_colombia_2026.txt cuando no hay aerolínea explícita
+    if not slug:
+        cat = cargar_rutas_colombia(ruta_archivo)
+        coincidencias = cat["por_origen_destino"].get((orig, dest), [])
+        if coincidencias:
+            t_cod, _ = _tipo_avion_info(tipo_avion)
+            prio = {c: i for i, c in enumerate(_PRIORIDAD_AEROLINEAS_CO)}
+
+            def _orden(r):
+                r_eq, _ = _tipo_avion_info(r.get("equipo"))
+                match_eq = 0 if (t_cod and r_eq and r_eq == t_cod) else 1
+                return (match_eq, prio.get(r["aerolinea"], 99))
+
+            elegida = sorted(coincidencias, key=_orden)[0]
+            slug = AEROLINEA_ICAO_A_SLUG.get(elegida["aerolinea"])
+
+    # 3. Conserva aerolínea previa si existía; si no, fallback neutro
+    if not slug and slug_previo:
+        slug = slug_previo
+
+    if slug:
+        aero_nombre = flota.nombre_aerolinea(slug)
+        cod = (flota.AEROLINEAS.get(slug) or {}).get("codigo") or ""
+        aero_icao = SLUG_A_AEROLINEA_ICAO.get(slug)
+    else:
+        aero_nombre = atc_air or atc_id or "Vuelo libre"
+        cod = ""
+        aero_icao = None
+    return slug, aero_icao, aero_nombre, cod
+
+
+def _aviso_compatibilidad_menu(aero_o_slug, tipo_avion, orig, dest, buscar_ap=None, ruta_archivo=None):
+    """Evalúa compatibilidad avión-pista/distancia como advertencia NO bloqueante para vuelos
+    preplaneados desde menú (SKBO<->LEMD se permite explícitamente con manual=True)."""
+    if not tipo_avion:
+        return None
+    ev = evaluar_asignacion_ruta(
+        aero_o_slug, tipo_avion, orig, dest,
+        buscar_ap=buscar_ap, manual=True, ruta_archivo=ruta_archivo,
+    )
+    if ev["compatible"]:
+        return None
+    return {
+        "codigo": ev["motivo_asignacion"],
+        "detalle": ev["detalle"],
+        "hub_sugerido": ev["hub_sugerido"],
+        "bloqueante": False,
+    }
+
+
+def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto, ruta_archivo=None):
     """Regla determinista de prioridad de ruta (MSFS vs. Despacho):
       - Prioridad 1: plan activo en MSFS con from_icao != to_icao válidos.
-        * En tierra (o sin viaje activo): crea o reemplaza el viaje con origen_fuente='msfs_auto'.
-        * En vuelo (on_ground=False) con mismo origen: actualiza solo destino/ETA (desvío FMC)
-          sin reiniciar el viaje ni los pasajeros.
-      - Prioridad 2/3: sin plan válido en MSFS, mantiene despacho manual o vuelo libre sin destino fijo.
-    Devuelve (est_nuevo, accion) donde accion ∈ {'sin_cambio','creado','reemplazado','actualizado_destino'}."""
+        * Sin jornada previa activa (o ruta distinta en tierra): crea/adopta vuelo como
+          `vuelo_rapido` (1/1, `fin_jornada=True`, `origen_plan="menu_aerolinea"`,
+          `motivo_asignacion="asignacion_aerolinea_menu"`).
+        * En `dia_normal` activo con mismo par origen–destino: NO pisa ni degrada la jornada.
+        * En tierra sobre `menu_aerolinea`: soporta cambio en caliente de aerolínea o avión
+          con advertencia no bloqueante (`aviso_compatibilidad`).
+        * En vuelo (`on_ground=False`): nunca resetea jornada/aerolínea; solo actualiza destino/ETA
+          si cambia el destino con el mismo origen (desvío FMC).
+      - Prioridad 2/3: sin plan válido (o incompleto/origen==destino), degrada seguro sin cambio.
+    Devuelve (est_nuevo, accion)."""
     est = json.loads(json.dumps(est or {}))
     estado_sim = estado_sim or {}
     plan = plan_msfs or {}
@@ -947,17 +1024,87 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto)
     if not orig or not dest or _mismo_aeropuerto(orig, dest):
         return est, "sin_cambio"
 
+    from server import flota
     activo = viaje_activo(est)
-    tramo_act = est["viaje"]["tramos"][est.get("tramo", 0)] if activo else None
-    if activo and _mismo_aeropuerto(tramo_act.get("origen"), orig) and _mismo_aeropuerto(tramo_act.get("destino"), dest):
-        return est, "sin_cambio"
+    viaje_act = est.get("viaje") if activo else None
+    tramo_act = viaje_act["tramos"][est.get("tramo", 0)] if activo else None
+    en_tierra = estado_sim.get("on_ground")
+    en_vuelo = (en_tierra is False)
 
     # Protección: si hay un desvío de emergencia activo, un .PLN viejo con el destino original
     # (o en vuelo) no debe revertir el desvío.
-    en_tierra = estado_sim.get("on_ground")
     if activo and tramo_act.get("desvio_emergencia"):
-        if en_tierra is False or _mismo_aeropuerto(tramo_act.get("destino_original"), dest):
+        if en_vuelo or _mismo_aeropuerto(tramo_act.get("destino_original"), dest):
             return est, "sin_cambio"
+
+    # Protección en vuelo: un micro-corte o reconexión de SimConnect nunca resetea aerolínea ni jornada
+    if activo and en_vuelo:
+        if _mismo_aeropuerto(tramo_act.get("origen"), orig) and _mismo_aeropuerto(tramo_act.get("destino"), dest):
+            return est, "sin_cambio"
+        if _mismo_aeropuerto(tramo_act.get("origen"), orig):
+            ap_o = _info_ap(orig, buscar_ap)
+            ap_d = _info_ap(dest, buscar_ap)
+            if ap_d["lat"] is None and plan.get("dest_lat") is not None:
+                ap_d["lat"], ap_d["lon"] = plan.get("dest_lat"), plan.get("dest_lon")
+            tramo_act["destino"] = dest
+            tramo_act["destino_nombre"] = ap_d["nombre"]
+            tramo_act["destino_lat"] = ap_d["lat"]
+            tramo_act["destino_lon"] = ap_d["lon"]
+            if ap_o["lat"] is not None and ap_d["lat"] is not None:
+                tramo_act["nm"] = round(_haversine_nm(ap_o["lat"], ap_o["lon"], ap_d["lat"], ap_d["lon"]))
+            return est, "actualizado_destino"
+        return est, "sin_cambio"
+
+    # Mismo par origen–destino en tierra
+    if activo and _mismo_aeropuerto(tramo_act.get("origen"), orig) and _mismo_aeropuerto(tramo_act.get("destino"), dest):
+        # Si es una jornada dia_normal activa de despacho, NO pisar ni degradar a vuelo_rapido
+        es_menu = (viaje_act.get("origen_plan") == "menu_aerolinea" or viaje_act.get("origen_fuente") == "msfs_auto")
+        if not es_menu:
+            return est, "sin_cambio"
+        # Cambio en caliente de aerolínea o avión en tierra antes de despegar
+        titulo = (estado_sim.get("aircraft") or "").strip()
+        tipo_nuevo = flota.normalizar_tipo(estado_sim.get("ac_icao") or "", titulo) or viaje_act.get("tipo")
+        slug_prev = viaje_act.get("aerolinea")
+        slug_n, aero_icao_n, aero_nombre_n, cod_n = _resolver_aerolinea_menu(
+            plan, estado_sim, orig, dest, tipo_nuevo, slug_previo=slug_prev, ruta_archivo=ruta_archivo,
+        )
+        cambio_aero = bool(slug_n and slug_n != slug_prev)
+        cambio_avion = bool(tipo_nuevo and tipo_nuevo != viaje_act.get("tipo"))
+        if not cambio_aero and not cambio_avion:
+            return est, "sin_cambio"
+        if cambio_aero:
+            atc_air = (estado_sim.get("atc_airline") or "").strip()
+            atc_num = (estado_sim.get("atc_flight_number") or "").strip()
+            atc_id = (estado_sim.get("atc_id") or "").strip()
+            callsign_n = ((cod_n + atc_num) if (cod_n and atc_num)
+                          else (atc_air + " " + atc_num).strip() or atc_id or (cod_n + "101" if cod_n else "MSFS"))
+            viaje_act["aerolinea"] = slug_n
+            viaje_act["aerolinea_icao"] = aero_icao_n
+            viaje_act["aerolinea_nombre"] = aero_nombre_n
+            viaje_act["callsign"] = callsign_n
+            tramo_act["vuelo"] = callsign_n
+            tramo_act["pack_audio_aerolinea"] = None
+            tramo_act["motivo_asignacion"] = "asignacion_aerolinea_menu"
+            est["aerolinea"] = slug_n
+        if cambio_avion:
+            viaje_act["tipo"] = tipo_nuevo
+            viaje_act["aeronave"] = titulo or tipo_nuevo
+        aviso_n = _aviso_compatibilidad_menu(
+            aero_icao_n or slug_n, tipo_nuevo, orig, dest, buscar_ap=buscar_ap, ruta_archivo=ruta_archivo,
+        )
+        viaje_act["aviso_compatibilidad"] = aviso_n
+        tramo_act["aviso_compatibilidad"] = aviso_n
+        viaje_act["modo_jornada"] = "vuelo_rapido"
+        viaje_act["origen_plan"] = "menu_aerolinea"
+        viaje_act["fin_jornada"] = True
+        nm_cur = tramo_act.get("nm")
+        if nm_cur and tipo_nuevo in TIPOS:
+            blq_n = bloque_min(nm_cur, tipo_nuevo)
+            tramo_act["bloque_min"] = blq_n
+            viaje_act["resumen_jornada"] = _construir_resumen_jornada(
+                "vuelo_rapido", [tramo_act], estado_sim.get("local_time"), 45 + blq_n, 480, True, "vuelo_unico",
+            )
+        return est, ("actualizado_aerolinea" if cambio_aero else "actualizado_avion")
 
     # Protección: si el viaje ya terminó en el destino y el .PLN sigue en disco con la misma ruta
     # mientras el avión está en tierra, no recrear un viaje fantasma que borre la reseña/memoria.
@@ -973,37 +1120,35 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto)
     if ap_d["lat"] is None and plan.get("dest_lat") is not None:
         ap_d["lat"], ap_d["lon"] = plan.get("dest_lat"), plan.get("dest_lon")
 
-    # Cambio de destino en vuelo (desvío / reprogramación en FMC) con mismo origen:
-    # actualiza solo el destino y coordenadas sin borrar el viaje ni la memoria de cabina.
-    if activo and en_tierra is False and _mismo_aeropuerto(tramo_act.get("origen"), orig):
-        tramo_act["destino"] = dest
-        tramo_act["destino_nombre"] = ap_d["nombre"]
-        tramo_act["destino_lat"] = ap_d["lat"]
-        tramo_act["destino_lon"] = ap_d["lon"]
-        if ap_o["lat"] is not None and ap_d["lat"] is not None:
-            tramo_act["nm"] = round(_haversine_nm(ap_o["lat"], ap_o["lon"], ap_d["lat"], ap_d["lon"]))
-        return est, "actualizado_destino"
-
-    # Detección automática de aerolínea y callsign
-    from server import flota
+    # Detección automática de aerolínea, equipo y callsign
     atc_air = (estado_sim.get("atc_airline") or "").strip()
     atc_num = (estado_sim.get("atc_flight_number") or "").strip()
     atc_id = (estado_sim.get("atc_id") or "").strip()
     titulo = (estado_sim.get("aircraft") or "").strip()
-    slug = flota.identificar(atc_air, titulo)
-    if slug:
-        aero_nombre = flota.nombre_aerolinea(slug)
-        cod = (flota.AEROLINEAS.get(slug) or {}).get("codigo") or ""
-    else:
-        aero_nombre = atc_air or atc_id or "Vuelo libre"
-        cod = ""
-    callsign = ((cod + atc_num) if (cod and atc_num) else (atc_air + " " + atc_num).strip() or atc_id or (cod + "101" if cod else "MSFS"))
     tipo = flota.normalizar_tipo(estado_sim.get("ac_icao") or "", titulo)
+    slug_prev = est.get("aerolinea")
+    slug, aero_icao, aero_nombre, cod = _resolver_aerolinea_menu(
+        plan, estado_sim, orig, dest, tipo, slug_previo=slug_prev, ruta_archivo=ruta_archivo,
+    )
+    callsign = ((cod + atc_num) if (cod and atc_num) else (atc_air + " " + atc_num).strip() or atc_id or (cod + "101" if cod else "MSFS"))
     nm = round(_haversine_nm(ap_o["lat"], ap_o["lon"], ap_d["lat"], ap_d["lon"])) if (ap_o["lat"] is not None and ap_d["lat"] is not None) else None
     sta = None
     loc = estado_sim.get("local_time")
     if loc is not None and nm:
         sta = int((float(loc) + (nm / 420.0 * 3600.0 + 900.0)) % 86400)
+    if nm and tipo in TIPOS:
+        blq = bloque_min(nm, tipo)
+    elif nm:
+        blq = int(math.ceil((nm / 420.0 * 60.0 + 25.0) / 5.0) * 5)
+    else:
+        blq = 60
+
+    cat_co = cargar_rutas_colombia(ruta_archivo)
+    coincidencias = cat_co["por_origen_destino"].get((orig, dest), [])
+    ref_cat = next((r for r in coincidencias if aero_icao and r["aerolinea"] == aero_icao), None) or (coincidencias[0] if coincidencias else None)
+    aviso_comp = _aviso_compatibilidad_menu(
+        aero_icao or slug, tipo, orig, dest, buscar_ap=buscar_ap, ruta_archivo=ruta_archivo,
+    )
 
     tramo_nuevo = {
         "vuelo": callsign,
@@ -1014,16 +1159,34 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto)
         "destino_lat": ap_d["lat"],
         "destino_lon": ap_d["lon"],
         "nm": nm,
+        "dist_nm": nm or 0,
+        "bloque_min": blq,
         "sta": sta,
         "estado": "pendiente",
+        "motivo_asignacion": "asignacion_aerolinea_menu",
+        "equipo_tipico": ref_cat["equipo"] if ref_cat else None,
+        "tipo_ruta_catalogo": ref_cat["tipo_ruta"] if ref_cat else None,
+        "pack_audio_aerolinea": None,
+        "aviso_compatibilidad": aviso_comp,
     }
+    resumen_j = _construir_resumen_jornada(
+        "vuelo_rapido", [tramo_nuevo], loc, 45 + blq, 480, True, "vuelo_unico",
+    )
     viaje_nuevo = {
         "aerolinea": slug,
+        "aerolinea_icao": aero_icao,
         "aerolinea_nombre": aero_nombre,
         "tipo": tipo,
+        "tipo_nombre": (TIPOS.get(tipo) or {}).get("nombre") or titulo or tipo or "Aeronave",
         "aeronave": titulo or tipo,
         "callsign": callsign,
         "origen_fuente": "msfs_auto",
+        "origen_plan": "menu_aerolinea",
+        "modo_jornada": "vuelo_rapido",
+        "fin_jornada": True,
+        "motivo_asignacion": "asignacion_aerolinea_menu",
+        "aviso_compatibilidad": aviso_comp,
+        "resumen_jornada": resumen_j,
         "tramos": [tramo_nuevo],
     }
     accion = "reemplazado" if activo else "creado"

@@ -243,10 +243,12 @@ def contexto(estado_sim, est_despacho=None):
                    callsign=v.get("callsign") or t.get("vuelo"),
                    llegada=hora_txt(t.get("sta")), nm=t.get("nm"),
                    sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"),
-                   motivo_asignacion=t.get("motivo_asignacion"),
+                   motivo_asignacion=t.get("motivo_asignacion") or v.get("motivo_asignacion"),
                    equipo_tipico=t.get("equipo_tipico"),
                    tipo_ruta_catalogo=t.get("tipo_ruta_catalogo"),
                    pack_audio_aerolinea=t.get("pack_audio_aerolinea"),
+                   origen_plan=v.get("origen_plan") or v.get("origen_fuente", "despacho"),
+                   aviso_compatibilidad=t.get("aviso_compatibilidad") or v.get("aviso_compatibilidad"),
                    modo_jornada=modo_j,
                    indice_tramo_jornada=idx_t + 1,
                    total_tramos_jornada=total_t,
@@ -663,6 +665,12 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
             _pasajeros.reiniciar_para_ruta_nueva()
             for a in cabina["anuncios"]:
                 a["obsoleto"] = True
+    elif accion == "actualizado_aerolinea":
+        _rotacion.clear()
+        with lock_cabina:
+            _pasajeros.memoria_anuncios.clear()
+            for a in cabina["anuncios"]:
+                a["obsoleto"] = True
     ctx = contexto(muestra, est_nuevo)
     with lock_cabina:
         cabina["contexto"] = {
@@ -670,6 +678,13 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
             "origen": ctx["origen"], "origen_icao": ctx.get("origen_icao"),
             "destino_icao": ctx.get("destino_icao"), "vuelo": ctx["vuelo"],
             "idioma": ctx["idioma"], "origen_fuente": ctx.get("origen_fuente"),
+            "origen_plan": ctx.get("origen_plan"),
+            "modo_jornada": ctx.get("modo_jornada"),
+            "indice_tramo_jornada": ctx.get("indice_tramo_jornada"),
+            "total_tramos_jornada": ctx.get("total_tramos_jornada"),
+            "fin_jornada": ctx.get("fin_jornada"),
+            "motivo_asignacion": ctx.get("motivo_asignacion"),
+            "aviso_compatibilidad": ctx.get("aviso_compatibilidad"),
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
             "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
         }

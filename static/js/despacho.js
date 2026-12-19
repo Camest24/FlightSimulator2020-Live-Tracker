@@ -101,16 +101,20 @@ function dspHtmlViaje(est) {
   const modoJ = v.modo_jornada || resJ.modo || (v.tramos.length > 1 ? 'dia_normal' : 'vuelo_rapido');
   const hrsSrv = resJ.horas_servicio_estimadas;
   const idxVis = Math.min(actual + 1, Math.max(1, v.tramos.length));
+  const esMenuAero = v.origen_plan === 'menu_aerolinea';
+  const avisoComp = (v.tramos[actual] && v.tramos[actual].aviso_compatibilidad) || v.aviso_compatibilidad || null;
   const resumenJornadaHtml = modoJ === 'vuelo_rapido'
-    ? '<div class="dsp-nota dsp-jornada-resumen">Vuelo rápido · 1 tramo'
+    ? '<div class="dsp-nota dsp-jornada-resumen">' + (esMenuAero ? 'Vuelo rápido · Asignado por aerolínea' : 'Vuelo rápido · 1 tramo')
       + (hrsSrv != null ? ' · Servicio est. ~' + hrsSrv + ' h' : '') + '</div>'
     : '<div class="dsp-nota dsp-jornada-resumen">Día normal · Tramo ' + idxVis + ' de ' + v.tramos.length
       + (hrsSrv != null ? ' · Servicio est. ~' + hrsSrv + ' h' : '') + '</div>';
+  const avisoCompHtml = avisoComp && avisoComp.detalle
+    ? '<div class="dsp-nota dsp-aviso-compat">' + dspEsc(avisoComp.detalle) + '</div>' : '';
   let h = '<div class="dsp-viaje">'
     + '<div class="dsp-quien">Piloto de ' + aeroLogo(v.aerolinea, v.aerolinea_nombre, true)
     + (v.sin_red ? '<span class="dsp-etq">sin red: vuelos de la región</span>' : '') + '</div>'
     + '<div class="dsp-avion"><b>' + dspEsc(v.tipo_nombre) + '</b><span>Carga en MSFS: ' + librea + '</span></div>'
-    + resumenJornadaHtml
+    + resumenJornadaHtml + avisoCompHtml
     + '<div class="dsp-tramos">';
   v.tramos.forEach((t, i) => {
     const hecho = i < actual || t.estado !== 'pendiente';
