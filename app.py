@@ -1326,6 +1326,7 @@ def api_despacho_asignar():
     except (TypeError, ValueError):
         minutos = None
     alcance = datos.get("alcance") or None      # nacional / internacional (None = todos)
+    modo = (datos.get("modo") or datos.get("modo_jornada") or "dia_normal").strip().lower()
     resumen, _, _ = despacho.flota_actual()
     # Tipo de avión elegido a mano (selector partido en dos, idea del usuario): el viaje
     # sale solo con ese tipo; sin elegir, el despacho elige entre todos los de la aerolínea.
@@ -1357,7 +1358,8 @@ def api_despacho_asignar():
                 est, slug, posicion, resumen, time.strftime("%Y-%m-%d"),
                 random.randrange(1, 10 ** 9), minutos=minutos, hora_sim=hora,
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
-                respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]), alcance=alcance)
+                respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]),
+                alcance=alcance, modo=modo)
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         despacho.guardar(est)

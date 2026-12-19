@@ -2766,7 +2766,37 @@ class Pasajeros:
                 "modo_relax_crucero": self.modo_relax_crucero,
                 "hitos_ruta": sorted(self._hitos_ruta_emitidos),
                 "numero_tramo": self.numero_tramo,
-                "nivel_fatiga": self.nivel_fatiga,
+                "nivel_fatiga": round(
+                    max(
+                        self.nivel_fatiga,
+                        0.35 if (
+                            ctx.get("modo_jornada") == "dia_normal"
+                            and self.perfil_vuelo != "casual_hermano"
+                            and (
+                                (ctx.get("total_tramos_jornada") or 0) >= 2
+                                and ctx.get("indice_tramo_jornada") == ctx.get("total_tramos_jornada")
+                                or (ctx.get("horas_servicio_estimadas") or 0) >= 7.5
+                            )
+                        ) else 0.0,
+                    ),
+                    2,
+                ),
+                "modo_jornada": ctx.get("modo_jornada"),
+                "indice_tramo_jornada": ctx.get("indice_tramo_jornada"),
+                "total_tramos_jornada": ctx.get("total_tramos_jornada"),
+                "horas_servicio_estimadas": ctx.get("horas_servicio_estimadas"),
+                "fin_jornada": bool(ctx.get("fin_jornada")) if ctx.get("modo_jornada") else False,
+                "cansancio_jornada": bool(
+                    ctx.get("modo_jornada") == "dia_normal"
+                    and self.perfil_vuelo != "casual_hermano"
+                    and (
+                        (
+                            (ctx.get("total_tramos_jornada") or 0) >= 2
+                            and ctx.get("indice_tramo_jornada") == ctx.get("total_tramos_jornada")
+                        )
+                        or (ctx.get("horas_servicio_estimadas") or 0) >= 7.5
+                    )
+                ),
                 "categoria_ruta_previa": self.categoria_ruta_previa,
                 "proporcion_conexion": self.proporcion_conexion,
                 "asientos_conexion": list(self.asientos_conexion),

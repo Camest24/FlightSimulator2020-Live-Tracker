@@ -229,7 +229,13 @@ def contexto(estado_sim, est_despacho=None):
            "llegada": None, "destino_pos": None, "sta": None, "tipo": None}
     if despacho.viaje_activo(est_despacho):
         v = est_despacho["viaje"]
-        t = v["tramos"][est_despacho.get("tramo", 0)]
+        idx_t = est_despacho.get("tramo", 0)
+        t = v["tramos"][idx_t]
+        res_j = v.get("resumen_jornada") or {}
+        total_t = len(v.get("tramos") or [])
+        modo_j = v.get("modo_jornada") or res_j.get("modo") or "dia_normal"
+        horas_srv = res_j.get("horas_servicio_estimadas")
+        fin_j = bool((idx_t + 1) >= total_t and (v.get("fin_jornada") or res_j.get("fin_jornada") or modo_j == "vuelo_rapido"))
         ctx.update(slug=v.get("aerolinea"), aerolinea=v.get("aerolinea_nombre"),
                    vuelo=t.get("vuelo"), origen=t.get("origen_nombre"),
                    destino=t.get("destino_nombre"), origen_icao=t.get("origen"),
@@ -240,7 +246,12 @@ def contexto(estado_sim, est_despacho=None):
                    motivo_asignacion=t.get("motivo_asignacion"),
                    equipo_tipico=t.get("equipo_tipico"),
                    tipo_ruta_catalogo=t.get("tipo_ruta_catalogo"),
-                   pack_audio_aerolinea=t.get("pack_audio_aerolinea"))
+                   pack_audio_aerolinea=t.get("pack_audio_aerolinea"),
+                   modo_jornada=modo_j,
+                   indice_tramo_jornada=idx_t + 1,
+                   total_tramos_jornada=total_t,
+                   horas_servicio_estimadas=horas_srv,
+                   fin_jornada=fin_j)
         if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
             ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
     else:

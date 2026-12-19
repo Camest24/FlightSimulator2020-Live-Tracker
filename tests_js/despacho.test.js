@@ -90,3 +90,31 @@ test('Fase 2: dspHtmlHoja renderiza reputación acumulada, rango y desglose por 
   assert.ok(html.includes('91/100 Top Aerolínea'));
 });
 
+test('Paso 2: formulario solo expone Vuelo rápido y Día normal y tarjeta muestra resumen de jornada', () => {
+  const hForm = js(`dspHtmlForm({ estado: {}, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
+  assert.ok(hForm.includes('data-acc="modo" data-modo="vuelo_rapido">Vuelo rápido</button>'));
+  assert.ok(hForm.includes('data-acc="modo" data-modo="dia_normal">Día normal</button>'));
+  assert.ok(!hForm.includes('data-acc="min"'));
+
+  app.ctx.__vd = {
+    viaje: Object.assign({}, VIAJE, {
+      modo_jornada: 'dia_normal',
+      resumen_jornada: { modo: 'dia_normal', tramos_asignados: 2, horas_servicio_estimadas: 6.5 },
+    }),
+    tramo: 0,
+  };
+  const hDia = js('dspHtmlViaje(__vd)');
+  assert.ok(hDia.includes('Día normal · Tramo 1 de 2 · Servicio est. ~6.5 h'));
+
+  app.ctx.__vr = {
+    viaje: Object.assign({}, VIAJE, {
+      modo_jornada: 'vuelo_rapido',
+      tramos: [VIAJE.tramos[0]],
+      resumen_jornada: { modo: 'vuelo_rapido', tramos_asignados: 1, horas_servicio_estimadas: 1.8 },
+    }),
+    tramo: 0,
+  };
+  const hRap = js('dspHtmlViaje(__vr)');
+  assert.ok(hRap.includes('Vuelo rápido · 1 tramo · Servicio est. ~1.8 h'));
+});
+

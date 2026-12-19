@@ -38,6 +38,7 @@ lock_despacho = threading.Lock()
 
 LIMITE_CAMBIOS = 1        # cuántas veces por día se puede pedir otro viaje
 TRAMOS_POR_DIA = 3
+MODOS_JORNADA = ("vuelo_rapido", "dia_normal")
 MARGEN_A_TIEMPO_MIN = 15
 # Tope de vuelo por día (suma de bloques): sin esto un 787 armaba tres tramos de 3-4 h
 # (13 h). El primer tramo entra siempre, aunque solo él ya lo pase (Bogotá-Madrid).
@@ -305,6 +306,243 @@ def evaluar_asignacion_ruta(aerolinea_o_slug, tipo_avion, origen_icao, destino_i
     }
 
 
+def _clase_jornada_avion(tipo_avion):
+    """Clasifica una aeronave para planificar la jornada realista: regional, troncal o largo_alcance."""
+    _, t_info = _tipo_avion_info(tipo_avion)
+    cat = (t_info or {}).get("categoria") or ""
+    if cat == "widebody":
+        return "largo_alcance"
+    if cat in ("turbohelice", "regional"):
+        return "regional"
+    return "troncal"
+
+
+def _parametros_jornada(modo, hora_inicio_sim, tipo_avion, rnd):
+    """Calcula (max_tramos, limite_servicio_min, turnaround_min) según modo, hora de inicio y clase de avión."""
+    if modo == "vuelo_rapido":
+        return 1, 480, 0
+    clase = _clase_jornada_avion(tipo_avion)
+    hora_h = 8 if hora_inicio_sim is None else int((hora_inicio_sim % 86400) // 3600)
+    if clase == "largo_alcance":
+        lim = 660 if (5 <= hora_h < 14) else (600 if (14 <= hora_h < 18) else 540)
+        tramos = 1 if hora_h >= 19 else rnd.choices([1, 2], weights=[55, 45])[0]
+        return tramos, lim, 45
+    if clase == "regional":
+        lim = 570 if (5 <= hora_h < 14) else (510 if (14 <= hora_h < 18) else 480)
+        if hora_h >= 17:
+            tramos = 2
+        elif hora_h >= 15:
+            tramos = rnd.choices([2, 3], weights=[40, 60])[0]
+        else:
+            tramos = rnd.choices([3, 4], weights=[55, 45])[0]
+        return tramos, lim, 30
+    # troncal (narrowbody: A320, B738, etc.)
+    lim = 600 if (5 <= hora_h < 14) else (540 if (14 <= hora_h < 18) else 480)
+    if hora_h >= 18:
+        tramos = rnd.choices([1, 2], weights=[35, 65])[0]
+    elif hora_h >= 15:
+        tramos = rnd.choices([2, 3], weights=[55, 45])[0]
+    else:
+        tramos = rnd.choices([2, 3, 4], weights=[40, 48, 12])[0]
+    return tramos, lim, 35
+
+
+def _construir_resumen_jornada(modo, tramos, hora_inicio_sim, duty_min, limite_servicio_min,
+                               fin_jornada, motivo_fin_jornada):
+    """Construye el diccionario compacto `resumen_jornada`."""
+    n = len(tramos)
+    lim = max(1, int(limite_servicio_min or 480))
+    ratio_duty = min(1.0, max(0.0, duty_min / float(lim)))
+    if modo == "vuelo_rapido":
+        fatiga = round(min(0.45, max(0.08, ratio_duty * 0.45)), 2)
+    else:
+        fatiga = round(min(0.95, max(0.10, ratio_duty * 0.65 + max(0, n - 1) * 0.10)), 2)
+    return {
+        "modo": modo,
+        "tramos_asignados": n,
+        "horas_servicio_estimadas": round(duty_min / 60.0, 2),
+        "limite_servicio_horas": round(lim / 60.0, 2),
+        "hora_inicio": hora_inicio_sim,
+        "hora_fin_estimada": None if hora_inicio_sim is None else int(hora_inicio_sim + duty_min * 60) % 86400,
+        "nivel_fatiga_final": fatiga,
+        "fin_jornada": bool(fin_jornada),
+        "motivo_fin_jornada": motivo_fin_jornada,
+    }
+
+
+def planificar_jornada(modo, hora_inicio_sim, avion_icao, aerolinea_icao, origen_icao,
+                       seed=None, buscar_ap=None, respaldo=None, alcance=None, ruta_archivo=None):
+    """Planifica una jornada realista (`vuelo_rapido` o `dia_normal`) usando el catálogo
+    `rutas_colombia_2026.txt`, validación avión-pista y límites estimados de servicio (duty)."""
+    modo_norm = (modo or "dia_normal").strip().lower()
+    if modo_norm not in MODOS_JORNADA:
+        raise DespachoError("Modo de jornada desconocido: %s." % modo)
+    buscar_ap = buscar_ap or aeropuerto
+    rnd = random.Random(seed if seed is not None else random.randrange(1, 10 ** 9))
+    aero_icao = _normalizar_aerolinea_icao(aerolinea_icao)
+    slug = AEROLINEA_ICAO_A_SLUG.get(aero_icao) if aero_icao else (aerolinea_icao or "").strip().lower()
+    tipo_cod, t_info = _tipo_avion_info(avion_icao)
+    orig_ini = (origen_icao or "").strip().upper()
+    ap_ini = buscar_ap(orig_ini)
+    if not t_info or not ap_ini:
+        resumen = _construir_resumen_jornada(modo_norm, [], hora_inicio_sim, 0, 480, True, "sin_rutas_compatibles")
+        return {
+            "modo": modo_norm, "aerolinea": slug, "aerolinea_icao": aero_icao,
+            "avion_icao": tipo_cod or (avion_icao or "").strip().upper(),
+            "origen": orig_ini, "tramos": [], "fin_jornada": True,
+            "motivo_fin_jornada": "sin_rutas_compatibles",
+            "hub_sugerido": proponer_hub_compatible(aero_icao or slug, avion_icao, orig_ini, buscar_ap=buscar_ap, ruta_archivo=ruta_archivo),
+            "resumen_jornada": resumen,
+        }
+
+    max_tramos, limite_servicio_min, turnaround_min = _parametros_jornada(modo_norm, hora_inicio_sim, tipo_cod, rnd)
+    clase = _clase_jornada_avion(tipo_cod)
+    cat_co = cargar_rutas_colombia(ruta_archivo)
+    pais_salida = _pais(ap_ini)
+    hora_h_ini = None if hora_inicio_sim is None else int((hora_inicio_sim % 86400) // 3600)
+    diurno = hora_h_ini is not None and (5 <= hora_h_ini < 21)
+
+    def _candidatos_desde(icao, idx):
+        ap_o = buscar_ap(icao)
+        if not ap_o:
+            return {}
+        pesos = {}
+        # 1. Prioridad al catálogo real colombiano
+        if aero_icao:
+            for r in cat_co["por_aerolinea_origen"].get((aero_icao, icao), ()):
+                d = r["destino"]
+                if not _es_ruta_excluida_auto(icao, d):
+                    pesos[d] = max(pesos.get(d, 0), 4)
+        # 2. Red de la aerolínea o respaldo si no está en catálogo
+        red_d = destinos_red(slug, icao) if slug in REDES else (respaldo(icao) if respaldo else {})
+        for d, w in red_d.items():
+            if not _es_ruta_excluida_auto(icao, d):
+                pesos[d] = max(pesos.get(d, 0), w)
+        validos = {}
+        for d, w in pesos.items():
+            ap_d = buscar_ap(d)
+            if not ap_d:
+                continue
+            if alcance == "nacional" and _pais(ap_d) != pais_salida:
+                continue
+            if alcance == "internacional" and idx == 0 and _pais(ap_d) == pais_salida:
+                continue
+            ok_v, _ = puede_volar(tipo_cod, ap_o, ap_d)
+            if not ok_v:
+                continue
+            ev = evaluar_asignacion_ruta(aero_icao or slug, tipo_cod, icao, d,
+                                         buscar_ap=buscar_ap, manual=False, ruta_archivo=ruta_archivo)
+            if not ev["compatible"]:
+                continue
+            validos[d] = (float(w), ev, ap_d)
+        return validos
+
+    codigo = AEROLINEAS.get(slug, {}).get("codigo") or (aero_icao or slug[:2]).upper()
+    numero = rnd.randrange(100, 9800, 2)
+    base_set = set(bases(slug))
+    hora = None if hora_inicio_sim is None else _redondear5(hora_inicio_sim + 45 * 60)
+    duty_min = 45
+    volado = 0
+    actual, anterior = orig_ini, None
+    lista = []
+    fin_jornada = False
+    motivo_fin = "vuelo_unico" if modo_norm == "vuelo_rapido" else "jornada_completa"
+
+    for i in range(max_tramos):
+        cands = _candidatos_desde(actual, i)
+        if not cands:
+            if not lista:
+                fin_jornada = True
+                motivo_fin = "sin_rutas_compatibles"
+            break
+        # Filtros realistas de continuación en día normal
+        if i > 0 and clase == "largo_alcance" and lista[0]["bloque_min"] >= 270:
+            fin_jornada = True
+            motivo_fin = "limite_servicio"
+            break
+        if i == 3 and clase == "troncal":
+            prom = volado / float(len(lista))
+            if prom > 75:
+                fin_jornada = True
+                motivo_fin = "limite_servicio"
+                break
+        # Filtra candidatos que quepan en el límite de servicio
+        elegibles = {}
+        ap_act = buscar_ap(actual)
+        for d, (w, ev, ap_d) in cands.items():
+            dist = distancia_nm(ap_act, ap_d)
+            blq = bloque_min(dist, tipo_cod)
+            extra = blq if i == 0 else (turnaround_min + blq)
+            if i > 0 and (duty_min + extra > limite_servicio_min or volado + blq > MAX_BLOQUE_DIA_MIN):
+                continue
+            if i > 0 and diurno and hora_inicio_sim is not None and (hora_inicio_sim + (duty_min + extra) * 60) > int(23.5 * 3600):
+                continue
+            if i == 3 and clase == "troncal" and blq > 75:
+                continue
+            p = w
+            if d == anterior:
+                p *= 0.5
+            if i == max_tramos - 1 and d in base_set:
+                p *= 2.0
+            elegibles[d] = (p, ev, ap_d, dist, blq, extra)
+        if not elegibles:
+            if lista:
+                fin_jornada = True
+                motivo_fin = "limite_servicio"
+            else:
+                fin_jornada = True
+                motivo_fin = "sin_rutas_compatibles"
+            break
+        dest = _elegir(rnd, {d: v[0] for d, v in elegibles.items()})
+        _, ev_asig, ap_d, dist, blq, extra = elegibles[dest]
+        duty_min += extra
+        volado += blq
+        lista.append({
+            "vuelo": "%s %d" % (codigo, numero + i),
+            "origen": actual, "destino": dest,
+            "origen_nombre": ap_act.get("ciudad") or ap_act.get("nombre"),
+            "destino_nombre": ap_d.get("ciudad") or ap_d.get("nombre"),
+            "destino_lat": ap_d["lat"], "destino_lon": ap_d["lon"],
+            "dist_nm": round(dist), "bloque_min": blq,
+            "std": hora, "sta": None if hora is None else (hora + blq * 60) % 86400,
+            "estado": "pendiente",
+            "motivo_asignacion": ev_asig["motivo_asignacion"],
+            "equipo_tipico": ev_asig["equipo_tipico"],
+            "tipo_ruta_catalogo": ev_asig["tipo_ruta_catalogo"],
+            "pack_audio_aerolinea": ev_asig["pack_audio_aerolinea"],
+        })
+        if hora is not None:
+            hora = _redondear5(hora + (blq + turnaround_min) * 60) % 86400
+        anterior, actual = actual, dest
+
+    if modo_norm == "vuelo_rapido" and lista:
+        fin_jornada = True
+        motivo_fin = "vuelo_unico"
+    elif lista and not fin_jornada:
+        fin_jornada = True
+        motivo_fin = "jornada_completa"
+
+    hub_sug = None if lista else proponer_hub_compatible(
+        aero_icao or slug, tipo_cod, orig_ini, buscar_ap=buscar_ap, ruta_archivo=ruta_archivo
+    )
+    resumen = _construir_resumen_jornada(
+        modo_norm, lista, hora_inicio_sim, duty_min if lista else 0,
+        limite_servicio_min, fin_jornada, motivo_fin
+    )
+    return {
+        "modo": modo_norm,
+        "aerolinea": slug,
+        "aerolinea_icao": aero_icao,
+        "avion_icao": tipo_cod,
+        "origen": orig_ini,
+        "tramos": lista,
+        "fin_jornada": fin_jornada,
+        "motivo_fin_jornada": motivo_fin,
+        "hub_sugerido": hub_sug,
+        "resumen_jornada": resumen,
+    }
+
+
 def indice_nav(nav_airports):
     """{ICAO: aeropuerto} de NAV["airports"], para no recorrer 70 000 en cada búsqueda."""
     return {a["icao"].upper(): a for a in nav_airports or ()}
@@ -433,8 +671,9 @@ def _pais(ap):
     return (ap or {}).get("pais") or (ap or {}).get("icao", "")[:2]
 
 
-def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_POR_DIA,
-                  hora_sim=None, buscar_ap=aeropuerto, respaldo=None, alcance=None):
+def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
+                  hora_sim=None, buscar_ap=aeropuerto, respaldo=None, alcance=None,
+                  modo="dia_normal"):
     """Arma el viaje del día. Devuelve un dict; si no se puede, DespachoError con el motivo.
 
     flota:     resumen de server/flota.resumen() ({slug: {"nombre", "tipos": {ICAO: [libreas]}}})
@@ -443,7 +682,11 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
     respaldo:  función icao -> {destino: peso} para aerolíneas sin red.
     alcance:   None (todos), "nacional" (todos los tramos en el país de salida) o
                "internacional" (el primer tramo sale del país; los demás, libres).
+    modo:      "vuelo_rapido" (1 tramo) o "dia_normal" (jornada variable realista).
     Misma semilla (y mismos datos) = mismo viaje."""
+    modo_norm = (modo or "dia_normal").strip().lower()
+    if modo_norm not in MODOS_JORNADA:
+        raise DespachoError("Modo de jornada desconocido: %s." % modo)
     rnd = random.Random(semilla)
     posicion = (posicion or "").strip().upper()
     mia = flota.get(slug)
@@ -523,10 +766,24 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
     base_set = set(bases(slug))
     hora = None if hora_sim is None else _redondear5(hora_sim + 45 * 60)
     disponible = minutos
+    if tramos is not None:
+        max_tramos = max(1, int(tramos))
+        limite_servicio_min = MAX_BLOQUE_DIA_MIN + 180
+        turnaround_duty = escala_min(slug, tipo)
+    else:
+        max_tramos, limite_servicio_min, turnaround_duty = _parametros_jornada(modo_norm, hora_sim, tipo, rnd)
+    clase = _clase_jornada_avion(tipo)
+    duty_min = 45
     volado = 0
     actual, anterior = posicion, None
     lista = []
-    for i in range(tramos):
+    fin_jornada = False
+    motivo_fin = "vuelo_unico" if modo_norm == "vuelo_rapido" else "jornada_completa"
+    for i in range(max_tramos):
+        if i > 0 and tramos is None and clase == "largo_alcance" and lista[0]["bloque_min"] >= 270:
+            fin_jornada = True
+            motivo_fin = "limite_servicio"
+            break
         ops = opciones(tipo, actual, disponible, i)
         if not ops:
             break
@@ -535,15 +792,19 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
             p = float(w)
             if d == anterior:
                 p *= 0.5   # ida y vuelta es común, pero no siempre
-            if i == tramos - 1 and d in base_set:
+            if i == max_tramos - 1 and d in base_set:
                 p *= 2     # el día suele terminar en una base
             pesos[d] = p
         dest = _elegir(rnd, pesos)
         a, b = buscar_ap(actual), buscar_ap(dest)
         dist = distancia_nm(a, b)
         blq = bloque_min(dist, tipo)
-        if lista and volado + blq > MAX_BLOQUE_DIA_MIN:
+        extra_duty = blq if i == 0 else (turnaround_duty + blq)
+        if lista and (volado + blq > MAX_BLOQUE_DIA_MIN or (tramos is None and duty_min + extra_duty > limite_servicio_min)):
+            fin_jornada = True
+            motivo_fin = "limite_servicio"
             break
+        duty_min += extra_duty
         volado += blq
         ev_asig = evaluar_asignacion_ruta(slug, tipo, actual, dest, buscar_ap=buscar_ap)
         tramo = {
@@ -574,10 +835,17 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
         if hora is not None:
             hora = _redondear5(hora + (blq + escala_min(slug, tipo)) * 60) % 86400
         anterior, actual = actual, dest
+    resumen_jornada = _construir_resumen_jornada(
+        modo_norm, lista, hora_sim, duty_min if lista else 0,
+        limite_servicio_min, True if lista else fin_jornada,
+        "vuelo_unico" if modo_norm == "vuelo_rapido" else motivo_fin,
+    )
     return {
         "aerolinea": slug, "aerolinea_nombre": nombre_aerolinea(slug, mia.get("nombre")),
         "tipo": tipo, "tipo_nombre": TIPOS[tipo]["nombre"], "librea": librea,
         "semilla": semilla, "tramos": lista, "sin_red": slug not in REDES, "alcance": alcance,
+        "modo_jornada": modo_norm, "fin_jornada": resumen_jornada["fin_jornada"],
+        "resumen_jornada": resumen_jornada,
     }
 
 
@@ -618,7 +886,7 @@ def viaje_activo(est):
 
 
 def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=None,
-            buscar_ap=aeropuerto, respaldo=None, alcance=None):
+            buscar_ap=aeropuerto, respaldo=None, alcance=None, modo="dia_normal"):
     """Pide un viaje nuevo. Si hay uno a medias, cuenta como "cambio" (LIMITE_CAMBIOS por
     día). Devuelve el estado nuevo (no lo guarda); DespachoError si no se puede."""
     est = dict(est)
@@ -631,7 +899,7 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
     if alcance not in ALCANCES:
         raise DespachoError("Alcance desconocido: %s." % alcance)
     viaje = generar_viaje(slug, posicion, flota, semilla, minutos=minutos, hora_sim=hora_sim,
-                          buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance)
+                          buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance, modo=modo)
     if not viaje["tramos"]:
         raise DespachoError("No salió ningún tramo desde %s." % posicion)
     if cambio:

@@ -14,7 +14,8 @@
 // el DOM), así se prueban en Node (tests_js/despacho.test.js).
 
 let dspDatos = null;          // última respuesta de /api/despacho
-let dspMinutos = '';          // tiempo disponible elegido ('' = sin límite)
+let dspModo = 'dia_normal';   // 'vuelo_rapido' (1 tramo) | 'dia_normal' (jornada realista)
+let dspMinutos = '';          // compatibilidad interna ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
 let dspTipo = '';             // tipo de avión elegido ('' = cualquiera de la aerolínea)
 let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea del usuario)
@@ -23,6 +24,8 @@ let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncio
 let dspHoja = null;           // última respuesta de /api/servicio
 
 try {
+  const mGuardado = localStorage.getItem('dsp-modo');
+  if (mGuardado === 'vuelo_rapido' || mGuardado === 'dia_normal') dspModo = mGuardado;
   dspMinutos = localStorage.getItem('dsp-minutos') || '';
   dspAerolinea = localStorage.getItem('dsp-aerolinea');
   dspAlcance = localStorage.getItem('dsp-alcance') || '';
@@ -94,10 +97,20 @@ function dspHtmlViaje(est) {
   const actual = est.tramo || 0;
   const terminado = actual >= v.tramos.length;
   const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea de ' + aeroLogo(v.aerolinea, v.aerolinea_nombre);
+  const resJ = v.resumen_jornada || {};
+  const modoJ = v.modo_jornada || resJ.modo || (v.tramos.length > 1 ? 'dia_normal' : 'vuelo_rapido');
+  const hrsSrv = resJ.horas_servicio_estimadas;
+  const idxVis = Math.min(actual + 1, Math.max(1, v.tramos.length));
+  const resumenJornadaHtml = modoJ === 'vuelo_rapido'
+    ? '<div class="dsp-nota dsp-jornada-resumen">Vuelo rápido · 1 tramo'
+      + (hrsSrv != null ? ' · Servicio est. ~' + hrsSrv + ' h' : '') + '</div>'
+    : '<div class="dsp-nota dsp-jornada-resumen">Día normal · Tramo ' + idxVis + ' de ' + v.tramos.length
+      + (hrsSrv != null ? ' · Servicio est. ~' + hrsSrv + ' h' : '') + '</div>';
   let h = '<div class="dsp-viaje">'
     + '<div class="dsp-quien">Piloto de ' + aeroLogo(v.aerolinea, v.aerolinea_nombre, true)
     + (v.sin_red ? '<span class="dsp-etq">sin red: vuelos de la región</span>' : '') + '</div>'
     + '<div class="dsp-avion"><b>' + dspEsc(v.tipo_nombre) + '</b><span>Carga en MSFS: ' + librea + '</span></div>'
+    + resumenJornadaHtml
     + '<div class="dsp-tramos">';
   v.tramos.forEach((t, i) => {
     const hecho = i < actual || t.estado !== 'pendiente';
@@ -173,9 +186,9 @@ function dspHtmlForm(d) {
       ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
       : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
   }
-  h += '<div class="dsp-tiempo"><span>Tiempo</span><div class="seg">';
-  [['', 'Sin límite'], ['60', '1 h'], ['120', '2 h'], ['180', '3 h'], ['300', '5 h']].forEach(([v, txt]) => {
-    h += '<button class="dsp-chip' + (dspMinutos === v ? ' on' : '') + '" data-acc="min" data-min="' + v + '">' + txt + '</button>';
+  h += '<div class="dsp-tiempo"><span>Jornada</span><div class="seg">';
+  [['vuelo_rapido', 'Vuelo rápido'], ['dia_normal', 'Día normal']].forEach(([v, txt]) => {
+    h += '<button class="dsp-chip' + (dspModo === v ? ' on' : '') + '" data-acc="modo" data-modo="' + v + '">' + txt + '</button>';
   });
   h += '</div></div><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
   [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
@@ -361,10 +374,14 @@ function dspAccion(btn) {
   const acc = btn.dataset.acc;
   if (acc === 'pestana') {
     aeroPestana(btn.dataset.p);
+  } else if (acc === 'modo') {
+    dspModo = btn.dataset.modo === 'vuelo_rapido' ? 'vuelo_rapido' : 'dia_normal';
+    try { localStorage.setItem('dsp-modo', dspModo); } catch (e) {}
+    document.querySelectorAll('#desp-body [data-acc="modo"]').forEach(b => b.classList.toggle('on', b === btn));
   } else if (acc === 'min') {
     dspMinutos = btn.dataset.min;
     try { localStorage.setItem('dsp-minutos', dspMinutos); } catch (e) {}
-    document.querySelectorAll('#desp-body .dsp-chip').forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('#desp-body [data-acc="min"]').forEach(b => b.classList.toggle('on', b === btn));
   } else if (acc === 'alcance') {
     dspAlcance = btn.dataset.alc;
     try { localStorage.setItem('dsp-alcance', dspAlcance); } catch (e) {}
@@ -377,7 +394,7 @@ function dspAccion(btn) {
     const st = document.getElementById('dsp-tipo');
     dspTipo = st ? st.value : '';
     try { localStorage.setItem('dsp-tipo', dspTipo); } catch (e) {}
-    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, tipo: dspTipo || null, posicion: pos, minutos: dspMinutos || null, alcance: dspAlcance || null }, btn);
+    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, tipo: dspTipo || null, posicion: pos, modo: dspModo, alcance: dspAlcance || null }, btn);
   } else if (acc === 'cancelar') {
     if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
     dspPedir('/api/despacho/cancelar', {}, btn);
