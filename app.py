@@ -1708,6 +1708,52 @@ def api_cabina_perfil_vuelo():
     return jsonify({"ok": True, "perfil_vuelo": perfil})
 
 
+@app.route("/api/cabina/turnaround", methods=["GET"])
+def api_cabina_turnaround():
+    """Devuelve snapshot completo de turnaround: etapas, pasajeros, combustible, listas y fin_jornada."""
+    with lock:
+        est = dict(state)
+    snap = cabina.obtener_turnaround(estado_sim=est, est_despacho=despacho.cargar())
+    return jsonify({"ok": True, "turnaround": snap})
+
+
+@app.route("/api/cabina/turnaround/avanzar", methods=["POST"])
+def api_cabina_turnaround_avanzar():
+    """Valida y ejecuta una transición de etapa de turnaround sin mutar estado si falla."""
+    d = request.get_json(silent=True) or {}
+    etapa = (d.get("etapa") or "").strip().lower()
+    if not etapa:
+        return jsonify({"ok": False, "motivo": "Indica la etapa objetivo del turnaround."}), 400
+    with lock:
+        est = dict(state)
+    try:
+        snap = cabina.avanzar_turnaround(
+            etapa,
+            combustible_objetivo_kg=d.get("combustible_objetivo_kg"),
+            listas_verificacion=d.get("listas_verificacion"),
+            estado_sim=est,
+            est_despacho=despacho.cargar(),
+            modo_rapido_debug=bool(d.get("modo_rapido_debug")),
+        )
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, "turnaround": snap, "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/cabina/turnaround/despachar", methods=["POST"])
+def api_cabina_turnaround_despachar():
+    """Cierra la escala y despacha el siguiente tramo (409 si fin_jornada, 400 si faltan checks)."""
+    with lock:
+        est = dict(state)
+    try:
+        res = cabina.despachar_turnaround(estado_sim=est, est_despacho=despacho.cargar(), guardar=True)
+    except PermissionError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 409
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify(res)
+
+
 @app.route("/api/cabina/desembarcar", methods=["POST"])
 def api_cabina_desembarcar():
     """Desembarque manual de respaldo en puerta con candado de seguridad física."""

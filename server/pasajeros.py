@@ -3541,6 +3541,76 @@ class Pasajeros:
         self.motivo_desembarque = None
         return True
 
+    def calcular_contabilidad_turnaround(self, modo_jornada="dia_normal", origen_icao=None,
+                                         destino_siguiente=None, dist_nm_siguiente=None):
+        """Separa quiénes bajan, quiénes siguen en conexión y quiénes suben para el siguiente tramo."""
+        total_actual = len(self.asientos)
+        if self.desembarque and self.desembarque.get("completado"):
+            a_bordo = 0
+        elif self.desembarque and self.desembarque.get("activo"):
+            a_bordo = int(self.desembarque.get("restantes", total_actual))
+        else:
+            a_bordo = total_actual
+
+        if modo_jornada == "vuelo_rapido" or not destino_siguiente:
+            en_conex = 0
+        elif self.asientos_conexion:
+            en_conex = min(total_actual, len(self.asientos_conexion))
+        else:
+            cat_r = clasificar_ruta_escala(origen_icao, destino_siguiente, distancia_nm=dist_nm_siguiente)
+            if cat_r == "regional_terminal":
+                en_conex = 0
+            else:
+                prop = 0.25 if cat_r == "hub_conexion" else 0.12
+                en_conex = min(total_actual, max(0, int(round(total_actual * prop))))
+
+        bajan = max(0, total_actual - en_conex)
+        cap = len(asientos_de(self.tipo))
+        if destino_siguiente:
+            objetivo = min(cap, max(en_conex, int(round(cap * 0.78))))
+            suben = max(0, objetivo - en_conex)
+            manifiesto = en_conex + suben
+        else:
+            suben = 0
+            manifiesto = 0
+        return {
+            "pasajeros_desembarcan": bajan,
+            "pasajeros_conexion": en_conex,
+            "pasajeros_embarcan_nuevos": suben,
+            "total_manifiesto_siguiente": manifiesto,
+            "pasajeros_a_bordo": a_bordo,
+        }
+
+    def renovar_cabina_para_tramo(self, total_manifiesto_siguiente, pasajeros_conexion=0):
+        """Renueva el manifiesto y ánimo base para el siguiente tramo tras completar embarque,
+        sin arrastrar resentimiento de desvíos/aterrizajes duros previos."""
+        n_total = max(0, int(total_manifiesto_siguiente or 0))
+        n_conex = max(0, min(n_total, int(pasajeros_conexion or 0)))
+        self.asientos = self._llenar(n=n_total)
+        self.asientos_conexion = list(self.asientos)[:n_conex]
+        self.proporcion_conexion = round(n_conex / n_total, 2) if n_total else 0.0
+        self.humor = HUMOR_BASE
+        self.humor_suma, self.humor_n = 0.0, 0
+        self.desembarque = None
+        self._cola_desembarque = []
+        self._desembarque_acum = 0.0
+        self._desembarque_iniciado_mono = None
+        self.motivo_desembarque = None
+        self.parking_confirmado = False
+        self.evacuacion_activa = False
+        self.estado_emergencia = "NORMAL"
+        self.evento_raro = None
+        self.evento_raro_usado = False
+        self.desvio = None
+        self.numero_tramo = int(self.numero_tramo or 1) + 1
+        self.vuelo_n = getattr(self, "vuelo_n", 0) + 1
+        return {
+            "asientos_totales": len(self.asientos),
+            "en_conexion": len(self.asientos_conexion),
+            "humor_base": self.humor,
+            "numero_tramo": self.numero_tramo,
+        }
+
     def _avanzar_desembarque(self, en_tierra, gs, dt, parking_brake=None):
         if not self.desembarque or not self.desembarque["activo"]:
             return

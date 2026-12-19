@@ -70,6 +70,27 @@ _estado_voz_flags = {
     "cabina_preparada_aterrizaje": False, "turbulencia_avisada": False,
     "demora_comunicada": False, "desvio_comunicado": False,
 }
+_turnaround = {}
+
+
+def _turnaround_vacio():
+    return {
+        "etapa": "llegada_cerrada",
+        "tramo_cerrado": False,
+        "combustible_objetivo_override": None,
+        "listas_verificacion": {
+            "puertas_ok": False,
+            "combustible_ok": False,
+            "manifiesto_ok": False,
+            "meteorologia_ok": False,
+        },
+        "embarque_ok": False,
+        "advertencia": None,
+        "despachado": False,
+    }
+
+
+_turnaround.update(_turnaround_vacio())
 
 
 # ----------------------------------------------------------------------------
@@ -812,6 +833,8 @@ def reiniciar():
     _rotacion.clear()
     _ultimos_comandos_mono.clear()
     _ultimo_comando_voz.clear()
+    _turnaround.clear()
+    _turnaround.update(_turnaround_vacio())
     for k in _estado_voz_flags:
         _estado_voz_flags[k] = False
     with lock_cabina:
@@ -1165,6 +1188,187 @@ def evaluar_comando_voz(texto, estado_sim=None, est_despacho=None, fase=None,
         "motivo_rechazo": None,
         "respuesta_tts": resp,
     })
+
+
+# ----------------------------------------------------------------------------
+# Máquina de estados estricta de Turnaround y despacho guiado (Paso 4)
+# ----------------------------------------------------------------------------
+
+def _info_jornada_turnaround(est_despacho):
+    est = est_despacho or {}
+    v = est.get("viaje") if despacho.viaje_activo(est) else (est.get("viaje") or {})
+    tramos = list(v.get("tramos") or [])
+    idx = int(est.get("tramo", 0) or 0)
+    tramo_act = tramos[idx] if (0 <= idx < len(tramos)) else (tramos[-1] if tramos else None)
+    tramo_sig = tramos[idx + 1] if (0 <= idx + 1 < len(tramos)) else None
+    res_j = v.get("resumen_jornada") or {}
+    modo_j = v.get("modo_jornada") or res_j.get("modo") or ("dia_normal" if len(tramos) > 1 else "vuelo_rapido")
+    fin_j = bool(modo_j == "vuelo_rapido" or tramo_sig is None or (v.get("fin_jornada") and tramo_sig is None))
+    motivo_fin = res_j.get("motivo_fin_jornada") or ("vuelo_unico" if modo_j == "vuelo_rapido" else ("jornada_completa" if fin_j else None))
+    return v, tramos, idx, tramo_act, tramo_sig, modo_j, fin_j, motivo_fin, res_j
+
+
+def obtener_turnaround(estado_sim=None, est_despacho=None):
+    """Devuelve el snapshot completo de Turnaround (etapas, pasajeros, combustible, listas y fin_jornada)."""
+    est = est_despacho if est_despacho is not None else despacho.cargar()
+    v, tramos, idx, tramo_act, tramo_sig, modo_j, fin_j, motivo_fin, res_j = _info_jornada_turnaround(est)
+    orig_sig = (tramo_sig or {}).get("origen") or (tramo_act or {}).get("destino")
+    dest_sig = (tramo_sig or {}).get("destino")
+    dist_sig = (tramo_sig or {}).get("dist_nm") or (tramo_sig or {}).get("nm")
+    tipo_av = v.get("tipo") or _pasajeros.tipo or "A320"
+
+    with lock_cabina:
+        cont = _pasajeros.calcular_contabilidad_turnaround(
+            modo_jornada=modo_j, origen_icao=orig_sig,
+            destino_siguiente=dest_sig, dist_nm_siguiente=dist_sig,
+        )
+        perfil = _pasajeros.perfil_vuelo
+
+    comb = despacho.calcular_combustible_y_pesos(
+        tipo_av, dist_sig, cont["total_manifiesto_siguiente"],
+        estado_sim=estado_sim,
+        combustible_objetivo_override=_turnaround.get("combustible_objetivo_override"),
+    )
+    return {
+        "etapa": _turnaround["etapa"],
+        "etapas": list(despacho.ETAPAS_TURNAROUND),
+        "tramo_cerrado": bool(_turnaround["tramo_cerrado"]),
+        "pasajeros": cont,
+        "combustible": comb,
+        "listas_verificacion": dict(_turnaround["listas_verificacion"]),
+        "embarque_ok": bool(_turnaround["embarque_ok"]),
+        "fin_jornada": fin_j,
+        "motivo_fin_jornada": motivo_fin,
+        "resumen_jornada": res_j or None,
+        "modo_jornada": modo_j,
+        "indice_tramo_jornada": idx + 1 if tramos else 0,
+        "total_tramos_jornada": len(tramos),
+        "siguiente_tramo": tramo_sig,
+        "perfil_vuelo": perfil,
+        "advertencia": _turnaround.get("advertencia"),
+        "despachado": bool(_turnaround.get("despachado")),
+    }
+
+
+def avanzar_turnaround(etapa_objetivo, combustible_objetivo_kg=None, listas_verificacion=None,
+                       estado_sim=None, est_despacho=None, modo_rapido_debug=False):
+    """Valida y ejecuta una transición estricta de Turnaround sin mutar estado si falla."""
+    etapa_obj = str(etapa_objetivo or "").strip().lower()
+    if etapa_obj not in despacho.ETAPAS_TURNAROUND:
+        raise ValueError(f"Etapa de turnaround desconocida: {etapa_objetivo}.")
+
+    est = est_despacho if est_despacho is not None else despacho.cargar()
+    snap = obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
+    etapas = despacho.ETAPAS_TURNAROUND
+    idx_act = etapas.index(_turnaround["etapa"])
+    idx_obj = etapas.index(etapa_obj)
+    es_hermano = (snap["perfil_vuelo"] == "casual_hermano")
+    permite_salto = bool(modo_rapido_debug or es_hermano)
+
+    if idx_obj < idx_act:
+        raise ValueError(f"No se puede retroceder de '{_turnaround['etapa']}' a '{etapa_obj}'.")
+    if idx_obj > idx_act + 1 and not permite_salto:
+        raise ValueError(
+            f"Transición inválida: no puedes saltar de '{_turnaround['etapa']}' a '{etapa_obj}'."
+        )
+
+    # Validar combustible objetivo ANTES de mutar nada
+    nuevo_comb_override = _turnaround.get("combustible_objetivo_override")
+    if combustible_objetivo_kg is not None:
+        v = (est or {}).get("viaje") or {}
+        tipo_av = v.get("tipo") or _pasajeros.tipo or "A320"
+        dist_sig = (snap.get("siguiente_tramo") or {}).get("dist_nm") or (snap.get("siguiente_tramo") or {}).get("nm")
+        try:
+            despacho.calcular_combustible_y_pesos(
+                tipo_av, dist_sig, snap["pasajeros"]["total_manifiesto_siguiente"],
+                estado_sim=estado_sim, combustible_objetivo_override=combustible_objetivo_kg,
+            )
+        except despacho.DespachoError as e:
+            raise ValueError(str(e))
+        nuevo_comb_override = round(float(combustible_objetivo_kg))
+
+    # Mezclar listas en copia temporal antes de validar
+    nuevas_listas = dict(_turnaround["listas_verificacion"])
+    if isinstance(listas_verificacion, dict):
+        for k in ("puertas_ok", "combustible_ok", "manifiesto_ok", "meteorologia_ok"):
+            if k in listas_verificacion:
+                nuevas_listas[k] = bool(listas_verificacion[k])
+
+    # Precondiciones por etapa destino
+    if etapa_obj == "carga_y_pesos" and not permite_salto:
+        a_bordo = snap["pasajeros"]["pasajeros_a_bordo"]
+        liberado = bool(
+            a_bordo == 0
+            or (_pasajeros.motivo_desembarque in ("manual_respaldo", "auto_puerta", "voz_confirmada")
+                and _pasajeros.desembarque is not None)
+        )
+        if not liberado:
+            raise ValueError("Completa o libera el desembarque antes de pasar a carga y pesos.")
+
+    if etapa_obj == "embarque" and not permite_salto:
+        if not nuevas_listas.get("combustible_ok"):
+            raise ValueError("Confirma la revisión de combustible (combustible_ok) antes de embarcar.")
+        if not all(nuevas_listas.values()):
+            faltan = [k for k, v_ok in nuevas_listas.items() if not v_ok]
+            raise ValueError("Completa las listas de verificación antes de embarcar: " + ", ".join(faltan) + ".")
+
+    # Aplicar mutaciones solo tras pasar todas las validaciones
+    _turnaround["combustible_objetivo_override"] = nuevo_comb_override
+    _turnaround["listas_verificacion"] = nuevas_listas
+    if idx_obj > idx_act + 1 and es_hermano and not modo_rapido_debug:
+        _turnaround["advertencia"] = "Salto rápido permitido en modo casual_hermano."
+    if etapa_obj in ("desembarque", "carga_y_pesos", "embarque", "listo_despacho"):
+        _turnaround["tramo_cerrado"] = True
+    if etapa_obj == "listo_despacho":
+        _turnaround["embarque_ok"] = True
+        with lock_cabina:
+            _pasajeros.renovar_cabina_para_tramo(
+                snap["pasajeros"]["total_manifiesto_siguiente"],
+                pasajeros_conexion=snap["pasajeros"]["pasajeros_conexion"],
+            )
+    _turnaround["etapa"] = etapa_obj
+    _turnaround["despachado"] = False
+    return obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
+
+
+def despachar_turnaround(estado_sim=None, est_despacho=None, guardar=True):
+    """Cierra la escala y despacha el siguiente tramo, respetando fin_jornada y casual_hermano."""
+    est = json.loads(json.dumps(est_despacho if est_despacho is not None else despacho.cargar()))
+    snap = obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
+    es_hermano = (snap["perfil_vuelo"] == "casual_hermano")
+
+    if snap["fin_jornada"] and not es_hermano:
+        raise PermissionError("Fin de jornada alcanzado: cierra el turno o inicia un nuevo día.")
+    if _turnaround["etapa"] != "listo_despacho" and not es_hermano:
+        raise ValueError("Completa todas las etapas del turnaround antes de despachar.")
+
+    v = est.get("viaje") or {}
+    tramos = v.get("tramos") or []
+    idx = int(est.get("tramo", 0) or 0)
+    if tramos and idx + 1 < len(tramos):
+        if tramos[idx].get("estado") == "pendiente":
+            tramos[idx]["estado"] = "hecho"
+        est["tramo"] = idx + 1
+        est["posicion"] = tramos[idx + 1].get("origen") or est.get("posicion")
+        if guardar:
+            try:
+                with despacho.lock_despacho:
+                    despacho.guardar(est)
+            except OSError:
+                pass
+
+    _rotacion.clear()
+    _crucero.reiniciar()
+    _turnaround.clear()
+    _turnaround.update(_turnaround_vacio())
+    _turnaround["despachado"] = True
+    nuevo_snap = obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
+    return {
+        "ok": True,
+        "turnaround": nuevo_snap,
+        "despacho": est,
+        "pasajeros": resumen_pasajeros(),
+    }
 
 
 # ----------------------------------------------------------------------------

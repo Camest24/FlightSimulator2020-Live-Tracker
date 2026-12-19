@@ -959,11 +959,158 @@ function cabHtmlVoz(soporta, escuchando, estado, modo, lang) {
     + '<button class="dsp-btn" data-cab-enviar="1">Anunciar</button></div>';
   if (!soporta && estado) h += '<div class="cab-voz-estado">' + dspEsc(estado) + '</div>';
   h += '<div class="cab-respaldo-row"><button class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
+  h += cabHtmlTurnaround(cabTurnaroundEstado);
   h += cabHtmlBriefFeedback(cabUltimoBrief);
   return h;
 }
 
 let cabUltimoComandoVoz = null;
+let cabTurnaroundEstado = null;
+
+const CAB_ETAPAS_TR_LABELS = {
+  llegada_cerrada: 'Llegada',
+  desembarque: 'Desembarque',
+  carga_y_pesos: 'Carga y pesos',
+  embarque: 'Embarque',
+  listo_despacho: 'Listo',
+};
+
+function cabSiguienteEtapaTr(actual) {
+  const orden = ['llegada_cerrada', 'desembarque', 'carga_y_pesos', 'embarque', 'listo_despacho'];
+  const i = orden.indexOf(actual);
+  return (i >= 0 && i + 1 < orden.length) ? orden[i + 1] : null;
+}
+
+function cabHtmlTurnaround(tr) {
+  if (!tr) return '';
+  const etapas = tr.etapas || ['llegada_cerrada', 'desembarque', 'carga_y_pesos', 'embarque', 'listo_despacho'];
+  const idxAct = Math.max(0, etapas.indexOf(tr.etapa));
+  const pax = tr.pasajeros || {};
+  const comb = tr.combustible || {};
+  const lst = tr.listas_verificacion || {};
+  const esHermano = tr.perfil_vuelo === 'casual_hermano';
+
+  let h = '<div class="cab-turnaround" id="cab-turnaround"><div class="aero-sec-t">Turnaround y despacho</div>';
+  if (tr.fin_jornada && !esHermano) {
+    const rj = tr.resumen_jornada || {};
+    h += '<div class="cab-tr-fin"><b>Fin de jornada alcanzado</b>'
+      + '<div class="dsp-nota">Servicio est.: ' + (rj.horas_servicio_estimadas != null ? rj.horas_servicio_estimadas + ' h' : '—')
+      + (rj.nivel_fatiga_final != null ? ' · Fatiga final: ' + Math.round(rj.nivel_fatiga_final * 100) + '%' : '') + '</div>'
+      + '<div class="dsp-acciones">'
+      + '<button class="dsp-btn dsp-sec" data-cab-tr-cerrar="1">Cerrar turno</button>'
+      + '<button class="dsp-btn dsp-prim" data-cab-tr-nuevo-dia="1">Iniciar nuevo día</button>'
+      + '</div></div></div>';
+    return h;
+  }
+
+  h += '<div class="cab-tr-pasos">';
+  etapas.forEach((et, i) => {
+    const cls = i < idxAct ? ' ok' : (i === idxAct ? ' on' : '');
+    h += '<span class="cab-tr-paso' + cls + '" data-etapa="' + dspEsc(et) + '">' + dspEsc(CAB_ETAPAS_TR_LABELS[et] || et) + '</span>';
+  });
+  h += '</div>';
+
+  h += '<div class="cab-tr-contadores">'
+    + '<span>Bajan: <b>' + (pax.pasajeros_desembarcan != null ? pax.pasajeros_desembarcan : 0) + '</b></span>'
+    + '<span>Conexión: <b>' + (pax.pasajeros_conexion != null ? pax.pasajeros_conexion : 0) + '</b></span>'
+    + '<span>Suben: <b>' + (pax.pasajeros_embarcan_nuevos != null ? pax.pasajeros_embarcan_nuevos : 0) + '</b></span>'
+    + '<span>Manifiesto: <b>' + (pax.total_manifiesto_siguiente != null ? pax.total_manifiesto_siguiente : 0) + '</b></span>'
+    + '</div>';
+
+  const deltaTxt = comb.delta_combustible_kg != null
+    ? ((comb.delta_combustible_kg >= 0 ? '+' : '') + comb.delta_combustible_kg + ' kg')
+    : 'N/D';
+  h += '<div class="cab-tr-comb">'
+    + '<label>Combustible objetivo (kg): <input id="cab-tr-fuel" type="number" value="' + (comb.combustible_objetivo_kg || 0) + '"></label>'
+    + '<small>Delta: ' + dspEsc(deltaTxt)
+    + (comb.peso_estimado_kg != null ? ' · Peso est.: ' + comb.peso_estimado_kg + ' kg' : '')
+    + (comb.estimado ? ' · estimado' : '') + '</small></div>';
+
+  h += '<div class="cab-tr-listas">';
+  [['puertas_ok', 'Puertas'], ['combustible_ok', 'Combustible'], ['manifiesto_ok', 'Manifiesto'], ['meteorologia_ok', 'Meteorología']].forEach(([k, lbl]) => {
+    h += '<label><input type="checkbox" data-cab-tr-check="' + k + '"' + (lst[k] ? ' checked' : '') + '> ' + lbl + '</label>';
+  });
+  h += '</div>';
+
+  if (tr.advertencia) {
+    h += '<div class="dsp-nota cab-tr-adv">' + dspEsc(tr.advertencia) + '</div>';
+  }
+
+  const sig = cabSiguienteEtapaTr(tr.etapa);
+  const puedeDespachar = (tr.etapa === 'listo_despacho' || esHermano);
+  h += '<div class="dsp-acciones">';
+  if (sig) {
+    h += '<button class="dsp-btn dsp-sec" data-cab-tr-avanzar="' + dspEsc(sig) + '">Siguiente etapa: ' + dspEsc(CAB_ETAPAS_TR_LABELS[sig] || sig) + '</button>';
+  }
+  h += '<button class="dsp-btn dsp-prim" data-cab-tr-despachar="1"' + (puedeDespachar ? '' : ' disabled') + '>Despachar siguiente tramo</button>';
+  h += '</div></div>';
+  return h;
+}
+
+function cabPedirTurnaround() {
+  return fetch('/api/cabina/turnaround').then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
+    return r.json();
+  }).then(d => {
+    if (d && d.ok && d.turnaround) {
+      cabTurnaroundEstado = d.turnaround;
+      return d.turnaround;
+    }
+    return null;
+  }).catch(() => null);
+}
+
+function cabAvanzarTurnaround(etapa, opts) {
+  const payload = Object.assign({ etapa }, opts || {});
+  return fetch('/api/cabina/turnaround/avanzar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo avanzar etapa.' }))
+        : { ok: false, motivo: 'No se pudo avanzar etapa.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      aeroAviso('Turnaround', cabNormalizarTts((d && d.motivo) || 'No se pudo avanzar etapa.'), 4000);
+      return d || null;
+    }
+    cabTurnaroundEstado = d.turnaround;
+    if (typeof paxPedir === 'function') paxPedir();
+    return d;
+  }).catch(() => {
+    aeroAviso('Turnaround', 'Sin conexión con la cabina; no se modificó el estado.', 3500);
+    return null;
+  });
+}
+
+function cabDespacharTurnaround() {
+  return fetch('/api/cabina/turnaround/despachar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo despachar el siguiente tramo.' }))
+        : { ok: false, motivo: 'No se pudo despachar el siguiente tramo.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      aeroAviso('Turnaround', cabNormalizarTts((d && d.motivo) || 'No se pudo despachar el siguiente tramo.'), 4000);
+      return d || null;
+    }
+    cabTurnaroundEstado = d.turnaround;
+    if (typeof paxPedir === 'function') paxPedir();
+    aeroAviso('Despacho', 'Siguiente tramo despachado.', 4000);
+    return d;
+  }).catch(() => {
+    aeroAviso('Turnaround', 'Sin conexión con la cabina; no se modificó el estado.', 3500);
+    return null;
+  });
+}
 
 function cabForzarDesembarque() {
   return fetch('/api/cabina/desembarcar', {
@@ -1371,6 +1518,31 @@ function cabIniciarMic(alTexto, alEstado, lang) {
         }
         if (e.target.closest && e.target.closest('[data-cab-mute]')) { cabPanicMute(); return; }
         if (e.target.closest && e.target.closest('[data-cab-desembarcar]')) { cabForzarDesembarque(); return; }
+        const trAv = e.target.closest && e.target.closest('[data-cab-tr-avanzar]');
+        if (trAv) {
+          const fuelEl = document.getElementById('cab-tr-fuel');
+          const listas = {};
+          vozBox.querySelectorAll('[data-cab-tr-check]').forEach(cb => { listas[cb.dataset.cabTrCheck] = !!cb.checked; });
+          const fuelVal = fuelEl && fuelEl.value !== '' ? Number(fuelEl.value) : undefined;
+          cabAvanzarTurnaround(trAv.dataset.cabTrAvanzar, {
+            combustible_objetivo_kg: isFinite(fuelVal) ? fuelVal : undefined,
+            listas_verificacion: listas,
+          }).then(() => pintarVoz());
+          return;
+        }
+        if (e.target.closest && e.target.closest('[data-cab-tr-despachar]')) {
+          cabDespacharTurnaround().then(() => pintarVoz());
+          return;
+        }
+        if (e.target.closest && e.target.closest('[data-cab-tr-cerrar]')) {
+          cabTurnaroundEstado = null;
+          pintarVoz();
+          return;
+        }
+        if (e.target.closest && e.target.closest('[data-cab-tr-nuevo-dia]')) {
+          if (typeof aeroPestana === 'function') aeroPestana('viaje');
+          return;
+        }
         if (e.target.closest && e.target.closest('[data-cab-enviar]')) { enviarInput(); return; }
         if (e.target.closest && e.target.closest('[data-cab-mic]')) { togglePa(); }
       });

@@ -785,3 +785,43 @@ test('Paso 3: botón de desembarque manual, normalización TTS y no-mutación an
 
   js(`globalThis.fetch = globalThis.__origFetchP3; cabUltimoComandoVoz = null;`);
 });
+
+test('Paso 4: cabHtmlTurnaround renderiza etapas, contadores, combustible, fin de jornada y no muta en error HTTP/red', async () => {
+  const tr = {
+    etapa: 'carga_y_pesos',
+    etapas: ['llegada_cerrada', 'desembarque', 'carga_y_pesos', 'embarque', 'listo_despacho'],
+    pasajeros: { pasajeros_desembarcan: 90, pasajeros_conexion: 20, pasajeros_embarcan_nuevos: 85, total_manifiesto_siguiente: 105 },
+    combustible: { combustible_actual_kg: 3000, combustible_objetivo_kg: 4500, delta_combustible_kg: 1500, peso_estimado_kg: 57500, estimado: true },
+    listas_verificacion: { puertas_ok: true, combustible_ok: false, manifiesto_ok: true, meteorologia_ok: true },
+    fin_jornada: false,
+    perfil_vuelo: 'carrera',
+  };
+  app.ctx.__tr4 = tr;
+  const h = js('cabHtmlTurnaround(__tr4)');
+  assert.ok(h.includes('Turnaround y despacho') && h.includes('data-etapa="carga_y_pesos"'));
+  assert.ok(h.includes('Bajan: <b>90</b>') && h.includes('Conexión: <b>20</b>') && h.includes('Suben: <b>85</b>') && h.includes('Manifiesto: <b>105</b>'));
+  assert.ok(h.includes('id="cab-tr-fuel"') && h.includes('+1500 kg') && h.includes('estimado'));
+  assert.ok(h.includes('data-cab-tr-avanzar="embarque"') && h.includes('data-cab-tr-despachar="1" disabled'));
+
+  // Fin de jornada -> muestra Cerrar turno e Iniciar nuevo día
+  app.ctx.__trFin = Object.assign({}, tr, {
+    fin_jornada: true,
+    resumen_jornada: { horas_servicio_estimadas: 9.2, nivel_fatiga_final: 0.78 },
+  });
+  const hFin = js('cabHtmlTurnaround(__trFin)');
+  assert.ok(hFin.includes('Fin de jornada alcanzado') && hFin.includes('Cerrar turno') && hFin.includes('Iniciar nuevo día'));
+
+  // No-mutación ante fallo HTTP 400 o error de red
+  js(`{ globalThis.__origFetchP4 = globalThis.fetch; cabTurnaroundEstado = __tr4; }`);
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ ok: false, motivo: 'Transición inválida' }) });`);
+  const rBad = await app.ctx.cabAvanzarTurnaround('listo_despacho', {});
+  assert.equal(rBad.ok, false);
+  assert.equal(js('cabTurnaroundEstado.etapa'), 'carga_y_pesos');
+
+  js(`globalThis.fetch = () => Promise.reject(new Error('Offline'));`);
+  const rNet = await app.ctx.cabDespacharTurnaround();
+  assert.equal(rNet, null);
+  assert.equal(js('cabTurnaroundEstado.etapa'), 'carga_y_pesos');
+
+  js(`globalThis.fetch = globalThis.__origFetchP4; cabTurnaroundEstado = null;`);
+});

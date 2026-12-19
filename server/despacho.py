@@ -39,7 +39,74 @@ lock_despacho = threading.Lock()
 LIMITE_CAMBIOS = 1        # cuántas veces por día se puede pedir otro viaje
 TRAMOS_POR_DIA = 3
 MODOS_JORNADA = ("vuelo_rapido", "dia_normal")
+ETAPAS_TURNAROUND = ("llegada_cerrada", "desembarque", "carga_y_pesos", "embarque", "listo_despacho")
 MARGEN_A_TIEMPO_MIN = 15
+
+_PERFIL_COMBUSTIBLE_CAT = {
+    "turbohelice": {"kg_por_nm": 2.6, "reserva_kg": 650, "max_kg": 5000, "vacio_kg": 13500},
+    "regional": {"kg_por_nm": 4.5, "reserva_kg": 1200, "max_kg": 13000, "vacio_kg": 22000},
+    "narrowbody": {"kg_por_nm": 5.8, "reserva_kg": 2200, "max_kg": 24000, "vacio_kg": 42500},
+    "widebody": {"kg_por_nm": 11.5, "reserva_kg": 6500, "max_kg": 105000, "vacio_kg": 120000},
+}
+
+
+def calcular_combustible_y_pesos(tipo_avion, dist_nm, total_pasajeros, estado_sim=None,
+                                 combustible_objetivo_override=None):
+    """Calcula combustible objetivo, delta y peso estimado para turnaround.
+    Nunca disfraza valores estimados como lectura SimConnect: marca `estimado=True` si aplica."""
+    est = estado_sim or {}
+    _, t_info = _tipo_avion_info(tipo_avion)
+    cat = (t_info or {}).get("categoria") or "narrowbody"
+    perf = _PERFIL_COMBUSTIBLE_CAT.get(cat, _PERFIL_COMBUSTIBLE_CAT["narrowbody"])
+
+    # Combustible actual desde telemetría (fuel_gal * 3.04 kg/gal Jet-A1) o None si no disponible
+    comb_actual = None
+    fuel_gal = est.get("fuel_gal")
+    if fuel_gal is not None:
+        try:
+            fg = float(fuel_gal)
+            if math.isfinite(fg) and fg >= 0:
+                comb_actual = round(fg * 3.04)
+        except (TypeError, ValueError):
+            comb_actual = None
+
+    dist_valida = None
+    if dist_nm is not None:
+        try:
+            dn = float(dist_nm)
+            if math.isfinite(dn) and dn > 0:
+                dist_valida = dn
+        except (TypeError, ValueError):
+            dist_valida = None
+
+    calc_obj = round(min(perf["max_kg"], max(perf["reserva_kg"], (dist_valida or 150.0) * perf["kg_por_nm"] + perf["reserva_kg"])))
+    estimado = (comb_actual is None) or (dist_valida is None) or (combustible_objetivo_override is None)
+
+    if combustible_objetivo_override is not None:
+        try:
+            ov = round(float(combustible_objetivo_override))
+        except (TypeError, ValueError):
+            raise DespachoError("Combustible objetivo inválido.")
+        if ov < perf["reserva_kg"] or ov > perf["max_kg"]:
+            raise DespachoError(
+                f"Combustible fuera de límites seguros ({perf['reserva_kg']}–{perf['max_kg']} kg)."
+            )
+        comb_obj = ov
+    else:
+        comb_obj = calc_obj
+
+    delta = round(comb_obj - comb_actual) if comb_actual is not None else None
+    pax_n = max(0, int(total_pasajeros or 0))
+    peso_est = round(perf["vacio_kg"] + pax_n * 100 + comb_obj)
+    return {
+        "combustible_actual_kg": comb_actual,
+        "combustible_objetivo_kg": comb_obj,
+        "delta_combustible_kg": delta,
+        "combustible_min_kg": perf["reserva_kg"],
+        "combustible_max_kg": perf["max_kg"],
+        "peso_estimado_kg": peso_est,
+        "estimado": bool(estimado),
+    }
 # Tope de vuelo por día (suma de bloques): sin esto un 787 armaba tres tramos de 3-4 h
 # (13 h). El primer tramo entra siempre, aunque solo él ya lo pase (Bogotá-Madrid).
 MAX_BLOQUE_DIA_MIN = 600  # criterio de las aerolíneas: llegar hasta 15 min tarde es "a tiempo"
