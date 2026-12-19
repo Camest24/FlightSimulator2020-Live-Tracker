@@ -159,6 +159,15 @@ AEROLINEA_ICAO_A_SLUG = {
     "EFY": "clic",
     "NSE": "satena",
 }
+AEROLINEA_IATA_A_ICAO = {
+    "AV": "AVA",
+    "LA": "ARE",
+    "P5": "RPB",
+    "JA": "JEC",
+    "CM": "CMP",
+    "VE": "EFY",
+    "9R": "NSE",
+}
 SLUG_A_AEROLINEA_ICAO = {v: k for k, v in AEROLINEA_ICAO_A_SLUG.items()}
 _EQUIPO_ALIAS = {"ERJ145": "E145", "AT45": "AT46"}
 _RUTAS_CO_CACHE = {}
@@ -171,7 +180,16 @@ def _normalizar_aerolinea_icao(aerolinea_o_slug):
     up = v.upper()
     if up in AEROLINEA_ICAO_A_SLUG:
         return up
-    return SLUG_A_AEROLINEA_ICAO.get(v.lower(), up if len(up) == 3 and up.isalpha() else "")
+    if up in AEROLINEA_IATA_A_ICAO:
+        return AEROLINEA_IATA_A_ICAO[up]
+    low = v.lower().replace(" ", "_")
+    if low in SLUG_A_AEROLINEA_ICAO:
+        return SLUG_A_AEROLINEA_ICAO[low]
+    # Alias frecuentes (ej. copa_airlines -> CMP, latam_colombia -> ARE)
+    for slug_k, icao_v in SLUG_A_AEROLINEA_ICAO.items():
+        if low.startswith(slug_k + "_"):
+            return icao_v
+    return up if len(up) == 3 and up.isalpha() else ""
 
 
 def _tipo_avion_info(tipo):
@@ -232,6 +250,86 @@ def cargar_rutas_colombia(ruta_archivo=None, recargar=False):
 
 def _es_ruta_excluida_auto(orig, dest):
     return {orig, dest} == {"SKBO", "LEMD"}
+
+
+def rutas_red_aerolinea(aerolinea_o_slug, buscar_ap=None, ruta_archivo=None):
+    """Devuelve aeropuertos únicos (con lat/lon reales) y pares `{origen_icao, destino_icao}`
+    de una aerolínea usando `rutas_colombia_2026.txt` o `REDES` (sin inventar datos).
+    Soporta ICAO (`AVA`), IATA (`AV`), slugs (`avianca`, `copa_airlines`) y espacios/minúsculas."""
+    raw = str(aerolinea_o_slug or "").strip()
+    if not raw:
+        return None
+    buscar_ap = buscar_ap or aeropuerto
+    aero_icao = _normalizar_aerolinea_icao(raw)
+    low = raw.lower().replace(" ", "_")
+    slug = AEROLINEA_ICAO_A_SLUG.get(aero_icao) if aero_icao in AEROLINEA_ICAO_A_SLUG else low
+    if slug not in AEROLINEAS:
+        # Intenta emparejar por código IATA en flota.AEROLINEAS
+        up = raw.upper()
+        for s_k, info_a in AEROLINEAS.items():
+            if not s_k.startswith("_") and (info_a.get("codigo") or "").upper() == up:
+                slug = s_k
+                break
+
+    cat = cargar_rutas_colombia(ruta_archivo)
+    filas = list(cat["por_aerolinea"].get(aero_icao, ())) if aero_icao else []
+
+    pares = []
+    vistos = set()
+    conocida = bool(filas or slug in REDES or slug in AEROLINEAS)
+    if filas:
+        for r in filas:
+            par = (r["origen"], r["destino"])
+            if par not in vistos:
+                vistos.add(par)
+                pares.append({
+                    "origen_icao": r["origen"],
+                    "destino_icao": r["destino"],
+                    "equipo": r["equipo"],
+                    "tipo_ruta": r["tipo_ruta"],
+                })
+    elif slug in REDES:
+        for base, dests in REDES[slug]["bases"].items():
+            for d in dests:
+                for o, dst in ((base, d), (d, base)):
+                    if (o, dst) not in vistos:
+                        vistos.add((o, dst))
+                        pares.append({"origen_icao": o, "destino_icao": dst, "equipo": None, "tipo_ruta": None})
+    elif not conocida:
+        return {"encontrada": False}
+
+    aps_map = {}
+    rutas_validas = []
+    for r in pares:
+        o, d = r["origen_icao"], r["destino_icao"]
+        for cod in (o, d):
+            if cod not in aps_map:
+                ap = buscar_ap(cod)
+                if ap and ap.get("lat") is not None and ap.get("lon") is not None:
+                    try:
+                        lat_f, lon_f = float(ap["lat"]), float(ap["lon"])
+                    except (TypeError, ValueError):
+                        continue
+                    if math.isfinite(lat_f) and math.isfinite(lon_f):
+                        aps_map[cod] = {
+                            "icao": cod,
+                            "nombre": ap.get("ciudad") or ap.get("nombre") or cod,
+                            "lat": lat_f,
+                            "lon": lon_f,
+                        }
+        if o in aps_map and d in aps_map:
+            rutas_validas.append(r)
+
+    return {
+        "ok": True,
+        "encontrada": True,
+        "sin_rutas": len(rutas_validas) == 0,
+        "aerolinea_icao": aero_icao or (AEROLINEAS.get(slug, {}).get("codigo") or raw.upper()),
+        "aerolinea_slug": slug if slug in AEROLINEAS else None,
+        "aerolinea_nombre": nombre_aerolinea(slug) if slug in AEROLINEAS else raw.upper(),
+        "aeropuertos": sorted(aps_map.values(), key=lambda x: x["icao"]),
+        "rutas": rutas_validas,
+    }
 
 
 def _compatibilidad_avion_ruta(tipo, ap_orig, ap_dest, dist_nm=None):
@@ -740,7 +838,7 @@ def _pais(ap):
 
 def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
                   hora_sim=None, buscar_ap=aeropuerto, respaldo=None, alcance=None,
-                  modo="dia_normal"):
+                  modo="dia_normal", destino=None):
     """Arma el viaje del día. Devuelve un dict; si no se puede, DespachoError con el motivo.
 
     flota:     resumen de server/flota.resumen() ({slug: {"nombre", "tipos": {ICAO: [libreas]}}})
@@ -762,6 +860,16 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
     origen = buscar_ap(posicion)
     if not origen:
         raise DespachoError("No conozco el aeropuerto %s." % (posicion or "(vacío)"))
+    dest_fijo = (destino or "").strip().upper() or None
+    dest_fijo_ap = None
+    if dest_fijo:
+        if not _icao_valido(dest_fijo):
+            raise DespachoError("Destino inválido: %s." % dest_fijo)
+        if dest_fijo == posicion:
+            raise DespachoError("El destino no puede ser igual al origen (%s)." % posicion)
+        dest_fijo_ap = buscar_ap(dest_fijo)
+        if not dest_fijo_ap:
+            raise DespachoError("No conozco el aeropuerto de destino %s." % dest_fijo)
 
     def destinos(icao):
         en_red = slug in REDES
@@ -808,8 +916,20 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
         return out
 
     # Qué avión: uno de tus tipos que tenga al menos un vuelo desde acá.
-    candidatos = {t: len(opciones(t, posicion, minutos)) for t in sorted(mia["tipos"]) if t in TIPOS}
-    candidatos = {t: n for t, n in candidatos.items() if n}
+    if dest_fijo:
+        candidatos = {}
+        for t in sorted(mia["tipos"]):
+            if t not in TIPOS:
+                continue
+            ok_d, _ = puede_volar(t, origen, dest_fijo_ap)
+            if ok_d and (minutos is None or bloque_min(distancia_nm(origen, dest_fijo_ap), t) <= minutos):
+                candidatos[t] = max(1, len(opciones(t, posicion, minutos)))
+        if not candidatos:
+            raise DespachoError("Ninguno de tus aviones de %s puede volar de %s a %s (alcance, pista o tiempo)."
+                                % (nombre_aerolinea(slug), posicion, dest_fijo))
+    else:
+        candidatos = {t: len(opciones(t, posicion, minutos)) for t in sorted(mia["tipos"]) if t in TIPOS}
+        candidatos = {t: n for t, n in candidatos.items() if n}
     if not candidatos:
         if not destinos(posicion):
             cerca = ", ".join(bases(slug)) or "—"
@@ -851,18 +971,21 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
             fin_jornada = True
             motivo_fin = "limite_servicio"
             break
-        ops = opciones(tipo, actual, disponible, i)
-        if not ops:
-            break
-        pesos = {}
-        for d, w in ops.items():
-            p = float(w)
-            if d == anterior:
-                p *= 0.5   # ida y vuelta es común, pero no siempre
-            if i == max_tramos - 1 and d in base_set:
-                p *= 2     # el día suele terminar en una base
-            pesos[d] = p
-        dest = _elegir(rnd, pesos)
+        if i == 0 and dest_fijo:
+            dest = dest_fijo
+        else:
+            ops = opciones(tipo, actual, disponible, i)
+            if not ops:
+                break
+            pesos = {}
+            for d, w in ops.items():
+                p = float(w)
+                if d == anterior:
+                    p *= 0.5   # ida y vuelta es común, pero no siempre
+                if i == max_tramos - 1 and d in base_set:
+                    p *= 2     # el día suele terminar en una base
+                pesos[d] = p
+            dest = _elegir(rnd, pesos)
         a, b = buscar_ap(actual), buscar_ap(dest)
         dist = distancia_nm(a, b)
         blq = bloque_min(dist, tipo)
@@ -953,7 +1076,7 @@ def viaje_activo(est):
 
 
 def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=None,
-            buscar_ap=aeropuerto, respaldo=None, alcance=None, modo="dia_normal"):
+            buscar_ap=aeropuerto, respaldo=None, alcance=None, modo="dia_normal", destino=None):
     """Pide un viaje nuevo. Si hay uno a medias, cuenta como "cambio" (LIMITE_CAMBIOS por
     día). Devuelve el estado nuevo (no lo guarda); DespachoError si no se puede."""
     est = dict(est)
@@ -966,7 +1089,8 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
     if alcance not in ALCANCES:
         raise DespachoError("Alcance desconocido: %s." % alcance)
     viaje = generar_viaje(slug, posicion, flota, semilla, minutos=minutos, hora_sim=hora_sim,
-                          buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance, modo=modo)
+                          buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance, modo=modo,
+                          destino=destino)
     if not viaje["tramos"]:
         raise DespachoError("No salió ningún tramo desde %s." % posicion)
     if cambio:

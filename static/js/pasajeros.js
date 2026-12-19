@@ -267,13 +267,15 @@ function paxHtmlResena(r) {
 // Desembarque simple en puerta tras llegada normal (bloqueado si no hay parking confirmado)
 function paxHtmlDesembarque(d) {
   if (!d || d.parking_confirmado === false) return '';
+  const btnResp = '<div class="pax-desembarque-resp"><button type="button" class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
   const txt = d.completado
     ? ('Desembarque completo · ' + d.inicial + ' pasajeros')
     : ('Desembarcando · ' + d.bajados + ' / ' + d.inicial + ' pasajeros');
   const pct = Math.max(0, Math.min(100, d.progreso || 0));
   const meta = d.completado ? '100%' : (pct + '%' + (d.fila_actual ? (' · Fila ' + d.fila_actual) : ''));
   return '<div class="pax-desembarque' + (d.completado ? ' listo' : '') + '"><div class="pax-desembarque-head"><span>'
-    + paxEsc(txt) + '</span><small>' + paxEsc(meta) + '</small></div><i><em style="width:' + pct + '%"></em></i></div>';
+    + paxEsc(txt) + '</span><small>' + paxEsc(meta) + '</small></div><i><em style="width:' + pct + '%"></em></i>'
+    + (d.completado ? '' : btnResp) + '</div>';
 }
 
 // Evento raro en cabina (desmayo, crisis de pánico, pasajero conflictivo)
@@ -388,7 +390,8 @@ function paxHtml(p) {
   let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
   h += paxHtmlServicio(p.servicio);
-  h += paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
+  const desHtml = paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
+  h += desHtml || '<div class="pax-desembarque-resp"><button type="button" class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
   if (p.tramo_encadenado > 0 || (p.numero_tramo && p.numero_tramo >= 2)) {
     const numT = p.numero_tramo || (p.tramo_encadenado + 1);
     const fatPct = p.nivel_fatiga != null ? Math.round(Math.max(0, Math.min(1, p.nivel_fatiga)) * 100) : null;
@@ -438,17 +441,17 @@ function paxHtml(p) {
   h += '<div class="dsp-tiempo pax-modos"><span>Exigencia</span><div class="seg">';
   PAX_MODOS.forEach(([v, txt]) => {
     const auto = v === 'auto' && p.modo === 'auto' ? ' (' + (PAX_MODOS.find(m => m[0] === p.modo_efectivo) || [0, ''])[1] + ')' : '';
-    h += '<button class="dsp-chip' + (p.modo === v ? ' on' : '') + '" data-pax-modo="' + v + '">' + txt + auto + '</button>';
+    h += '<button type="button" class="dsp-chip' + (p.modo === v ? ' on' : '') + '" data-pax-modo="' + v + '">' + txt + auto + '</button>';
   });
   h += '</div></div>';
   const pv = p.perfil_vuelo === 'casual_hermano' ? 'casual_hermano' : 'carrera';
   h += '<div class="dsp-tiempo pax-perfil-vuelo"><span>Perfil de vuelo</span><div class="seg">'
-    + '<button class="dsp-chip' + (pv === 'carrera' ? ' on' : '') + '" data-pax-perfil="carrera">Carrera</button>'
-    + '<button class="dsp-chip' + (pv === 'casual_hermano' ? ' on' : '') + '" data-pax-perfil="casual_hermano">Casual / Hermano</button>'
+    + '<button type="button" class="dsp-chip' + (pv === 'carrera' ? ' on' : '') + '" data-pax-perfil="carrera">Carrera</button>'
+    + '<button type="button" class="dsp-chip' + (pv === 'casual_hermano' ? ' on' : '') + '" data-pax-perfil="casual_hermano">Casual / Hermano</button>'
     + '</div></div>';
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
-    + '<button class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div></div>';
+    + '<button type="button" class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div></div>';
   return h;
 }
 
@@ -532,6 +535,10 @@ function paxProcesarDatos(p) {
   }
   const ab = document.getElementById('aero-btn');
   if (ab) ab.classList.toggle('dilema', !!p.dilema);
+  if (p.perfil_vuelo && typeof bentoSincronizarPerfil === 'function'
+      && typeof bentoEstado !== 'undefined' && bentoEstado && bentoEstado.perfil !== p.perfil_vuelo) {
+    bentoSincronizarPerfil(p.perfil_vuelo, { sinRecargar: false });
+  }
   paxDatos = p;
   paxPintar();
 }
@@ -553,10 +560,17 @@ function paxPedir() {
 }
 
 function paxModo(modo) {
-  fetch('/api/cabina/modo', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ modo }) }).then(r => r.json()).then(d => {
-    if (d.ok && paxDatos) { Object.assign(paxDatos, { modo: d.pasajeros.modo, modo_efectivo: d.pasajeros.modo_efectivo }); paxPintar(); }
-  }).catch(() => {});
+  return fetch('/api/cabina/modo', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ modo }) }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) throw new Error('HTTP');
+    return r.json();
+  }).then(d => {
+    if (d && d.ok && paxDatos) { Object.assign(paxDatos, { modo: d.pasajeros.modo, modo_efectivo: d.pasajeros.modo_efectivo }); paxPintar(); }
+    return d;
+  }).catch(() => {
+    if (typeof aeroAviso === 'function') aeroAviso('Pasajeros', 'Sin conexión; no cambió el modo.', 3000);
+    return null;
+  });
 }
 
 function paxCambiarPerfilVuelo(perfil) {
@@ -577,9 +591,13 @@ function paxCambiarPerfilVuelo(perfil) {
       if (typeof aeroAviso === 'function') aeroAviso('Perfil de vuelo', (d && d.motivo) || 'No se pudo cambiar', 3500);
       return d || { ok: false };
     }
+    const pvFinal = d.perfil_vuelo || pv;
     if (paxDatos) {
-      paxDatos.perfil_vuelo = d.perfil_vuelo || pv;
+      paxDatos.perfil_vuelo = pvFinal;
       paxPintar();
+    }
+    if (typeof bentoSincronizarPerfil === 'function') {
+      bentoSincronizarPerfil(pvFinal);
     }
     return d;
   }).catch(() => {
@@ -693,6 +711,10 @@ function paxDesviarAlterno(icao) {
     if (m) paxModo(m.dataset.paxModo);
     const pvBtn = e.target.closest && e.target.closest('[data-pax-perfil]');
     if (pvBtn) { paxCambiarPerfilVuelo(pvBtn.dataset.paxPerfil); return; }
+    if (e.target.closest && e.target.closest('[data-cab-desembarcar]')) {
+      if (typeof cabForzarDesembarque === 'function') cabForzarDesembarque();
+      return;
+    }
     const altBtn = e.target.closest && e.target.closest('[data-pax-desviar]');
     if (altBtn) {
       if (altBtn.disabled) return;
@@ -705,25 +727,42 @@ function paxDesviarAlterno(icao) {
       if (srvBtn.disabled) return;
       srvBtn.disabled = true;
       fetch('/api/cabina/servicio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-        .then(r => r.json()).then(r => {
-          if (r.pasajeros) { paxPedirAplicado = ++paxPedirSeq; paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros); paxPintar(); }
-          if (!r.ok) { if (typeof aeroAviso === 'function') aeroAviso('Servicio a bordo', r.motivo || 'No disponible'); return; }
+        .then(r => {
+          if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+            return r && typeof r.json === 'function' ? r.json().catch(() => ({ ok: false, motivo: 'No disponible' })) : { ok: false, motivo: 'No disponible' };
+          }
+          return r.json();
+        }).then(r => {
+          if (r && r.pasajeros) { paxPedirAplicado = ++paxPedirSeq; paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros); paxPintar(); }
+          if (!r || !r.ok) { if (typeof aeroAviso === 'function') aeroAviso('Servicio a bordo', (r && r.motivo) || 'No disponible'); return; }
           if (r.reacciones && r.reacciones.length && typeof cabEncolarReaccion === 'function') {
             r.reacciones.forEach(c => {
               const titulo = c.responde_a ? ((c.asiento || 'Pasajero') + ' → ' + c.responde_a) : ('Asiento ' + (c.asiento || ''));
               cabEncolarReaccion({ turno_id: c.id != null ? ('com_' + c.id) : null, titulo, texto: '«' + c.texto + '»', asiento: c.asiento, personalidad: c.perfil || null, tono: c.tono, prioridad: 1 });
             });
           }
-        }).catch(() => {}).finally(() => { srvBtn.disabled = false; });
+        }).catch(() => {
+          if (typeof aeroAviso === 'function') aeroAviso('Servicio a bordo', 'Sin conexión; no se pudo iniciar el servicio.', 3500);
+        }).finally(() => { srvBtn.disabled = false; });
       return;
     }
     const dil = e.target.closest && e.target.closest('[data-dilema]');
     if (dil) {
+      if (dil.disabled) return;
       dil.disabled = true;
       fetch('/api/cabina/dilema', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: +dil.dataset.dilema, opcion: dil.dataset.op }) })
-        .then(r => r.json()).then(r => { if (!r.ok) aeroAviso('Pasajeros', r.motivo || 'No se pudo'); paxPedir(); })
-        .catch(() => {});
+        .then(r => {
+          if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+            return r && typeof r.json === 'function' ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo enviar la decisión.' })) : { ok: false, motivo: 'No se pudo enviar la decisión.' };
+          }
+          return r.json();
+        }).then(r => {
+          if (!r || !r.ok) aeroAviso('Pasajeros', (r && r.motivo) || 'No se pudo');
+          paxPedir();
+        }).catch(() => {
+          if (typeof aeroAviso === 'function') aeroAviso('Pasajeros', 'Sin conexión; no se envió la decisión.', 3500);
+        }).finally(() => { dil.disabled = false; });
       return;
     }
     const as = e.target.closest && e.target.closest('[data-asiento]');

@@ -163,9 +163,14 @@ test('Paso 5: Bento Hub renderiza Vuelo libre, Vuelo de línea con checklist, Co
   const h = js('bentoHtmlHub(__bentoSt)');
   assert.ok(h.includes('data-bento-card="libre"') && h.includes('Vuelo libre'));
   assert.ok(h.includes('data-bento-card="linea"') && h.includes('Plan cargado en MSFS / SimBrief'));
-  assert.ok(h.includes('data-bento-card="saves"') && h.includes('Último abierto'));
-  assert.ok(h.includes('Tramo 2 de 4 · Continuar en Tramo 3') && h.includes('+650 kg'));
-  assert.ok(h.includes('Conflicto de avión') && h.includes('AT46'));
+  // Continuar guardado está como botón independiente fuera del grid de 2 paneles (NO dentro de los paneles)
+  assert.ok(h.includes('data-bento-acc="abrir-saves"') && h.includes('Continuar guardado'));
+  assert.ok(!h.includes('data-bento-card="saves"'));
+  // Modal dedicado de slots contiene las tarjetas, Último abierto, tramo pendiente, delta y conflicto de avión
+  const hSaves = js('bentoHtmlSavesModal(__bentoSt)');
+  assert.ok(hSaves.includes('data-bento-card="saves"') && hSaves.includes('Último abierto'));
+  assert.ok(hSaves.includes('Tramo 2 de 4 · Continuar en Tramo 3') && hSaves.includes('+650 kg'));
+  assert.ok(hSaves.includes('Conflicto de avión') && hSaves.includes('AT46'));
 
   // No-mutación ante fallo HTTP 500 o error de red
   js(`{ globalThis.__origFetchB5 = globalThis.fetch; bentoEstado.preparativo = null; bentoEstado.ultimoSlotAbierto = 2; }`);
@@ -211,8 +216,8 @@ test('Paso 5 Aceptación (27–29, 32–36, 40–41): sin overlay bloqueante, pi
   const h5b = js('bentoHtmlHub(__bentoSt)');
   assert.ok(h5b.includes('bento-topbar') && h5b.includes('bento-grid-2') && h5b.includes('bento-hero-libre') && h5b.includes('bento-hero-linea'));
   assert.ok(h5b.includes('Acceso directo a mapa, telemetría y cabina sin turno, sin límite de servicio ni penalizaciones.'));
-  assert.ok(h5b.includes('Preparativo en menú') && h5b.includes('Combustible (kg)') && h5b.includes('Carga de combustible (kg)'));
-  assert.ok(h5b.includes('Entrar a vuelo libre') && h5b.includes('Preparar vuelo') && h5b.includes('bento-saves-tray'));
+  assert.ok(h5b.includes('Preparativo en menú') && h5b.includes('Combustible (kg)') && h5b.includes('Carga / Payload (kg)'));
+  assert.ok(h5b.includes('Entrar a vuelo libre') && h5b.includes('Preparar vuelo') && h5b.includes('bento-saves-btn'));
 
   // 29: pill para los 4 estados reales
   js('bentoEstado.vueloLibreActivo = false;');
@@ -225,12 +230,12 @@ test('Paso 5 Aceptación (27–29, 32–36, 40–41): sin overlay bloqueante, pi
   js('bentoActualizarEstado(true, false, false);');
   assert.equal(js('bentoEstado.estadoSim'), 'Sin enlace SimConnect');
 
-  // 32: delta null -> "Sin dato"
+  // 32: delta null -> "Sin dato" en modal dedicado de slots
   app.ctx.__bentoSinDelta = {
-    visible: true, estadoSim: 'En menú / Permanencia', perfil: 'carrera', ultimoSlotAbierto: 1,
+    visible: true, savesAbierto: true, estadoSim: 'En menú / Permanencia', perfil: 'carrera', ultimoSlotAbierto: 1,
     slots: [{ slot_id: 1, etiqueta: 'S1', modo_jornada: 'dia_normal', indice_tramo_jornada: 1, total_tramos_jornada: 3, tramo_pendiente: 2, avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG', delta_combustible_kg: null }],
   };
-  const hSin = js('bentoHtmlHub(__bentoSinDelta)');
+  const hSin = js('bentoHtmlSavesModal(__bentoSinDelta)');
   assert.ok(hSin.includes('Delta comb.: Sin dato') && hSin.includes('Último abierto'));
 
   // 40: HTTP 409 / 404 no borra slots ni muta ultimoSlotAbierto
@@ -259,7 +264,7 @@ test('Paso 5C: long-press dispara confirmación sin cargar, scroll cancela y err
   assert.equal(js('bentoLp.timer'), null);
   assert.equal(js('bentoEstado.confirmarEliminarSlot'), null);
 
-  // 2. Completar long-press abre confirmación explícita y marca disparado (bloqueando click accidental)
+  // 2. Completar long-press abre menú con 2 acciones (Continuar / Borrar) + Cancelar y bloquea click fantasma
   js(`{
     const origSetTimeout = globalThis.setTimeout;
     globalThis.__lpCb = null;
@@ -269,9 +274,10 @@ test('Paso 5C: long-press dispara confirmación sin cargar, scroll cancela y err
     globalThis.setTimeout = origSetTimeout;
   }`);
   assert.equal(js('bentoLp.disparado'), true);
-  assert.equal(js('bentoEstado.confirmarEliminarSlot'), 2);
-  const hConf = js('bentoHtmlHub(bentoEstado)');
-  assert.ok(hConf.includes('data-bento-confirmar-del="2"') && hConf.includes('Eliminar slot') && hConf.includes('Cancelar'));
+  assert.equal(js('bentoEstado.menuSlotId'), 2);
+  const hConf = js('bentoHtmlSavesModal(bentoEstado)');
+  assert.ok(hConf.includes('data-bento-slot-menu="2"') && hConf.includes('data-bento-cargar="2">Continuar</button>'));
+  assert.ok(hConf.includes('data-bento-confirmar-del="2">Borrar</button>') && hConf.includes('Cancelar'));
 
   // 3. Error HTTP 500 o error de red en bentoEliminarSlot NO muta bentoEstado.slots
   js(`globalThis.__origFetch5C = globalThis.fetch;`);
@@ -294,5 +300,951 @@ test('Paso 5C: long-press dispara confirmación sin cargar, scroll cancela y err
   assert.equal(js('bentoEstado.confirmarEliminarSlot'), null);
 
   js(`globalThis.fetch = globalThis.__origFetch5C; bentoLp.disparado = false;`);
+});
+
+test('Paso 5D/5F: Ver rutas en Nuevo viaje (no en Vuelo en línea), mapa interactivo, errores diferenciados y no-mutación', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const htmlIdx = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+  assert.ok(htmlIdx.includes('id="bento-rutas-modal"'));
+  // #bento-rutas-modal y #bento-saves-modal fuera de #aero-modal (aislamiento preservado)
+  assert.ok(htmlIdx.indexOf('id="bento-rutas-modal"') < htmlIdx.indexOf('id="aero-modal"'));
+  assert.ok(htmlIdx.indexOf('id="bento-saves-modal"') < htmlIdx.indexOf('id="aero-modal"'));
+
+  // 1. El botón Ver rutas NO existe en Vuelo en línea (bentoHtmlHub) ni tiene clase CTA amarilla
+  const hHub = js('bentoHtmlHub(bentoEstado)');
+  assert.ok(!hHub.includes('Ver rutas') && !hHub.includes('data-bento-acc="ver-rutas"'));
+
+  // 2. El botón de red de rutas SÍ existe en el modal de Nuevo viaje (dspHtmlForm) junto a #dsp-aero, solo-icono y clase secundaria
+  const hForm = js(`dspHtmlForm({ estado: {}, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
+  assert.ok(hForm.includes('id="dsp-aero"') && hForm.includes('class="dsp-btn dsp-sec dsp-rutas-btn"') && hForm.includes('data-acc="ver-rutas"'));
+  assert.ok(hForm.includes('aria-label="Ver red de rutas"') && hForm.includes('title="Ver red de rutas"'));
+  assert.ok(!hForm.includes('bento-cta" type="button" data-acc="ver-rutas"'));
+  // Solo icono: sin texto visible dentro del botón
+  const btnMatch = hForm.match(/<button[^>]*data-acc="ver-rutas"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(btnMatch && btnMatch[1].includes('<svg') && btnMatch[1].replace(/<[^>]+>/g, '').trim() === '');
+  // Sin aerolínea seleccionada -> botón deshabilitado
+  const hFormVacio = js(`dspHtmlForm({ estado: {}, flota: { aerolineas: [] } })`);
+  assert.ok(hFormVacio.includes('data-acc="ver-rutas" disabled'));
+
+  js(`{
+    globalThis.__origFetch5D = globalThis.fetch;
+    dspDestino = '';
+    bentoMapaCache = {};
+    bentoEstado.preparativo = { origen_icao: 'SKMD', destino_icao: 'SKUI', checklist: [{ id: 'c1', titulo: 'Check', ok: true }] };
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'S1' }];
+    bentoMapaEstado = { abierto: false, cargando: false, error: null, desdeCache: false, aerolinea_icao: null, aerolinea_nombre: '', aeropuertos: [], rutas: [], filtroOrigen: null, zoom: 1, panX: 0, panY: 0 };
+  }`);
+
+  // 3. Errores diferenciados (404, 500, JSON inválido y red caída) NO mutan estado ni slots
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });`);
+  const r404 = await app.ctx.bentoAbrirMapaRutas('ZZZ');
+  assert.equal(r404.ok, false);
+  assert.match(js('bentoMapaUltimoError'), /no tiene red de rutas/i);
+  assert.equal(js('bentoMapaEstado.abierto'), false);
+
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });`);
+  const r500 = await app.ctx.bentoAbrirMapaRutas('AVA');
+  assert.equal(r500.ok, false);
+  assert.match(js('bentoMapaUltimoError'), /HTTP 500/i);
+
+  js(`globalThis.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('bad json')) });`);
+  const rJson = await app.ctx.bentoAbrirMapaRutas('AVA');
+  assert.equal(rJson.ok, false);
+  assert.match(js('bentoMapaUltimoError'), /Respuesta inválida/i);
+
+  js(`globalThis.fetch = () => Promise.reject(new Error('Offline'));`);
+  const rNet = await app.ctx.bentoAbrirMapaRutas('AVA');
+  assert.equal(rNet, null);
+  assert.match(js('bentoMapaUltimoError'), /Sin conexión/i);
+  assert.equal(js('bentoEstado.preparativo.origen_icao'), 'SKMD');
+  assert.equal(js('bentoEstado.slots.length'), 1);
+
+  // 4. Aerolínea válida con 0 rutas renderiza estado vacío limpio sin error fatal
+  js(`globalThis.fetch = () => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({ ok: true, sin_rutas: true, aerolinea_icao: 'DLH', aerolinea_nombre: 'Lufthansa', aeropuertos: [], rutas: [] }),
+  });`);
+  const rVacia = await app.ctx.bentoAbrirMapaRutas('lufthansa');
+  assert.equal(rVacia.ok, true);
+  assert.ok(js('bentoHtmlMapaRutas(bentoMapaEstado)').includes('No hay rutas cargadas en el catálogo'));
+
+  // 5. 200 OK abre mapa, filtra destinos, Ver todas limpia filtro y aplicar par rellena Nuevo viaje
+  js(`globalThis.fetch = () => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({
+      ok: true, aerolinea_icao: 'AVA', aerolinea_nombre: 'Avianca',
+      aeropuertos: [
+        { icao: 'SKBO', nombre: 'Bogotá', lat: 4.70, lon: -74.15 },
+        { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+        { icao: 'SKCL', nombre: 'Cali', lat: 3.54, lon: -76.38 },
+      ],
+      rutas: [
+        { origen_icao: 'SKBO', destino_icao: 'SKRG' },
+        { origen_icao: 'SKRG', destino_icao: 'SKCL' },
+      ],
+    }),
+  });`);
+  const rOk = await app.ctx.bentoAbrirMapaRutas('avianca');
+  assert.equal(rOk.ok, true);
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+
+  js('bentoFiltrarMapaOrigen("SKBO");');
+  const hFilt = js('bentoHtmlMapaRutas(bentoMapaEstado)');
+  assert.ok(hFilt.includes('class="bento-ruta-arco activa" data-ruta-orig="SKBO" data-ruta-dest="SKRG"'));
+  assert.ok(hFilt.includes('class="bento-ruta-arco atenuada" data-ruta-orig="SKRG" data-ruta-dest="SKCL"'));
+
+  // Ver todas limpia filtro
+  js('bentoFiltrarMapaOrigen(null);');
+  assert.equal(js('bentoMapaEstado.filtroOrigen'), null);
+
+  // Seleccionar par rellena campos de Nuevo viaje (#dsp-pos / #dsp-dest) y preserva checklist
+  js(`{
+    const mockPos = { value: '' };
+    const mockDest = { value: '' };
+    const origGet = document.getElementById;
+    document.getElementById = id => id === 'dsp-pos' ? mockPos : (id === 'dsp-dest' ? mockDest : origGet.call(document, id));
+    bentoAplicarParRuta('SKBO', 'SKRG');
+    document.getElementById = origGet;
+    globalThis.__posVal = mockPos.value;
+    globalThis.__destVal = mockDest.value;
+  }`);
+  assert.equal(js('__posVal'), 'SKBO');
+  assert.equal(js('__destVal'), 'SKRG');
+  assert.equal(js('dspDestino'), 'SKRG');
+  assert.equal(js('bentoEstado.preparativo.origen_icao'), 'SKBO');
+  assert.equal(js('bentoEstado.preparativo.destino_icao'), 'SKRG');
+  assert.equal(js('bentoEstado.preparativo.checklist.length'), 1);
+  assert.equal(js('bentoMapaEstado.abierto'), false);
+
+  js(`globalThis.fetch = globalThis.__origFetch5D;`);
+});
+
+test('Paso 5G/5G.1: botón solo-icono fuera de <label>, ancho select preservado, resize rAF, zoom/pan/reset y caché local', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const cssMain = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');
+  assert.ok(cssMain.includes('flex:1 1 auto; min-width:0;') && cssMain.includes('flex:0 0 40px; width:40px; height:40px;'));
+
+  // 1. El botón solo-icono NO está envuelto en <label> (evita bug táctil en Safari iPadOS)
+  const hForm = js(`dspHtmlForm({ estado: {}, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
+  assert.ok(hForm.includes('<label for="dsp-aero">') && hForm.includes('data-acc="ver-rutas"'));
+  assert.ok(!/<label\b[^>]*>(?:(?!<\/label>).)*data-acc="ver-rutas"/s.test(hForm));
+
+  // 2. Zoom (+ / - / clamps 1..6), paneo acotado y reset de vista + resize rAF
+  js(`{
+    bentoMapaEstado = {
+      abierto: true, cargando: false, error: null, desdeCache: false,
+      aerolinea_icao: 'AVA', aerolinea_nombre: 'Avianca',
+      aeropuertos: [
+        { icao: 'SKBO', nombre: 'Bogotá', lat: 4.70, lon: -74.15 },
+        { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+      ],
+      rutas: [{ origen_icao: 'SKBO', destino_icao: 'SKRG' }],
+      filtroOrigen: null, zoom: 1, panX: 0, panY: 0,
+    };
+  }`);
+  // Paso 5G.2 / 5H: asset offline desacoplado en static/data/mundo_continentes.json + contenedor Mapbox GL + escala acoplada al zoom
+  const mundoJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'data', 'mundo_continentes.json'), 'utf8'));
+  app.ctx.bentoEstablecerMundoOffline(mundoJson);
+  const hMapa = js('bentoHtmlMapaRutas(bentoMapaEstado)');
+  assert.ok(hMapa.includes('bento-rutas-visor') && hMapa.includes('data-mapa-zoom="in"') && hMapa.includes('data-mapa-zoom="out"') && hMapa.includes('data-mapa-zoom="reset"'));
+
+  assert.equal(js('bentoMapaAjustarZoom(2)'), 2);
+  assert.equal(js('bentoMapaAjustarZoom(10)'), 16);  // tope maxZoom = 16
+  js('bentoMapaPanear(50, -30, 640, 360);');
+  assert.notEqual(js('bentoMapaEstado.panX'), 0);
+  js('bentoMapaResetVista();');
+  assert.equal(js('bentoMapaEstado.zoom'), 1);
+  assert.equal(js('bentoMapaEstado.panX'), 0);
+  assert.equal(js('bentoMapaEstado.panY'), 0);
+
+  assert.ok(hMapa.includes('id="bento-rutas-mapbox"') && hMapa.includes('data-capa="mapamundi"') && hMapa.includes('class="bento-mundo-tierra"'));
+  assert.ok(hMapa.includes('data-capa="rutas"') && hMapa.includes('data-capa="aeropuertos"'));
+  const vb1 = js('bentoMapaViewBox({ zoom: 1, panX: 0, panY: 0 })');
+  const vb4 = js('bentoMapaViewBox({ zoom: 4, panX: 0, panY: 0 })');
+  assert.equal(vb4.vw, vb1.vw / 4);
+  assert.equal(vb4.vh, vb1.vh / 4);
+  const geo = js('bentoMapaGlGeoJson(bentoMapaEstado)');
+  assert.equal(geo.rutas.features.length, 1);
+  assert.equal(geo.aps.features.length, 2);
+
+  // rAF resize invocado sin errores
+  js(`{
+    globalThis.__rafCalls = 0;
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = fn => { globalThis.__rafCalls++; fn(); };
+    bentoMapaRedimensionar();
+    globalThis.requestAnimationFrame = origRaf;
+  }`);
+  assert.equal(js('__rafCalls'), 1);
+
+  // 3. Fallback de caché local válida si cae la red tras una carga previa
+  js(`{
+    globalThis.__origFetch5G = globalThis.fetch;
+    bentoMapaCache = { AVA: { ok: true, aerolinea_icao: 'AVA', aerolinea_nombre: 'Avianca', aeropuertos: [{ icao: 'SKBO', nombre: 'Bogotá', lat: 4.7, lon: -74.15 }, { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 }], rutas: [{ origen_icao: 'SKBO', destino_icao: 'SKRG' }] } };
+    globalThis.fetch = () => Promise.reject(new Error('Offline'));
+  }`);
+  const rCache = await app.ctx.bentoAbrirMapaRutas('AVA');
+  assert.equal(rCache.ok, true);
+  assert.equal(js('bentoMapaEstado.desdeCache'), true);
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+  js(`globalThis.fetch = globalThis.__origFetch5G; bentoLimpiarCacheRutas();`);
+});
+
+test('Paso 5H: caché con timestamp y fallback sin conexión, asset offline desacoplado, click fantasma, prevalidación y visibilidad hub', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+
+  // 1. Asset de continentes desacoplado en static/data/mundo_continentes.json (no embebido en despacho.js)
+  const despachoSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'despacho.js'), 'utf8');
+  assert.ok(!despachoSrc.includes('const BENTO_MUNDO_CONTINENTES ='));
+  const mundoRaw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'data', 'mundo_continentes.json'), 'utf8'));
+  assert.ok(Array.isArray(mundoRaw.continentes) && mundoRaw.continentes.length >= 10);
+
+  js(`{
+    globalThis.__origFetch5H = globalThis.fetch;
+    bentoMundoContinentes = null;
+    bentoMundoPolisHtml = null;
+    bentoMundoPromesa = null;
+    globalThis.__mundoFetchCount = 0;
+  }`);
+  app.ctx.__mundoPayload = mundoRaw;
+  js(`globalThis.fetch = url => {
+    if (String(url).includes('/static/data/mundo_continentes.json')) {
+      globalThis.__mundoFetchCount++;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(globalThis.__mundoPayload) });
+    }
+    return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+  };`);
+  const resMundo1 = await app.ctx.bentoCargarMundoOffline();
+  const resMundo2 = await app.ctx.bentoCargarMundoOffline();
+  assert.equal(resMundo1.length, mundoRaw.continentes.length);
+  assert.equal(resMundo2.length, mundoRaw.continentes.length);
+  assert.equal(js('__mundoFetchCount'), 1); // cacheado en memoria tras primera carga
+
+  // 2. Caché con timestamp en localStorage + memoria y fallback ante !r.ok y red caída sin mutar estado/slots
+  js(`{
+    bentoLimpiarCacheRutas();
+    bentoEstado.preparativo = { origen_icao: 'SKBO', destino_icao: 'SKRG', checklist: [{ id: 'c1', titulo: 'Check', ok: true }] };
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'S1' }, { slot_id: 2, etiqueta: 'S2' }];
+    globalThis.__avisos5H = [];
+    globalThis.__origAviso5H = aeroAviso;
+    aeroAviso = (tit, txt) => { globalThis.__avisos5H.push(tit + ':' + txt); };
+  }`);
+  const redAvianca = {
+    ok: true,
+    aerolinea_icao: 'AVA',
+    aerolinea_nombre: 'Avianca',
+    aeropuertos: [
+      { icao: 'SKBO', nombre: 'Bogotá', lat: 4.70, lon: -74.15 },
+      { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+    ],
+    rutas: [{ origen_icao: 'SKBO', destino_icao: 'SKRG' }],
+  };
+  app.ctx.__redAvianca = redAvianca;
+  js(`globalThis.fetch = url => {
+    if (String(url).includes('/api/despacho/rutas_aerolinea')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(globalThis.__redAvianca) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(globalThis.__mundoPayload) });
+  };`);
+  const okRed = await app.ctx.bentoAbrirMapaRutas('avianca');
+  assert.equal(okRed.ok, true);
+  const entradaCache = js('bentoLeerCacheRutas("AVA")');
+  assert.ok(entradaCache && typeof entradaCache.ts === 'number' && entradaCache.ts > 0);
+  // Persiste en localStorage incluso si limpiamos la memoria
+  js('bentoMapaCache = {};');
+  const desdeLs = js('bentoLeerCacheRutas("avianca")');
+  assert.ok(desdeLs && desdeLs.data && desdeLs.data.aerolinea_icao === 'AVA' && desdeLs.ts > 0);
+
+  // Fallo !r.ok (HTTP 500) -> muestra caché con aviso explícito "Mostrando caché (sin conexión)" y sin mutar slots/preparativo
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false }) });`);
+  const fb500 = await app.ctx.bentoAbrirMapaRutas('avianca');
+  assert.equal(fb500.ok, true);
+  assert.equal(js('bentoMapaEstado.desdeCache'), true);
+  assert.equal(js('bentoMapaEstado.avisoCache'), 'Mostrando caché (sin conexión)');
+  assert.ok(js('bentoHtmlMapaRutas(bentoMapaEstado)').includes('Mostrando caché (sin conexión)'));
+  assert.equal(js('bentoEstado.slots.length'), 2);
+  assert.equal(js('bentoEstado.preparativo.origen_icao'), 'SKBO');
+
+  // Fallo de red (reject) -> también muestra caché con aviso explícito sin mutar slots
+  js(`globalThis.fetch = () => Promise.reject(new Error('Sin red'));`);
+  const fbNet = await app.ctx.bentoAbrirMapaRutas('AVA');
+  assert.equal(fbNet.ok, true);
+  assert.equal(js('bentoMapaEstado.avisoCache'), 'Mostrando caché (sin conexión)');
+  assert.ok(js('__avisos5H').some(a => a.includes('Mostrando caché (sin conexión)')));
+  assert.equal(js('bentoEstado.slots.length'), 2);
+
+  // 3. Bloqueo de click fantasma tras long-press (soltar no dispara Continuar / cargar)
+  js(`{
+    globalThis.__cargas5H = 0;
+    globalThis.__origRest5H = bentoRestaurarSlot;
+    bentoRestaurarSlot = () => { globalThis.__cargas5H++; };
+    const origSetTimeout = globalThis.setTimeout;
+    let cb = null;
+    globalThis.setTimeout = fn => { cb = fn; return 777; };
+    bentoIniciarLongPress(2, 50, 50, null);
+    cb();
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.__prevDef = false;
+    const evFantasma = {
+      target: { closest: sel => sel === '[data-bento-cargar]' ? { dataset: { bentoCargar: '2' } } : null },
+      preventDefault: () => { globalThis.__prevDef = true; },
+      stopPropagation: () => {},
+    };
+    globalThis.__clickRes1 = bentoManejarClickSavesModal(evFantasma, {});
+    // Un segundo toque intencional sí dispara Continuar
+    globalThis.__clickRes2 = bentoManejarClickSavesModal(evFantasma, {});
+    bentoRestaurarSlot = globalThis.__origRest5H;
+  }`);
+  assert.equal(js('__clickRes1'), false);
+  assert.equal(js('__prevDef'), true);
+  assert.equal(js('__clickRes2'), true);
+  assert.equal(js('__cargas5H'), 1);
+
+  // 4. Prevalidación visual en Nuevo viaje (par válido vs fuera de red) sin bloquear botón Asignar vuelo
+  const parOk = js('dspValidarParEnRed("avianca", "SKBO", "SKRG")');
+  const parMal = js('dspValidarParEnRed("avianca", "SKBO", "KJFK")');
+  assert.equal(parOk.estado, 'valida');
+  assert.equal(parMal.estado, 'no_valida');
+  js('dspAerolinea = "avianca"; dspDestino = "SKRG";');
+  const hFormVal = js(`dspHtmlForm({ estado: { posicion: 'SKBO' }, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
+  assert.ok(hFormVal.includes('data-par-estado="valida"'));
+  js('dspDestino = "KJFK";');
+  const hFormNoVal = js(`dspHtmlForm({ estado: { posicion: 'SKBO' }, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
+  assert.ok(hFormNoVal.includes('data-par-estado="no_valida"'));
+  assert.ok(hFormNoVal.includes('data-acc="asignar"') && !hFormNoVal.includes('data-acc="asignar" disabled'));
+
+  // 5. Alternancia de visibilidad del hub sin tocar #aero-btn, #aero-modal ni #aero-aviso
+  js(`{
+    bentoEstado.vueloLibreActivo = false;
+    bentoActualizarEstado(true, true, false);
+  }`);
+  assert.equal(js('bentoEstado.visible'), true);
+  assert.equal(js('bentoEstado.estadoSim'), 'En menú / Permanencia');
+  js('bentoActualizarEstado(false, true, false);');
+  assert.equal(js('bentoEstado.visible'), false);
+  assert.equal(js('bentoEstado.estadoSim'), 'En vuelo');
+
+  // Limpieza de mocks
+  js(`{
+    globalThis.fetch = globalThis.__origFetch5H;
+    aeroAviso = globalThis.__origAviso5H;
+    dspOrigen = '';
+    dspDestino = '';
+    bentoLimpiarCacheRutas();
+  }`);
+});
+
+test('Paso 5H.2: Usar como origen actualiza Origen, limpia Destino igual, filtra, refresca #dsp-par-estado, cierra modal y no se bloquea por LP ni drag', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const htmlIdx = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+  const cssMain = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');
+
+  // 1. Aislamiento intacto de #aero-btn, #aero-modal y #aero-aviso + telemetría oculta cuando hub visible
+  assert.ok(htmlIdx.includes('id="aero-btn"') && htmlIdx.includes('id="aero-modal"') && htmlIdx.includes('id="aero-aviso"'));
+  assert.ok(htmlIdx.indexOf('id="bento-rutas-modal"') < htmlIdx.indexOf('id="aero-modal"'));
+  assert.ok(cssMain.includes('body.bento-activo #dock-pila'));
+  assert.ok(cssMain.includes('.bento-hero-libre{ background-image:url(\'/static/img/1.jpeg\')'));
+  assert.ok(cssMain.includes('.bento-hero-linea{ background-image:url(\'/static/img/2.jpeg\')'));
+
+  // 2. Preparar estado de red, caché, DOM simulado de Nuevo viaje y slots intactos
+  js(`{
+    globalThis.__origFetch5H2 = globalThis.fetch;
+    globalThis.__fetchCalls5H2 = [];
+    globalThis.fetch = (url, opts) => {
+      globalThis.__fetchCalls5H2.push({ url: String(url), method: (opts && opts.method) || 'GET' });
+      return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false }) });
+    };
+    bentoLimpiarCacheRutas();
+    const red = {
+      ok: true,
+      aerolinea_icao: 'AVA',
+      aerolinea_nombre: 'Avianca',
+      aeropuertos: [
+        { icao: 'SKBO', nombre: 'Bogotá', lat: 4.70, lon: -74.15 },
+        { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+        { icao: 'SKCL', nombre: 'Cali', lat: 3.54, lon: -76.38 },
+      ],
+      rutas: [
+        { origen_icao: 'SKBO', destino_icao: 'SKRG' },
+        { origen_icao: 'SKRG', destino_icao: 'SKCL' },
+      ],
+    };
+    bentoGuardarCacheRutas('avianca', red);
+    bentoMapaEstado = {
+      abierto: true, cargando: false, error: null, desdeCache: false, cacheTs: Date.now(), avisoCache: null,
+      mapaBase: 'offline_mundo', aerolinea_icao: 'AVA', aerolinea_nombre: 'Avianca',
+      aeropuertos: red.aeropuertos, rutas: red.rutas, filtroOrigen: 'SKBO',
+      zoom: 2, panX: 0, panY: 0, baseZoom: 2, basePanX: 0, basePanY: 0,
+    };
+    bentoEstado.preparativo = { origen_icao: 'SKMD', destino_icao: 'SKBO', checklist: [{ id: 'c1', titulo: 'Check', ok: true }] };
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'S1' }, { slot_id: 2, etiqueta: 'S2' }];
+    dspAerolinea = 'avianca';
+    dspOrigen = 'SKMD';
+    dspDestino = 'SKBO'; // igual al nuevo origen -> debe limpiarse
+  }`);
+
+  // Verificar que el botón tiene type="button" y el filtro de salidas desde SKBO atenúa otras rutas y lista SKRG
+  const hPie = js('bentoHtmlMapaRutas(bentoMapaEstado)');
+  assert.ok(hPie.includes('<button class="dsp-btn dsp-prim" type="button" data-mapa-usar-origen="SKBO">Usar como origen</button>'));
+  assert.ok(hPie.includes('class="bento-ruta-arco activa" data-ruta-orig="SKBO" data-ruta-dest="SKRG"'));
+  assert.ok(hPie.includes('class="bento-ruta-arco atenuada" data-ruta-orig="SKRG" data-ruta-dest="SKCL"'));
+  assert.ok(hPie.includes('data-mapa-dest="SKRG"'));
+
+  // 3. Activar bloqueo post-long-press de slots Y drag previo en el mapa -> "Usar como origen" NO debe quedar bloqueado
+  js(`{
+    bentoLp.disparado = true;
+    bentoLp.bloquearClickHasta = Date.now() + 5000;
+    bentoMapaDrag.movido = true;
+    bentoMapaDrag.movidoHasta = Date.now() + 5000;
+
+    globalThis.__evPos = [];
+    globalThis.__evDest = [];
+    const mockAero = { value: 'avianca' };
+    const mockPos = { value: 'SKMD', dispatchEvent: ev => globalThis.__evPos.push(ev.type) };
+    const mockDest = { value: 'SKBO', dispatchEvent: ev => globalThis.__evDest.push(ev.type) };
+    const mockPar = { dataset: {}, className: '', textContent: '' };
+    const origGet = document.getElementById;
+    document.getElementById = id => {
+      if (id === 'dsp-aero') return mockAero;
+      if (id === 'dsp-pos') return mockPos;
+      if (id === 'dsp-dest') return mockDest;
+      if (id === 'dsp-par-estado') return mockPar;
+      return origGet.call(document, id);
+    };
+    const evClickUsar = {
+      target: {
+        closest: sel => sel === '[data-mapa-usar-origen]'
+          ? { dataset: { mapaUsarOrigen: 'SKBO' } }
+          : null,
+      },
+    };
+    globalThis.__resUsarOrigen = bentoManejarClickMapa(evClickUsar, {});
+
+    // 4. Ahora elegir destino SKRG desde el chip del mapa -> rellena Destino y actualiza #dsp-par-estado a "valida"
+    bentoMapaEstado.abierto = true;
+    bentoMapaEstado.filtroOrigen = 'SKBO';
+    const evClickDest = {
+      target: {
+        closest: sel => sel === '[data-mapa-dest]'
+          ? { dataset: { mapaDest: 'SKRG' } }
+          : null,
+      },
+    };
+    globalThis.__resDestVal = bentoManejarClickMapa(evClickDest, {});
+    globalThis.__parEstadoVal = mockPar.dataset.parEstado;
+    globalThis.__posDespues = mockPos.value;
+    globalThis.__destDespues = mockDest.value;
+
+    // Destino fuera de red -> #dsp-par-estado pasa a "no_valida"
+    mockDest.value = 'KJFK';
+    dspDestino = 'KJFK';
+    dspActualizarPrevalidacion();
+    globalThis.__parEstadoNoVal = mockPar.dataset.parEstado;
+
+    document.getElementById = origGet;
+  }`);
+
+  // Validaciones estrictas
+  assert.equal(js('__resUsarOrigen'), true);
+  assert.equal(js('dspOrigen'), 'SKBO');
+  assert.equal(js('__posDespues'), 'SKBO');
+  assert.ok(js('__evPos').includes('input') && js('__evPos').includes('change'));
+  // Se limpió Destino (SKBO === SKBO) al pulsar Usar como origen y luego se aplicó SKRG
+  assert.ok(js('__evDest').includes('input') && js('__evDest').includes('change'));
+  assert.equal(js('__destDespues'), 'SKRG');
+  assert.equal(js('__parEstadoVal'), 'valida');
+  assert.equal(js('__parEstadoNoVal'), 'no_valida');
+  // Paso 6: Modal permanece abierto hasta pulsar "Aplicar y cerrar", filtro mantenido en SKBO, cero POST /api/jornada/preparativo, slots intactos
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+  assert.equal(js('bentoMapaEstado.filtroOrigen'), 'SKBO');
+  assert.equal(js('bentoAplicarYCerrarMapa()'), true);
+  assert.equal(js('bentoMapaEstado.abierto'), false);
+  assert.equal(js('bentoEstado.preparativo.origen_icao'), 'SKBO');
+  assert.equal(js('bentoEstado.slots.length'), 2);
+  assert.ok(!js('__fetchCalls5H2').some(c => c.url.includes('/api/jornada/preparativo')));
+  // El bloqueo post-long-press de slots sigue intacto para su propio modal (no fue consumido por el mapa)
+  assert.equal(js('bentoLp.disparado'), true);
+
+  // 5. Error HTTP !r.ok o de red en bentoEnviarPreparativo y bentoEliminarSlot NO muta preparativo ni slots
+  const prevOrig = js('bentoEstado.preparativo.origen_icao');
+  const prevSlots = js('bentoEstado.slots.length');
+  await app.ctx.bentoEnviarPreparativo({ origen_icao: 'KJFK', destino_icao: 'EGLL' });
+  await app.ctx.bentoEliminarSlot(1);
+  assert.equal(js('bentoEstado.preparativo.origen_icao'), prevOrig);
+  assert.equal(js('bentoEstado.slots.length'), prevSlots);
+
+  js(`globalThis.fetch = () => Promise.reject(new Error('Offline'));`);
+  await app.ctx.bentoEnviarPreparativo({ origen_icao: 'KJFK', destino_icao: 'EGLL' });
+  await app.ctx.bentoEliminarSlot(1);
+  assert.equal(js('bentoEstado.preparativo.origen_icao'), prevOrig);
+  assert.equal(js('bentoEstado.slots.length'), prevSlots);
+
+  // Limpieza
+  js(`{
+    globalThis.fetch = globalThis.__origFetch5H2;
+    bentoLp.disparado = false;
+    bentoLp.bloquearClickHasta = 0;
+    bentoMapaDrag.movido = false;
+    bentoMapaDrag.movidoHasta = 0;
+    dspOrigen = '';
+    dspDestino = '';
+    bentoLimpiarCacheRutas();
+  }`);
+});
+
+test('Auditoría completa: sincronización perfil carrera/casual_hermano, .hist-tab aislado, destino en asignar, !r.ok, borrador hub y Escape/accesibilidad', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const toolsSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'tools-ui.js'), 'utf8');
+  const geoSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'geo-utils.js'), 'utf8');
+  const fpSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'flightplan.js'), 'utf8');
+  const htmlIdx = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+
+  // 1. ALTA #2: tools-ui.js acota .hist-tab a #hist-modal (nunca toca #aero-tabs) y delega #hist-body / #st-body sin onclick inline
+  assert.ok(!toolsSrc.includes("querySelectorAll('.hist-tab')"));
+  assert.ok(toolsSrc.includes("querySelectorAll('#hist-modal .hist-tab')"));
+  assert.ok(!toolsSrc.includes('onclick="abrirVuelo(') && !toolsSrc.includes('onclick="cmd('));
+  assert.ok(toolsSrc.includes('data-hist-id') && toolsSrc.includes('data-st-cmd'));
+
+  // 2. ALTA #1: bentoSincronizarPerfil cambia perfil y recarga slots del perfil correcto sin mezclar carrera vs casual_hermano
+  js(`{
+    globalThis.__origFetchAud = globalThis.fetch;
+    globalThis.__urlsAud = [];
+    globalThis.fetch = (url, opts) => {
+      globalThis.__urlsAud.push({ url: String(url), body: opts && opts.body ? JSON.parse(opts.body) : null });
+      if (String(url).includes('/api/jornada/saves')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, perfil: 'casual_hermano', slots: [], ultimo_slot_abierto: null }) });
+      }
+      if (String(url).includes('/api/despacho/asignar')) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false, motivo: 'Fallo controlado' }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+    };
+  }`);
+  assert.equal(js('bentoSincronizarPerfil("casual_hermano")'), true);
+  assert.equal(js('bentoEstado.perfil'), 'casual_hermano');
+  assert.ok(js('__urlsAud').some(u => u.url.includes('/api/jornada/saves?perfil=casual_hermano')));
+  assert.equal(js('bentoSincronizarPerfil("invalido")'), false);
+
+  // 3. ALTA #3 + MEDIA #7: dspAccion('asignar') envía destino opcional y dspPedir no muta dspDatos ante HTTP 500
+  js(`{
+    dspDatos = { ok: true, estado: { aerolinea: 'avianca', posicion: 'SKBO' }, flota: { existe: true, aerolineas: [] } };
+    dspAerolinea = 'avianca';
+    dspOrigen = 'SKBO';
+    dspDestino = 'SKRG';
+    const mockAero = { value: 'avianca' };
+    const mockPos = { value: 'SKBO' };
+    const mockDest = { value: 'SKRG' };
+    const mockTipo = { value: 'A320' };
+    const origGet = document.getElementById;
+    document.getElementById = id => {
+      if (id === 'dsp-aero') return mockAero;
+      if (id === 'dsp-pos') return mockPos;
+      if (id === 'dsp-dest') return mockDest;
+      if (id === 'dsp-tipo') return mockTipo;
+      return origGet.call(document, id);
+    };
+    dspAccion({ dataset: { acc: 'asignar' } });
+    document.getElementById = origGet;
+  }`);
+  await new Promise(r => setTimeout(r, 15));
+  const callAsig = js('__urlsAud').find(u => u.url.includes('/api/despacho/asignar'));
+  assert.ok(callAsig && callAsig.body && callAsig.body.destino === 'SKRG' && callAsig.body.posicion === 'SKBO');
+  assert.equal(js('dspDatos.estado.posicion'), 'SKBO'); // no mutado ante 500
+
+  // 4. MEDIA #4 y #5: borrador de inputs en hub preservado y aviso inline en modal de saves
+  js(`{
+    bentoEstado.borrador = { origen_icao: 'SKMD', destino_icao: 'SKUI', aerolinea_icao: 'NSE', avion_icao: 'AT42', modo_jornada: 'vuelo_rapido', combustible_objetivo_kg: '2200', peso_carga_borrador_kg: '3500' };
+    bentoEstado.avisoSaves = 'Sin conexión; no se eliminó el slot.';
+  }`);
+  const hHubBor = js('bentoHtmlHub(bentoEstado)');
+  assert.ok(hHubBor.includes('value="SKMD"') && hHubBor.includes('value="SKUI"') && hHubBor.includes('value="AT42"'));
+  const hSavAv = js('bentoHtmlSavesModal(bentoEstado)');
+  assert.ok(hSavAv.includes('class="bento-modal-aviso"') && hSavAv.includes('Sin conexión; no se eliminó el slot.'));
+
+  // 5. MEDIA #6 + BAJA #8/#9: geo-utils incluye modales nuevos, time-modal sin alert() y con backdrop, botones y cierres accesibles
+  assert.ok(geoSrc.includes("'aero-modal','bento-hub','bento-rutas-modal','bento-saves-modal'"));
+  assert.ok(!fpSrc.includes("alert('No se pudo cambiar la hora") && fpSrc.includes("e.target.id==='time-modal'"));
+  assert.ok(htmlIdx.includes('id="aero-close" role="button" tabindex="0" aria-label="Cerrar"'));
+  assert.ok(htmlIdx.includes('<button id="aero-btn" class="glass" type="button"'));
+  assert.ok(toolsSrc.includes("if(e.key!=='Escape') return;"));
+
+  // 6. MEDIA nuevos: hidratación inicial de perfil antes del primer polling, botón saves en vivo y focus-trap Tab
+  js(`{
+    globalThis.__urlsInit = [];
+    globalThis.fetch = url => {
+      globalThis.__urlsInit.push(String(url));
+      if (String(url).includes('/api/cabina')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ pasajeros: { perfil_vuelo: 'casual_hermano' } }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, perfil: 'casual_hermano', slots: [{ slot_id: 1, etiqueta: 'CH1' }], ultimo_slot_abierto: 1 }) });
+    };
+    bentoEstado.perfil = 'carrera';
+  }`);
+  await app.ctx.bentoInicializarPerfilSaves();
+  assert.equal(js('bentoEstado.perfil'), 'casual_hermano');
+  assert.ok(js('__urlsInit').some(u => u.includes('/api/jornada/saves?perfil=casual_hermano')));
+  assert.ok(js('bentoHtmlSavesBtn(bentoEstado)').includes('Continuar guardado') && js('bentoHtmlSavesBtn(bentoEstado)').includes('1/5'));
+
+  // Focus-trap Tab en modal (vuelve al primero al llegar al último)
+  js(`{
+    let focoEn = null;
+    const b1 = { classList: { contains: () => false }, focus: () => { focoEn = 'b1'; } };
+    const b2 = { classList: { contains: () => false }, focus: () => { focoEn = 'b2'; } };
+    const mockModal = { querySelectorAll: () => [b1, b2], contains: el => el === b1 || el === b2 };
+    const origAct = Object.getOwnPropertyDescriptor(document, 'activeElement');
+    Object.defineProperty(document, 'activeElement', { configurable: true, get: () => b2 });
+    let prev = false;
+    bentoAtraparTabModal({ key: 'Tab', shiftKey: false, preventDefault: () => { prev = true; } }, mockModal);
+    if (origAct) Object.defineProperty(document, 'activeElement', origAct); else delete document.activeElement;
+    globalThis.__tabFoco = focoEn;
+    globalThis.__tabPrev = prev;
+  }`);
+  assert.equal(js('__tabFoco'), 'b1');
+  assert.equal(js('__tabPrev'), true);
+
+  // Limpieza
+  js(`{
+    globalThis.fetch = globalThis.__origFetchAud;
+    bentoEstado.perfil = 'carrera';
+    bentoEstado.slots = [];
+    bentoEstado.borrador = null;
+    bentoEstado.avisoSaves = null;
+    dspOrigen = '';
+    dspDestino = '';
+  }`);
+});
+
+test('Cierre de los 11 huecos UX: Usar como destino, pre-filtro origen, Inspeccionar, Hub completo, cambio piloto, aero-cerrar y dilema', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const cabSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'cabina.js'), 'utf8');
+  const paxSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'pasajeros.js'), 'utf8');
+  const pfSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'perfiles.js'), 'utf8');
+
+  // 1. Hueco #1: Usar como destino en mapa de rutas + pre-filtro desde #dsp-pos + bloqueo destino == origen
+  js(`{
+    globalThis.__origFetchH11 = globalThis.fetch;
+    bentoLimpiarCacheRutas();
+    const red = {
+      ok: true, aerolinea_icao: 'AVA', aerolinea_nombre: 'Avianca',
+      aeropuertos: [
+        { icao: 'SKBO', nombre: 'Bogotá', lat: 4.70, lon: -74.15 },
+        { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+        { icao: 'KJFK', nombre: 'New York', lat: 40.64, lon: -73.78 },
+      ],
+      rutas: [{ origen_icao: 'SKBO', destino_icao: 'SKRG' }],
+    };
+    bentoGuardarCacheRutas('avianca', red);
+    dspAerolinea = 'avianca';
+    dspOrigen = 'SKBO';
+    dspDestino = '';
+    bentoAplicarEstadoMapa(red, { desdeCache: false });
+  }`);
+  // Pre-filtra automáticamente SKBO al abrir
+  assert.equal(js('bentoMapaEstado.filtroOrigen'), 'SKBO');
+  const hPieD = js('bentoHtmlMapaRutasPie(bentoMapaEstado)');
+  assert.ok(hPieD.includes('data-mapa-usar-origen="SKBO"') && hPieD.includes('data-mapa-usar-destino="SKBO"'));
+
+  // Tocar "Usar como destino" en SKBO (igual al origen actual) -> rechazado sin cerrar ni mutar dspDestino
+  assert.equal(js('bentoUsarComoDestino("SKBO")'), false);
+  assert.equal(js('dspDestino'), '');
+
+  // Tocar "Usar como destino" en KJFK (fuera de red) vía delegación -> fija destino, refresca #dsp-par-estado y cierra modal
+  js(`{
+    globalThis.__evDest11 = [];
+    const mockAero = { value: 'avianca' };
+    const mockPos = { value: 'SKBO', dispatchEvent: () => {} };
+    const mockDest = { value: '', dispatchEvent: ev => globalThis.__evDest11.push(ev.type) };
+    const mockPar = { dataset: {}, className: '', textContent: '' };
+    const origGet = document.getElementById;
+    document.getElementById = id => {
+      if (id === 'dsp-aero') return mockAero;
+      if (id === 'dsp-pos') return mockPos;
+      if (id === 'dsp-dest') return mockDest;
+      if (id === 'dsp-par-estado') return mockPar;
+      return origGet.call(document, id);
+    };
+    const evD = { target: { closest: sel => sel === '[data-mapa-usar-destino]' ? { dataset: { mapaUsarDestino: 'KJFK' } } : null } };
+    globalThis.__okDest11 = bentoManejarClickMapa(evD, {});
+    globalThis.__destVal11 = mockDest.value;
+    globalThis.__par11 = mockPar.dataset.parEstado;
+    document.getElementById = origGet;
+  }`);
+  assert.equal(js('__okDest11'), true);
+  assert.equal(js('__destVal11'), 'KJFK');
+  assert.equal(js('dspDestino'), 'KJFK');
+  assert.ok(js('__evDest11').includes('input') && js('__evDest11').includes('change'));
+  assert.equal(js('__par11'), 'no_valida');
+  // Paso 6: el modal permanece abierto hasta pulsar "Aplicar y cerrar"
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+  js(`{
+    const evAp = { target: { closest: sel => sel === '[data-mapa-acc]' ? { dataset: { mapaAcc: 'aplicar' } } : null } };
+    bentoManejarClickMapa(evAp, {});
+  }`);
+  assert.equal(js('bentoMapaEstado.abierto'), false);
+
+  // 2. Huecos #3, #4, #5 y #6: Carga / Payload (kg), aerolíneas de flota en #bento-aero, botón entrar-linea, Volver al Hub e Inspeccionar
+  js(`{
+    dspDatos = { ok: true, estado: {}, flota: { existe: true, aerolineas: [{ slug: 'iberia', nombre: 'Iberia', red: true, tipos: [] }] } };
+    bentoEstado.preparativo = { origen_icao: 'SKBO', destino_icao: 'SKRG', checklist: [{ id: 'c1', titulo: 'Plan listo', ok: true }] };
+  }`);
+  const hHub11 = js('bentoHtmlHub(bentoEstado)');
+  assert.ok(hHub11.includes('Carga / Payload (kg)') && !hHub11.includes('Carga de combustible (kg)'));
+  assert.ok(hHub11.includes('Iberia') && hHub11.includes('data-bento-acc="entrar-linea"'));
+  const hDsp11 = js('dspHtml(dspDatos)');
+  assert.ok(hDsp11.includes('data-acc="guardar-jornada"') && hDsp11.includes('data-acc="abrir-hub"'));
+
+  // Inspeccionar slot muestra ficha .bento-slot-detalle sin cerrar modal ni mutar viaje
+  js(`{
+    bentoEstado.savesAbierto = true;
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'Turno 1', avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' }];
+    globalThis.fetch = () => Promise.resolve({
+      ok: true, status: 200,
+      json: () => Promise.resolve({
+        ok: true, solo_lectura: true,
+        slot: {
+          slot_id: 1, etiqueta: 'Turno 1',
+          aeronave_y_ruta: { avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' },
+          jornada: { indice_tramo_jornada: 2, total_tramos_jornada: 4 },
+          turnaround_y_pesos: { etapa_turnaround: 'embarque', combustible_objetivo_kg: 5400 },
+          cabina_y_pasajeros: { animo_promedio: 78 },
+        },
+      }),
+    });
+  }`);
+  const rInsp = await app.ctx.bentoRestaurarSlot(1, null, true);
+  assert.equal(rInsp.ok, true);
+  assert.equal(js('bentoEstado.savesAbierto'), true);
+  const hSavesDet = js('bentoHtmlSavesModal(bentoEstado)');
+  assert.ok(hSavesDet.includes('class="bento-slot-detalle"') && hSavesDet.includes('5400 kg') && hSavesDet.includes('data-bento-cerrar-detalle="1"'));
+
+  // 3. Hueco #7, #8, #9 y #11: dspAlCambiarPiloto limpia cachés, aero-cerrar en cabina.js, dilema con .finally() y perfiles.js sincronizado
+  js(`{
+    dspHoja = { totales: { vuelos: 3 } };
+    dspOrigen = 'SKBO';
+    dspDestino = 'SKRG';
+    globalThis.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] } }) });
+    dspAlCambiarPiloto();
+  }`);
+  assert.equal(js('dspHoja'), null);
+  assert.equal(js('dspOrigen'), '');
+  assert.equal(js('dspDestino'), '');
+  assert.equal(js('bentoEstado.slotInspeccionado'), null);
+  assert.ok(cabSrc.includes("document.addEventListener('aero-cerrar', limpiarAlCerrar)"));
+  assert.ok(cabSrc.includes('cabTurnaroundOcultoClave'));
+  assert.ok(paxSrc.includes('.finally(() => { dil.disabled = false; })'));
+  assert.ok(pfSrc.includes('dspAlCambiarPiloto'));
+
+  // Limpieza
+  js(`{
+    globalThis.fetch = globalThis.__origFetchH11;
+    bentoEstado.preparativo = null;
+    bentoEstado.slots = [];
+    bentoEstado.savesAbierto = false;
+    bentoEstado.slotInspeccionado = null;
+    dspOrigen = '';
+    dspDestino = '';
+    bentoLimpiarCacheRutas();
+  }`);
+});
+
+test('Paso 6: Turnaround en Viaje, Permanencia, Hub unificado, Barra Origen/Destino mapa, Pill Carrera|Casual y Guardar jornada real', async () => {
+  js(`{
+    globalThis.__origFetchP6 = globalThis.fetch;
+    globalThis.__callsP6 = [];
+    bentoEstado.perfil = 'carrera';
+    bentoEstado.visible = true;
+    bentoEstado.preparativo = {
+      aerolinea_icao: 'AVA',
+      origen_icao: 'SKBO',
+      destino_icao: 'SKRG',
+      modo_jornada: 'dia_normal',
+      checklist: [{ id: 'c1', titulo: 'Plan listo', ok: true }],
+    };
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'Carrera 1', avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' }];
+    dspDatos = { ok: true, estado: {}, flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } };
+  }`);
+
+  // 1. Hub: tarjeta renombrada "Modo Aerolínea / Carrera", pill Carrera|Casual y Guardar jornada deshabilitado sin viaje activo
+  const hHubSinViaje = js('bentoHtmlHub(bentoEstado)');
+  assert.ok(hHubSinViaje.includes('Modo Aerolínea / Carrera'));
+  assert.ok(hHubSinViaje.includes('data-bento-perfil="carrera"') && hHubSinViaje.includes('data-bento-perfil="casual_hermano"'));
+  assert.ok(hHubSinViaje.includes('data-bento-acc="guardar" disabled title="Sin viaje activo"'));
+  const hDspSinViaje = js('dspHtml(dspDatos)');
+  assert.ok(hDspSinViaje.includes('data-acc="guardar-jornada" disabled title="Sin viaje activo"'));
+
+  // 2. Con viaje activo: Guardar jornada habilitado con "Tramo 2/4" en Hub y Viaje, y Turnaround embebido en Viaje
+  js(`{
+    const mkTramo = (o, d, num) => ({
+      vuelo: num, origen: o, origen_nombre: o, destino: d, destino_nombre: d,
+      dist_nm: 116, bloque_min: 50, std: 28800, sta: 31800, estado: 'pendiente',
+    });
+    dspDatos = {
+      ok: true,
+      estado: {
+        tramo: 1,
+        viaje: {
+          aerolinea: 'avianca', aerolinea_nombre: 'Avianca',
+          tipo: 'A320', tipo_nombre: 'Airbus A320',
+          tramos: [
+            Object.assign(mkTramo('SKRG', 'SKBO', 'AV9209'), { estado: 'hecho' }),
+            mkTramo('SKBO', 'SKRG', 'AV9210'),
+            mkTramo('SKRG', 'SKCG', 'AV9211'),
+            mkTramo('SKCG', 'SKBO', 'AV9212'),
+          ],
+        },
+      },
+      flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] },
+    };
+    cabTurnaroundEstado = {
+      etapa: 'embarque',
+      etapas: ['llegada_cerrada', 'desembarque', 'carga_y_pesos', 'embarque', 'listo_despacho'],
+      pasajeros: { pasajeros_desembarcan: 80, pasajeros_conexion: 15, pasajeros_embarcan_nuevos: 90, total_manifiesto_siguiente: 105 },
+      combustible: { combustible_actual_kg: 3000, combustible_objetivo_kg: 4500, delta_combustible_kg: 1500, estimado: true },
+      listas_verificacion: { puertas_ok: true, combustible_ok: true, manifiesto_ok: true, meteorologia_ok: true },
+      fin_jornada: false,
+    };
+    cabTrError = null;
+  }`);
+  const hHubActivo = js('bentoHtmlHub(bentoEstado)');
+  assert.ok(hHubActivo.includes('Guardar jornada (Tramo 2/4)'));
+  assert.ok(!hHubActivo.includes('data-bento-acc="guardar" disabled'));
+  const hViajeActivo = js('dspHtmlViaje(dspDatos.estado)');
+  assert.ok(hViajeActivo.includes('Turnaround y despacho') && hViajeActivo.includes('data-etapa="embarque"'));
+  const hDspActivo = js('dspHtml(dspDatos)');
+  assert.ok(hDspActivo.includes('Guardar jornada (Tramo 2/4)'));
+
+  // Error de turnaround muestra botón de reintento sin borrar el viaje activo
+  js(`cabTurnaroundEstado = null; cabTrError = 'Error al cargar turnaround (HTTP 503).';`);
+  const hViajeErr = js('dspHtmlViaje(dspDatos.estado)');
+  assert.ok(hViajeErr.includes('data-cab-tr-reintentar="1"') && hViajeErr.includes('HTTP 503'));
+  assert.ok(hViajeErr.includes('AV9210'), 'El vuelo activo permanece intacto ante error de turnaround');
+
+  // Abrir pestaña Viaje con viaje activo dispara cabPedirTurnaround()
+  js(`{
+    globalThis.__origCabPedirTrP6 = cabPedirTurnaround;
+    globalThis.__trViajeCalls = 0;
+    if (typeof CustomEvent === 'undefined') {
+      globalThis.CustomEvent = function(t, o) { this.type = t; this.detail = o && o.detail; };
+    }
+    cabPedirTurnaround = () => { globalThis.__trViajeCalls += 1; return Promise.resolve(null); };
+    aeroPestana('viaje');
+  }`);
+  assert.equal(js('__trViajeCalls'), 1);
+
+  // 3. Permanencia (/api/jornada/permanencia) disparada en menu_sim / pausa_sim / editado_en_menu, sin mutar estado en !r.ok
+  js(`{
+    bentoPermUltClave = '';
+    bentoPermEstado = null;
+    globalThis.fetch = (url, opts) => {
+      globalThis.__callsP6.push({ url: String(url), opts: opts || {} });
+      if (String(url).includes('/api/jornada/permanencia')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, permanencia: { accion: 'mantener' } }) });
+      }
+      if (String(url).includes('/api/cabina/perfil_vuelo')) {
+        const body = JSON.parse((opts && opts.body) || '{}');
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, perfil_vuelo: body.perfil || body.perfil_vuelo }) });
+      }
+      if (String(url).includes('/api/jornada/saves')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, perfil: 'casual_hermano', slots: [{ slot_id: 2, etiqueta: 'Casual 1', avion_icao: 'C172', aerolinea_icao: 'SAT', origen_icao: 'SKMD', destino_icao: 'SKNQ' }] }) });
+      }
+      if (String(url).includes('/api/despacho/asignar')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, viaje: { numero: 'AV100' }, estado: dspDatos.estado }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+    };
+  }`);
+  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true } });
+  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: true, on_ground: false, in_menu: false } });
+  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true }, editado_en_menu: true });
+  const permCalls = js('__callsP6.filter(c => c.url.includes("/api/jornada/permanencia"))');
+  assert.equal(permCalls.length, 3);
+  assert.ok(permCalls[0].opts.body.includes('"in_menu":true'));
+  assert.ok(permCalls[1].opts.body.includes('"paused":true'));
+  assert.ok(permCalls[2].opts.body.includes('"editado_en_menu":true'));
+
+  // 4. Pill Carrera | Casual en Hub sincroniza /api/cabina/perfil_vuelo y recarga slots del perfil sin mezclar
+  const rPerf = await app.ctx.bentoCambiarPerfilVuelo('casual_hermano');
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(rPerf.ok, true);
+  assert.equal(js('bentoEstado.perfil'), 'casual_hermano');
+  assert.equal(js('bentoEstado.slots[0].etiqueta'), 'Casual 1');
+
+  // Error HTTP en cambio de perfil NO muta perfil ni slots
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false }) });`);
+  const rPerfFail = await app.ctx.bentoCambiarPerfilVuelo('carrera');
+  assert.equal(rPerfFail.ok, false);
+  assert.equal(js('bentoEstado.perfil'), 'casual_hermano');
+  assert.equal(js('bentoEstado.slots[0].etiqueta'), 'Casual 1');
+
+  // 5. Hub unificado -> "Entrar al mapa con este preparativo" despacha directo a /api/despacho/asignar mapeando AVA -> avianca
+  js(`{
+    globalThis.__callsP6 = [];
+    bentoEstado.visible = true;
+    globalThis.fetch = (url, opts) => {
+      globalThis.__callsP6.push({ url: String(url), opts: opts || {} });
+      if (String(url).includes('/api/despacho/asignar')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, viaje: { numero: 'AV999', aerolinea: 'avianca', origen: 'SKBO', destino: 'SKRG' }, estado: dspDatos.estado, flota: dspDatos.flota }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: dspDatos.estado, flota: dspDatos.flota }) });
+    };
+  }`);
+  const rHubEntrar = await app.ctx.bentoEntrarModoAerolineaDesdeHub();
+  assert.equal(rHubEntrar.ok, true);
+  assert.equal(js('bentoEstado.visible'), false);
+  const asigCall = js('__callsP6.find(c => c.url.includes("/api/despacho/asignar"))');
+  assert.ok(asigCall && asigCall.opts.body.includes('"aerolinea":"avianca"') && asigCall.opts.body.includes('"posicion":"SKBO"') && asigCall.opts.body.includes('"destino":"SKRG"'));
+
+  // 6. Mapa de rutas: barra fija .bento-rutas-barra con Origen · Destino · Limpiar · Aplicar y cerrar
+  js(`{
+    dspOrigen = 'SKBO';
+    dspDestino = '';
+    bentoMapaEstado.abierto = true;
+    bentoMapaEstado.aerolinea = 'avianca';
+    bentoMapaEstado.aerolineaNombre = 'Avianca';
+    bentoMapaEstado.seleccionado = 'SKBO';
+    bentoMapaEstado.filtroOrigen = 'SKBO';
+    bentoMapaEstado.nodos = [
+      { icao: 'SKBO', nombre: 'Bogotá', lat: 4.7, lon: -74.1, hub: true },
+      { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42, hub: false },
+    ];
+    bentoMapaEstado.aristas = [{ origen: 'SKBO', destino: 'SKRG', aeronaves: ['A320'] }];
+  }`);
+  const hMapaP6 = js('bentoHtmlMapaRutas(bentoMapaEstado)');
+  assert.ok(hMapaP6.includes('class="bento-rutas-barra"'));
+  assert.ok(hMapaP6.includes('data-mapa-acc="limpiar"') && hMapaP6.includes('data-mapa-acc="aplicar"'));
+  assert.ok(hMapaP6.includes('Origen:') && hMapaP6.includes('SKBO') && hMapaP6.includes('Aplicar y cerrar'));
+
+  // Usar como origen NO cierra modal; Usar como destino tampoco; Limpiar vacía ambos; Aplicar y cerrar cierra modal
+  assert.equal(js('bentoUsarComoOrigen("SKBO")'), true);
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+  assert.equal(js('bentoUsarComoDestino("SKRG")'), true);
+  assert.equal(js('dspDestino'), 'SKRG');
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+  assert.equal(js('bentoLimpiarSeleccionMapa()'), true);
+  assert.equal(js('dspOrigen'), '');
+  assert.equal(js('dspDestino'), '');
+  assert.equal(js('bentoMapaEstado.abierto'), true);
+  assert.equal(js('bentoAplicarYCerrarMapa()'), true);
+  assert.equal(js('bentoMapaEstado.abierto'), false);
+
+  // Limpieza
+  js(`{
+    globalThis.fetch = globalThis.__origFetchP6;
+    cabTurnaroundEstado = null;
+    cabTrError = null;
+    if (globalThis.__origCabPedirTrP6) cabPedirTurnaround = globalThis.__origCabPedirTrP6;
+    bentoEstado.perfil = 'carrera';
+    bentoEstado.slots = [];
+    bentoEstado.preparativo = null;
+    dspOrigen = '';
+    dspDestino = '';
+    dspDatos = null;
+  }`);
 });
 

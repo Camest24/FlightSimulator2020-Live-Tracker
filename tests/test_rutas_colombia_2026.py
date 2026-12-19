@@ -129,3 +129,27 @@ def test_contrato_despacho_hacia_cabina_y_pasajeros():
     assert snap["telemetria"]["motivo_asignacion"] == t0["motivo_asignacion"]
     assert snap["telemetria"]["tipo_ruta_catalogo"] == t0["tipo_ruta_catalogo"]
     assert snap["telemetria"]["pack_audio_aerolinea"] is None
+
+
+def test_paso5d_endpoint_rutas_aerolinea_valido_y_errores():
+    import app as app_mod
+    client = app_mod.app.test_client()
+
+    # Vacío -> 400
+    r400 = client.get("/api/despacho/rutas_aerolinea")
+    assert r400.status_code == 400 and r400.get_json()["ok"] is False
+
+    # Inexistente -> 404
+    r404 = client.get("/api/despacho/rutas_aerolinea?aerolinea=ZZZ_NO_EXISTE")
+    assert r404.status_code == 404 and r404.get_json()["ok"] is False
+
+    # AVA -> 200 con aeropuertos válidos (lat/lon) y rutas reales
+    r200 = client.get("/api/despacho/rutas_aerolinea?aerolinea=AVA")
+    assert r200.status_code == 200
+    d = r200.get_json()
+    assert d["ok"] is True and d["aerolinea_icao"] == "AVA"
+    assert len(d["aeropuertos"]) >= 5 and len(d["rutas"]) >= 10
+    aps = {a["icao"]: a for a in d["aeropuertos"]}
+    assert "SKBO" in aps and isinstance(aps["SKBO"]["lat"], float) and isinstance(aps["SKBO"]["lon"], float)
+    assert all(r["origen_icao"] in aps and r["destino_icao"] in aps for r in d["rutas"])
+

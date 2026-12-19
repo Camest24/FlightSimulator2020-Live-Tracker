@@ -507,6 +507,7 @@ function fmtHuso(seg){
     modal.classList.remove('hidden');
   };
   document.getElementById('tm-cancel').onclick=()=>modal.classList.add('hidden');
+  modal.addEventListener('click',e=>{ if(e.target.id==='time-modal') modal.classList.add('hidden'); });
   document.getElementById('tm-apply').onclick=()=>{
     let h=parseInt(document.getElementById('tm-h').value,10);
     let m=parseInt(document.getElementById('tm-m').value,10);
@@ -516,10 +517,13 @@ function fmtHuso(seg){
       const z=(((h*3600+m*60-huso)%86400)+86400)%86400;
       h=Math.floor(z/3600); m=Math.floor((z%3600)/60);
     }
-    fetch('/api/set_time?h='+h+'&m='+m,{method:'POST'}).then(r=>r.json()).then(d=>{
-      if(!d.ok) alert('No se pudo cambiar la hora (beta). ¿MSFS está conectado?');
-      modal.classList.add('hidden');
-    }).catch(()=>alert('Error al cambiar la hora.'));
+    fetch('/api/set_time?h='+h+'&m='+m,{method:'POST'}).then(r=>{
+      if(!r||(typeof r.ok==='boolean'&&!r.ok)) throw new Error('HTTP');
+      return r.json();
+    }).then(d=>{
+      if(!d||!d.ok) showToast('No se pudo cambiar la hora. ¿MSFS está conectado?');
+      else modal.classList.add('hidden');
+    }).catch(()=>showToast('Error al cambiar la hora.'));
   };
 })();
 // Busca un aeropuerto por ICAO en TODAS las listas cargadas, no solo en las de alrededor

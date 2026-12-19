@@ -739,7 +739,8 @@ test('Fase 9: cabNormalizarTts limpia puntuación/símbolos y cabEncolar evita r
 
 test('Paso 3: botón de desembarque manual, normalización TTS y no-mutación ante fallo HTTP/red', async () => {
   const html = js('cabHtmlVoz(true, false, "", "local", "es")');
-  assert.ok(html.includes('data-cab-desembarcar="1"') && html.includes('Desembarcar ahora (respaldo)'));
+  // En Paso 6, el botón de desembarque manual fue reubicado a la pestaña Pasajeros
+  assert.ok(!html.includes('data-cab-desembarcar="1"'));
 
   js(`{
     globalThis.__origFetchP3 = globalThis.fetch;
@@ -824,4 +825,69 @@ test('Paso 4: cabHtmlTurnaround renderiza etapas, contadores, combustible, fin d
   assert.equal(js('cabTurnaroundEstado.etapa'), 'carga_y_pesos');
 
   js(`globalThis.fetch = globalThis.__origFetchP4; cabTurnaroundEstado = null;`);
+});
+
+test('Paso 6: Anuncios reorganizado (<details>, sin desembarque/turnaround) y turnaround en vivo con debounce y reintento', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const htmlIdx = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+  const idxVoz = htmlIdx.indexOf('id="cab-voz"');
+  const idxDet = htmlIdx.indexOf('<details class="aero-sec cab-detalles">');
+  assert.ok(idxVoz > 0 && idxDet > idxVoz, 'Probar anuncios manuales debe ir colapsado después de #cab-voz');
+  assert.ok(htmlIdx.includes('<summary class="aero-sec-t">Probar anuncios manuales</summary>'));
+
+  // En cabHtmlVoz: Hablar + Silenciar arriba, Ajustes de voz/IA colapsado en <details>, sin desembarque ni turnaround
+  const hVoz = js('cabHtmlVoz(true, false, "", "local", "es")');
+  const iMic = hVoz.indexOf('id="cab-mic-btn"');
+  const iPanic = hVoz.indexOf('id="cab-mute-btn"');
+  const iDetVoz = hVoz.indexOf('<details class="cab-detalles-voz">');
+  assert.ok(iMic > 0 && iPanic > iMic && iDetVoz > iPanic, 'Hablar y Silenciar deben aparecer antes de Ajustes de voz/IA');
+  assert.ok(hVoz.includes('<summary>Ajustes de voz/IA</summary>'));
+  assert.ok(!hVoz.includes('data-cab-desembarcar="1"'), 'Desembarcar ahora no debe duplicarse en Anuncios');
+  assert.ok(!hVoz.includes('cab-turnaround'), 'Turnaround no debe duplicarse en Anuncios');
+
+  // Turnaround en vivo: cabCambiarFase('llegada') dispara cabPedirTurnaround() con debounce y maneja error sin borrar estado
+  js(`{
+    globalThis.__origFetchP6Cab = globalThis.fetch;
+    globalThis.__trCallsP6 = 0;
+    cabTrUltimoFetchMs = 0;
+    cabTrEnVuelo = false;
+    cabTrError = null;
+    cabTurnaroundEstado = null;
+    cabFaseActual = 'aproximacion';
+    globalThis.fetch = (url) => {
+      if (String(url).includes('/api/cabina/turnaround')) {
+        globalThis.__trCallsP6 += 1;
+        return Promise.resolve({
+          ok: true, status: 200,
+          json: () => Promise.resolve({ ok: true, turnaround: { etapa: 'desembarque', etapas: ['llegada_cerrada', 'desembarque', 'listo_despacho'], fin_jornada: false } }),
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+    };
+  }`);
+  js(`cabCambiarFase('llegada');`);
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(js('__trCallsP6'), 1);
+  assert.equal(js('cabTurnaroundEstado && cabTurnaroundEstado.etapa'), 'desembarque');
+
+  // Debounce (< 2500 ms) evita doble fetch sin forzar
+  await app.ctx.cabPedirTurnaround();
+  assert.equal(js('__trCallsP6'), 1);
+
+  // Error HTTP con forzar: true marca cabTrError pero conserva cabTurnaroundEstado previo
+  js(`globalThis.fetch = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ ok: false }) });`);
+  const rFail = await app.ctx.cabPedirTurnaround({ forzar: true });
+  assert.equal(rFail, null);
+  assert.equal(js('cabTurnaroundEstado && cabTurnaroundEstado.etapa'), 'desembarque');
+  assert.ok(js('cabTrError') && js('cabTrError').includes('No se pudo consultar'));
+
+  js(`{
+    globalThis.fetch = globalThis.__origFetchP6Cab;
+    cabTurnaroundEstado = null;
+    cabTrError = null;
+    cabTrUltimoFetchMs = 0;
+    cabTrEnVuelo = false;
+    cabFaseActual = '';
+  }`);
 });

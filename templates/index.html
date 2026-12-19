@@ -27,6 +27,8 @@
 <!-- Pill discreto no bloqueante de estado real del simulador + Bento Hub (Paso 5) -->
 <div id="sim-estado-pill" class="glass" role="status" aria-live="polite">Sin enlace SimConnect</div>
 <section id="bento-hub" class="bento-hub hidden" aria-label="Centro de vuelo"></section>
+<div id="bento-rutas-modal" class="bento-rutas-modal hidden" role="dialog" aria-label="Mapa de rutas de aerolínea"></div>
+<div id="bento-saves-modal" class="bento-rutas-modal hidden" role="dialog" aria-label="Continuar guardado"></div>
 
 <!-- Solo aparece cuando el server arrancó con --debug (avión de mentira, ver app.py). -->
 <div id="debug-badge" class="hidden">DEBUG</div>
@@ -40,14 +42,14 @@
      se abre con •••) y el gráfico de velocidad y altitud (mantener pulsada "Distancia"). -->
 <div id="dock-pila">
   <div id="graph-panel" class="glass hidden">
-  <div class="gp-head"><span>Velocidad y altitud</span><span id="gp-close">✕</span></div>
+  <div class="gp-head"><span>Velocidad y altitud</span><span id="gp-close" role="button" tabindex="0" aria-label="Cerrar">✕</span></div>
   <div class="gp-body"><canvas id="graph-canvas"></canvas></div>
   <div class="gp-nav">
     <div class="gp-spans">
-      <button class="gp-span" data-min="15">15m</button>
-      <button class="gp-span" data-min="30">30m</button>
-      <button class="gp-span" data-min="60">1h</button>
-      <button class="gp-span on" data-min="0">Todo</button>
+      <button type="button" class="gp-span" data-min="15">15m</button>
+      <button type="button" class="gp-span" data-min="30">30m</button>
+      <button type="button" class="gp-span" data-min="60">1h</button>
+      <button type="button" class="gp-span on" data-min="0">Todo</button>
     </div>
     <input id="gp-scroll" type="range" min="0" max="100" value="100" step="0.1" disabled>
     <span id="gp-rango">—</span>
@@ -141,44 +143,44 @@
   <div class="tool-row glass bar">
     <!-- Tirador: arrastrar mueve la barra, tocar la gira (horizontal/vertical), mantener
          pulsado la devuelve arriba al centro. -->
-    <button class="tool-btn asa-barra" id="btn-asa-barra" title="Arrastrá para mover · tocá para girar · mantené pulsado para volver al centro"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.7"/><circle cx="10" cy="4" r="1.7"/><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="4" cy="16" r="1.7"/><circle cx="10" cy="16" r="1.7"/></svg></button>
-    <button class="tool-btn" id="btn-layers" title="Capas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
-    <button class="tool-btn active" id="btn-center" title="Seguir al avión"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg></button>
-    <button class="tool-btn active" id="btn-3d" title="Vista 2D / 3D" style="font-weight:700;font-size:12.5px;">3D</button>
-    <button class="tool-btn disabled" id="btn-progress" title="Progreso del vuelo (necesita una ruta)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-6 3 12 3-6h5"/></svg></button>
-    <button class="tool-btn" id="btn-hist" title="Historial de vuelos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></svg></button>
+    <button type="button" class="tool-btn asa-barra" id="btn-asa-barra" title="Arrastrá para mover · tocá para girar · mantené pulsado para volver al centro"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.7"/><circle cx="10" cy="4" r="1.7"/><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="4" cy="16" r="1.7"/><circle cx="10" cy="16" r="1.7"/></svg></button>
+    <button type="button" class="tool-btn" id="btn-layers" title="Capas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
+    <button type="button" class="tool-btn active" id="btn-center" title="Seguir al avión"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg></button>
+    <button type="button" class="tool-btn active" id="btn-3d" title="Vista 2D / 3D" style="font-weight:700;font-size:12.5px;">3D</button>
+    <button type="button" class="tool-btn disabled" id="btn-progress" title="Progreso del vuelo (necesita una ruta)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-6 3 12 3-6h5"/></svg></button>
+    <button type="button" class="tool-btn" id="btn-hist" title="Historial de vuelos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></svg></button>
     <!-- El gráfico de velocidad y altitud ya no tiene botón: se abre manteniendo pulsada la
          ficha "Distancia" del estante del dock (graph-panel.js). -->
-    <button class="tool-btn" id="btn-search" title="Buscar aeropuerto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
+    <button type="button" class="tool-btn" id="btn-search" title="Buscar aeropuerto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
     <!-- Engranaje: luces y hora del simulador (antes eran botones del panel de datos y
          después del estante del dock; se pasaron acá el 2026-11-21 para dejar el dock limpio),
          sim rate, centrado y zoom automáticos, noche real, y
          añadir puntos / eliminar la ruta (antes un ícono de punto en el dock). -->
-    <button class="tool-btn" id="btn-ajustes" title="Sim rate, luces, hora, mapa y la ruta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-    <button class="tool-btn" id="btn-msfsplan" title="Traer el plan de vuelo del mapa de MSFS"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></button>
+    <button type="button" class="tool-btn" id="btn-ajustes" title="Sim rate, luces, hora, mapa y la ruta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button type="button" class="tool-btn" id="btn-msfsplan" title="Traer el plan de vuelo del mapa de MSFS"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></button>
   </div>
   <div id="ajustes" class="glass hidden">
     <!-- Sim rate (antes en el estante del dock): el botón muestra el valor y al tocarlo
          despliega abajo la fila − / + (aj-sr). -->
-    <button id="btn-simrate" class="btn-sq aj-btn" title="Velocidad de simulación"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 19a10 10 0 1 1 17.4 0"/><path d="M12 14l4-5"/></svg><span>Sim rate <b id="aj-sr-val">1×</b></span></button>
-    <button id="btn-status" class="btn-sq aj-btn" title="Luces del avión"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.6h5.2l.1-.6c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/></svg><span>Luces</span></button>
-    <button id="btn-time" class="btn-sq aj-btn" title="Hora del simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Hora</span></button>
+    <button type="button" id="btn-simrate" class="btn-sq aj-btn" title="Velocidad de simulación"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 19a10 10 0 1 1 17.4 0"/><path d="M12 14l4-5"/></svg><span>Sim rate <b id="aj-sr-val">1×</b></span></button>
+    <button type="button" id="btn-status" class="btn-sq aj-btn" title="Luces del avión"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.6h5.2l.1-.6c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/></svg><span>Luces</span></button>
+    <button type="button" id="btn-time" class="btn-sq aj-btn" title="Hora del simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Hora</span></button>
     <!-- Centrado automático: volver solo al avión a los 5 s de soltarlo con el dedo
          (ver geo-utils.js). A veces molesta y se quiere mirar el mapa tranquilo. -->
-    <button id="btn-autocentro" class="btn-sq aj-btn" title="Volver solo al avión a los 5 s de mover el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Centrado automático</span></button>
+    <button type="button" id="btn-autocentro" class="btn-sq aj-btn" title="Volver solo al avión a los 5 s de mover el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Centrado automático</span></button>
     <!-- Zoom automático según la fase del vuelo (ver telemetry.js) -->
-    <button id="btn-zoomauto" class="btn-sq aj-btn" title="Acercar en tierra y alejar en crucero, solo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg><span>Zoom automático</span></button>
+    <button type="button" id="btn-zoomauto" class="btn-sq aj-btn" title="Acercar en tierra y alejar en crucero, solo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg><span>Zoom automático</span></button>
     <!-- Noche real: donde es de noche en el sim, el mapa se oscurece y se prenden las luces
          de las ciudades, como el globo de MSFS (ver map-setup.js y server/noche.py) -->
-    <button id="btn-noche" class="btn-sq aj-btn" title="Oscurecer el mapa y prender las luces de las ciudades donde es de noche en el simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span>Noche real</span></button>
+    <button type="button" id="btn-noche" class="btn-sq aj-btn" title="Oscurecer el mapa y prender las luces de las ciudades donde es de noche en el simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span>Noche real</span></button>
     <!-- Con ruta: agregar puntos tocando el mapa, y borrar la ruta (dos toques: el primero
          pide confirmar). Sin ruta quedan apagados. -->
-    <button id="btn-agregar-puntos" class="btn-sq aj-btn aj-ruta" title="Agregar puntos a la ruta tocando el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg><span>Añadir puntos</span></button>
-    <button id="btn-borrar-ruta" class="btn-sq aj-btn aj-ruta" title="Eliminar la ruta (pide confirmar)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Eliminar ruta</span></button>
+    <button type="button" id="btn-agregar-puntos" class="btn-sq aj-btn aj-ruta" title="Agregar puntos a la ruta tocando el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg><span>Añadir puntos</span></button>
+    <button type="button" id="btn-borrar-ruta" class="btn-sq aj-btn aj-ruta" title="Eliminar la ruta (pide confirmar)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Eliminar ruta</span></button>
     <div class="aj-sr hidden" id="aj-sr">
-      <button id="sr-minus" title="Bajar velocidad de simulación">−</button>
+      <button type="button" id="sr-minus" title="Bajar velocidad de simulación">−</button>
       <span class="aj-sr-v"><span>Sim rate</span><b id="v-simrate">1×</b></span>
-      <button id="sr-plus" title="Subir velocidad de simulación">+</button>
+      <button type="button" id="sr-plus" title="Subir velocidad de simulación">+</button>
     </div>
   </div>
   <div id="layers" class="glass hidden">
@@ -187,7 +189,7 @@
          Este slot ahora es "Grids": retícula de coordenadas + eje de pista extendido para
          el destino elegido, pensado para planear rutas a mano sin perder la referencia. -->
     <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><span class="name">Grids</span><span class="sw-toggle" id="tg-grids"></span></div>
-    <div class="radius-row"><span class="rr-label">Radio</span><button class="rr-btn" id="rad-minus">−</button><span id="rad-val">60 NM</span><button class="rr-btn" id="rad-plus">+</button></div>
+    <div class="radius-row"><span class="rr-label">Radio</span><button type="button" class="rr-btn" id="rad-minus">−</button><span id="rad-val">60 NM</span><button type="button" class="rr-btn" id="rad-plus">+</button></div>
   </div>
 </div>
 
@@ -202,7 +204,7 @@
     <div class="sp-top">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
       <input id="sp-input" type="text" placeholder="Buscar aeropuerto (ICAO o nombre)…" autocomplete="off">
-      <span id="sp-close">✕</span>
+      <span id="sp-close" role="button" tabindex="0" aria-label="Cerrar">✕</span>
     </div>
     <div id="sp-results"></div>
   </div>
@@ -214,7 +216,7 @@
 
 <div id="opts-modal" class="hidden">
   <div class="rt-card glass">
-    <div class="ed-head"><span id="opts-title">Elegí una ruta</span><span id="opts-close">✕</span></div>
+    <div class="ed-head"><span id="opts-title">Elegí una ruta</span><span id="opts-close" role="button" tabindex="0" aria-label="Cerrar">✕</span></div>
     <div id="opts-body"></div>
   </div>
 </div>
@@ -222,17 +224,17 @@
 
 <div id="hist-modal" class="hidden">
   <div class="hist-card glass">
-    <div class="ed-head"><span>Historial de vuelos</span><span id="hist-close">✕</span></div>
+    <div class="ed-head"><span>Historial de vuelos</span><span id="hist-close" role="button" tabindex="0" aria-label="Cerrar">✕</span></div>
     <!-- Lista y estadísticas en pestañas; "Todos en el mapa" cierra esto y los dibuja -->
     <div class="hist-tabs">
-      <button class="hist-tab on" data-tab="vuelos">Vuelos</button>
-      <button class="hist-tab" data-tab="numeros">Números</button>
-      <button id="hist-todos" class="hist-todos" title="Ver todos los vuelos en el mapa"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Todos en el mapa</button>
+      <button type="button" class="hist-tab on" data-tab="vuelos">Vuelos</button>
+      <button type="button" class="hist-tab" data-tab="numeros">Números</button>
+      <button type="button" id="hist-todos" class="hist-todos" title="Ver todos los vuelos en el mapa"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Todos en el mapa</button>
     </div>
     <div id="hist-body"></div>
     <div id="hist-numeros" class="hidden"></div>
     <!-- Borrar no es inmediato: queda unos segundos para deshacerlo (ver delHist) -->
-    <div id="hist-deshacer" class="hidden"><span id="hist-deshacer-txt"></span><button id="hist-deshacer-btn">Deshacer</button></div>
+    <div id="hist-deshacer" class="hidden"><span id="hist-deshacer-txt"></span><button type="button" id="hist-deshacer-btn">Deshacer</button></div>
   </div>
 </div>
 <!-- MODO AEROLÍNEA: todo junto en un solo botón en la esquina de arriba a la derecha, a
@@ -240,7 +242,7 @@
      ni con el engranaje). Pestañas: Viaje y Hoja de servicio (despacho.js), Pasajeros
      (pasajeros.js), Anuncios (cabina.js); con tools/prueba_cabina.py, también "Prueba". -->
 <button id="aero-mic-btn" class="glass" type="button" aria-pressed="false" aria-label="Micrófono PA a pasajeros" title="Hablar a pasajeros (PA)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8.5 21h7"/></svg></button>
-<button id="aero-btn" class="glass" title="Modo aerolínea: viaje, pasajeros, anuncios y hoja de servicio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 21l1.5-1.2 1.5 1.2v-1.8l-1-1V13l7 2.5v-1.8L12.5 9.6V4.5a.5.5 0 0 0-1 0v5.1L4.5 13.7v1.8l7-2.5v5.2l-1 1z"/></svg><i id="pax-punto"></i></button>
+<button id="aero-btn" class="glass" type="button" title="Modo aerolínea: viaje, pasajeros, anuncios y hoja de servicio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 21l1.5-1.2 1.5 1.2v-1.8l-1-1V13l7 2.5v-1.8L12.5 9.6V4.5a.5.5 0 0 0-1 0v5.1L4.5 13.7v1.8l7-2.5v5.2l-1 1z"/></svg><i id="pax-punto"></i></button>
 <div id="aero-modal" class="hidden">
   <!-- Ventana grande al centro, de tamaño fijo (no salta al cambiar de sección): cabecera
        con el piloto, secciones en una columna a la izquierda y el contenido a la derecha.
@@ -250,15 +252,15 @@
     <div class="aero-head">
       <div class="aero-titulo">Modo aerolínea</div>
       <div id="aero-piloto"></div>
-      <span id="aero-close" title="Cerrar">✕</span>
+      <span id="aero-close" role="button" tabindex="0" aria-label="Cerrar" title="Cerrar">✕</span>
     </div>
     <div class="aero-cuerpo">
       <nav class="hist-tabs" id="aero-tabs">
-        <button class="hist-tab on" data-acc="pestana" data-p="viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z"/><path d="m10.3 13.7 4-4"/></svg><span>Viaje</span></button>
-        <button class="hist-tab" data-acc="pestana" data-p="pasajeros"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-5.8 6.2-5.8s6.2 2.3 6.2 5.8"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4M17.8 14.6c2 .7 3.4 2.6 3.4 5.4"/></svg><span>Pasajeros</span></button>
-        <button class="hist-tab" data-acc="pestana" data-p="anuncios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10v4h3l7 5V5l-7 5z"/><path d="M17 8.6a5 5 0 0 1 0 6.8M19.6 6.2a8.5 8.5 0 0 1 0 11.6"/></svg><span>Anuncios</span></button>
-        <button class="hist-tab" data-acc="pestana" data-p="hoja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></svg><span>Hoja de servicio</span></button>
-        <button class="hist-tab" data-acc="pestana" data-p="carrera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8l-5.3 2.8 1-6-4.4-4.2 6-.9z"/></svg><span>Carrera</span></button>
+        <button type="button" class="hist-tab on" data-acc="pestana" data-p="viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z"/><path d="m10.3 13.7 4-4"/></svg><span>Viaje</span></button>
+        <button type="button" class="hist-tab" data-acc="pestana" data-p="pasajeros"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-5.8 6.2-5.8s6.2 2.3 6.2 5.8"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4M17.8 14.6c2 .7 3.4 2.6 3.4 5.4"/></svg><span>Pasajeros</span></button>
+        <button type="button" class="hist-tab" data-acc="pestana" data-p="anuncios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10v4h3l7 5V5l-7 5z"/><path d="M17 8.6a5 5 0 0 1 0 6.8M19.6 6.2a8.5 8.5 0 0 1 0 11.6"/></svg><span>Anuncios</span></button>
+        <button type="button" class="hist-tab" data-acc="pestana" data-p="hoja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></svg><span>Hoja de servicio</span></button>
+        <button type="button" class="hist-tab" data-acc="pestana" data-p="carrera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8l-5.3 2.8 1-6-4.4-4.2 6-.9z"/></svg><span>Carrera</span></button>
       </nav>
       <div class="aero-contenido">
         <div id="desp-body" class="aero-panel"></div>
@@ -268,27 +270,27 @@
         <div id="cab-body" class="aero-panel hidden">
           <div class="aero-sec cab-sw cab-principal">
             <div><b>Anuncios de cabina</b><span>Campanita y voz de la tripulación y del capitán en cada fase del vuelo. Prenderlo también activa el sonido del iPad.</span></div>
-            <button id="btn-anuncios" class="cab-toggle" title="Prender o apagar los anuncios"><i></i></button>
+            <button type="button" id="btn-anuncios" class="cab-toggle" title="Prender o apagar los anuncios"><i></i></button>
           </div>
-          <div class="aero-sec">
-            <div class="aero-sec-t">Escuchar uno ahora</div>
+          <!-- Micrófono del capitán arriba para acceso inmediato en iPad (cabHtmlVoz en cabina.js) -->
+          <div id="cab-voz" class="aero-sec"></div>
+          <details class="aero-sec cab-detalles">
+            <summary class="aero-sec-t">Probar anuncios manuales</summary>
             <div class="cab-oir">
               <div class="cab-grupo"><small>En tierra</small>
-                <button data-oir="embarque">Bienvenida</button><button data-oir="seguridad">Seguridad</button>
-                <button data-oir="rodaje_llegada">Bienvenida destino</button><button data-oir="llegada">Despedida</button></div>
+                <button type="button" data-oir="embarque">Bienvenida</button><button type="button" data-oir="seguridad">Seguridad</button>
+                <button type="button" data-oir="rodaje_llegada">Bienvenida destino</button><button type="button" data-oir="llegada">Despedida</button></div>
               <div class="cab-grupo"><small>Despegue y crucero</small>
-                <button data-oir="despegue">Despegue</button><button data-oir="cinturones">Cinturones</button>
-                <button data-oir="crucero">Crucero</button><button data-oir="servicio">Servicio a bordo</button>
-                <button data-oir="capitan_vuelo">Capitán en ruta</button><button data-oir="frontera">Frontera</button></div>
+                <button type="button" data-oir="despegue">Despegue</button><button type="button" data-oir="cinturones">Cinturones</button>
+                <button type="button" data-oir="crucero">Crucero</button><button type="button" data-oir="servicio">Servicio a bordo</button>
+                <button type="button" data-oir="capitan_vuelo">Capitán en ruta</button><button type="button" data-oir="frontera">Frontera</button></div>
               <div class="cab-grupo"><small>Imprevistos</small>
-                <button data-oir="turbulencia">Turbulencia</button><button data-oir="turbulencia_fin">Fin turbulencia</button>
-                <button data-oir="motor_y_al_aire">Motor y al aire</button></div>
+                <button type="button" data-oir="turbulencia">Turbulencia</button><button type="button" data-oir="turbulencia_fin">Fin turbulencia</button>
+                <button type="button" data-oir="motor_y_al_aire">Motor y al aire</button></div>
               <div class="cab-grupo"><small>Llegada</small>
-                <button data-oir="descenso">Descenso</button><button data-oir="aproximacion">Aproximación</button></div>
+                <button type="button" data-oir="descenso">Descenso</button><button type="button" data-oir="aproximacion">Aproximación</button></div>
             </div>
-          </div>
-          <!-- Micrófono del capitán (cabHtmlVoz en cabina.js) -->
-          <div id="cab-voz" class="aero-sec"></div>
+          </details>
           <!-- Aerolínea e idioma a mano, por si la detección falla (cabHtmlManual en cabina.js) -->
           <div id="cab-manual" class="aero-sec"></div>
         </div>
@@ -302,20 +304,20 @@
 <div id="aero-reacciones" class="aero-reac-pila hidden" aria-live="polite"></div>
 <!-- Vuelo del historial (o todos) a la vista en el mapa (ver verTraza y verTodos en
      tools-ui.js): tocarlo abre los datos del vuelo, la ✕ lo saca y vuelve a seguir al avión. -->
-<div id="traza-chip" class="glass hidden"><span id="traza-txt"></span><button id="traza-cerrar" title="Quitar del mapa">✕</button></div>
+<div id="traza-chip" class="glass hidden"><span id="traza-txt"></span><button type="button" id="traza-cerrar" title="Quitar del mapa">✕</button></div>
 
 <!-- Resumen al terminar el vuelo: se abre solo cuando el backend lo archiva (ver
      avisarGuardado en tools-ui.js). -->
 <div id="resumen-modal" class="hidden">
   <div class="st-card glass">
-    <div class="ed-head"><span id="rs-titulo">Vuelo terminado</span><span id="rs-close">✕</span></div>
+    <div class="ed-head"><span id="rs-titulo">Vuelo terminado</span><span id="rs-close" role="button" tabindex="0" aria-label="Cerrar">✕</span></div>
     <div id="rs-body"></div>
   </div>
 </div>
 
 <div id="status-modal" class="hidden">
   <div class="st-card glass">
-    <div class="ed-head"><span>Luces</span><span id="st-close">✕</span></div>
+    <div class="ed-head"><span>Luces</span><span id="st-close" role="button" tabindex="0" aria-label="Cerrar">✕</span></div>
     <!-- "Centrado del avión" y "Tamaño de los paneles" se sacaron (2026-11-21): nunca se
          usaron. El centrado es siempre el automático (offsetActual en telemetry.js). -->
     <div id="st-body"></div>
@@ -367,16 +369,16 @@
   <div class="gw-card glass">
     <div class="gw-title">Altura de crucero</div>
     <div class="cr-fila">
-      <button class="lp-btn cr-paso" id="cr-menos5">−5000</button>
-      <button class="lp-btn cr-paso" id="cr-menos">−1000</button>
+      <button type="button" class="lp-btn cr-paso" id="cr-menos5">−5000</button>
+      <button type="button" class="lp-btn cr-paso" id="cr-menos">−1000</button>
       <div class="cr-valor" id="cr-valor">FL350</div>
-      <button class="lp-btn cr-paso" id="cr-mas">+1000</button>
-      <button class="lp-btn cr-paso" id="cr-mas5">+5000</button>
+      <button type="button" class="lp-btn cr-paso" id="cr-mas">+1000</button>
+      <button type="button" class="lp-btn cr-paso" id="cr-mas5">+5000</button>
     </div>
     <div class="tm-actions">
-      <button class="lp-btn lp-tp-go" id="cr-ok">Usar esta</button>
-      <button class="lp-btn" id="cr-auto">Automático</button>
-      <button class="lp-btn lp-x" id="cr-cancel">Cancelar</button>
+      <button type="button" class="lp-btn lp-tp-go" id="cr-ok">Usar esta</button>
+      <button type="button" class="lp-btn" id="cr-auto">Automático</button>
+      <button type="button" class="lp-btn lp-x" id="cr-cancel">Cancelar</button>
     </div>
     <div class="gw-sub">Manda sobre el plan de MSFS y el piloto automático para la subida y el punto de bajada.</div>
   </div>
@@ -390,8 +392,8 @@
       <label class="lp-lbl">Min<input type="number" class="lp-input" id="tm-m" min="0" max="59" value="0"></label>
     </div>
     <div class="tm-actions">
-      <button class="lp-btn lp-tp-go" id="tm-apply">Aplicar</button>
-      <button class="lp-btn lp-x" id="tm-cancel">Cancelar</button>
+      <button type="button" class="lp-btn lp-tp-go" id="tm-apply">Aplicar</button>
+      <button type="button" class="lp-btn lp-x" id="tm-cancel">Cancelar</button>
     </div>
     <div class="gw-sub">El clima real (por ahora) se sigue ajustando desde el propio menú de MSFS.</div>
   </div>

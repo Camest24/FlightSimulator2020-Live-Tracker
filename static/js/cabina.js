@@ -293,6 +293,7 @@ function cabCallar() {
 let cabFaseActual = null;
 function cabCambiarFase(nuevaFase) {
   if (!nuevaFase || nuevaFase === cabFaseActual) return;
+  const previa = cabFaseActual;
   cabFaseActual = nuevaFase;
   // Invalida anuncios de cabCola marcados como dependientes de fase previa
   cabCola = cabCola.filter(a => !a.invalidar_en_cambio_fase || !a.fase || a.fase === nuevaFase);
@@ -300,6 +301,10 @@ function cabCambiarFase(nuevaFase) {
   cabReacGen += 1;
   cabCancelarReaccionPendiente();
   colaReacciones = colaReacciones.filter(r => (r.prioridad || 0) >= 2);
+  // Paso 6: al detectar aterrizaje o entrada a escala/tierra tras vuelo, hidrata Turnaround en vivo
+  if (previa && /^(llegada|rodaje_llegada|tierra|en_tierra|escala|aterrizaje)$/.test(String(nuevaFase).toLowerCase())) {
+    if (typeof cabPedirTurnaround === 'function') cabPedirTurnaround();
+  }
 }
 
 let cabPedirSeq = 0;
@@ -321,6 +326,9 @@ function cabPedir() {
     if (d.pasajeros) {
       cabModoNocturno = !!d.pasajeros.modo_nocturno_silencio;
       cabModoRelax = !!d.pasajeros.modo_relax_crucero;
+      if (d.pasajeros.desembarque && d.pasajeros.desembarque.completado && !cabTurnaroundEstado && typeof cabPedirTurnaround === 'function') {
+        cabPedirTurnaround();
+      }
       if (typeof paxProcesarDatos === 'function') paxProcesarDatos(d.pasajeros);
     }
     if (cabUltimoId == null) { cabUltimoId = d.ultimo_id; return; }   // los viejos no
@@ -920,52 +928,64 @@ function cabHtmlVoz(soporta, escuchando, estado, modo, lang) {
   const m = modo === 'ia' ? 'ia' : 'local';
   const l = lang === 'en' ? 'en' : 'es';
   let h = '<div class="aero-sec-t">Micrófono del capitán</div>';
-  h += '<div class="dsp-tiempo cab-voz-modo"><span>Idioma voz</span><div class="seg">'
-    + '<button class="dsp-chip' + (l === 'es' ? ' on' : '') + '" data-cab-voz-lang="es">ES</button>'
-    + '<button class="dsp-chip' + (l === 'en' ? ' on' : '') + '" data-cab-voz-lang="en">EN</button>'
-    + '</div></div>';
-  h += '<div class="dsp-tiempo cab-voz-modo"><span>Reacción</span><div class="seg">'
-    + '<button class="dsp-chip' + (m === 'local' ? ' on' : '') + '" data-cab-voz-modo="local">Local</button>'
-    + '<button class="dsp-chip' + (m === 'ia' ? ' on' : '') + '" data-cab-voz-modo="ia">IA (fallback local)</button>'
-    + '</div></div>';
-  h += '<div class="dsp-tiempo cab-voz-modo"><span>Intensidad</span><div class="seg">'
-    + '<button class="dsp-chip' + (cabIntensidad === 'suave' ? ' on' : '') + '" data-cab-int="suave">Suave</button>'
-    + '<button class="dsp-chip' + (cabIntensidad === 'realista' ? ' on' : '') + '" data-cab-int="realista">Realista</button>'
-    + '<button class="dsp-chip' + (cabIntensidad === 'dramatico' ? ' on' : '') + '" data-cab-int="dramatico">Dramático</button>'
-    + '</div></div>';
-  h += '<div class="dsp-tiempo cab-voz-modo"><span>Tono</span><div class="seg">'
-    + '<button class="dsp-chip' + (cabTonoHumor === 'familiar' ? ' on' : '') + '" data-cab-tono="familiar">Familiar</button>'
-    + '<button class="dsp-chip' + (cabTonoHumor === 'broma_cabina' ? ' on' : '') + '" data-cab-tono="broma_cabina">Broma</button>'
-    + '<button class="dsp-chip' + (cabTonoHumor === 'crudo_controlado' ? ' on' : '') + '" data-cab-tono="crudo_controlado">Crudo</button>'
-    + '</div></div>';
-  h += '<div class="dsp-tiempo cab-voz-modo"><span>Tipo PA</span><div class="seg">'
-    + '<button class="dsp-chip' + (!cabBriefTipo ? ' on' : '') + '" data-cab-brief="">Normal</button>'
-    + '<button class="dsp-chip' + (cabBriefTipo === 'salida' ? ' on' : '') + '" data-cab-brief="salida">Brief salida</button>'
-    + '<button class="dsp-chip' + (cabBriefTipo === 'aproximacion' ? ' on' : '') + '" data-cab-brief="aproximacion">Brief aprox</button>'
-    + '</div></div>';
-  h += '<div class="cab-voz-ctrl"><button id="cab-mute-btn" class="dsp-btn' + (cabMute ? ' on' : '')
-    + '" aria-pressed="' + (cabMute ? 'true' : 'false') + '" data-cab-mute="1">'
-    + (cabMute ? '🔇 Silenciado' : '🔊 Silenciar todo') + '</button></div>';
+  // Paso 6: acciones principales arriba (Hablar a cabina + Silenciar) para alcance inmediato en iPad
+  h += '<div class="cab-voz-ctrl cab-voz-primarios">';
   if (soporta) {
-    h += '<div class="cab-voz-ctrl"><button id="cab-mic-btn" class="dsp-btn' + (escuchando ? ' on' : '')
+    h += '<button type="button" id="cab-mic-btn" class="dsp-btn dsp-prim' + (escuchando ? ' on' : '')
       + '" aria-pressed="' + (escuchando ? 'true' : 'false') + '" data-cab-mic="1">'
-      + (escuchando ? '⏹️ Detener micrófono' : '🎙️ Hablar a cabina (' + l.toUpperCase() + ')') + '</button>'
-      + (estado ? '<span class="cab-voz-estado">' + dspEsc(estado) + '</span>' : '') + '</div>';
-  } else {
+      + (escuchando ? '⏹️ Detener micrófono' : '🎙️ Hablar a cabina (' + l.toUpperCase() + ')') + '</button>';
+  }
+  h += '<button type="button" id="cab-mute-btn" class="dsp-btn dsp-sec' + (cabMute ? ' on' : '')
+    + '" aria-pressed="' + (cabMute ? 'true' : 'false') + '" data-cab-mute="1">'
+    + (cabMute ? '🔇 Silenciado' : '🔊 Silenciar todo') + '</button>';
+  if (soporta && estado) h += '<span class="cab-voz-estado">' + dspEsc(estado) + '</span>';
+  h += '</div>';
+  if (!soporta) {
     h += '<div class="dsp-nota">Este navegador no soporta voz; escribe tu anuncio manualmente:</div>';
   }
   h += '<div class="cab-voz-manual"><input id="cab-voz-txt" type="text" maxlength="240" '
     + 'placeholder="Ej: Señores pasajeros, ligera turbulencia, abrochen cinturones…">'
-    + '<button class="dsp-btn" data-cab-enviar="1">Anunciar</button></div>';
+    + '<button type="button" class="dsp-btn" data-cab-enviar="1">Anunciar</button></div>';
   if (!soporta && estado) h += '<div class="cab-voz-estado">' + dspEsc(estado) + '</div>';
-  h += '<div class="cab-respaldo-row"><button class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
-  h += cabHtmlTurnaround(cabTurnaroundEstado);
+  h += '<details class="cab-detalles-voz"><summary>Ajustes de voz/IA</summary>'
+    + '<div class="dsp-tiempo cab-voz-modo"><span>Idioma voz</span><div class="seg">'
+    + '<button type="button" class="dsp-chip' + (l === 'es' ? ' on' : '') + '" data-cab-voz-lang="es">ES</button>'
+    + '<button type="button" class="dsp-chip' + (l === 'en' ? ' on' : '') + '" data-cab-voz-lang="en">EN</button>'
+    + '</div></div>'
+    + '<div class="dsp-tiempo cab-voz-modo"><span>Reacción</span><div class="seg">'
+    + '<button type="button" class="dsp-chip' + (m === 'local' ? ' on' : '') + '" data-cab-voz-modo="local">Local</button>'
+    + '<button type="button" class="dsp-chip' + (m === 'ia' ? ' on' : '') + '" data-cab-voz-modo="ia">IA (fallback local)</button>'
+    + '</div></div>'
+    + '<div class="dsp-tiempo cab-voz-modo"><span>Intensidad</span><div class="seg">'
+    + '<button type="button" class="dsp-chip' + (cabIntensidad === 'suave' ? ' on' : '') + '" data-cab-int="suave">Suave</button>'
+    + '<button type="button" class="dsp-chip' + (cabIntensidad === 'realista' ? ' on' : '') + '" data-cab-int="realista">Realista</button>'
+    + '<button type="button" class="dsp-chip' + (cabIntensidad === 'dramatico' ? ' on' : '') + '" data-cab-int="dramatico">Dramático</button>'
+    + '</div></div>'
+    + '<div class="dsp-tiempo cab-voz-modo"><span>Tono</span><div class="seg">'
+    + '<button type="button" class="dsp-chip' + (cabTonoHumor === 'familiar' ? ' on' : '') + '" data-cab-tono="familiar">Familiar</button>'
+    + '<button type="button" class="dsp-chip' + (cabTonoHumor === 'broma_cabina' ? ' on' : '') + '" data-cab-tono="broma_cabina">Broma</button>'
+    + '<button type="button" class="dsp-chip' + (cabTonoHumor === 'crudo_controlado' ? ' on' : '') + '" data-cab-tono="crudo_controlado">Crudo</button>'
+    + '</div></div>'
+    + '<div class="dsp-tiempo cab-voz-modo"><span>Tipo PA</span><div class="seg">'
+    + '<button type="button" class="dsp-chip' + (!cabBriefTipo ? ' on' : '') + '" data-cab-brief="">Normal</button>'
+    + '<button type="button" class="dsp-chip' + (cabBriefTipo === 'salida' ? ' on' : '') + '" data-cab-brief="salida">Brief salida</button>'
+    + '<button type="button" class="dsp-chip' + (cabBriefTipo === 'aproximacion' ? ' on' : '') + '" data-cab-brief="aproximacion">Brief aprox</button>'
+    + '</div></div></details>';
   h += cabHtmlBriefFeedback(cabUltimoBrief);
   return h;
 }
 
 let cabUltimoComandoVoz = null;
 let cabTurnaroundEstado = null;
+let cabTurnaroundOcultoClave = null;
+let cabTrUltimoFetchMs = 0;
+let cabTrEnVuelo = false;
+let cabTrError = null;
+
+function cabTurnaroundClave(tr) {
+  if (!tr || typeof tr !== 'object') return '';
+  return [tr.etapa || '', tr.tramo_actual || tr.indice_tramo || 0, tr.fin_jornada ? '1' : '0', tr.origen_siguiente || tr.origen || ''].join('|');
+}
 
 const CAB_ETAPAS_TR_LABELS = {
   llegada_cerrada: 'Llegada',
@@ -1040,24 +1060,52 @@ function cabHtmlTurnaround(tr) {
   const puedeDespachar = (tr.etapa === 'listo_despacho' || esHermano);
   h += '<div class="dsp-acciones">';
   if (sig) {
-    h += '<button class="dsp-btn dsp-sec" data-cab-tr-avanzar="' + dspEsc(sig) + '">Siguiente etapa: ' + dspEsc(CAB_ETAPAS_TR_LABELS[sig] || sig) + '</button>';
+    h += '<button type="button" class="dsp-btn dsp-sec" data-cab-tr-avanzar="' + dspEsc(sig) + '">Siguiente etapa: ' + dspEsc(CAB_ETAPAS_TR_LABELS[sig] || sig) + '</button>';
   }
-  h += '<button class="dsp-btn dsp-prim" data-cab-tr-despachar="1"' + (puedeDespachar ? '' : ' disabled') + '>Despachar siguiente tramo</button>';
+  h += '<button type="button" class="dsp-btn dsp-prim" data-cab-tr-despachar="1"' + (puedeDespachar ? '' : ' disabled') + '>Despachar siguiente tramo</button>';
   h += '</div></div>';
   return h;
 }
 
-function cabPedirTurnaround() {
+function cabPedirTurnaround(opts) {
+  const o = opts || {};
+  const ahora = Date.now();
+  if (!o.forzar && (cabTrEnVuelo || (ahora - cabTrUltimoFetchMs) < 2500)) {
+    return Promise.resolve(cabTurnaroundEstado);
+  }
+  cabTrEnVuelo = true;
+  cabTrUltimoFetchMs = ahora;
   return fetch('/api/cabina/turnaround').then(r => {
-    if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      cabTrError = 'No se pudo consultar el turnaround.';
+      if (o.forzar && typeof aeroAviso === 'function') aeroAviso('Turnaround', 'Sin respuesta al consultar escala.', 3500);
+      if (typeof dspPintar === 'function' && typeof dspPestana !== 'undefined' && dspPestana === 'viaje') dspPintar();
+      return null;
+    }
     return r.json();
   }).then(d => {
+    cabTrEnVuelo = false;
     if (d && d.ok && d.turnaround) {
+      cabTrError = null;
+      const clave = cabTurnaroundClave(d.turnaround);
+      if (cabTurnaroundOcultoClave && clave === cabTurnaroundOcultoClave && d.turnaround.fin_jornada) {
+        cabTurnaroundEstado = null;
+        if (typeof dspPintar === 'function' && typeof dspPestana !== 'undefined' && dspPestana === 'viaje') dspPintar();
+        return null;
+      }
+      if (clave !== cabTurnaroundOcultoClave) cabTurnaroundOcultoClave = null;
       cabTurnaroundEstado = d.turnaround;
+      if (typeof dspPintar === 'function' && typeof dspPestana !== 'undefined' && dspPestana === 'viaje') dspPintar();
       return d.turnaround;
     }
     return null;
-  }).catch(() => null);
+  }).catch(() => {
+    cabTrEnVuelo = false;
+    cabTrError = 'Sin conexión al consultar turnaround.';
+    if (o.forzar && typeof aeroAviso === 'function') aeroAviso('Turnaround', cabTrError, 3500);
+    if (typeof dspPintar === 'function' && typeof dspPestana !== 'undefined' && dspPestana === 'viaje') dspPintar();
+    return null;
+  });
 }
 
 function cabAvanzarTurnaround(etapa, opts) {
@@ -1535,6 +1583,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
           return;
         }
         if (e.target.closest && e.target.closest('[data-cab-tr-cerrar]')) {
+          cabTurnaroundOcultoClave = cabTurnaroundClave(cabTurnaroundEstado);
           cabTurnaroundEstado = null;
           pintarVoz();
           return;
@@ -1580,6 +1629,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
     if (aeroModal) aeroModal.addEventListener('click', e => {
       if (e.target === aeroModal) limpiarAlCerrar();
     });
+    document.addEventListener('aero-cerrar', limpiarAlCerrar);
   }
   if (cabPrendido) {
     cabArrancar();

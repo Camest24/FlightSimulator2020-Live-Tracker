@@ -1316,11 +1316,33 @@ def api_despacho():
     return _despacho_respuesta()
 
 
+@app.route("/api/despacho/rutas_aerolinea", methods=["GET"])
+def api_despacho_rutas_aerolinea():
+    """Devuelve aeropuertos (con lat/lon reales) y pares de rutas de una aerolínea."""
+    aero = (request.args.get("aerolinea") or "").strip()
+    if not aero:
+        return jsonify({"ok": False, "motivo": "Indica una aerolínea válida."}), 400
+    indice = despacho.indice_nav(NAV.get("airports") or ())
+    res = despacho.rutas_red_aerolinea(aero, buscar_ap=lambda i: despacho.aeropuerto(i, indice))
+    if not res or not res.get("encontrada"):
+        return jsonify({"ok": False, "motivo": f"Aerolínea sin red de rutas disponible: {aero}."}), 404
+    return jsonify({
+        "ok": True,
+        "sin_rutas": bool(res.get("sin_rutas")),
+        "aerolinea_icao": res["aerolinea_icao"],
+        "aerolinea_slug": res["aerolinea_slug"],
+        "aerolinea_nombre": res["aerolinea_nombre"],
+        "aeropuertos": res["aeropuertos"],
+        "rutas": res["rutas"],
+    })
+
+
 @app.route("/api/despacho/asignar", methods=["POST"])
 def api_despacho_asignar():
     datos = request.get_json(silent=True) or {}
     slug = (datos.get("aerolinea") or "").strip()
     posicion = (datos.get("posicion") or "").strip().upper()
+    destino = (datos.get("destino") or "").strip().upper() or None
     try:
         minutos = int(datos["minutos"]) if datos.get("minutos") else None
     except (TypeError, ValueError):
@@ -1359,7 +1381,7 @@ def api_despacho_asignar():
                 random.randrange(1, 10 ** 9), minutos=minutos, hora_sim=hora,
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
                 respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]),
-                alcance=alcance, modo=modo)
+                alcance=alcance, modo=modo, destino=destino)
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         despacho.guardar(est)

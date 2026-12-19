@@ -16,16 +16,16 @@ function perfHtml(d, creando) {
     const cara = p.con_foto
       ? '<img src="/api/perfiles/avatar/' + encodeURIComponent(p.id) + '" alt="">'
       : '<span>' + perfEsc((p.nombre || '?').trim().charAt(0).toUpperCase()) + '</span>';
-    h += '<button class="pf-perfil" data-pf="' + perfEsc(p.id) + '"><div class="pf-cara">' + cara + '</div>'
+    h += '<button type="button" class="pf-perfil" data-pf="' + perfEsc(p.id) + '"><div class="pf-cara">' + cara + '</div>'
       + '<div class="pf-nombre">' + perfEsc(p.nombre) + '</div>'
       + (p.aerolinea_nombre ? '<div class="pf-sub">' + aeroLogo(p.aerolinea, p.aerolinea_nombre) + '</div>' : '')
       + '</button>';
   });
-  h += '<button class="pf-perfil pf-mas" data-pf="+"><div class="pf-cara"><span>+</span></div>'
+  h += '<button type="button" class="pf-perfil pf-mas" data-pf="+"><div class="pf-cara"><span>+</span></div>'
     + '<div class="pf-nombre">Agregar</div></button></div>';
   if (creando) {
     h += '<div class="pf-nuevo"><input id="pf-input" maxlength="30" placeholder="Nombre del piloto" autocomplete="off">'
-      + '<button data-pf="crear">Crear</button></div>';
+      + '<button type="button" data-pf="crear">Crear</button></div>';
   }
   return h;
 }
@@ -37,10 +37,16 @@ function perfHtml(d, creando) {
   let datos = null, creando = false;
   const msg = t => { document.getElementById('pf-msg').textContent = t || ''; };
   const pintar = () => { cuerpo.innerHTML = perfHtml(datos, creando); };
+  const parseResp = r => {
+    if (!r) return Promise.resolve({ ok: false, motivo: 'Sin respuesta del servidor.' });
+    const st = typeof r.status === 'number' ? r.status : (r.ok ? 200 : 500);
+    return (typeof r.json === 'function' ? r.json().catch(() => ({ ok: false, motivo: 'Error del servidor (HTTP ' + st + ').' })) : Promise.resolve({ ok: false }))
+      .then(d => (typeof r.ok === 'boolean' && !r.ok) ? Object.assign({ ok: false, motivo: (d && d.motivo) || ('Error del servidor (HTTP ' + st + ').') }, d || {}, { ok: false }) : d);
+  };
   const post = (url, cuerpoJson) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(cuerpoJson) }).then(r => r.json());
+    body: JSON.stringify(cuerpoJson) }).then(parseResp);
 
-  fetch('/api/perfiles').then(r => r.json()).then(d => { datos = d; pintar(); })
+  fetch('/api/perfiles').then(parseResp).then(d => { if (d && d.perfiles) { datos = d; pintar(); } else pant.classList.add('hidden'); })
     .catch(() => { pant.classList.add('hidden'); });   // sin servidor: no trabar la app
 
   cuerpo.addEventListener('click', e => {
@@ -63,8 +69,9 @@ function perfHtml(d, creando) {
         if (!d.ok) { msg(d.motivo); return; }
         pant.classList.add('saliendo');
         setTimeout(() => pant.classList.add('hidden'), 350);
-        // El despacho cambió con el perfil: que el botón del modo lo vuelva a pedir
-        if (typeof dspPedir === 'function') dspPedir('/api/despacho');
+        // El despacho cambió con el perfil: limpiar cachés locales y recargar todo
+        if (typeof dspAlCambiarPiloto === 'function') dspAlCambiarPiloto();
+        else if (typeof dspPedir === 'function') dspPedir('/api/despacho');
       }).catch(() => msg('Sin conexión con la app'));
     }
   });
@@ -207,7 +214,12 @@ function carHtmlCarrera(c, p, armado) {
   };
   const pedir = (url, json) => (json === undefined ? fetch(url)
     : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }))
-    .then(r => r.json()).then(tomar)
+    .then(r => {
+      if (!r) return { ok: false, motivo: 'Sin respuesta del servidor.' };
+      const st = typeof r.status === 'number' ? r.status : (r.ok ? 200 : 500);
+      return (typeof r.json === 'function' ? r.json().catch(() => ({ ok: false, motivo: 'Error del servidor (HTTP ' + st + ').' })) : Promise.resolve({ ok: false }))
+        .then(d => (typeof r.ok === 'boolean' && !r.ok) ? Object.assign({ ok: false, motivo: (d && d.motivo) || ('Error del servidor (HTTP ' + st + ').') }, d || {}, { ok: false }) : d);
+    }).then(tomar)
     .catch(() => { error = 'Sin conexión con la app'; pintar(); return false; });
 
   document.addEventListener('aero-pestana', e => {
@@ -234,8 +246,12 @@ function carHtmlCarrera(c, p, armado) {
       if (armado !== 'borrar:' + id) { armado = 'borrar:' + id; pintar(); return; }
       pedir('/api/perfiles/borrar', { id });
     } else if (acc === 'usar') {
-      // Cambia también el despacho (cada piloto tiene el suyo): que Viaje lo vuelva a pedir
-      pedir('/api/perfiles/elegir', { id }).then(ok => { if (ok && typeof dspPedir === 'function') dspPedir('/api/despacho'); });
+      // Cambia también el despacho (cada piloto tiene el suyo): limpiar cachés y recargar
+      pedir('/api/perfiles/elegir', { id }).then(ok => {
+        if (!ok) return;
+        if (typeof dspAlCambiarPiloto === 'function') dspAlCambiarPiloto();
+        else if (typeof dspPedir === 'function') dspPedir('/api/despacho');
+      });
     } else if (acc === 'editar') {
       editando = id; armado = null; pintar();
       const inp = document.getElementById('car-nombre');

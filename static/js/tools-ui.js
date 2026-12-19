@@ -102,7 +102,7 @@ window.cmd=function(ev){
 function renderStatus(s){
   s=s||{};
   const L=s.lights||{};
-  const lchip=(on,txt,ev)=>'<span class="st-chip'+(on?' on':'')+'" onclick="cmd(\''+ev+'\')">'+txt+'</span>';
+  const lchip=(on,txt,ev)=>'<button type="button" class="st-chip'+(on?' on':'')+'" data-st-cmd="'+ev+'">'+txt+'</button>';
   const h='<div class="st-row" style="border-bottom:none"><span class="st-chips">'
     +lchip(L.landing,'Aterrizaje','LANDING_LIGHTS_TOGGLE')
     +lchip(L.taxi,'Taxi','TOGGLE_TAXI_LIGHTS')
@@ -114,6 +114,10 @@ function renderStatus(s){
   const on=!!(L.landing||L.taxi||L.beacon||L.strobe||L.nav);
   const b=document.getElementById('btn-status'); if(b) b.classList.toggle('on',on);
 }
+document.getElementById('st-body').addEventListener('click',e=>{
+  const chip=e.target.closest && e.target.closest('[data-st-cmd]');
+  if(chip) cmd(chip.dataset.stCmd);
+});
 document.getElementById('btn-status').onclick=(e)=>{ e.stopPropagation(); renderStatus(lastState);
   document.getElementById('status-modal').classList.remove('hidden'); };
 document.getElementById('st-close').onclick=()=>document.getElementById('status-modal').classList.add('hidden');
@@ -154,13 +158,13 @@ function filaHist(f){
   const min=duracionMin(f);
   const alt=f.max_alt_ft?Math.round(f.max_alt_ft).toLocaleString('en-US')+' ft':'';
   // Toda la fila se toca: con traza la muestra en el mapa, sin traza abre el resumen
-  return '<div class="hist-item" onclick="abrirVuelo('+f.id+')">'
+  return '<div class="hist-item" data-hist-id="'+f.id+'">'
     +(f.traza?'<span class="hist-ver" title="Ver en el mapa">'+ICONO_MAPA+'</span>':'')
     +'<span class="hist-main"><span class="hist-route">'+rutaTxt(f)+'</span>'
     +'<span class="hist-sub">'+fmtFecha(f.start_time)+(alt?(' · máx '+alt):'')
       +(f.landing_fpm!=null?(' · toque '+nf(f.landing_fpm)+' ft/min'):'')+'</span></span>'
     +'<span class="hist-nums">'+nf(km(f.distance_nm))+' km<span>'+Math.round(f.distance_nm||0)+' NM'+(min!=null?' · '+fmtHm(min):'')+'</span></span>'
-    +'<button class="hist-del" title="Borrar" onclick="event.stopPropagation();delHist('+f.id+')">✕</button></div>';
+    +'<button type="button" class="hist-del" title="Borrar" data-hist-del="'+f.id+'">✕</button></div>';
 }
 function renderHist(){
   const box=document.getElementById('hist-body');
@@ -184,7 +188,7 @@ function renderHist(){
   box.innerHTML=html;
 }
 function pintarHist(){
-  document.querySelectorAll('.hist-tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===histPestana));
+  document.querySelectorAll('#hist-modal .hist-tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===histPestana));
   document.getElementById('hist-body').classList.toggle('hidden',histPestana!=='vuelos');
   document.getElementById('hist-numeros').classList.toggle('hidden',histPestana!=='numeros');
   if(histPestana==='vuelos') renderHist(); else renderNumeros();
@@ -458,7 +462,13 @@ document.getElementById('traza-txt').onclick=()=>{
   else if(todosVista) encuadrarTodos();
 };
 
-document.querySelectorAll('.hist-tab').forEach(b=>b.addEventListener('click',()=>{ histPestana=b.dataset.tab; pintarHist(); }));
+document.getElementById('hist-body').addEventListener('click',e=>{
+  const delBtn=e.target.closest && e.target.closest('[data-hist-del]');
+  if(delBtn){ e.stopPropagation(); delHist(Number(delBtn.dataset.histDel)); return; }
+  const item=e.target.closest && e.target.closest('[data-hist-id]');
+  if(item) abrirVuelo(Number(item.dataset.histId));
+});
+document.querySelectorAll('#hist-modal .hist-tab').forEach(b=>b.addEventListener('click',()=>{ histPestana=b.dataset.tab; pintarHist(); }));
 document.getElementById('hist-todos').onclick=verTodos;
 document.getElementById('btn-hist').onclick=()=>{
   document.getElementById('hist-modal').classList.remove('hidden'); loadHist();
@@ -466,6 +476,28 @@ document.getElementById('btn-hist').onclick=()=>{
 function cerrarHist(){ confirmarBorrado(); document.getElementById('hist-modal').classList.add('hidden'); }
 document.getElementById('hist-close').onclick=cerrarHist;
 document.getElementById('hist-modal').addEventListener('click',e=>{ if(e.target.id==='hist-modal') cerrarHist(); });
+// Cierre accesible por teclado (Enter/Space en controles ✕ y Escape para modales del mapa)
+['gp-close','sp-close','opts-close','hist-close','rs-close','st-close'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el) el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); el.click(); } });
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape') return;
+  const cerrarPorId=[
+    ['crucero-modal', ()=>document.getElementById('crucero-modal').classList.add('hidden')],
+    ['time-modal', ()=>document.getElementById('time-modal').classList.add('hidden')],
+    ['tabla-modal', ()=>{ if(typeof cerrarTablaDescenso==='function') cerrarTablaDescenso(); else document.getElementById('tabla-modal').classList.add('hidden'); }],
+    ['status-modal', ()=>document.getElementById('status-modal').classList.add('hidden')],
+    ['resumen-modal', ()=>document.getElementById('resumen-modal').classList.add('hidden')],
+    ['hist-modal', cerrarHist],
+    ['opts-modal', ()=>{ if(typeof cerrarOpciones==='function') cerrarOpciones(); else document.getElementById('opts-modal').classList.add('hidden'); }],
+    ['search-panel', closeSearch],
+  ];
+  for(const [id, fn] of cerrarPorId){
+    const el=document.getElementById(id);
+    if(el && !el.classList.contains('hidden')){ fn(); return; }
+  }
+});
 
 // ---- Wake Lock: mantener la pantalla encendida durante el vuelo ----
 let wakeLock=null;

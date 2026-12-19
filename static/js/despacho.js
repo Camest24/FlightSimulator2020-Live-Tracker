@@ -19,6 +19,8 @@ let dspMinutos = '';          // compatibilidad interna ('' = sin límite)
 let dspAerolinea = null;      // slug elegido en el selector
 let dspTipo = '';             // tipo de avión elegido ('' = cualquiera de la aerolínea)
 let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea del usuario)
+let dspOrigen = '';           // origen elegido explícitamente (p. ej. "Usar como origen" en mapa)
+let dspDestino = '';          // destino opcional elegido desde el mapa de red de rutas
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
 let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
@@ -90,7 +92,34 @@ function dspIconoTramo(t, i, actual) {
   return '<i class="dsp-ic">' + (i + 1) + '</i>';
 }
 
-// Tarjeta del viaje del día
+function dspResumenViajeActivo(d) {
+  const est = d && d.estado;
+  const v = est && est.viaje;
+  const tramos = v && Array.isArray(v.tramos) ? v.tramos : [];
+  const actual = Number((est && est.tramo) || 0);
+  const activo = tramos.length > 0 && actual < tramos.length;
+  if (!activo) {
+    return { activo: false, texto: 'Guardar jornada', title: 'Sin viaje activo', tramoActual: 0, totalTramos: 0 };
+  }
+  return {
+    activo: true,
+    texto: 'Guardar jornada (Tramo ' + (actual + 1) + '/' + tramos.length + ')',
+    title: 'Guardar jornada actual (Tramo ' + (actual + 1) + ' de ' + tramos.length + ')',
+    tramoActual: actual + 1,
+    totalTramos: tramos.length,
+  };
+}
+
+function dspHtmlTurnaroundEnViaje() {
+  if (typeof cabHtmlTurnaround === 'function' && typeof cabTurnaroundEstado !== 'undefined' && cabTurnaroundEstado) {
+    return cabHtmlTurnaround(cabTurnaroundEstado);
+  }
+  if (typeof cabTrError !== 'undefined' && cabTrError) {
+    return '<div class="dsp-tr-error" role="status"><span>' + dspEsc(cabTrError) + '</span>'
+      + '<button type="button" class="dsp-btn dsp-sec" data-cab-tr-reintentar="1">Reintentar</button></div>';
+  }
+  return '';
+}
 function dspHtmlViaje(est) {
   const v = est && est.viaje;
   if (!v) return '';
@@ -135,13 +164,14 @@ function dspHtmlViaje(est) {
   } else {
     const t = v.tramos[actual];
     h += '<div class="dsp-acciones">'
-      + '<button class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
-      + '<button class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
+      + '<button type="button" class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
+      + '<button type="button" class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
       + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
-      + '<button class="dsp-btn dsp-sec dsp-oir" data-acc="oir" title="Ir a la pestaña Anuncios para escucharlos">🔊 Escuchar</button></div>'
+      + '<button type="button" class="dsp-btn dsp-sec dsp-oir" data-acc="oir" title="Ir a la pestaña Anuncios para escucharlos">🔊 Escuchar</button></div>'
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
       + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
   }
+  h += dspHtmlTurnaroundEnViaje();
   return h + '</div>';
 }
 
@@ -167,24 +197,31 @@ function dspHtmlForm(d) {
     : (est.aerolinea && aero.some(a => a.slug === est.aerolinea) ? est.aerolinea : (aero[0] && aero[0].slug));
   const activo = est.viaje && (est.tramo || 0) < est.viaje.tramos.length;
   const posicion = (activo ? est.viaje.tramos[est.tramo].origen : null)
-    || d.posicion_detectada || est.posicion || '';
+    || dspOrigen || d.posicion_detectada || est.posicion || '';
   const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
   const hora = d.hora_sim != null ? '<em>Hora del sim ' + dspHora(d.hora_sim) + '</em>' : '';
   let h = '<div class="aero-sec"><div class="aero-sec-t">' + (activo ? 'Pedir otro viaje' : 'Nuevo viaje') + hora + '</div>'
     + '<div class="dsp-form">'
-    + '<label class="dsp-campo"><span>Aerolínea <i class="dsp-logo-sel" id="dsp-aero-logo">' + (elegida ? aeroLogo(elegida, (aero.find(a => a.slug === elegida) || {}).nombre) : '') + '</i></span><select id="dsp-aero">';
+    + '<div class="dsp-campo"><label for="dsp-aero">Aerolínea <i class="dsp-logo-sel" id="dsp-aero-logo">' + (elegida ? aeroLogo(elegida, (aero.find(a => a.slug === elegida) || {}).nombre) : '') + '</i></label><div class="dsp-aero-row"><select id="dsp-aero">';
   let separado = false;
   aero.forEach(a => {
     if (!a.red && !separado) { h += '<option disabled>── sin red de rutas ──</option>'; separado = true; }
     h += '<option value="' + dspEsc(a.slug) + '"' + (a.slug === elegida ? ' selected' : '') + '>'
       + dspEsc(a.nombre) + '</option>';
   });
-  h += '</select></label>'
+  h += '</select><button class="dsp-btn dsp-sec dsp-rutas-btn" type="button" data-acc="ver-rutas"' + (elegida ? '' : ' disabled')
+    + ' aria-label="Ver red de rutas" title="Ver red de rutas">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/>'
+    + '</svg></button></div></div>'
     + '<label class="dsp-campo"><span>Avión</span><select id="dsp-tipo">'
     + dspOpcionesTipo(aero.find(a => a.slug === elegida)) + '</select></label>'
     + '<label class="dsp-campo dsp-pos"><span>Estás en' + (d.posicion_detectada ? ' <i>(detectado)</i>' : '') + '</span>'
     + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(posicion) + '"></label>'
-    + '</div>';
+    + '<label class="dsp-campo dsp-pos"><span>Destino (opcional)</span>'
+    + '<input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="Auto"></label>'
+    + '</div>'
+    + dspHtmlPrevalidacionPar(elegida, posicion, dspDestino);
   if (d.perfil) {
     h += '<div class="dsp-nota car-quien">' + (suya
       ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
@@ -192,13 +229,13 @@ function dspHtmlForm(d) {
   }
   h += '<div class="dsp-tiempo"><span>Jornada</span><div class="seg">';
   [['vuelo_rapido', 'Vuelo rápido'], ['dia_normal', 'Día normal']].forEach(([v, txt]) => {
-    h += '<button class="dsp-chip' + (dspModo === v ? ' on' : '') + '" data-acc="modo" data-modo="' + v + '">' + txt + '</button>';
+    h += '<button type="button" class="dsp-chip' + (dspModo === v ? ' on' : '') + '" data-acc="modo" data-modo="' + v + '">' + txt + '</button>';
   });
   h += '</div></div><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
   [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
-    h += '<button class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
+    h += '<button type="button" class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
   });
-  h += '</div></div><button class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
+  h += '</div></div><button type="button" class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
     + (activo ? 'Pedir otro viaje (te ' + (quedan === 1 ? 'queda 1 cambio' : 'quedan ' + quedan + ' cambios') + ' hoy)' : 'Asignar vuelo')
     + '</button></div>';
   return h;
@@ -211,9 +248,16 @@ function dspHtml(d, error) {
     return err + '<div class="aero-vacio dsp-vacio">' + AERO_ICONO_AVION + '<b>Primero, tu flota</b><p>Para asignarte vuelos, la app necesita saber qué aviones y '
       + 'aerolíneas tienes. Los busca en tus libreas de MSFS (Community y oficiales) y los guarda '
       + 'en <code>data/flota.txt</code>, que puedes corregir a mano.</p>'
-      + '<button class="dsp-btn dsp-prim" data-acc="flota">Buscar mis aviones</button></div>';
+      + '<button type="button" class="dsp-btn dsp-prim" data-acc="flota">Buscar mis aviones</button></div>';
   }
+  const gj = dspResumenViajeActivo(d);
   return err + dspHtmlViaje(d.estado) + dspHtmlForm(d)
+    + '<div class="dsp-hub-bar">'
+    + '<button type="button" class="dsp-btn dsp-sec" data-acc="guardar-jornada"'
+    + (gj.activo ? '' : ' disabled') + ' title="' + dspEsc(gj.title) + '">'
+    + dspEsc(gj.activo ? gj.texto : 'Guardar jornada (Sin viaje activo)') + '</button>'
+    + '<button type="button" class="dsp-btn dsp-sec" data-acc="abrir-hub">Volver al Hub</button>'
+    + '</div>'
     + (d.flota.errores && d.flota.errores.length
       ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
 }
@@ -308,7 +352,10 @@ function dspPintar(error) {
 }
 
 function dspPedirHoja() {
-  fetch('/api/servicio').then(r => r.json()).then(h => { dspHoja = h; if (dspPestana === 'hoja') dspPintar(); })
+  fetch('/api/servicio').then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) throw new Error('HTTP');
+    return r.json();
+  }).then(h => { dspHoja = h; if (dspPestana === 'hoja') dspPintar(); })
     .catch(() => { if (dspPestana === 'hoja') document.getElementById('desp-body').innerHTML = '<div class="dsp-error">Sin conexión con la app</div>'; });
 }
 
@@ -316,9 +363,25 @@ function dspPedir(url, cuerpo, btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Un momento…'; }
   const op = cuerpo === undefined ? fetch(url)
     : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
-  return op.then(r => r.json()).then(d => {
+  return op.then(r => {
+    if (!r) return { ok: false, motivo: 'Sin respuesta del servidor.' };
+    const status = typeof r.status === 'number' ? r.status : (r.ok ? 200 : 500);
+    const parse = typeof r.json === 'function'
+      ? r.json().catch(() => ({ ok: false, motivo: 'Error del servidor (HTTP ' + status + ').' }))
+      : Promise.resolve({ ok: false, motivo: 'Error del servidor (HTTP ' + status + ').' });
+    return parse.then(d => {
+      if (typeof r.ok === 'boolean' && !r.ok) {
+        return Object.assign({ ok: false, motivo: (d && d.motivo) || ('Error del servidor (HTTP ' + status + ').') }, d || {}, { ok: false });
+      }
+      return d;
+    });
+  }).then(d => {
     dspCancelarArmado = false;
-    if (d.ok) {
+    if (d && d.ok) {
+      if (url === '/api/despacho/asignar') {
+        dspOrigen = '';
+        dspDestino = '';
+      }
       dspDatos = d; dspPintar();
       const pil = document.getElementById('aero-piloto');
       if (pil && d.perfil) pil.innerHTML = aeroHtmlPiloto(d.perfil);
@@ -326,7 +389,7 @@ function dspPedir(url, cuerpo, btn) {
       const ab = document.getElementById('aero-btn');
       if (ab) ab.classList.toggle('on', !!(d.estado && d.estado.viaje));
     }
-    else dspPintar(d.motivo || 'No se pudo');
+    else dspPintar((d && d.motivo) || 'No se pudo');
     return d;
   }).catch(() => dspPintar('Sin conexión con la app'));
 }
@@ -355,6 +418,9 @@ function aeroPestana(p) {
   document.querySelectorAll('#aero-tabs .hist-tab').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   document.querySelectorAll('#aero-modal .aero-panel').forEach(el => el.classList.toggle('hidden', el.id !== visible));
   if (p === 'viaje' || p === 'hoja') dspPintar();
+  if (p === 'viaje' && dspResumenViajeActivo(dspDatos).activo && typeof cabPedirTurnaround === 'function') {
+    cabPedirTurnaround();
+  }
   if (p === 'hoja') dspPedirHoja();
   document.dispatchEvent(new CustomEvent('aero-pestana', { detail: p }));
 }
@@ -363,15 +429,70 @@ function aeroAbierto() {
   return !!m && !m.classList.contains('hidden');
 }
 
+let aeroUltimoFoco = null;
+let bentoRutasUltimoFoco = null;
+let bentoSavesUltimoFoco = null;
+
+function bentoEnfocarModal(modal) {
+  if (!modal || typeof modal.querySelector !== 'function') return;
+  const f = modal.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])');
+  if (f && typeof f.focus === 'function') { try { f.focus(); } catch (e) {} }
+}
+
+function bentoRestaurarFoco(el) {
+  if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) {} }
+}
+
+function bentoAtraparTabModal(e, modal) {
+  if (!e || e.key !== 'Tab' || !modal || typeof modal.querySelectorAll !== 'function') return;
+  const lista = Array.from(modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter(x => !x.classList || !x.classList.contains('hidden'));
+  if (!lista.length) return;
+  const primero = lista[0];
+  const ultimo = lista[lista.length - 1];
+  const act = typeof document !== 'undefined' ? document.activeElement : null;
+  if (e.shiftKey && (act === primero || !modal.contains(act))) {
+    e.preventDefault();
+    if (typeof ultimo.focus === 'function') ultimo.focus();
+  } else if (!e.shiftKey && act === ultimo) {
+    e.preventDefault();
+    if (typeof primero.focus === 'function') primero.focus();
+  }
+}
+
 function abrirDespacho() {
-  document.getElementById('aero-modal').classList.remove('hidden');
+  aeroUltimoFoco = typeof document !== 'undefined' ? document.activeElement : null;
+  const m = document.getElementById('aero-modal');
+  m.classList.remove('hidden');
   if (!document.querySelector('#aero-tabs .hist-tab[data-p="' + dspPestana + '"]')) dspPestana = 'viaje';
   aeroPestana(dspPestana);
   dspPedir('/api/despacho');
+  bentoEnfocarModal(m);
 }
 function cerrarDespacho() {
   dspCancelarArmado = false;
   document.getElementById('aero-modal').classList.add('hidden');
+  try {
+    if (typeof document !== 'undefined' && typeof document.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('aero-cerrar'));
+    }
+  } catch (e) {}
+  bentoRestaurarFoco(aeroUltimoFoco);
+  aeroUltimoFoco = null;
+}
+
+function dspAlCambiarPiloto() {
+  dspHoja = null;
+  dspOrigen = '';
+  dspDestino = '';
+  bentoEstado.preparativo = null;
+  bentoEstado.borrador = null;
+  bentoEstado.slotInspeccionado = null;
+  bentoEstado.conflictoAvion = null;
+  bentoEstado.avisoSaves = null;
+  dspPedir('/api/despacho');
+  if (typeof bentoInicializarPerfilSaves === 'function') bentoInicializarPerfilSaves();
+  if (typeof paxPedir === 'function') paxPedir();
 }
 
 function dspAccion(btn) {
@@ -390,15 +511,34 @@ function dspAccion(btn) {
     dspAlcance = btn.dataset.alc;
     try { localStorage.setItem('dsp-alcance', dspAlcance); } catch (e) {}
     document.querySelectorAll('#desp-body [data-acc="alcance"]').forEach(b => b.classList.toggle('on', b === btn));
+  } else if (acc === 'ver-rutas') {
+    const sel = document.getElementById('dsp-aero');
+    const aeroVal = (sel && sel.value) || dspAerolinea || '';
+    if (!aeroVal) {
+      aeroAviso('Rutas', 'Selecciona una aerolínea primero.', 3000);
+      return;
+    }
+    bentoAbrirMapaRutas(aeroVal);
   } else if (acc === 'asignar') {
     const sel = document.getElementById('dsp-aero');
     dspAerolinea = sel ? sel.value : null;
     try { localStorage.setItem('dsp-aerolinea', dspAerolinea || ''); } catch (e) {}
-    const pos = (document.getElementById('dsp-pos').value || '').trim().toUpperCase();
+    const posEl = document.getElementById('dsp-pos');
+    const pos = ((posEl && posEl.value) || dspOrigen || '').trim().toUpperCase();
+    const destEl = document.getElementById('dsp-dest');
+    const dest = ((destEl && destEl.value) || dspDestino || '').trim().toUpperCase();
+    dspDestino = dest;
     const st = document.getElementById('dsp-tipo');
     dspTipo = st ? st.value : '';
     try { localStorage.setItem('dsp-tipo', dspTipo); } catch (e) {}
-    dspPedir('/api/despacho/asignar', { aerolinea: dspAerolinea, tipo: dspTipo || null, posicion: pos, modo: dspModo, alcance: dspAlcance || null }, btn);
+    dspPedir('/api/despacho/asignar', {
+      aerolinea: dspAerolinea,
+      tipo: dspTipo || null,
+      posicion: pos,
+      destino: dest || null,
+      modo: dspModo,
+      alcance: dspAlcance || null,
+    }, btn);
   } else if (acc === 'cancelar') {
     if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
     dspPedir('/api/despacho/cancelar', {}, btn);
@@ -408,11 +548,29 @@ function dspAccion(btn) {
     });
   } else if (acc === 'oir') {
     aeroPestana('anuncios');     // ahí se eligen uno por uno y se prenden
+  } else if (acc === 'guardar-jornada') {
+    if (!dspResumenViajeActivo(dspDatos).activo) {
+      aeroAviso('Guardado', 'Sin viaje activo para guardar.', 3000);
+      return;
+    }
+    bentoGuardarJornada();
+  } else if (acc === 'abrir-hub') {
+    cerrarDespacho();
+    bentoEstado.vueloLibreActivo = false;
+    bentoEstado.visible = true;
+    bentoPintar();
+    bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true }, forzar: true });
+    bentoCargarListaSaves(bentoEstado.perfil);
   } else if (acc === 'ruta') {
     const est = dspDatos && dspDatos.estado;
     const t = est && est.viaje && est.viaje.tramos[est.tramo];
     if (!t) return;
     cerrarDespacho();
+    if (bentoEstado.visible) {
+      bentoEstado.vueloLibreActivo = true;
+      bentoEstado.visible = false;
+      bentoPintar();
+    }
     // Misma ruta que "Generar ruta" desde el popup de un aeropuerto: por aerovías si se
     // puede, si no por radioayudas. Sale desde donde está el avión ahora.
     genRoute(null, t.destino_lat, t.destino_lon, t.destino);
@@ -423,11 +581,79 @@ function dspAccion(btn) {
   const btn = document.getElementById('aero-btn');
   if (btn) btn.onclick = abrirDespacho;
   const cerrar = document.getElementById('aero-close');
-  if (cerrar) cerrar.onclick = cerrarDespacho;
+  if (cerrar) {
+    cerrar.onclick = cerrarDespacho;
+    cerrar.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cerrarDespacho(); } });
+  }
   if (btn) dspPedir('/api/despacho');   // para el color del botón al cargar
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      const mRutas = document.getElementById('bento-rutas-modal');
+      if (bentoMapaEstado && bentoMapaEstado.abierto && mRutas) { bentoAtraparTabModal(e, mRutas); return; }
+      const mSaves = document.getElementById('bento-saves-modal');
+      if (bentoEstado && bentoEstado.savesAbierto && mSaves) { bentoAtraparTabModal(e, mSaves); return; }
+      const mAero = document.getElementById('aero-modal');
+      if (aeroAbierto() && mAero) { bentoAtraparTabModal(e, mAero); return; }
+      return;
+    }
+    if (e.key !== 'Escape') return;
+    if (bentoMapaEstado && bentoMapaEstado.abierto) {
+      e.stopImmediatePropagation();
+      bentoCerrarMapaRutas();
+      return;
+    }
+    if (bentoEstado && bentoEstado.savesAbierto) {
+      e.stopImmediatePropagation();
+      bentoEstado.savesAbierto = false;
+      bentoEstado.menuSlotId = null;
+      bentoEstado.confirmarEliminarSlot = null;
+      bentoEstado.avisoSaves = null;
+      bentoPintarSavesModal();
+      bentoRestaurarFoco(bentoSavesUltimoFoco);
+      bentoSavesUltimoFoco = null;
+      return;
+    }
+    if (aeroAbierto()) {
+      e.stopImmediatePropagation();
+      cerrarDespacho();
+    }
+  }, true);
   const modal = document.getElementById('aero-modal');
   if (modal) modal.addEventListener('click', e => {
     if (e.target.id === 'aero-modal') { cerrarDespacho(); return; }
+    // Controles de Turnaround ahora viven dentro de Viaje (#desp-body)
+    const trAv = e.target.closest && e.target.closest('[data-cab-tr-avanzar]');
+    if (trAv && typeof cabAvanzarTurnaround === 'function') {
+      const fuelEl = document.getElementById('cab-tr-fuel');
+      const listas = {};
+      modal.querySelectorAll('[data-cab-tr-check]').forEach(cb => { listas[cb.dataset.cabTrCheck] = !!cb.checked; });
+      const fuelVal = fuelEl && fuelEl.value !== '' ? Number(fuelEl.value) : undefined;
+      cabAvanzarTurnaround(trAv.dataset.cabTrAvanzar, {
+        combustible_objetivo_kg: isFinite(fuelVal) ? fuelVal : undefined,
+        listas_verificacion: listas,
+      }).then(() => dspPintar());
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-cab-tr-despachar]') && typeof cabDespacharTurnaround === 'function') {
+      cabDespacharTurnaround().then(() => { dspPedir('/api/despacho'); dspPintar(); });
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-cab-tr-cerrar]')) {
+      if (typeof cabTurnaroundClave === 'function' && typeof cabTurnaroundEstado !== 'undefined') {
+        cabTurnaroundOcultoClave = cabTurnaroundClave(cabTurnaroundEstado);
+        cabTurnaroundEstado = null;
+      }
+      dspPintar();
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-cab-tr-nuevo-dia]')) {
+      aeroPestana('viaje');
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-cab-tr-reintentar]') && typeof cabPedirTurnaround === 'function') {
+      cabPedirTurnaround({ forzar: true });
+      return;
+    }
     const b = e.target.closest && e.target.closest('[data-acc]');
     if (b) dspAccion(b);
   });
@@ -448,6 +674,16 @@ function dspAccion(btn) {
     try { localStorage.setItem('dsp-aerolinea', dspAerolinea); localStorage.setItem('dsp-tipo', ''); } catch (err) {}
     const st = document.getElementById('dsp-tipo');
     if (st) st.innerHTML = dspOpcionesTipo(dspDatos.flota.aerolineas.find(a => a.slug === e.target.value));
+    dspActualizarPrevalidacion();
+  });
+  if (modal) modal.addEventListener('input', e => {
+    if (e.target.id === 'dsp-dest') {
+      dspDestino = (e.target.value || '').trim().toUpperCase();
+      dspActualizarPrevalidacion();
+    } else if (e.target.id === 'dsp-pos') {
+      dspOrigen = (e.target.value || '').trim().toUpperCase();
+      dspActualizarPrevalidacion();
+    }
   });
 })();
 
@@ -460,12 +696,60 @@ let bentoEstado = {
   slots: [],
   ultimoSlotAbierto: null,
   preparativo: null,
+  borrador: null,
   conflictoAvion: null,
+  avisoSaves: null,
+  slotInspeccionado: null,
+  savesAbierto: false,
+  menuSlotId: null,
   confirmarEliminarSlot: null,
 };
-const BENTO_LONGPRESS_MS = 700;
+
+function bentoSincronizarPerfil(perfil, opts) {
+  const pv = String(perfil || '').trim().toLowerCase();
+  if (pv !== 'carrera' && pv !== 'casual_hermano') return false;
+  const cambio = bentoEstado.perfil !== pv;
+  bentoEstado.perfil = pv;
+  if (cambio) {
+    bentoEstado.conflictoAvion = null;
+    bentoEstado.avisoSaves = null;
+    bentoEstado.menuSlotId = null;
+    bentoEstado.confirmarEliminarSlot = null;
+  }
+  if (!(opts && opts.sinRecargar)) {
+    bentoCargarListaSaves(pv);
+  } else {
+    bentoPintar();
+  }
+  return true;
+}
+
+function bentoCapturarBorradorDom() {
+  const el = document.getElementById('bento-hub');
+  if (!el) return bentoEstado.borrador;
+  const origEl = document.getElementById('bento-orig');
+  const destEl = document.getElementById('bento-dest');
+  const aeroEl = document.getElementById('bento-aero');
+  const avEl = document.getElementById('bento-avion');
+  const modoEl = document.getElementById('bento-modo');
+  const combEl = document.getElementById('bento-comb');
+  const cargaEl = document.getElementById('bento-carga');
+  if (!origEl && !destEl && !aeroEl && !avEl) return bentoEstado.borrador;
+  bentoEstado.borrador = {
+    origen_icao: origEl ? origEl.value : ((bentoEstado.borrador && bentoEstado.borrador.origen_icao) || 'SKBO'),
+    destino_icao: destEl ? destEl.value : ((bentoEstado.borrador && bentoEstado.borrador.destino_icao) || 'SKRG'),
+    aerolinea_icao: aeroEl ? aeroEl.value : ((bentoEstado.borrador && bentoEstado.borrador.aerolinea_icao) || 'AVA'),
+    avion_icao: avEl ? avEl.value : ((bentoEstado.borrador && bentoEstado.borrador.avion_icao) || 'A320'),
+    modo_jornada: modoEl ? modoEl.value : ((bentoEstado.borrador && bentoEstado.borrador.modo_jornada) || 'dia_normal'),
+    combustible_objetivo_kg: combEl ? combEl.value : ((bentoEstado.borrador && bentoEstado.borrador.combustible_objetivo_kg) || ''),
+    peso_carga_borrador_kg: cargaEl ? cargaEl.value : ((bentoEstado.borrador && bentoEstado.borrador.peso_carga_borrador_kg) || 12000),
+  };
+  return bentoEstado.borrador;
+}
+const BENTO_LONGPRESS_MS = 600;
 const BENTO_LONGPRESS_MOVE_PX = 10;
-let bentoLp = { timer: null, slotId: null, x: 0, y: 0, el: null, disparado: false };
+const BENTO_LONGPRESS_GHOST_MS = 450;
+let bentoLp = { timer: null, slotId: null, x: 0, y: 0, el: null, disparado: false, bloquearClickHasta: 0 };
 
 function bentoCancelarLongPress() {
   if (bentoLp.timer != null) { clearTimeout(bentoLp.timer); bentoLp.timer = null; }
@@ -477,6 +761,7 @@ function bentoCancelarLongPress() {
 function bentoIniciarLongPress(slotId, x, y, el) {
   bentoCancelarLongPress();
   bentoLp.disparado = false;
+  bentoLp.bloquearClickHasta = 0;
   bentoLp.slotId = Number(slotId);
   bentoLp.x = Number(x || 0);
   bentoLp.y = Number(y || 0);
@@ -486,9 +771,20 @@ function bentoIniciarLongPress(slotId, x, y, el) {
     bentoLp.timer = null;
     if (bentoLp.el && bentoLp.el.classList) bentoLp.el.classList.remove('lp-activo');
     bentoLp.disparado = true;
+    bentoLp.bloquearClickHasta = Date.now() + BENTO_LONGPRESS_GHOST_MS;
+    bentoEstado.menuSlotId = bentoLp.slotId;
     bentoEstado.confirmarEliminarSlot = bentoLp.slotId;
-    bentoPintar();
+    bentoPintarSavesModal();
   }, BENTO_LONGPRESS_MS);
+}
+
+function bentoDebeBloquearClickPostLp(ahora) {
+  if (!bentoLp.disparado) return false;
+  const t = ahora != null ? ahora : Date.now();
+  const dentro = !bentoLp.bloquearClickHasta || t <= bentoLp.bloquearClickHasta;
+  bentoLp.disparado = false;
+  bentoLp.bloquearClickHasta = 0;
+  return dentro;
 }
 
 function bentoMoverLongPress(x, y) {
@@ -509,10 +805,18 @@ function bentoHtmlHub(st) {
   const svgAvion = '<svg class="bento-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
   const svgGlobo = '<svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
 
-  // Barra superior compacta centrada con estado real integrado
+  // Barra superior compacta centrada con perfil Carrera|Casual, Guardar jornada y estado real integrado
+  const gjHub = dspResumenViajeActivo(dspDatos);
+  const esCasual = s.perfil === 'casual_hermano';
   h += '<nav class="bento-topbar" aria-label="Accesos del hub">'
     + '<button class="bento-pill on" type="button" data-bento-nav="inicio">Inicio</button>'
-    + '<button class="bento-pill" type="button" data-bento-acc="guardar">Guardar jornada</button>'
+    + '<div class="bento-perfil-seg" role="group" aria-label="Perfil de vuelo">'
+    + '<button class="bento-pill' + (!esCasual ? ' on' : '') + '" type="button" data-bento-perfil="carrera">Carrera</button>'
+    + '<button class="bento-pill' + (esCasual ? ' on' : '') + '" type="button" data-bento-perfil="casual_hermano">Casual</button>'
+    + '</div>'
+    + '<button class="bento-pill" type="button" data-bento-acc="guardar"'
+    + (gjHub.activo ? '' : ' disabled') + ' title="' + dspEsc(gjHub.title) + '">'
+    + dspEsc(gjHub.texto) + '</button>'
     + '<span class="bento-pill-estado">' + dspEsc(s.estadoSim || 'Sin enlace SimConnect') + '</span>'
     + '</nav>';
 
@@ -529,83 +833,163 @@ function bentoHtmlHub(st) {
     + '<button class="bento-cta" type="button" data-bento-acc="libre"><span>Entrar a vuelo libre</span><span class="bento-arr">→</span></button>'
     + '</article>';
 
-  // Panel derecho — Vuelo en línea (Preparativo en menú + checklist)
+  // Panel derecho — Modo Aerolínea / Carrera (Preparativo sincronizado con Viaje + checklist)
+  const bor = s.borrador || {};
+  const valOrig = bor.origen_icao != null ? bor.origen_icao : ((prep && prep.origen_icao) || 'SKBO');
+  const valDest = bor.destino_icao != null ? bor.destino_icao : ((prep && prep.destino_icao) || 'SKRG');
+  const valAero = bor.aerolinea_icao != null ? bor.aerolinea_icao : ((prep && prep.aerolinea_icao) || 'AVA');
+  const valAvion = bor.avion_icao != null ? bor.avion_icao : ((prep && prep.avion_icao) || 'A320');
+  const valModo = bor.modo_jornada != null ? bor.modo_jornada : ((prep && prep.modo_jornada) || 'dia_normal');
+  const valComb = bor.combustible_objetivo_kg != null ? bor.combustible_objetivo_kg : ((prep && prep.combustible_objetivo_kg) || '');
+  const valCarga = bor.peso_carga_borrador_kg != null ? bor.peso_carga_borrador_kg : ((prep && prep.peso_carga_borrador_kg) || 12000);
   h += '<article class="bento-card bento-hero bento-hero-linea" data-bento-card="linea">'
     + '<div class="bento-head">'
     + '<div class="bento-head-row">' + svgGlobo + '<span class="bento-badge-prep">Preparativo en menú</span></div>'
-    + '<h3>Vuelo en línea</h3>'
+    + '<h3>Modo Aerolínea / Carrera</h3>'
     + '</div>'
     + '<div class="bento-prep-grid">'
-    + '<label class="dsp-campo"><span>Origen</span><input id="bento-orig" maxlength="4" value="' + dspEsc((prep && prep.origen_icao) || 'SKBO') + '"></label>'
-    + '<label class="dsp-campo"><span>Destino</span><input id="bento-dest" maxlength="4" value="' + dspEsc((prep && prep.destino_icao) || 'SKRG') + '"></label>'
+    + '<label class="dsp-campo"><span>Origen</span><input id="bento-orig" maxlength="4" value="' + dspEsc(valOrig) + '"></label>'
+    + '<label class="dsp-campo"><span>Destino</span><input id="bento-dest" maxlength="4" value="' + dspEsc(valDest) + '"></label>'
     + '<label class="dsp-campo"><span>Aerolínea</span><select id="bento-aero">';
-  [['AVA', 'Avianca (AVA)'], ['ARE', 'LATAM (ARE)'], ['RPB', 'Wingo (RPB)'], ['JEC', 'JetSMART (JEC)'],
-   ['CMP', 'Copa (CMP)'], ['EFY', 'Clic (EFY)'], ['NSE', 'SATENA (NSE)']].forEach(([c, n]) => {
-    const sel = ((prep && prep.aerolinea_icao) || 'AVA') === c ? ' selected' : '';
-    h += '<option value="' + c + '"' + sel + '>' + n + '</option>';
+  const opcionesAero = [
+    ['AVA', 'Avianca (AVA)'], ['ARE', 'LATAM (ARE)'], ['RPB', 'Wingo (RPB)'], ['JEC', 'JetSMART (JEC)'],
+    ['CMP', 'Copa (CMP)'], ['EFY', 'Clic (EFY)'], ['NSE', 'SATENA (NSE)'],
+  ];
+  const vistasAero = new Set(opcionesAero.map(([, n]) => aeroSlug(n.split('(')[0])));
+  if (dspDatos && dspDatos.flota && Array.isArray(dspDatos.flota.aerolineas)) {
+    dspDatos.flota.aerolineas.forEach(a => {
+      const k = aeroSlug(a.nombre || a.slug);
+      if (!k || vistasAero.has(k)) return;
+      vistasAero.add(k);
+      opcionesAero.push([a.slug, a.nombre || a.slug]);
+    });
+  }
+  opcionesAero.forEach(([c, n]) => {
+    const sel = valAero === c ? ' selected' : '';
+    h += '<option value="' + dspEsc(c) + '"' + sel + '>' + dspEsc(n) + '</option>';
   });
   h += '</select></label>'
-    + '<label class="dsp-campo"><span>Avión</span><input id="bento-avion" maxlength="6" value="' + dspEsc((prep && prep.avion_icao) || 'A320') + '"></label>'
+    + '<label class="dsp-campo"><span>Avión</span><input id="bento-avion" maxlength="6" value="' + dspEsc(valAvion) + '"></label>'
     + '<label class="dsp-campo"><span>Jornada</span><select id="bento-modo">'
-    + '<option value="dia_normal"' + (!prep || prep.modo_jornada !== 'vuelo_rapido' ? ' selected' : '') + '>Día normal</option>'
-    + '<option value="vuelo_rapido"' + (prep && prep.modo_jornada === 'vuelo_rapido' ? ' selected' : '') + '>Vuelo rápido</option>'
+    + '<option value="dia_normal"' + (valModo !== 'vuelo_rapido' ? ' selected' : '') + '>Día normal</option>'
+    + '<option value="vuelo_rapido"' + (valModo === 'vuelo_rapido' ? ' selected' : '') + '>Vuelo rápido</option>'
     + '</select></label>'
-    + '<label class="dsp-campo"><span>Combustible (kg)</span><input id="bento-comb" type="number" value="' + dspEsc((prep && prep.combustible_objetivo_kg) || '') + '" placeholder="Estimado"></label>'
-    + '<label class="dsp-campo"><span>Carga de combustible (kg)</span><input id="bento-carga" type="number" value="' + dspEsc((prep && prep.peso_carga_borrador_kg) || 12000) + '"></label>'
+    + '<label class="dsp-campo"><span>Combustible (kg)</span><input id="bento-comb" type="number" value="' + dspEsc(valComb) + '" placeholder="Estimado"></label>'
+    + '<label class="dsp-campo"><span>Carga / Payload (kg)</span><input id="bento-carga" type="number" value="' + dspEsc(valCarga) + '"></label>'
     + '</div>';
   if (prep && prep.checklist && prep.checklist.length) {
     h += '<div class="bento-check">';
     prep.checklist.forEach(item => {
       h += '<div>' + (item.ok ? '☑ ' : '☐ ') + dspEsc(item.titulo) + '</div>';
     });
-    h += '</div>';
+    h += '</div>'
+      + '<button class="dsp-btn dsp-sec bento-entrar-linea" type="button" data-bento-acc="entrar-linea">Entrar al mapa con este preparativo →</button>';
   }
   h += '<button class="bento-cta" type="button" data-bento-acc="preparativo"><span>Preparar vuelo</span><span class="bento-arr">→</span></button>'
     + '</article>';
 
   h += '</div>';
 
-  // Cajón compacto fuera del marco principal de los 2 paneles — Continuar guardado (5 slots)
+  // Botón propio e independiente fuera del grid de 2 paneles cuando existan slots guardados
   if (slots.length) {
-    h += '<article class="bento-card bento-saves-tray" data-bento-card="saves">'
-      + '<h3><span>Continuar guardado</span><small>' + slots.length + '/5 slots · ' + dspEsc(s.perfil) + '</small></h3>';
-    if (s.conflictoAvion) {
-      h += '<div class="bento-conflicto"><b>Conflicto de avión:</b> ' + dspEsc(s.conflictoAvion.motivo || 'Cambia al mismo avión en MSFS para continuar.') + '</div>';
-    }
-    h += '<div class="bento-slots-grid">';
-    slots.slice(0, 5).forEach(sl => {
-      const esUlt = sl.es_ultimo_abierto || sl.slot_id === s.ultimoSlotAbierto;
-      const deltaTxt = sl.delta_combustible_kg != null
-        ? ((sl.delta_combustible_kg >= 0 ? '+' : '') + sl.delta_combustible_kg + ' kg')
-        : 'Sin dato';
-      const modoTxt = sl.modo_jornada === 'vuelo_rapido' ? 'Vuelo rápido' : 'Día normal';
-      const tramoTxt = 'Tramo ' + (sl.indice_tramo_jornada || 1) + ' de ' + (sl.total_tramos_jornada || 1)
-        + (sl.tramo_pendiente && sl.tramo_pendiente > (sl.indice_tramo_jornada || 1)
-          ? ' · Continuar en Tramo ' + sl.tramo_pendiente : '');
-      h += '<div class="bento-slot' + (esUlt ? ' ultimo' : '') + '" data-slot-id="' + sl.slot_id + '">'
-        + '<div><b>' + dspEsc(sl.etiqueta || ('Slot ' + sl.slot_id)) + '</b>'
-        + (esUlt ? ' <span class="dsp-etq">Último abierto</span>' : '') + '</div>'
-        + '<div class="dsp-nota">' + modoTxt + ' · ' + tramoTxt + '</div>'
-        + '<div class="dsp-nota">' + dspEsc(sl.avion_icao || '—') + ' · ' + dspEsc(sl.aerolinea_icao || '—')
-        + ' · ' + dspEsc(sl.origen_icao || '?') + ' → ' + dspEsc(sl.destino_icao || '?') + '</div>'
-        + '<div class="dsp-nota">Servicio: ' + (sl.horas_servicio_estimadas != null ? sl.horas_servicio_estimadas + ' h' : '—')
-        + ' · Fatiga: ' + (sl.nivel_fatiga_final != null ? Math.round(sl.nivel_fatiga_final * 100) + '%' : '—')
-        + ' · Delta comb.: ' + dspEsc(deltaTxt) + '</div>'
-        + '<div class="dsp-acciones">'
-        + '<button class="dsp-btn dsp-prim" data-bento-cargar="' + sl.slot_id + '">Continuar</button>'
-        + '<button class="dsp-btn dsp-sec" data-bento-inspeccionar="' + sl.slot_id + '">Inspeccionar</button>'
-        + '</div>'
-        + (s.confirmarEliminarSlot === sl.slot_id
-          ? '<div class="bento-del-confirm"><span>¿Eliminar este guardado?</span><div class="dsp-acciones">'
-            + '<button class="dsp-btn dsp-peligro" data-bento-confirmar-del="' + sl.slot_id + '">Eliminar slot</button>'
-            + '<button class="dsp-btn dsp-sec" data-bento-cancelar-del="1">Cancelar</button>'
-            + '</div></div>'
-          : '')
-        + '</div>';
-    });
-    h += '</div></article>';
+    const ultTxt = s.ultimoSlotAbierto ? (' · Slot ' + s.ultimoSlotAbierto) : '';
+    h += '<button class="bento-saves-btn" type="button" data-bento-acc="abrir-saves">'
+      + '<span>Continuar guardado</span>'
+      + '<span class="bento-saves-badge">' + slots.length + '/5' + dspEsc(ultTxt) + '</span>'
+      + '</button>';
   }
   return h;
+}
+
+function bentoHtmlSavesModal(st) {
+  const s = st || bentoEstado;
+  const slots = s.slots || [];
+  let h = '<div class="bento-rutas-box" data-bento-card="saves">'
+    + '<div class="bento-rutas-head"><h3>Continuar guardado · ' + slots.length + '/5 slots · ' + dspEsc(s.perfil) + '</h3>'
+    + '<button class="dsp-btn dsp-sec" type="button" data-bento-saves-cerrar="1">✕ Cerrar</button></div>';
+  if (s.conflictoAvion) {
+    h += '<div class="bento-conflicto"><b>Conflicto de avión:</b> ' + dspEsc(s.conflictoAvion.motivo || 'Cambia al mismo avión en MSFS para continuar.') + '</div>';
+  }
+  if (s.avisoSaves) {
+    h += '<div class="bento-modal-aviso" role="status">' + dspEsc(s.avisoSaves) + '</div>';
+  }
+  if (s.slotInspeccionado) {
+    const det = s.slotInspeccionado;
+    const ar = det.aeronave_y_ruta || {};
+    const jor = det.jornada || {};
+    const tp = det.turnaround_y_pesos || {};
+    const cp = det.cabina_y_pasajeros || {};
+    const origD = ar.origen_icao || det.origen_icao || '?';
+    const destD = ar.destino_icao || det.destino_icao || '?';
+    const avD = ar.avion_icao || det.avion_icao || '—';
+    const aeroD = ar.aerolinea_icao || det.aerolinea_icao || '—';
+    const etapaD = tp.etapa_turnaround || '—';
+    const combD = tp.combustible_objetivo_kg != null ? (tp.combustible_objetivo_kg + ' kg') : 'Sin dato';
+    const animoD = cp.animo_promedio != null ? (Math.round(cp.animo_promedio) + '/100') : '—';
+    h += '<div class="bento-slot-detalle" data-bento-detalle="' + dspEsc(det.slot_id || '') + '">'
+      + '<div class="bento-rutas-head"><b>Inspección · ' + dspEsc(det.etiqueta || ('Slot ' + (det.slot_id || ''))) + '</b>'
+      + '<button class="dsp-btn dsp-sec" type="button" data-bento-cerrar-detalle="1">Cerrar detalle</button></div>'
+      + '<div class="dsp-nota">Avión: <b>' + dspEsc(avD) + '</b> · Aerolínea: <b>' + dspEsc(aeroD) + '</b> · Ruta: <b>' + dspEsc(origD) + ' → ' + dspEsc(destD) + '</b></div>'
+      + '<div class="dsp-nota">Tramo ' + dspEsc(jor.indice_tramo_jornada || 1) + ' de ' + dspEsc(jor.total_tramos_jornada || 1)
+      + ' · Etapa: ' + dspEsc(etapaD) + ' · Combustible: ' + dspEsc(combD) + ' · Ánimo cabina: ' + dspEsc(animoD) + '</div>'
+      + '</div>';
+  }
+  if (!slots.length) {
+    h += '<div class="dsp-nota">No hay jornadas guardadas para este perfil.</div></div>';
+    return h;
+  }
+  h += '<div class="dsp-nota">Mantén pulsado un guardado para abrir el menú (Continuar / Borrar).</div>'
+    + '<div class="bento-slots-grid">';
+  slots.slice(0, 5).forEach(sl => {
+    const esUlt = sl.es_ultimo_abierto || sl.slot_id === s.ultimoSlotAbierto;
+    const deltaTxt = sl.delta_combustible_kg != null
+      ? ((sl.delta_combustible_kg >= 0 ? '+' : '') + sl.delta_combustible_kg + ' kg')
+      : 'Sin dato';
+    const modoTxt = sl.modo_jornada === 'vuelo_rapido' ? 'Vuelo rápido' : 'Día normal';
+    const tramoTxt = 'Tramo ' + (sl.indice_tramo_jornada || 1) + ' de ' + (sl.total_tramos_jornada || 1)
+      + (sl.tramo_pendiente && sl.tramo_pendiente > (sl.indice_tramo_jornada || 1)
+        ? ' · Continuar en Tramo ' + sl.tramo_pendiente : '');
+    const menuAbierto = (s.menuSlotId === sl.slot_id || s.confirmarEliminarSlot === sl.slot_id);
+    h += '<div class="bento-slot' + (esUlt ? ' ultimo' : '') + '" data-slot-id="' + sl.slot_id + '">'
+      + '<div><b>' + dspEsc(sl.etiqueta || ('Slot ' + sl.slot_id)) + '</b>'
+      + (esUlt ? ' <span class="dsp-etq">Último abierto</span>' : '') + '</div>'
+      + '<div class="dsp-nota">' + modoTxt + ' · ' + tramoTxt + '</div>'
+      + '<div class="dsp-nota">' + dspEsc(sl.avion_icao || '—') + ' · ' + dspEsc(sl.aerolinea_icao || '—')
+      + ' · ' + dspEsc(sl.origen_icao || '?') + ' → ' + dspEsc(sl.destino_icao || '?') + '</div>'
+      + '<div class="dsp-nota">Servicio: ' + (sl.horas_servicio_estimadas != null ? sl.horas_servicio_estimadas + ' h' : '—')
+      + ' · Fatiga: ' + (sl.nivel_fatiga_final != null ? Math.round(sl.nivel_fatiga_final * 100) + '%' : '—')
+      + ' · Delta comb.: ' + dspEsc(deltaTxt) + '</div>'
+      + (menuAbierto
+        ? '<div class="bento-del-confirm" data-bento-slot-menu="' + sl.slot_id + '"><span>Acción del slot:</span><div class="dsp-acciones">'
+          + '<button class="dsp-btn dsp-prim" type="button" data-bento-cargar="' + sl.slot_id + '">Continuar</button>'
+          + '<button class="dsp-btn dsp-peligro" type="button" data-bento-confirmar-del="' + sl.slot_id + '">Borrar</button>'
+          + '<button class="dsp-btn dsp-sec" type="button" data-bento-cancelar-del="1">Cancelar</button>'
+          + '</div></div>'
+        : '<div class="dsp-acciones">'
+          + '<button class="dsp-btn dsp-prim" type="button" data-bento-cargar="' + sl.slot_id + '">Continuar</button>'
+          + '<button class="dsp-btn dsp-sec" type="button" data-bento-inspeccionar="' + sl.slot_id + '">Inspeccionar</button>'
+          + '</div>')
+      + '</div>';
+  });
+  return h + '</div></div>';
+}
+
+function bentoPintarSavesModal() {
+  const modal = document.getElementById('bento-saves-modal');
+  if (!modal) return;
+  modal.classList.toggle('hidden', !bentoEstado.savesAbierto);
+  if (bentoEstado.savesAbierto) modal.innerHTML = bentoHtmlSavesModal(bentoEstado);
+}
+
+function bentoHtmlSavesBtn(st) {
+  const s = st || bentoEstado;
+  const slots = s.slots || [];
+  if (!slots.length) return '';
+  const ultTxt = s.ultimoSlotAbierto ? (' · Slot ' + s.ultimoSlotAbierto) : '';
+  return '<button class="bento-saves-btn" type="button" data-bento-acc="abrir-saves">'
+    + '<span>Continuar guardado</span>'
+    + '<span class="bento-saves-badge">' + slots.length + '/5' + dspEsc(ultTxt) + '</span>'
+    + '</button>';
 }
 
 function bentoPintar() {
@@ -613,9 +997,146 @@ function bentoPintar() {
     document.body.classList.toggle('bento-activo', !!bentoEstado.visible);
   }
   const el = document.getElementById('bento-hub');
-  if (!el) return;
-  el.classList.toggle('hidden', !bentoEstado.visible);
-  if (bentoEstado.visible) el.innerHTML = bentoHtmlHub(bentoEstado);
+  if (el) {
+    el.classList.toggle('hidden', !bentoEstado.visible);
+    if (bentoEstado.visible) {
+      const act = typeof document !== 'undefined' ? document.activeElement : null;
+      const editandoEnHub = !!(act && el.contains && el.contains(act) && (act.tagName === 'INPUT' || act.tagName === 'SELECT'));
+      if (editandoEnHub) {
+        bentoCapturarBorradorDom();
+        const pillEst = el.querySelector && el.querySelector('.bento-pill-estado');
+        if (pillEst) pillEst.textContent = bentoEstado.estadoSim || 'Sin enlace SimConnect';
+        const btnExist = el.querySelector && el.querySelector('.bento-saves-btn');
+        const nuevoHtml = bentoHtmlSavesBtn(bentoEstado);
+        if (nuevoHtml) {
+          if (btnExist) btnExist.outerHTML = nuevoHtml;
+          else if (typeof el.insertAdjacentHTML === 'function') el.insertAdjacentHTML('beforeend', nuevoHtml);
+        } else if (btnExist && typeof btnExist.remove === 'function') {
+          btnExist.remove();
+        }
+      } else {
+        bentoCapturarBorradorDom();
+        el.innerHTML = bentoHtmlHub(bentoEstado);
+      }
+    }
+  }
+  bentoPintarSavesModal();
+}
+
+let bentoPermUltClave = null;
+let bentoPermEstado = null;
+
+function bentoSincronizarPermanencia(opts) {
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  const o = opts || {};
+  const estSim = o.estado_sim || {};
+  const editado = o.editado_en_menu != null ? !!o.editado_en_menu : undefined;
+  const campos = Array.isArray(o.campos_editados) ? o.campos_editados : undefined;
+  const clave = [estSim.connected ? 1 : 0, estSim.paused ? 1 : 0, estSim.in_menu ? 1 : 0, bentoEstado.perfil, editado ? 1 : 0].join('|');
+  if (!o.forzar && !editado && clave === bentoPermUltClave) {
+    return Promise.resolve(bentoPermEstado);
+  }
+  bentoPermUltClave = clave;
+  const body = { estado_sim: estSim, perfil: bentoEstado.perfil };
+  if (editado !== undefined) body.editado_en_menu = editado;
+  if (campos !== undefined) body.campos_editados = campos;
+  return fetch('/api/jornada/permanencia', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
+    return typeof r.json === 'function' ? r.json().catch(() => null) : null;
+  }).then(d => {
+    if (d && d.ok && d.permanencia) {
+      bentoPermEstado = d.permanencia;
+      return d.permanencia;
+    }
+    return null;
+  }).catch(() => null);
+}
+
+const BENTO_ICAO_A_SLUG = {
+  AVA: 'avianca', ARE: 'latam', RPB: 'wingo', JEC: 'jetsmart',
+  CMP: 'copa', EFY: 'clic', NSE: 'satena',
+};
+
+function bentoAeroIcaoASlug(cod) {
+  const raw = String(cod || '').trim();
+  const up = raw.toUpperCase();
+  if (BENTO_ICAO_A_SLUG[up]) return BENTO_ICAO_A_SLUG[up];
+  return aeroSlug(raw);
+}
+
+function bentoCambiarPerfilVuelo(perfil) {
+  const pv = String(perfil || '').trim().toLowerCase();
+  if (pv !== 'carrera' && pv !== 'casual_hermano') return Promise.resolve({ ok: false, motivo: 'Perfil inválido' });
+  if (typeof paxCambiarPerfilVuelo === 'function') {
+    return paxCambiarPerfilVuelo(pv);
+  }
+  return fetch('/api/cabina/perfil_vuelo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ perfil: pv }),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function' ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo cambiar el perfil.' })) : { ok: false, motivo: 'No se pudo cambiar el perfil.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      aeroAviso('Perfil de vuelo', (d && d.motivo) || 'No se pudo cambiar el perfil.', 3500);
+      return d || { ok: false };
+    }
+    bentoSincronizarPerfil(d.perfil_vuelo || pv);
+    return d;
+  }).catch(() => {
+    aeroAviso('Perfil de vuelo', 'Sin conexión; el perfil no cambió.', 3500);
+    return { ok: false, motivo: 'Sin conexión' };
+  });
+}
+
+function bentoEntrarModoAerolineaDesdeHub() {
+  const prep = bentoEstado.preparativo || bentoCapturarBorradorDom() || {};
+  const orig = String(prep.origen_icao || '').trim().toUpperCase();
+  const dest = String(prep.destino_icao || '').trim().toUpperCase();
+  const slug = bentoAeroIcaoASlug(prep.aerolinea_icao || 'AVA');
+  const avion = String(prep.avion_icao || '').trim().toUpperCase();
+  const modo = prep.modo_jornada === 'vuelo_rapido' ? 'vuelo_rapido' : 'dia_normal';
+  if (orig) dspOrigen = orig;
+  if (dest) dspDestino = dest;
+  if (slug) dspAerolinea = slug;
+  dspModo = modo;
+  try {
+    localStorage.setItem('dsp-aerolinea', dspAerolinea || '');
+    localStorage.setItem('dsp-modo', dspModo);
+  } catch (e) {}
+  return dspPedir('/api/despacho/asignar', {
+    aerolinea: slug,
+    tipo: avion || null,
+    posicion: orig,
+    destino: dest || null,
+    modo,
+    alcance: null,
+  }).then(d => {
+    if (d && d.ok) {
+      bentoEstado.vueloLibreActivo = true;
+      bentoEstado.visible = false;
+      bentoPintar();
+      aeroAviso('Modo Aerolínea', (orig && dest) ? ('Viaje despachado: ' + orig + ' → ' + dest) : 'Viaje despachado.', 3500);
+      return d;
+    }
+    // Si no se pudo despachar automático (p. ej. sin flota cargada), abre Viaje ya prellenado sin perder datos ni mutar slots
+    bentoEstado.vueloLibreActivo = true;
+    bentoEstado.visible = false;
+    bentoPintar();
+    if (typeof abrirDespacho === 'function') {
+      dspPestana = 'viaje';
+      const m = document.getElementById('aero-modal');
+      if (m) m.classList.remove('hidden');
+      aeroPestana('viaje');
+    }
+    return d || null;
+  });
 }
 
 function bentoActualizarEstado(enEspera, connected, paused) {
@@ -624,6 +1145,11 @@ function bentoActualizarEstado(enEspera, connected, paused) {
     : (connected ? 'En menú / Permanencia' : 'Sin enlace SimConnect');
   bentoEstado.visible = !!enEspera && !bentoEstado.vueloLibreActivo;
   bentoPintar();
+  if (enEspera || paused || !connected) {
+    bentoSincronizarPermanencia({
+      estado_sim: { connected: !!connected, paused: !!paused, on_ground: true, in_menu: !!enEspera },
+    });
+  }
 }
 
 function bentoCargarListaSaves(perfil) {
@@ -660,7 +1186,13 @@ function bentoEnviarPreparativo(payload) {
       return d || null;
     }
     bentoEstado.preparativo = d.preparativo;
+    bentoEstado.borrador = null;
     bentoPintar();
+    bentoSincronizarPermanencia({
+      estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true },
+      editado_en_menu: true,
+      campos_editados: Object.keys(payload || {}),
+    });
     return d;
   }).catch(() => {
     aeroAviso('Preparativo', 'Sin conexión; no se modificó el estado.', 3500);
@@ -711,22 +1243,38 @@ function bentoRestaurarSlot(slotId, avionActual, soloLectura) {
     return r.json();
   }).then(d => {
     if (!d || !d.ok) {
+      const msg = (d && d.motivo) || 'No se pudo restaurar el slot.';
       if (d && d.conflicto_avion) {
         bentoEstado.conflictoAvion = d;
-        bentoPintar();
+        bentoEstado.avisoSaves = null;
+      } else if (bentoEstado.savesAbierto) {
+        bentoEstado.avisoSaves = msg;
       }
-      aeroAviso('Guardado', (d && d.motivo) || 'No se pudo restaurar el slot.', 4500);
+      bentoPintar();
+      aeroAviso('Guardado', msg, 4500);
       return d || null;
     }
     bentoEstado.conflictoAvion = null;
-    if (!soloLectura) {
-      bentoEstado.ultimoSlotAbierto = d.ultimo_slot_abierto || Number(slotId);
-      bentoEstado.visible = false;
-      aeroAviso('Jornada', 'Guardado restaurado sin penalizaciones.', 3500);
+    bentoEstado.avisoSaves = null;
+    if (soloLectura) {
+      bentoEstado.slotInspeccionado = d.slot || d;
+      bentoPintarSavesModal();
+      return d;
     }
+    bentoEstado.slotInspeccionado = null;
+    bentoEstado.ultimoSlotAbierto = d.ultimo_slot_abierto || Number(slotId);
+    bentoEstado.savesAbierto = false;
+    bentoEstado.menuSlotId = null;
+    bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.visible = false;
+    aeroAviso('Jornada', 'Guardado restaurado sin penalizaciones.', 3500);
     bentoPintar();
     return d;
   }).catch(() => {
+    if (bentoEstado.savesAbierto) {
+      bentoEstado.avisoSaves = 'Sin conexión; no se modificó el estado.';
+      bentoPintarSavesModal();
+    }
     aeroAviso('Guardado', 'Sin conexión; no se modificó el estado.', 3500);
     return null;
   });
@@ -746,45 +1294,1165 @@ function bentoEliminarSlot(slotId) {
     return r.json();
   }).then(d => {
     if (!d || !d.ok) {
-      aeroAviso('Guardado', (d && d.motivo) || 'No se pudo eliminar el slot.', 3500);
+      const msg = (d && d.motivo) || 'No se pudo eliminar el slot.';
+      if (bentoEstado.savesAbierto) {
+        bentoEstado.avisoSaves = msg;
+        bentoPintarSavesModal();
+      }
+      aeroAviso('Guardado', msg, 3500);
       return d || null;
     }
+    bentoEstado.menuSlotId = null;
     bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.avisoSaves = 'Slot ' + sid + ' eliminado.';
     bentoEstado.slots = (bentoEstado.slots || []).filter(sl => Number(sl.slot_id) !== sid);
     bentoEstado.ultimoSlotAbierto = d.ultimo_slot_abierto != null ? d.ultimo_slot_abierto : null;
     bentoPintar();
     aeroAviso('Guardado', 'Slot ' + sid + ' eliminado.', 3000);
     return d;
   }).catch(() => {
+    if (bentoEstado.savesAbierto) {
+      bentoEstado.avisoSaves = 'Sin conexión; no se eliminó el slot.';
+      bentoPintarSavesModal();
+    }
     aeroAviso('Guardado', 'Sin conexión; no se eliminó el slot.', 3500);
     return null;
   });
 }
 
-(function bentoEnganchar() {
-  const el = document.getElementById('bento-hub');
+const BENTO_MAPA_W = 640;
+const BENTO_MAPA_H = 360;
+const BENTO_MAPA_MIN_ZOOM = 1;
+const BENTO_MAPA_MAX_ZOOM = 16;
+const BENTO_MUNDO_URL = '/static/data/mundo_continentes.json';
+const BENTO_RUTAS_CACHE_KEY = 'bento.rutas_cache.v1';
+
+// Asset offline desacoplado en static/data/mundo_continentes.json (carga única y cacheada)
+let bentoMundoContinentes = null;
+let bentoMundoPolisHtml = null;
+let bentoMundoPromesa = null;
+
+function bentoProyectarMundo(lat, lon) {
+  const lonC = Math.max(-180, Math.min(180, Number(lon || 0)));
+  const latC = Math.max(-65, Math.min(85, Number(lat || 0)));
+  return {
+    x: ((lonC + 180) / 360) * BENTO_MAPA_W,
+    y: ((85 - latC) / 150) * BENTO_MAPA_H,
+  };
+}
+
+function bentoEstablecerMundoOffline(datos) {
+  const lista = Array.isArray(datos)
+    ? datos
+    : (datos && Array.isArray(datos.continentes) ? datos.continentes : null);
+  if (!lista || !lista.length) return null;
+  bentoMundoContinentes = lista;
+  let polis = '';
+  lista.forEach(poly => {
+    if (!Array.isArray(poly) || poly.length < 3) return;
+    const pts = poly.map(([lon, lat]) => {
+      const p = bentoProyectarMundo(lat, lon);
+      return p.x.toFixed(1) + ',' + p.y.toFixed(1);
+    }).join(' ');
+    polis += '<polygon class="bento-mundo-tierra" points="' + pts + '"/>';
+  });
+  bentoMundoPolisHtml = polis;
+  return bentoMundoContinentes;
+}
+
+function bentoCargarMundoOffline() {
+  if (bentoMundoContinentes && bentoMundoPolisHtml) return Promise.resolve(bentoMundoContinentes);
+  if (bentoMundoPromesa) return bentoMundoPromesa;
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  const baseUrl = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null')
+    ? window.location.origin : '';
+  bentoMundoPromesa = fetch(baseUrl + BENTO_MUNDO_URL, { headers: { Accept: 'application/json' } })
+    .then(r => (r && (typeof r.ok !== 'boolean' || r.ok) && typeof r.json === 'function' ? r.json() : null))
+    .then(d => {
+      bentoMundoPromesa = null;
+      const res = bentoEstablecerMundoOffline(d);
+      if (res && bentoMapaEstado.abierto && bentoMapaMotor !== 'mapbox') {
+        const modal = document.getElementById('bento-rutas-modal');
+        const capa = modal && modal.querySelector && modal.querySelector('[data-capa="mapamundi"]');
+        if (capa) capa.innerHTML = bentoMundoPolisHtml;
+      }
+      return res;
+    })
+    .catch(() => {
+      bentoMundoPromesa = null;
+      return null;
+    });
+  return bentoMundoPromesa;
+}
+
+let bentoMapaCache = {};
+let bentoMapaGL = null;
+let bentoMapaMotor = 'svg';
+let bentoMapaResizeRaf = null;
+let bentoMapaEstado = {
+  abierto: false,
+  cargando: false,
+  error: null,
+  desdeCache: false,
+  cacheTs: null,
+  avisoCache: null,
+  mapaBase: 'offline_mundo',
+  aerolinea_icao: null,
+  aerolinea_nombre: '',
+  aeropuertos: [],
+  rutas: [],
+  filtroOrigen: null,
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  baseZoom: 1,
+  basePanX: 0,
+  basePanY: 0,
+};
+let bentoMapaDrag = { activo: false, movido: false, movidoHasta: 0, x: 0, y: 0, panX0: 0, panY0: 0, pinchDist: 0, zoom0: 1 };
+let bentoMapaReqGen = 0;
+
+function bentoNormalizarEntradaCache(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.data && typeof raw.data === 'object' && raw.data.ok) {
+    return { ts: Number(raw.ts) || Date.now(), data: raw.data };
+  }
+  if (raw.ok) {
+    return { ts: Number(raw.ts) || Date.now(), data: raw };
+  }
+  return null;
+}
+
+function bentoLeerMapaStorage() {
+  try {
+    const raw = localStorage.getItem(BENTO_RUTAS_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function bentoLeerCacheRutas(aero) {
+  const key = String(aero || '').trim().toUpperCase();
+  if (!key) return null;
+  const mem = bentoNormalizarEntradaCache(bentoMapaCache[key]);
+  if (mem) return mem;
+  const slugBuscado = aeroSlug(aero);
+  if (slugBuscado) {
+    for (const k of Object.keys(bentoMapaCache)) {
+      const entry = bentoNormalizarEntradaCache(bentoMapaCache[k]);
+      if (entry && (aeroSlug(k) === slugBuscado || aeroSlug(entry.data.aerolinea_nombre) === slugBuscado)) {
+        return entry;
+      }
+    }
+  }
+  const store = bentoLeerMapaStorage();
+  let found = bentoNormalizarEntradaCache(store[key]);
+  if (!found && slugBuscado) {
+    for (const k of Object.keys(store)) {
+      const entry = bentoNormalizarEntradaCache(store[k]);
+      if (entry && (aeroSlug(k) === slugBuscado || aeroSlug(entry.data.aerolinea_nombre) === slugBuscado)) {
+        found = entry;
+        break;
+      }
+    }
+  }
+  if (found) bentoMapaCache[key] = found;
+  return found;
+}
+
+function bentoGuardarCacheRutas(aero, d) {
+  if (!d || !d.ok) return null;
+  const key = String(aero || '').trim().toUpperCase();
+  const icao = String(d.aerolinea_icao || '').trim().toUpperCase();
+  const entry = { ts: Date.now(), data: d };
+  if (key) bentoMapaCache[key] = entry;
+  if (icao) bentoMapaCache[icao] = entry;
+  try {
+    const store = bentoLeerMapaStorage();
+    if (key) store[key] = entry;
+    if (icao) store[icao] = entry;
+    const keys = Object.keys(store);
+    if (keys.length > 20) {
+      keys.sort((a, b) => ((store[a] && store[a].ts) || 0) - ((store[b] && store[b].ts) || 0));
+      keys.slice(0, keys.length - 20).forEach(k => { delete store[k]; });
+    }
+    localStorage.setItem(BENTO_RUTAS_CACHE_KEY, JSON.stringify(store));
+  } catch (e) { /* cuota o storage no disponible */ }
+  return entry;
+}
+
+function bentoLimpiarCacheRutas() {
+  bentoMapaCache = {};
+  try { localStorage.removeItem(BENTO_RUTAS_CACHE_KEY); } catch (e) {}
+}
+
+function bentoFormatearHoraCache(ts) {
+  if (!ts || !isFinite(ts)) return '';
+  const d = new Date(Number(ts));
+  if (isNaN(d.getTime())) return '';
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function dspValidarParEnRed(aero, origen, destino) {
+  const o = String(origen || '').trim().toUpperCase();
+  const d = String(destino || '').trim().toUpperCase();
+  if (o.length !== 4 || d.length !== 4 || o === d) {
+    return { estado: 'pendiente', origen: o, destino: d, texto: '' };
+  }
+  let red = bentoLeerCacheRutas(aero);
+  if (!red && bentoMapaEstado && Array.isArray(bentoMapaEstado.rutas) && bentoMapaEstado.rutas.length) {
+    const slugA = aeroSlug(aero);
+    if (!slugA || aeroSlug(bentoMapaEstado.aerolinea_icao) === slugA || aeroSlug(bentoMapaEstado.aerolinea_nombre) === slugA) {
+      red = { ts: bentoMapaEstado.cacheTs || Date.now(), data: bentoMapaEstado };
+    }
+  }
+  if (!red || !red.data || !Array.isArray(red.data.rutas) || !red.data.rutas.length) {
+    return { estado: 'sin_red', origen: o, destino: d, texto: '' };
+  }
+  const existe = red.data.rutas.some(r => r.origen_icao === o && r.destino_icao === d);
+  const nom = red.data.aerolinea_nombre || red.data.aerolinea_icao || aero || 'la aerolínea';
+  if (existe) {
+    return { estado: 'valida', origen: o, destino: d, texto: 'Ruta ' + o + ' → ' + d + ' en la red de ' + nom + '.' };
+  }
+  return { estado: 'no_valida', origen: o, destino: d, texto: 'Par ' + o + ' → ' + d + ' fuera de la red de ' + nom + ' (puedes enviarlo igual).' };
+}
+
+function dspHtmlPrevalidacionPar(aero, origen, destino) {
+  const res = dspValidarParEnRed(aero, origen, destino);
+  if (res.estado === 'valida') {
+    return '<div id="dsp-par-estado" class="dsp-par-estado valida" data-par-estado="valida">✓ ' + dspEsc(res.texto) + '</div>';
+  }
+  if (res.estado === 'no_valida') {
+    return '<div id="dsp-par-estado" class="dsp-par-estado no-valida" data-par-estado="no_valida">⚠ ' + dspEsc(res.texto) + '</div>';
+  }
+  return '<div id="dsp-par-estado" class="dsp-par-estado hidden" data-par-estado="' + dspEsc(res.estado) + '"></div>';
+}
+
+function dspActualizarPrevalidacion() {
+  const el = document.getElementById('dsp-par-estado');
   if (!el) return;
-  bentoCargarListaSaves();
-  el.addEventListener('pointerdown', e => {
+  const sel = document.getElementById('dsp-aero');
+  const posEl = document.getElementById('dsp-pos');
+  const destEl = document.getElementById('dsp-dest');
+  const aero = (sel && sel.value) || dspAerolinea || '';
+  const orig = (posEl && posEl.value) || '';
+  const dest = (destEl && destEl.value) || dspDestino || '';
+  const res = dspValidarParEnRed(aero, orig, dest);
+  el.dataset.parEstado = res.estado;
+  el.className = 'dsp-par-estado' + (res.estado === 'valida' ? ' valida' : (res.estado === 'no_valida' ? ' no-valida' : ' hidden'));
+  el.textContent = res.estado === 'valida' ? ('✓ ' + res.texto) : (res.estado === 'no_valida' ? ('⚠ ' + res.texto) : '');
+}
+
+function bentoMapaCalcularEncuadre(aps) {
+  if (!aps || !aps.length) return { zoom: 1, panX: 0, panY: 0 };
+  const pts = aps.map(a => bentoProyectarMundo(a.lat, a.lon));
+  const xs = pts.map(p => p.x);
+  const ys = pts.map(p => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const spanX = Math.max(24, (maxX - minX) * 1.45);
+  const spanY = Math.max(18, (maxY - minY) * 1.45);
+  const z = Math.min(BENTO_MAPA_MAX_ZOOM, Math.max(BENTO_MAPA_MIN_ZOOM, Math.round(Math.min(BENTO_MAPA_W / spanX, BENTO_MAPA_H / spanY) * 100) / 100));
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return { zoom: z, panX: (BENTO_MAPA_W / 2) - cx, panY: (BENTO_MAPA_H / 2) - cy };
+}
+
+function bentoMapaViewBox(st) {
+  const m = st || bentoMapaEstado;
+  const z = Math.min(BENTO_MAPA_MAX_ZOOM, Math.max(BENTO_MAPA_MIN_ZOOM, Number(m.zoom || 1)));
+  const vw = BENTO_MAPA_W / z;
+  const vh = BENTO_MAPA_H / z;
+  const maxPanX = Math.max(0, (BENTO_MAPA_W - vw) / 2);
+  const maxPanY = Math.max(0, (BENTO_MAPA_H - vh) / 2);
+  const px = Math.min(maxPanX, Math.max(-maxPanX, Number(m.panX || 0)));
+  const py = Math.min(maxPanY, Math.max(-maxPanY, Number(m.panY || 0)));
+  const vx = (BENTO_MAPA_W - vw) / 2 - px;
+  const vy = (BENTO_MAPA_H - vh) / 2 - py;
+  return { vx, vy, vw, vh, z, px, py, str: vx.toFixed(2) + ' ' + vy.toFixed(2) + ' ' + vw.toFixed(2) + ' ' + vh.toFixed(2) };
+}
+
+function bentoMapaAjustarZoom(factor) {
+  if (bentoMapaGL && bentoMapaMotor === 'mapbox') {
+    const curZ = typeof bentoMapaGL.getZoom === 'function' ? bentoMapaGL.getZoom() : 4;
+    const nextZ = curZ + (factor >= 1 ? 0.8 : -0.8);
+    if (typeof bentoMapaGL.easeTo === 'function') bentoMapaGL.easeTo({ zoom: Math.max(1, Math.min(12, nextZ)), duration: 180 });
+  }
+  const actual = Number(bentoMapaEstado.zoom || 1);
+  const nuevo = Math.min(BENTO_MAPA_MAX_ZOOM, Math.max(BENTO_MAPA_MIN_ZOOM, Math.round(actual * factor * 100) / 100));
+  bentoMapaEstado.zoom = nuevo;
+  const vb = bentoMapaViewBox(bentoMapaEstado);
+  bentoMapaEstado.panX = vb.px;
+  bentoMapaEstado.panY = vb.py;
+  bentoMapaAplicarViewBoxDom();
+  return nuevo;
+}
+
+function bentoMapaResetVista() {
+  bentoMapaEstado.zoom = bentoMapaEstado.baseZoom || 1;
+  bentoMapaEstado.panX = bentoMapaEstado.basePanX || 0;
+  bentoMapaEstado.panY = bentoMapaEstado.basePanY || 0;
+  if (bentoMapaGL && bentoMapaMotor === 'mapbox' && bentoMapaEstado.aeropuertos.length) {
+    bentoMapaGlAjustarBounds(bentoMapaGL, bentoMapaEstado.aeropuertos);
+  }
+  bentoMapaAplicarViewBoxDom();
+}
+
+function bentoMapaPanear(dxPx, dyPx, anchoVisor, altoVisor) {
+  const vb = bentoMapaViewBox(bentoMapaEstado);
+  const escX = vb.vw / Math.max(1, Number(anchoVisor || BENTO_MAPA_W));
+  const escY = vb.vh / Math.max(1, Number(altoVisor || BENTO_MAPA_H));
+  bentoMapaEstado.panX = vb.px + Number(dxPx || 0) * escX;
+  bentoMapaEstado.panY = vb.py + Number(dyPx || 0) * escY;
+  const clamped = bentoMapaViewBox(bentoMapaEstado);
+  bentoMapaEstado.panX = clamped.px;
+  bentoMapaEstado.panY = clamped.py;
+  bentoMapaAplicarViewBoxDom();
+  return clamped;
+}
+
+function bentoMapaAplicarViewBoxDom() {
+  const modal = document.getElementById('bento-rutas-modal');
+  if (!modal) return;
+  const svg = modal.querySelector && modal.querySelector('.bento-rutas-svg');
+  const vb = bentoMapaViewBox(bentoMapaEstado);
+  if (svg && typeof svg.setAttribute === 'function') {
+    svg.setAttribute('viewBox', vb.str);
+    // Escala acoplada: pines y textos nunca se vuelven gigantes ni microscópicos al hacer zoom
+    const rPin = Math.max(1.2, Math.min(4.8, 4.4 / Math.pow(vb.z, 0.78)));
+    const fTxt = Math.max(2.6, Math.min(9.5, 8.8 / Math.pow(vb.z, 0.78)));
+    if (svg.querySelectorAll) {
+      svg.querySelectorAll('.bento-ap-pin circle').forEach(c => c.setAttribute('r', rPin.toFixed(2)));
+      svg.querySelectorAll('.bento-ap-pin text').forEach(t => t.setAttribute('font-size', fTxt.toFixed(2)));
+    }
+  }
+  const lbl = modal.querySelector && modal.querySelector('[data-mapa-zoom="reset"]');
+  if (lbl) lbl.textContent = Math.round(vb.z * 100) + '%';
+}
+
+function bentoMapaRedimensionar() {
+  if (!bentoMapaEstado.abierto) return;
+  if (bentoMapaResizeRaf != null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(bentoMapaResizeRaf);
+  }
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn => { fn(); return null; });
+  bentoMapaResizeRaf = raf(() => {
+    bentoMapaResizeRaf = null;
+    if (bentoMapaGL && typeof bentoMapaGL.resize === 'function') bentoMapaGL.resize();
+    bentoMapaAplicarViewBoxDom();
+  });
+}
+
+function bentoMapaDestruirGL() {
+  if (bentoMapaGL && typeof bentoMapaGL.remove === 'function') {
+    try { bentoMapaGL.remove(); } catch (e) {}
+  }
+  bentoMapaGL = null;
+  bentoMapaMotor = 'svg';
+}
+
+function bentoMapaGlGeoJson(m) {
+  const aps = m.aeropuertos || [];
+  const rutas = m.rutas || [];
+  const orig = m.filtroOrigen;
+  const apBy = {};
+  aps.forEach(a => { apBy[a.icao] = a; });
+  const destSet = new Set(orig ? rutas.filter(r => r.origen_icao === orig).map(r => r.destino_icao) : []);
+
+  const featRutas = [];
+  rutas.forEach(r => {
+    const a = apBy[r.origen_icao], b = apBy[r.destino_icao];
+    if (!a || !b) return;
+    const estado = !orig ? 'normal' : (r.origen_icao === orig ? 'activa' : 'atenuada');
+    const coords = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const lon = a.lon + (b.lon - a.lon) * t;
+      const lat = a.lat + (b.lat - a.lat) * t + Math.sin(Math.PI * t) * Math.min(2.2, Math.hypot(b.lon - a.lon, b.lat - a.lat) * 0.08);
+      coords.push([lon, lat]);
+    }
+    featRutas.push({ type: 'Feature', properties: { origen: r.origen_icao, destino: r.destino_icao, estado }, geometry: { type: 'LineString', coordinates: coords } });
+  });
+
+  const featAps = aps.map(a => ({
+    type: 'Feature',
+    properties: { icao: a.icao, nombre: a.nombre || a.icao, rol: a.icao === orig ? 'origen' : (destSet.has(a.icao) ? 'destino' : 'normal') },
+    geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
+  }));
+  return {
+    rutas: { type: 'FeatureCollection', features: featRutas },
+    aps: { type: 'FeatureCollection', features: featAps },
+  };
+}
+
+function bentoMapaGlAjustarBounds(map, aps) {
+  if (!map || !aps || !aps.length || typeof map.fitBounds !== 'function') return;
+  const lons = aps.map(a => a.lon), lats = aps.map(a => a.lat);
+  map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 48, maxZoom: 7, duration: 0 });
+}
+
+function bentoMapaMontarGL() {
+  const modal = document.getElementById('bento-rutas-modal');
+  const cont = modal && modal.querySelector && modal.querySelector('#bento-rutas-mapbox');
+  if (!cont || typeof mapboxgl === 'undefined' || !mapboxgl.Map) return false;
+  const tok = mapboxgl.accessToken || (typeof window !== 'undefined' && window.MAPBOX_TOKEN) || '';
+  if (!tok) return false;
+  mapboxgl.accessToken = tok;
+  bentoMapaDestruirGL();
+  try {
+    const map = new mapboxgl.Map({
+      container: cont,
+      style: 'mapbox://styles/mapbox/dark-v11',
+      center: [-74.15, 4.7],
+      zoom: 4.5,
+      attributionControl: false,
+    });
+    bentoMapaGL = map;
+    bentoMapaMotor = 'mapbox';
+    bentoMapaEstado.mapaBase = 'mapbox_dark';
+    const svgFallback = modal.querySelector && modal.querySelector('.bento-rutas-svg');
+    if (svgFallback) svgFallback.style.display = 'none';
+    cont.style.display = 'block';
+
+    map.on('error', () => {
+      // Fallback limpio al mapamundi offline SVG si fallan tiles/red/certificado
+      bentoMapaDestruirGL();
+      bentoMapaEstado.mapaBase = 'offline_mundo';
+      cont.style.display = 'none';
+      if (svgFallback) svgFallback.style.display = 'block';
+      bentoMapaAplicarViewBoxDom();
+    });
+    map.on('load', () => {
+      const geo = bentoMapaGlGeoJson(bentoMapaEstado);
+      map.addSource('bento-rutas', { type: 'geojson', data: geo.rutas });
+      map.addSource('bento-aps', { type: 'geojson', data: geo.aps });
+      map.addLayer({
+        id: 'bento-rutas-line', type: 'line', source: 'bento-rutas',
+        paint: {
+          'line-color': ['match', ['get', 'estado'], 'activa', '#f5b800', 'atenuada', 'rgba(148,163,184,0.16)', 'rgba(148,163,184,0.55)'],
+          'line-width': ['match', ['get', 'estado'], 'activa', 2.6, 'atenuada', 1, 1.5],
+        },
+      });
+      map.addLayer({
+        id: 'bento-aps-circle', type: 'circle', source: 'bento-aps',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 4, 7, 7],
+          'circle-color': ['match', ['get', 'rol'], 'origen', '#f5b800', 'destino', '#38bdf8', '#cbd5e1'],
+          'circle-stroke-color': '#0b111e', 'circle-stroke-width': 1.5,
+        },
+      });
+      map.addLayer({
+        id: 'bento-aps-label', type: 'symbol', source: 'bento-aps',
+        layout: { 'text-field': ['get', 'icao'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top' },
+        paint: { 'text-color': '#e2e8f0', 'text-halo-color': '#0b111e', 'text-halo-width': 1.2 },
+      });
+      const onTapAp = ev => {
+        const f = ev.features && ev.features[0];
+        if (!f || !f.properties || !f.properties.icao) return;
+        const cod = f.properties.icao;
+        if (bentoMapaEstado.filtroOrigen && bentoMapaEstado.filtroOrigen !== cod) {
+          const existe = (bentoMapaEstado.rutas || []).some(r => r.origen_icao === bentoMapaEstado.filtroOrigen && r.destino_icao === cod);
+          if (existe) { bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod); return; }
+        }
+        bentoFiltrarMapaOrigen(cod);
+      };
+      map.on('click', 'bento-aps-circle', onTapAp);
+      map.on('click', 'bento-aps-label', onTapAp);
+      bentoMapaGlAjustarBounds(map, bentoMapaEstado.aeropuertos);
+      map.resize();
+    });
+    return true;
+  } catch (e) {
+    bentoMapaDestruirGL();
+    bentoMapaEstado.mapaBase = 'offline_mundo';
+    return false;
+  }
+}
+
+function bentoHtmlMapaRutas(st) {
+  const m = st || bentoMapaEstado;
+  const aps = m.aeropuertos || [];
+  const rutas = m.rutas || [];
+  const orig = m.filtroOrigen;
+  const vb = bentoMapaViewBox(m);
+  const apByIcao = {};
+  aps.forEach(a => { apByIcao[a.icao] = a; });
+
+  const destsDesdeOrig = orig
+    ? Array.from(new Set(rutas.filter(r => r.origen_icao === orig).map(r => r.destino_icao))).sort()
+    : [];
+  const destSet = new Set(destsDesdeOrig);
+
+  // Capa base cartográfica offline del mapamundi (asset desacoplado en static/data/mundo_continentes.json)
+  const mundoPolis = '<g class="bento-mundo-capa" data-capa="mapamundi">' + (bentoMundoPolisHtml || '') + '</g>';
+
+  let graticula = '';
+  for (let gx = 80; gx < BENTO_MAPA_W; gx += 80) {
+    graticula += '<line class="bento-ruta-grid" x1="' + gx + '" y1="0" x2="' + gx + '" y2="' + BENTO_MAPA_H + '"/>';
+  }
+  for (let gy = 60; gy < BENTO_MAPA_H; gy += 60) {
+    graticula += '<line class="bento-ruta-grid" x1="0" y1="' + gy + '" x2="' + BENTO_MAPA_W + '" y2="' + gy + '"/>';
+  }
+
+  let arcos = '<g class="bento-red-capa" data-capa="rutas">';
+  rutas.forEach(r => {
+    const a = apByIcao[r.origen_icao];
+    const b = apByIcao[r.destino_icao];
+    if (!a || !b) return;
+    const p1 = bentoProyectarMundo(a.lat, a.lon);
+    const p2 = bentoProyectarMundo(b.lat, b.lon);
+    const mx = (p1.x + p2.x) / 2;
+    const my = (p1.y + p2.y) / 2 - Math.min(18, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.14);
+    const cls = !orig ? '' : (r.origen_icao === orig ? ' activa' : ' atenuada');
+    arcos += '<path class="bento-ruta-arco' + cls + '" data-ruta-orig="' + dspEsc(r.origen_icao)
+      + '" data-ruta-dest="' + dspEsc(r.destino_icao) + '" d="M' + p1.x.toFixed(2) + ',' + p1.y.toFixed(2)
+      + ' Q' + mx.toFixed(2) + ',' + my.toFixed(2) + ' ' + p2.x.toFixed(2) + ',' + p2.y.toFixed(2) + '"/>';
+  });
+  arcos += '</g>';
+
+  const rPin = Math.max(1.2, Math.min(4.8, 4.4 / Math.pow(vb.z, 0.78)));
+  const fTxt = Math.max(2.6, Math.min(9.5, 8.8 / Math.pow(vb.z, 0.78)));
+  let pines = '<g class="bento-pines-capa" data-capa="aeropuertos">';
+  aps.forEach(a => {
+    const p = bentoProyectarMundo(a.lat, a.lon);
+    const cls = a.icao === orig ? ' origen' : (destSet.has(a.icao) ? ' destino' : '');
+    pines += '<g class="bento-ap-pin' + cls + '" data-mapa-ap="' + dspEsc(a.icao) + '">'
+      + '<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rPin.toFixed(2) + '"/>'
+      + '<text x="' + (p.x + rPin * 1.4).toFixed(2) + '" y="' + (p.y + fTxt * 0.35).toFixed(2) + '" font-size="' + fTxt.toFixed(2) + '">' + dspEsc(a.icao) + '</text></g>';
+  });
+  pines += '</g>';
+
+  let h = '<div class="bento-rutas-box">'
+    + '<div class="bento-rutas-head"><h3>Red de rutas · ' + dspEsc(m.aerolinea_nombre || m.aerolinea_icao || 'Aerolínea')
+    + (m.desdeCache ? ' <small>(caché local)</small>' : '') + '</h3>'
+    + '<div class="dsp-acciones">'
+    + '<button class="dsp-btn dsp-sec" type="button" data-mapa-acc="ver-todas">Ver todas</button>'
+    + '<button class="dsp-btn dsp-sec" type="button" data-mapa-acc="cerrar">✕ Cerrar</button>'
+    + '</div></div>';
+  if (m.cargando) {
+    return h + '<div class="dsp-nota">Cargando red de rutas…</div></div>';
+  }
+  if (m.avisoCache) {
+    const horaC = bentoFormatearHoraCache(m.cacheTs);
+    h += '<div class="bento-cache-aviso" role="status">' + dspEsc(m.avisoCache)
+      + (horaC ? ' · guardado ' + dspEsc(horaC) : '') + '</div>';
+  }
+  if (m.error && !rutas.length) {
+    return h + '<div class="bento-conflicto">' + dspEsc(m.error) + '</div></div>';
+  }
+  if (!rutas.length) {
+    return h + '<div class="dsp-nota">No hay rutas cargadas en el catálogo para esta aerolínea.</div></div>';
+  }
+  const selO = m.selOrigen || '—';
+  const selD = m.selDestino || '—';
+  h += '<div class="bento-rutas-barra" data-mapa-barra="1">'
+    + '<span class="bento-rutas-sel">Origen: <b data-mapa-sel-orig="1">' + dspEsc(selO) + '</b> · Destino: <b data-mapa-sel-dest="1">' + dspEsc(selD) + '</b></span>'
+    + '<div class="dsp-acciones">'
+    + '<button class="dsp-btn dsp-sec" type="button" data-mapa-acc="limpiar">Limpiar</button>'
+    + '<button class="dsp-btn dsp-prim" type="button" data-mapa-acc="aplicar">Aplicar y cerrar</button>'
+    + '</div></div>';
+  h += '<div class="bento-rutas-visor">'
+    + '<div class="bento-rutas-zoom">'
+    + '<button type="button" data-mapa-zoom="out" aria-label="Alejar">−</button>'
+    + '<button type="button" data-mapa-zoom="reset" aria-label="Restablecer zoom">' + Math.round(vb.z * 100) + '%</button>'
+    + '<button type="button" data-mapa-zoom="in" aria-label="Acercar">+</button>'
+    + '</div>'
+    + '<div id="bento-rutas-mapbox" class="bento-rutas-mapbox" style="display:none"></div>'
+    + '<svg class="bento-rutas-svg" viewBox="' + vb.str + '" role="img" aria-label="Mapa mundial de rutas">'
+    + graticula + mundoPolis + arcos + pines + '</svg></div>';
+
+  h += '<div class="bento-rutas-pie">' + bentoHtmlMapaRutasPie(m) + '</div>';
+  return h + '</div>';
+}
+
+function bentoHtmlMapaRutasPie(st) {
+  const m = st || bentoMapaEstado;
+  const aps = m.aeropuertos || [];
+  const rutas = m.rutas || [];
+  const orig = m.filtroOrigen;
+  const apByIcao = {};
+  aps.forEach(a => { apByIcao[a.icao] = a; });
+  const destsDesdeOrig = orig
+    ? Array.from(new Set(rutas.filter(r => r.origen_icao === orig).map(r => r.destino_icao))).sort()
+    : [];
+  if (orig && apByIcao[orig]) {
+    let p = '<div class="bento-rutas-dests">'
+      + '<b>' + dspEsc(orig) + ' (' + dspEsc(apByIcao[orig].nombre) + ')</b>'
+      + '<button class="dsp-btn dsp-prim" type="button" data-mapa-usar-origen="' + dspEsc(orig) + '">Usar como origen</button>'
+      + '<button class="dsp-btn dsp-sec" type="button" data-mapa-usar-destino="' + dspEsc(orig) + '">Usar como destino</button>';
+    if (destsDesdeOrig.length) {
+      p += '<span class="bento-dest-lbl">Destinos desde ' + dspEsc(orig) + ':</span>';
+      destsDesdeOrig.forEach(d => {
+        const nom = (apByIcao[d] && apByIcao[d].nombre) || d;
+        p += '<button class="bento-dest-chip" type="button" data-mapa-dest="' + dspEsc(d) + '">' + dspEsc(d) + ' · ' + dspEsc(nom) + '</button>';
+      });
+    }
+    return p + '</div>';
+  }
+  return '<div class="dsp-nota">Pellizca o usa +/- para hacer zoom, arrastra para mover y toca un aeropuerto para elegirlo como origen o destino.</div>';
+}
+
+function bentoPintarMapaRutas() {
+  const modal = document.getElementById('bento-rutas-modal');
+  if (!modal) return;
+  modal.classList.toggle('hidden', !bentoMapaEstado.abierto);
+  if (!bentoMapaEstado.abierto) {
+    bentoMapaDestruirGL();
+    return;
+  }
+  modal.innerHTML = bentoHtmlMapaRutas(bentoMapaEstado);
+  bentoMapaMontarGL();
+  bentoMapaRedimensionar();
+}
+
+let bentoMapaUltimoError = null;
+
+function bentoCerrarMapaRutas() {
+  bentoMapaReqGen++;
+  bentoMapaDrag.activo = false;
+  bentoMapaDrag.movido = false;
+  bentoMapaDrag.movidoHasta = 0;
+  bentoMapaEstado.abierto = false;
+  bentoPintarMapaRutas();
+  bentoRestaurarFoco(bentoRutasUltimoFoco);
+  bentoRutasUltimoFoco = null;
+}
+
+function bentoAplicarEstadoMapa(d, opts) {
+  const o = opts || {};
+  const enc = bentoMapaCalcularEncuadre(d.aeropuertos || []);
+  let filtroInicial = o.preservarFiltro ? bentoMapaEstado.filtroOrigen : null;
+  const posEl = typeof document !== 'undefined' ? document.getElementById('dsp-pos') : null;
+  const posVal = posEl && typeof posEl.value === 'string' ? posEl.value : '';
+  const origAct = String(posVal || dspOrigen || '').trim().toUpperCase();
+  const destEl = typeof document !== 'undefined' ? document.getElementById('dsp-dest') : null;
+  const destVal = destEl && typeof destEl.value === 'string' ? destEl.value : '';
+  const destAct = String(destVal || dspDestino || '').trim().toUpperCase();
+  if (!filtroInicial && !o.sinPreFiltro) {
+    if (origAct && (d.aeropuertos || []).some(a => a.icao === origAct)) {
+      filtroInicial = origAct;
+    }
+  }
+  bentoMapaEstado = {
+    abierto: true,
+    cargando: false,
+    error: null,
+    desdeCache: !!o.desdeCache,
+    cacheTs: o.cacheTs || Date.now(),
+    avisoCache: o.avisoCache || null,
+    mapaBase: 'offline_mundo',
+    aerolinea_icao: d.aerolinea_icao,
+    aerolinea_nombre: d.aerolinea_nombre || d.aerolinea_icao,
+    aeropuertos: d.aeropuertos || [],
+    rutas: d.rutas || [],
+    filtroOrigen: filtroInicial,
+    selOrigen: (o.preservarFiltro && bentoMapaEstado.selOrigen) || origAct || filtroInicial || null,
+    selDestino: (o.preservarFiltro && bentoMapaEstado.selDestino) || destAct || null,
+    zoom: enc.zoom,
+    panX: enc.panX,
+    panY: enc.panY,
+    baseZoom: enc.zoom,
+    basePanX: enc.panX,
+    basePanY: enc.panY,
+  };
+  bentoPintarMapaRutas();
+}
+
+function bentoAbrirMapaRutas(aeroIcao) {
+  const aero = String(aeroIcao || '').trim();
+  if (!aero) {
+    bentoMapaUltimoError = 'Selecciona una aerolínea primero.';
+    aeroAviso('Rutas', bentoMapaUltimoError, 3000);
+    return Promise.resolve(null);
+  }
+  if (!bentoMapaEstado.abierto && typeof document !== 'undefined') {
+    bentoRutasUltimoFoco = document.activeElement || null;
+  }
+  const reqGen = ++bentoMapaReqGen;
+  bentoCargarMundoOffline();
+  const cached = bentoLeerCacheRutas(aero);
+  if (cached && cached.data && cached.data.ok) {
+    bentoAplicarEstadoMapa(cached.data, { desdeCache: true, cacheTs: cached.ts, avisoCache: null });
+  }
+  const baseUrl = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null')
+    ? window.location.origin : '';
+  const url = baseUrl + '/api/despacho/rutas_aerolinea?aerolinea=' + encodeURIComponent(aero);
+  const usarFallbackCache = () => {
+    const aviso = 'Mostrando caché (sin conexión)';
+    if (reqGen === bentoMapaReqGen) {
+      bentoAplicarEstadoMapa(cached.data, { desdeCache: true, cacheTs: cached.ts, avisoCache: aviso, preservarFiltro: true });
+    }
+    aeroAviso('Rutas', aviso, 4000);
+    return cached.data;
+  };
+  return fetch(url, { headers: { Accept: 'application/json' } }).then(r => {
+    if (!r) {
+      return { ok: false, status: 0, motivo: 'Sin respuesta del servidor al consultar la red de rutas.' };
+    }
+    const status = typeof r.status === 'number' ? r.status : (r.ok ? 200 : 500);
+    const parseJson = typeof r.json === 'function'
+      ? r.json().catch(() => ({ __parse_err: true }))
+      : Promise.resolve({ __parse_err: true });
+    return parseJson.then(d => {
+      if (d && d.__parse_err) {
+        return { ok: false, status, motivo: 'Respuesta inválida del servidor al leer la red de rutas.' };
+      }
+      if (typeof r.ok === 'boolean' && !r.ok) {
+        let fallback = 'Error al consultar la red de rutas.';
+        if (status === 400) fallback = 'Parámetro de aerolínea inválido.';
+        else if (status === 404) fallback = 'Esta aerolínea no tiene red de rutas registrada.';
+        else if (status >= 500) fallback = 'Error del servidor (HTTP ' + status + ') al consultar la red de rutas.';
+        return Object.assign({ ok: false, status, motivo: (d && d.motivo) || fallback }, d || {}, { ok: false, status });
+      }
+      return d;
+    });
+  }).then(d => {
+    if (!d || !d.ok) {
+      bentoMapaUltimoError = (d && d.motivo) || 'Error al consultar la red de rutas.';
+      if (cached && cached.data && cached.data.ok) return usarFallbackCache();
+      aeroAviso('Rutas', bentoMapaUltimoError, 4000);
+      return d || null;
+    }
+    bentoMapaUltimoError = null;
+    const saved = bentoGuardarCacheRutas(aero, d);
+    if (reqGen === bentoMapaReqGen) {
+      bentoAplicarEstadoMapa(d, { desdeCache: false, cacheTs: (saved && saved.ts) || Date.now(), avisoCache: null, preservarFiltro: !!cached });
+    }
+    dspActualizarPrevalidacion();
+    return d;
+  }).catch(() => {
+    bentoMapaUltimoError = 'Sin conexión con el servidor; no se pudo cargar la red de rutas.';
+    if (cached && cached.data && cached.data.ok) return usarFallbackCache();
+    aeroAviso('Rutas', bentoMapaUltimoError, 4000);
+    return null;
+  });
+}
+
+function bentoFiltrarMapaOrigen(icao) {
+  bentoMapaEstado.filtroOrigen = icao ? String(icao).trim().toUpperCase() : null;
+  if (bentoMapaGL && bentoMapaMotor === 'mapbox') {
+    try {
+      const geo = bentoMapaGlGeoJson(bentoMapaEstado);
+      const sr = bentoMapaGL.getSource && bentoMapaGL.getSource('bento-rutas');
+      const sa = bentoMapaGL.getSource && bentoMapaGL.getSource('bento-aps');
+      if (sr && sr.setData) sr.setData(geo.rutas);
+      if (sa && sa.setData) sa.setData(geo.aps);
+      const modal = document.getElementById('bento-rutas-modal');
+      const pie = modal && modal.querySelector && modal.querySelector('.bento-rutas-pie');
+      if (pie) pie.innerHTML = bentoHtmlMapaRutasPie(bentoMapaEstado);
+      return;
+    } catch (e) {}
+  }
+  bentoPintarMapaRutas();
+}
+
+function bentoDispararEventosCampo(el) {
+  if (!el || typeof el.dispatchEvent !== 'function') return;
+  ['input', 'change'].forEach(tipo => {
+    try {
+      if (typeof Event === 'function') el.dispatchEvent(new Event(tipo, { bubbles: true }));
+      else el.dispatchEvent({ type: tipo, target: el, bubbles: true });
+    } catch (e) {
+      try { el.dispatchEvent({ type: tipo, target: el, bubbles: true }); } catch (e2) {}
+    }
+  });
+}
+
+function bentoAplicarParRuta(orig, dest, opts) {
+  const o = String(orig || '').trim().toUpperCase();
+  const d = dest ? String(dest).trim().toUpperCase() : null;
+  const opciones = opts || {};
+  if (!o) return false;
+  // Rellena y sincroniza el campo real de Origen en Nuevo viaje (#dsp-pos)
+  dspOrigen = o;
+  const dspPos = document.getElementById('dsp-pos');
+  if (dspPos) {
+    dspPos.value = o;
+    bentoDispararEventosCampo(dspPos);
+  }
+  const dspDest = document.getElementById('dsp-dest');
+  if (d) {
+    dspDestino = d;
+    if (dspDest) {
+      dspDest.value = d;
+      bentoDispararEventosCampo(dspDest);
+    }
+  } else {
+    // Si Destino coincidía con el nuevo origen, limpiarlo para evitar par inválido SKBO -> SKBO
+    const destActual = String((dspDest && dspDest.value) || dspDestino || '').trim().toUpperCase();
+    if (destActual && destActual === o) {
+      dspDestino = '';
+      if (dspDest) {
+        dspDest.value = '';
+        bentoDispararEventosCampo(dspDest);
+      }
+    }
+  }
+  // Activa filtro de rutas salientes desde el aeropuerto elegido
+  bentoMapaEstado.filtroOrigen = o;
+  // Sincroniza el borrador de preparativo local si existe (sin POST /api/jornada/preparativo ni mutar slots)
+  if (bentoEstado.preparativo) {
+    const base = Object.assign({}, bentoEstado.preparativo);
+    base.origen_icao = o;
+    if (d) base.destino_icao = d;
+    else if (String(base.destino_icao || '').trim().toUpperCase() === o) base.destino_icao = '';
+    if (bentoMapaEstado.aerolinea_icao) base.aerolinea_icao = bentoMapaEstado.aerolinea_icao;
+    bentoEstado.preparativo = base;
+  }
+  const origEl = document.getElementById('bento-orig');
+  if (origEl) {
+    origEl.value = o;
+    bentoDispararEventosCampo(origEl);
+  }
+  const destEl = document.getElementById('bento-dest');
+  if (destEl) {
+    if (d) {
+      destEl.value = d;
+      bentoDispararEventosCampo(destEl);
+    } else if (String(destEl.value || '').trim().toUpperCase() === o) {
+      destEl.value = '';
+      bentoDispararEventosCampo(destEl);
+    }
+  }
+  dspActualizarPrevalidacion();
+  if (opciones.cerrar !== false) {
+    bentoCerrarMapaRutas();
+  } else {
+    bentoFiltrarMapaOrigen(o);
+  }
+  if (bentoEstado.preparativo) bentoPintar();
+  aeroAviso(d ? 'Ruta' : 'Origen', d ? (o + ' → ' + d + ' aplicado.') : ('Origen fijado en ' + o + '.'), 2500);
+  return true;
+}
+
+function bentoActualizarBarraMapaDom() {
+  const modal = document.getElementById('bento-rutas-modal');
+  if (!modal || typeof modal.querySelector !== 'function') return;
+  const oEl = modal.querySelector('[data-mapa-sel-orig]');
+  const dEl = modal.querySelector('[data-mapa-sel-dest]');
+  if (oEl) oEl.textContent = bentoMapaEstado.selOrigen || '—';
+  if (dEl) dEl.textContent = bentoMapaEstado.selDestino || '—';
+}
+
+function bentoUsarComoOrigen(orig) {
+  // Paso 6: actualiza Origen, resalta salidas y NO cierra el modal para permitir elegir Destino en el siguiente toque
+  const o = String(orig || '').trim().toUpperCase();
+  if (!o) return false;
+  bentoMapaEstado.selOrigen = o;
+  if (bentoMapaEstado.selDestino === o) bentoMapaEstado.selDestino = null;
+  const ok = bentoAplicarParRuta(o, null, { cerrar: false });
+  bentoActualizarBarraMapaDom();
+  return ok;
+}
+
+function bentoUsarComoDestino(dest, opts) {
+  const d = String(dest || '').trim().toUpperCase();
+  if (!d) return false;
+  const opciones = opts || {};
+  const dspPos = document.getElementById('dsp-pos');
+  const posVal = dspPos && typeof dspPos.value === 'string' ? dspPos.value : '';
+  const origActual = String(bentoMapaEstado.selOrigen || posVal || dspOrigen || '').trim().toUpperCase();
+  if (origActual && origActual === d) {
+    aeroAviso('Destino', 'El destino no puede ser igual al origen (' + d + ').', 3000);
+    return false;
+  }
+  bentoMapaEstado.selDestino = d;
+  dspDestino = d;
+  const dspDest = document.getElementById('dsp-dest');
+  if (dspDest) {
+    dspDest.value = d;
+    bentoDispararEventosCampo(dspDest);
+  }
+  if (bentoEstado.preparativo) {
+    const base = Object.assign({}, bentoEstado.preparativo);
+    base.destino_icao = d;
+    if (bentoMapaEstado.aerolinea_icao) base.aerolinea_icao = bentoMapaEstado.aerolinea_icao;
+    bentoEstado.preparativo = base;
+  }
+  const destEl = document.getElementById('bento-dest');
+  if (destEl) {
+    destEl.value = d;
+    bentoDispararEventosCampo(destEl);
+  }
+  dspActualizarPrevalidacion();
+  bentoActualizarBarraMapaDom();
+  if (opciones.cerrar === true) {
+    bentoCerrarMapaRutas();
+  }
+  if (bentoEstado.preparativo) bentoPintar();
+  aeroAviso('Destino', origActual ? (origActual + ' → ' + d + ' seleccionado.') : ('Destino fijado en ' + d + '.'), 2500);
+  return true;
+}
+
+function bentoAplicarYCerrarMapa() {
+  const o = bentoMapaEstado.selOrigen || bentoMapaEstado.filtroOrigen || null;
+  const d = bentoMapaEstado.selDestino || null;
+  if (o) {
+    bentoAplicarParRuta(o, d, { cerrar: true });
+    return true;
+  }
+  if (d) {
+    bentoUsarComoDestino(d, { cerrar: true });
+    return true;
+  }
+  bentoCerrarMapaRutas();
+  return true;
+}
+
+function bentoLimpiarSeleccionMapa() {
+  bentoMapaEstado.selOrigen = null;
+  bentoMapaEstado.selDestino = null;
+  dspOrigen = '';
+  dspDestino = '';
+  const dspPos = document.getElementById('dsp-pos');
+  if (dspPos) { dspPos.value = ''; bentoDispararEventosCampo(dspPos); }
+  const dspDestEl = document.getElementById('dsp-dest');
+  if (dspDestEl) { dspDestEl.value = ''; bentoDispararEventosCampo(dspDestEl); }
+  bentoFiltrarMapaOrigen(null);
+  dspActualizarPrevalidacion();
+  bentoActualizarBarraMapaDom();
+  return true;
+}
+
+function bentoManejarClickMapa(e, modalRef) {
+  const modal = modalRef || document.getElementById('bento-rutas-modal');
+  const tgt = e && e.target;
+  if (!tgt) return false;
+  // Los botones de acción nunca quedan bloqueados por drag previo ni por bentoDebeBloquearClickPostLp()
+  const usarO = tgt.closest && tgt.closest('[data-mapa-usar-origen]');
+  if (usarO) {
+    const cod = (usarO.dataset && usarO.dataset.mapaUsarOrigen) || (usarO.getAttribute && usarO.getAttribute('data-mapa-usar-origen')) || bentoMapaEstado.filtroOrigen;
+    return bentoUsarComoOrigen(cod);
+  }
+  const usarD = tgt.closest && tgt.closest('[data-mapa-usar-destino]');
+  if (usarD) {
+    const cod = (usarD.dataset && usarD.dataset.mapaUsarDestino) || (usarD.getAttribute && usarD.getAttribute('data-mapa-usar-destino')) || bentoMapaEstado.filtroOrigen;
+    return bentoUsarComoDestino(cod, { cerrar: false });
+  }
+  const destEl = tgt.closest && tgt.closest('[data-mapa-dest]');
+  if (destEl && bentoMapaEstado.filtroOrigen) {
+    const codD = (destEl.dataset && destEl.dataset.mapaDest) || (destEl.getAttribute && destEl.getAttribute('data-mapa-dest'));
+    bentoMapaEstado.selOrigen = bentoMapaEstado.filtroOrigen;
+    bentoMapaEstado.selDestino = codD;
+    const ok = bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, codD, { cerrar: false });
+    bentoActualizarBarraMapaDom();
+    return ok;
+  }
+  const zEl = tgt.closest && tgt.closest('[data-mapa-zoom]');
+  if (zEl) {
+    const zv = (zEl.dataset && zEl.dataset.mapaZoom) || (zEl.getAttribute && zEl.getAttribute('data-mapa-zoom'));
+    if (zv === 'in') bentoMapaAjustarZoom(1.35);
+    else if (zv === 'out') bentoMapaAjustarZoom(1 / 1.35);
+    else bentoMapaResetVista();
+    return true;
+  }
+  const accEl = tgt.closest && tgt.closest('[data-mapa-acc]');
+  if (accEl) {
+    const av = (accEl.dataset && accEl.dataset.mapaAcc) || (accEl.getAttribute && accEl.getAttribute('data-mapa-acc'));
+    if (av === 'cerrar') { bentoCerrarMapaRutas(); }
+    else if (av === 'ver-todas') { bentoFiltrarMapaOrigen(null); }
+    else if (av === 'limpiar') { bentoLimpiarSeleccionMapa(); }
+    else if (av === 'aplicar') { bentoAplicarYCerrarMapa(); }
+    return true;
+  }
+  if (tgt === modal) {
+    bentoCerrarMapaRutas();
+    return true;
+  }
+  // Solo ignorar click residual inmediatamente tras arrastrar dentro del visor del mapa
+  if (bentoMapaDrag.movido || (bentoMapaDrag.movidoHasta && Date.now() <= bentoMapaDrag.movidoHasta)) {
+    bentoMapaDrag.movido = false;
+    bentoMapaDrag.movidoHasta = 0;
+    return false;
+  }
+  const apEl = tgt.closest && tgt.closest('[data-mapa-ap]');
+  if (apEl) {
+    const cod = (apEl.dataset && apEl.dataset.mapaAp) || (apEl.getAttribute && apEl.getAttribute('data-mapa-ap'));
+    if (bentoMapaEstado.filtroOrigen && bentoMapaEstado.filtroOrigen !== cod) {
+      const existe = (bentoMapaEstado.rutas || []).some(r => r.origen_icao === bentoMapaEstado.filtroOrigen && r.destino_icao === cod);
+      if (existe) { return bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod); }
+    }
+    bentoFiltrarMapaOrigen(cod);
+    return true;
+  }
+  return false;
+}
+
+(function bentoEngancharMapa() {
+  const modal = document.getElementById('bento-rutas-modal');
+  if (!modal) return;
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', bentoMapaRedimensionar);
+    window.addEventListener('orientationchange', bentoMapaRedimensionar);
+  }
+  modal.addEventListener('wheel', e => {
+    if (!e.target || !e.target.closest || !e.target.closest('.bento-rutas-visor')) return;
+    e.preventDefault();
+    bentoMapaAjustarZoom(e.deltaY < 0 ? 1.2 : 0.83);
+  }, { passive: false });
+  modal.addEventListener('pointerdown', e => {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    const visor = e.target && e.target.closest && e.target.closest('.bento-rutas-visor');
+    if (!visor) return;
+    bentoMapaDrag.activo = true;
+    bentoMapaDrag.movido = false;
+    bentoMapaDrag.movidoHasta = 0;
+    bentoMapaDrag.x = e.clientX;
+    bentoMapaDrag.y = e.clientY;
+    bentoMapaDrag.panX0 = bentoMapaEstado.panX || 0;
+    bentoMapaDrag.panY0 = bentoMapaEstado.panY || 0;
+    visor.classList.add('arrastrando');
+  });
+  modal.addEventListener('pointermove', e => {
+    if (!bentoMapaDrag.activo) return;
+    const dx = e.clientX - bentoMapaDrag.x;
+    const dy = e.clientY - bentoMapaDrag.y;
+    if (!bentoMapaDrag.movido && Math.hypot(dx, dy) > 6) bentoMapaDrag.movido = true;
+    if (!bentoMapaDrag.movido) return;
+    const visor = modal.querySelector('.bento-rutas-visor');
+    const rect = visor && visor.getBoundingClientRect ? visor.getBoundingClientRect() : { width: BENTO_MAPA_W, height: BENTO_MAPA_H };
+    bentoMapaEstado.panX = bentoMapaDrag.panX0;
+    bentoMapaEstado.panY = bentoMapaDrag.panY0;
+    bentoMapaPanear(dx, dy, rect.width, rect.height);
+  });
+  const finDrag = () => {
+    const huboDrag = bentoMapaDrag.movido;
+    bentoMapaDrag.activo = false;
+    bentoMapaDrag.movido = false;
+    bentoMapaDrag.movidoHasta = huboDrag ? (Date.now() + 250) : 0;
+    const visor = modal.querySelector && modal.querySelector('.bento-rutas-visor');
+    if (visor) visor.classList.remove('arrastrando');
+  };
+  modal.addEventListener('pointerup', finDrag);
+  modal.addEventListener('pointercancel', finDrag);
+  modal.addEventListener('touchstart', e => {
+    if (e.touches && e.touches.length === 2 && e.target && e.target.closest && e.target.closest('.bento-rutas-visor')) {
+      const a = e.touches[0], b = e.touches[1];
+      bentoMapaDrag.pinchDist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+      bentoMapaDrag.zoom0 = bentoMapaEstado.zoom || 1;
+      bentoMapaDrag.activo = false;
+    }
+  }, { passive: true });
+  modal.addEventListener('touchmove', e => {
+    if (e.touches && e.touches.length === 2 && bentoMapaDrag.pinchDist > 0) {
+      e.preventDefault();
+      const a = e.touches[0], b = e.touches[1];
+      const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+      const ratio = dist / bentoMapaDrag.pinchDist;
+      bentoMapaEstado.zoom = Math.min(BENTO_MAPA_MAX_ZOOM, Math.max(BENTO_MAPA_MIN_ZOOM, Math.round(bentoMapaDrag.zoom0 * ratio * 100) / 100));
+      bentoMapaAplicarViewBoxDom();
+    }
+  }, { passive: false });
+  modal.addEventListener('touchend', () => { bentoMapaDrag.pinchDist = 0; });
+  modal.addEventListener('click', e => bentoManejarClickMapa(e, modal));
+})();
+
+function bentoManejarClickSavesModal(e, modalRef) {
+  if (bentoDebeBloquearClickPostLp()) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    return false;
+  }
+  const modal = modalRef || document.getElementById('bento-saves-modal');
+  const tgt = e && e.target;
+  if (tgt === modal || (tgt && tgt.closest && tgt.closest('[data-bento-saves-cerrar]'))) {
+    bentoEstado.savesAbierto = false;
+    bentoEstado.menuSlotId = null;
+    bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.avisoSaves = null;
+    bentoEstado.slotInspeccionado = null;
+    bentoPintarSavesModal();
+    bentoRestaurarFoco(bentoSavesUltimoFoco);
+    bentoSavesUltimoFoco = null;
+    return true;
+  }
+  if (tgt && tgt.closest && tgt.closest('[data-bento-cerrar-detalle]')) {
+    bentoEstado.slotInspeccionado = null;
+    bentoPintarSavesModal();
+    return true;
+  }
+  const confDel = tgt && tgt.closest && tgt.closest('[data-bento-confirmar-del]');
+  if (confDel) { bentoEliminarSlot(confDel.dataset.bentoConfirmarDel); return true; }
+  if (tgt && tgt.closest && tgt.closest('[data-bento-cancelar-del]')) {
+    bentoEstado.menuSlotId = null;
+    bentoEstado.confirmarEliminarSlot = null;
+    bentoPintarSavesModal();
+    return true;
+  }
+  const loadEl = tgt && tgt.closest && tgt.closest('[data-bento-cargar]');
+  if (loadEl) { bentoRestaurarSlot(loadEl.dataset.bentoCargar, null, false); return true; }
+  const inspEl = tgt && tgt.closest && tgt.closest('[data-bento-inspeccionar]');
+  if (inspEl) { bentoRestaurarSlot(inspEl.dataset.bentoInspeccionar, null, true); return true; }
+  return true;
+}
+
+(function bentoEngancharSavesModal() {
+  const modal = document.getElementById('bento-saves-modal');
+  if (!modal) return;
+  modal.addEventListener('pointerdown', e => {
     if (e.target && e.target.closest && e.target.closest('button')) return;
     const slotEl = e.target && e.target.closest && e.target.closest('.bento-slot[data-slot-id]');
     if (!slotEl) return;
     bentoIniciarLongPress(slotEl.dataset.slotId, e.clientX, e.clientY, slotEl);
   });
-  el.addEventListener('pointermove', e => bentoMoverLongPress(e.clientX, e.clientY));
-  el.addEventListener('pointerup', () => bentoCancelarLongPress());
-  el.addEventListener('pointerleave', () => bentoCancelarLongPress());
-  el.addEventListener('pointercancel', () => bentoCancelarLongPress());
-  el.addEventListener('contextmenu', e => {
+  modal.addEventListener('pointermove', e => bentoMoverLongPress(e.clientX, e.clientY));
+  modal.addEventListener('pointerup', () => bentoCancelarLongPress());
+  modal.addEventListener('pointerleave', () => bentoCancelarLongPress());
+  modal.addEventListener('pointercancel', () => bentoCancelarLongPress());
+  modal.addEventListener('scroll', () => bentoCancelarLongPress(), true);
+  modal.addEventListener('contextmenu', e => {
     if (e.target && e.target.closest && e.target.closest('.bento-slot[data-slot-id]')) e.preventDefault();
   });
+  modal.addEventListener('click', e => bentoManejarClickSavesModal(e, modal));
+})();
+
+function bentoInicializarPerfilSaves() {
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  return fetch('/api/cabina?desde=999999999').then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
+    return typeof r.json === 'function' ? r.json() : null;
+  }).then(d => {
+    const pv = d && d.pasajeros && d.pasajeros.perfil_vuelo;
+    if (pv === 'carrera' || pv === 'casual_hermano') {
+      bentoEstado.perfil = pv;
+    }
+    return bentoCargarListaSaves(bentoEstado.perfil);
+  }).catch(() => bentoCargarListaSaves(bentoEstado.perfil));
+}
+
+(function bentoEnganchar() {
+  const el = document.getElementById('bento-hub');
+  if (!el) return;
+  bentoInicializarPerfilSaves();
+  el.addEventListener('input', () => bentoCapturarBorradorDom());
+  el.addEventListener('change', e => {
+    bentoCapturarBorradorDom();
+    if (e && e.target && e.target.id && e.target.id.startsWith('bento-')) {
+      bentoSincronizarPermanencia({
+        estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true },
+        editado_en_menu: true,
+        campos_editados: [e.target.id],
+      });
+    }
+  });
   el.addEventListener('click', e => {
-    if (bentoLp.disparado) { bentoLp.disparado = false; e.preventDefault(); return; }
-    const confDel = e.target.closest && e.target.closest('[data-bento-confirmar-del]');
-    if (confDel) { bentoEliminarSlot(confDel.dataset.bentoConfirmarDel); return; }
-    if (e.target.closest && e.target.closest('[data-bento-cancelar-del]')) {
-      bentoEstado.confirmarEliminarSlot = null;
+    const perfEl = e.target.closest && e.target.closest('[data-bento-perfil]');
+    if (perfEl) {
+      bentoCambiarPerfilVuelo(perfEl.dataset.bentoPerfil);
+      return;
+    }
+    const navEl = e.target.closest && e.target.closest('[data-bento-nav]');
+    if (navEl && navEl.dataset.bentoNav === 'inicio') {
+      bentoEstado.savesAbierto = false;
+      bentoEstado.slotInspeccionado = null;
+      bentoEstado.conflictoAvion = null;
+      bentoEstado.avisoSaves = null;
+      if (bentoMapaEstado.abierto) bentoCerrarMapaRutas();
       bentoPintar();
+      if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     const accEl = e.target.closest && e.target.closest('[data-bento-acc]');
@@ -794,6 +2462,17 @@ function bentoEliminarSlot(slotId) {
         bentoEstado.vueloLibreActivo = true;
         bentoEstado.visible = false;
         bentoPintar();
+      } else if (acc === 'entrar-linea') {
+        bentoEntrarModoAerolineaDesdeHub();
+      } else if (acc === 'abrir-saves') {
+        bentoSavesUltimoFoco = typeof document !== 'undefined' ? document.activeElement : null;
+        bentoEstado.savesAbierto = true;
+        bentoEstado.avisoSaves = null;
+        bentoEstado.slotInspeccionado = null;
+        bentoEstado.menuSlotId = null;
+        bentoEstado.confirmarEliminarSlot = null;
+        bentoPintarSavesModal();
+        bentoEnfocarModal(document.getElementById('bento-saves-modal'));
       } else if (acc === 'preparativo') {
         const orig = (document.getElementById('bento-orig') || {}).value || '';
         const dest = (document.getElementById('bento-dest') || {}).value || '';

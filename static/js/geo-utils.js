@@ -275,7 +275,7 @@ function haciendoAlgoEnElMapa(){
   const visible=id=>{ const el=document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
   return addWpMode || (typeof lpMarker!=='undefined' && lpMarker)
     || !!document.querySelector('.mapboxgl-popup')
-    || ['search-panel','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal','crucero-modal'].some(visible);
+    || ['search-panel','resumen-modal','hist-modal','opts-modal','status-modal','tabla-modal','time-modal','crucero-modal','aero-modal','bento-hub','bento-rutas-modal','bento-saves-modal'].some(visible);
 }
 // Interruptor "Centrado automático" del engranaje: apagado, mover el mapa suelta el
 // seguimiento y queda así hasta tocar el botón de centrar. Se recuerda en el navegador.

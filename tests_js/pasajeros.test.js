@@ -368,3 +368,13 @@ test('Fase 8: badge compacto de escala cumplida (+35 min) en paxHtml', () => {
   const h = js('paxHtml({ humor: 80, estado: "Contentos", puntaje: 95, nota: "A", modo: "auto", modo_efectivo: "estandar", escala_cumplida: true, ultima_escala_min: 35, todos: [] })');
   assert.ok(h.includes('Escala cumplida · +35 min'));
 });
+
+test('Paso 6: botón Desembarcar ahora (respaldo) reubicado en Pasajeros junto a la barra de desembarque', () => {
+  const h = js('paxHtml({ humor: 78, estado: "Contentos", puntaje: 92, nota: "A", modo: "auto", modo_efectivo: "estandar", desembarque: { activo: true, parking_confirmado: true, total: 80, desembarcados: 20, progreso: 0.25 }, todos: [] })');
+  assert.ok(h.includes('data-cab-desembarcar="1"'));
+  assert.ok(h.includes('Desembarcar ahora (respaldo)'));
+  assert.ok(h.includes('class="pax-desembarque-resp"'));
+  // Mantiene intacto el contrato de paxHtmlDesembarque cuando no hay parking confirmado
+  const hBloq = js('paxHtmlDesembarque({ activo: true, parking_confirmado: false, progreso: 0.5 })');
+  assert.equal(hBloq, '');
+});
