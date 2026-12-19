@@ -1708,6 +1708,34 @@ def api_cabina_perfil_vuelo():
     return jsonify({"ok": True, "perfil_vuelo": perfil})
 
 
+@app.route("/api/cabina/desembarcar", methods=["POST"])
+def api_cabina_desembarcar():
+    """Desembarque manual de respaldo en puerta con candado de seguridad física."""
+    with lock:
+        est = dict(state)
+    res = cabina.forzar_desembarque(motivo="manual_respaldo", estado_sim=est)
+    if not res.get("ok"):
+        return jsonify({**res, "pasajeros": cabina.resumen_pasajeros()}), 400
+    return jsonify({**res, "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/cabina/comando_voz", methods=["POST"])
+def api_cabina_comando_voz():
+    """Evalúa un comando por voz contra server/datos/comandos_voz.txt con candados y anti-rebote."""
+    d = request.get_json(silent=True) or {}
+    texto = (d.get("texto") or "").strip()
+    if not texto:
+        return jsonify({"ok": False, "motivo": "Escribe o dicta un comando primero."}), 400
+    with lock:
+        est = dict(state)
+    res = cabina.evaluar_comando_voz(
+        texto, estado_sim=est, est_despacho=despacho.cargar(), fase=cabina.cabina.get("fase"),
+    )
+    if res is None:
+        return jsonify({"ok": False, "motivo": "No coincide con ningún comando de cabina.", "comando": None}), 404
+    return jsonify({"ok": True, "comando": res, "pasajeros": cabina.resumen_pasajeros()})
+
+
 @app.route("/api/anuncio_voz", methods=["POST"])
 def api_anuncio_voz():
     """Micrófono del capitán (v1 local, v2 opcional IA con modo='ia' y fallback local)."""
@@ -1720,6 +1748,22 @@ def api_anuncio_voz():
     tono_humor = tono_raw if tono_raw in pasajeros.TONOS_HUMOR else None
     if not texto:
         return jsonify({"ok": False, "motivo": "Escribe o dicta un anuncio primero."}), 400
+    # Comandos de alta prioridad (desembarque/cancelación/consultas) pasan por candados antes del PA
+    with lock:
+        est_sim = dict(state)
+    cmd_match = cabina._emparejar_comando_voz(texto, cabina.cargar_comandos_voz())
+    if cmd_match and (d.get("como_comando") or cmd_match["id"] in (
+        "DESEMBARCAR", "FINALIZAR_DESEMBARQUE", "CANCELAR_ULTIMO", "ESTADO_CABINA", "ESTADO_JORNADA"
+    )):
+        cmd_res = cabina.evaluar_comando_voz(
+            texto, estado_sim=est_sim, est_despacho=despacho.cargar(), fase=cabina.cabina.get("fase"),
+        )
+        return jsonify({
+            "ok": True, "es_comando_voz": True, "comando": cmd_res,
+            "intencion": cmd_res["intencion"], "delta_humor": 0,
+            "texto_normalizado": cmd_res["respuesta_tts"], "reacciones": [],
+            "pasajeros": cabina.resumen_pasajeros(),
+        })
     try:
         res = cabina.anuncio_voz(texto, modo=modo, tipo_brief=tipo_brief, tono_humor=tono_humor)
     except ValueError as e:

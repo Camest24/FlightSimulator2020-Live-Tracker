@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 
 from server import core, crucero, despacho, dilemas, flota, navdata, pasajeros
 from server.fases import DetectorFases
@@ -26,6 +27,7 @@ from server.fases import DetectorFases
 # aerolínea y el idioma de los anuncios elegidos a mano (None = automático).
 CONFIG_FILE = os.path.join(core.DATA_DIR, "cabina.json")
 ANUNCIOS_FILE = os.path.join(os.path.dirname(__file__), "datos", "anuncios.json")
+COMANDOS_VOZ_FILE = os.path.join(os.path.dirname(__file__), "datos", "comandos_voz.txt")
 with open(ANUNCIOS_FILE, encoding="utf-8") as _f:
     TEXTOS = json.load(_f)
 
@@ -60,6 +62,14 @@ _rotacion = {}             # clave -> cuántas veces se usó (para no repetir la
 # Debounce / histéresis para detección automática de ruta desde MSFS (evita reinicios por planes a medio cargar)
 MSFS_AUTO_HITS = 2
 _msfs_auto = {"cand": None, "hits": 0}
+_COMANDOS_VOZ_CACHE = {}
+_ultimos_comandos_mono = {}
+_ultimo_comando_voz = {}
+_estado_voz_flags = {
+    "abordando": False, "cabina_preparada_despegue": False,
+    "cabina_preparada_aterrizaje": False, "turbulencia_avisada": False,
+    "demora_comunicada": False, "desvio_comunicado": False,
+}
 
 
 # ----------------------------------------------------------------------------
@@ -294,6 +304,8 @@ def contexto(estado_sim, est_despacho=None):
     ap_pais = _aeropuerto_por_icao(ctx.get("destino_icao") or ctx.get("origen_icao"))
     ctx["pais"] = (ap_pais.get("country") if ap_pais else None) or None
     ctx["pais_destino"] = ctx["pais"]
+    ctx["motivo_desembarque"] = _pasajeros.motivo_desembarque
+    ctx["ultimo_comando_voz"] = dict(_ultimo_comando_voz) if _ultimo_comando_voz else None
     return ctx
 
 
@@ -798,8 +810,361 @@ def reiniciar():
     manual.update(aerolinea=None, idioma=None)
     _msfs_auto.update(cand=None, hits=0)
     _rotacion.clear()
+    _ultimos_comandos_mono.clear()
+    _ultimo_comando_voz.clear()
+    for k in _estado_voz_flags:
+        _estado_voz_flags[k] = False
     with lock_cabina:
         cabina.update(fase=None, anuncios=[], ultimo_id=0, contexto={})
+
+
+# ----------------------------------------------------------------------------
+# Motor determinista de comandos por voz con candados (server/datos/comandos_voz.txt)
+# ----------------------------------------------------------------------------
+
+def _norm_voz(texto):
+    """Minúsculas, sin tildes ni puntuación ruidosa, espacios colapsados."""
+    s = unicodedata.normalize("NFKD", str(texto or ""))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch)).lower()
+    s = re.sub(r"[^a-z0-9\s]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def cargar_comandos_voz(ruta=None, recargar=False):
+    """Lee y cachea `server/datos/comandos_voz.txt` ignorando comentarios `#` y líneas vacías."""
+    archivo = ruta or COMANDOS_VOZ_FILE
+    if not recargar and archivo in _COMANDOS_VOZ_CACHE:
+        return _COMANDOS_VOZ_CACHE[archivo]
+    comandos = {}
+    actual = None
+    try:
+        with open(archivo, encoding="utf-8") as f:
+            lineas = f.readlines()
+    except OSError:
+        _COMANDOS_VOZ_CACHE[archivo] = {}
+        return {}
+    for raw in lineas:
+        linea = raw.strip()
+        if not linea or linea.startswith("#"):
+            continue
+        if linea.startswith("[") and linea.endswith("]"):
+            sec = linea[1:-1].strip().upper()
+            if sec == "REGLAS_GLOBALES":
+                actual = None
+            else:
+                actual = {
+                    "id": sec,
+                    "frases_clave": [],
+                    "fases_permitidas": set(),
+                    "candados": "",
+                    "accion_sistema": "",
+                    "anti_rebote_seg": 5.0,
+                    "si_bloqueado": "",
+                    "respuesta_ok": "",
+                    "perfil_hermano": "",
+                }
+                comandos[sec] = actual
+            continue
+        if actual is None or ":" not in linea:
+            continue
+        clave, val = linea.split(":", 1)
+        clave = clave.strip().upper()
+        val = val.strip()
+        if clave == "FRASES_CLAVE":
+            actual["frases_clave"] = [f for f in (_norm_voz(x) for x in val.split("|")) if f]
+        elif clave == "FASES_PERMITIDAS":
+            actual["fases_permitidas"] = {_norm_voz(x).replace(" ", "_") for x in val.split("|") if x.strip()}
+        elif clave == "CANDADOS":
+            actual["candados"] = val
+        elif clave == "ACCION_SISTEMA":
+            actual["accion_sistema"] = val
+        elif clave == "ANTI_REBOTE_SEG":
+            try:
+                actual["anti_rebote_seg"] = max(0.0, float(val))
+            except ValueError:
+                actual["anti_rebote_seg"] = 5.0
+        elif clave == "SI_BLOQUEADO":
+            actual["si_bloqueado"] = val
+        elif clave == "RESPUESTA_OK":
+            actual["respuesta_ok"] = val.strip().strip('"').strip("'")
+        elif clave == "PERFIL_HERMANO":
+            actual["perfil_hermano"] = val
+    _COMANDOS_VOZ_CACHE[archivo] = comandos
+    return comandos
+
+
+_FASE_ALIASES_VOZ = {
+    "puerta": {"puerta", "tierra", "preflight", "estacionado", "turnaround"},
+    "rodaje_salida": {"rodaje_salida", "rodaje", "tierra", "preflight"},
+    "rodaje_llegada": {"rodaje_llegada", "rodaje", "tierra", "llegada", "aterrizaje_completado"},
+    "llegada": {"llegada", "estacionado", "turnaround", "aterrizaje_completado", "tierra"},
+    "estacionado": {"estacionado", "llegada", "turnaround", "puerta", "tierra"},
+    "aterrizaje_completado": {"aterrizaje_completado", "llegada", "estacionado", "turnaround"},
+    "aterrizaje": {"aterrizaje", "aproximacion", "llegada"},
+    "despegue": {"despegue"},
+    "ascenso": {"ascenso"},
+    "crucero": {"crucero"},
+    "descenso": {"descenso"},
+    "aproximacion": {"aproximacion"},
+    "preflight": {"preflight", "puerta", "tierra"},
+    "turnaround": {"turnaround", "llegada", "estacionado", "puerta", "tierra"},
+    "tierra": {"tierra", "puerta", "preflight", "estacionado", "turnaround"},
+}
+
+
+def _fase_permitida_voz(fase, permitidas):
+    if not permitidas or "todas" in permitidas or not fase:
+        return True
+    f = _norm_voz(fase).replace(" ", "_")
+    aliases = _FASE_ALIASES_VOZ.get(f, {f})
+    return bool(aliases & permitidas)
+
+
+def _eval_atom_candado(atom, tele):
+    m = re.match(r"^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=|<=|>=|<|>)\s*(True|False|-?\d+(?:\.\d+)?)\s*$", atom)
+    if not m:
+        return True
+    var, op, lit = m.group(1), m.group(2), m.group(3)
+    val = tele.get(var)
+    if lit in ("True", "False"):
+        tgt = (lit == "True")
+        if val is None:
+            return False
+        return (bool(val) == tgt) if op == "==" else (bool(val) != tgt)
+    tgt_f = float(lit)
+    if val is None:
+        return False
+    val_f = float(val)
+    if op == "==":
+        return val_f == tgt_f
+    if op == "!=":
+        return val_f != tgt_f
+    if op == "<":
+        return val_f < tgt_f
+    if op == "<=":
+        return val_f <= tgt_f
+    if op == ">":
+        return val_f > tgt_f
+    if op == ">=":
+        return val_f >= tgt_f
+    return False
+
+
+def _evaluar_candados_voz(expr, tele):
+    """Evaluador seguro y determinista para expresiones de CANDADOS en comandos_voz.txt."""
+    s = (expr or "").strip()
+    if not s or s.lower().startswith("ninguno"):
+        return True
+    # Resuelve paréntesis más internos iterativamente
+    while "(" in s:
+        m = re.search(r"\(([^()]+)\)", s)
+        if not m:
+            break
+        sub_ok = _evaluar_candados_voz(m.group(1), tele)
+        s = s[:m.start()] + ("__TRUE__" if sub_ok else "__FALSE__") + s[m.end():]
+    # Divide por OR de nivel superior
+    for rama_or in re.split(r"\bOR\b", s):
+        partes_and = re.split(r"\bAND\b", rama_or)
+        rama_ok = True
+        for p in partes_and:
+            tok = p.strip()
+            if not tok:
+                continue
+            if tok == "__TRUE__":
+                ok = True
+            elif tok == "__FALSE__":
+                ok = False
+            else:
+                ok = _eval_atom_candado(tok, tele)
+            if not ok:
+                rama_ok = False
+                break
+        if rama_ok:
+            return True
+    return False
+
+
+def _extraer_bloqueo_voz(cmd, tele):
+    raw = cmd.get("si_bloqueado") or ""
+    m_mot = re.search(r'motivo_rechazo\s*=\s*"([^"]+)"', raw)
+    motivo = m_mot.group(1) if m_mot else "condicion_bloqueada"
+    if cmd["id"] == "DESEMBARCAR":
+        if tele.get("on_ground") is False:
+            return motivo, "No es posible desembarcar en vuelo. Estamos en el aire."
+        if (tele.get("ground_speed") or 0) >= 15:
+            return motivo, "Aún estamos en movimiento. Reduce velocidad y detén la aeronave."
+        return motivo, "No es posible desembarcar todavía. Verifica que estemos detenidos en plataforma."
+    frases = re.findall(r'"([^"]+)"', raw)
+    msg = next((f for f in frases if f != motivo), None) or "Comando bloqueado por seguridad en esta fase."
+    return motivo, msg
+
+
+def _emparejar_comando_voz(texto, comandos):
+    norm = _norm_voz(texto)
+    if not norm:
+        return None
+    candidatos = []
+    for cid, cmd in comandos.items():
+        for frase in cmd["frases_clave"]:
+            if not frase:
+                continue
+            if re.search(r"(?:^|\s)" + re.escape(frase) + r"(?:$|\s)", norm):
+                prio_esp = 1 if cid == "CANCELAR_ULTIMO" else 0
+                candidatos.append((prio_esp, len(frase), cid))
+    if not candidatos:
+        return None
+    candidatos.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return comandos[candidatos[0][2]]
+
+
+def forzar_desembarque(motivo="manual_respaldo", estado_sim=None, ahora_mono=None):
+    """Desembarque manual de respaldo (o por voz confirmada) con candado físico de seguridad.
+    Nunca fuerza desembarque en vuelo (`on_ground == False`) ni con `ground_speed >= 15` kt."""
+    est = estado_sim or {}
+    gs = est.get("ground_speed") if est.get("ground_speed") is not None else est.get("gs")
+    en_tierra = est.get("on_ground")
+    if en_tierra is False:
+        return {
+            "ok": False,
+            "motivo_rechazo": "condicion_insegura_desembarque",
+            "respuesta_tts": "No es posible desembarcar en vuelo. Estamos en el aire.",
+        }
+    if gs is not None and float(gs) >= 15.0:
+        return {
+            "ok": False,
+            "motivo_rechazo": "condicion_insegura_desembarque",
+            "respuesta_tts": "Aún estamos en movimiento. Reduce velocidad y detén la aeronave.",
+        }
+    with lock_cabina:
+        des = _pasajeros.forzar_desembarque(motivo=motivo, ahora_mono=ahora_mono)
+    return {
+        "ok": True,
+        "motivo_desembarque": _pasajeros.motivo_desembarque,
+        "desembarque": des,
+        "respuesta_tts": "Recibido. Puertas liberadas e iniciando desembarque de pasajeros.",
+    }
+
+
+def evaluar_comando_voz(texto, estado_sim=None, est_despacho=None, fase=None,
+                        ahora_mono=None, ruta_comandos=None):
+    """Evalúa una frase del capitán contra `server/datos/comandos_voz.txt`.
+    Devuelve None si la frase no corresponde a ningún comando de sistema (para seguir al PA normal),
+    o dict `{intencion, aceptado, motivo_rechazo, respuesta_tts}`."""
+    comandos = cargar_comandos_voz(ruta_comandos)
+    cmd = _emparejar_comando_voz(texto, comandos)
+    if not cmd:
+        return None
+    cid = cmd["id"]
+    ahora = time.monotonic() if ahora_mono is None else float(ahora_mono)
+    est = estado_sim or {}
+    fase_act = fase if fase is not None else cabina.get("fase")
+
+    gs_val = est.get("ground_speed") if est.get("ground_speed") is not None else est.get("gs", 0.0)
+    agl_val = est.get("altitud_agl_ft")
+    if agl_val is None:
+        agl_val = est.get("agl") if est.get("agl") is not None else (0.0 if est.get("on_ground") else est.get("alt", 0.0))
+    vs_val = est.get("vertical_speed_abs")
+    if vs_val is None:
+        vs_val = abs(float(est.get("vs") or 0.0))
+    tele = {
+        "on_ground": est.get("on_ground"),
+        "ground_speed": float(gs_val or 0.0),
+        "altitud_agl_ft": float(agl_val or 0.0),
+        "vertical_speed_abs": float(vs_val),
+        "puerta_abierta": bool(est.get("puerta_abierta", True if est.get("on_ground") else False)),
+        "modo_turnaround": bool(est.get("modo_turnaround", _pasajeros.tramo_encadenado > 0)),
+    }
+
+    def _registrar(res):
+        _ultimo_comando_voz.clear()
+        _ultimo_comando_voz.update(res)
+        with lock_cabina:
+            _pasajeros.ultimo_comando_voz = dict(res)
+        return res
+
+    # 1. Anti-rebote con time.monotonic() (nunca sim_time)
+    ult = _ultimos_comandos_mono.get(cid)
+    if ult is not None and (ahora - ult) < cmd["anti_rebote_seg"]:
+        return _registrar({
+            "intencion": cid,
+            "aceptado": False,
+            "motivo_rechazo": "anti_rebote",
+            "respuesta_tts": "Comando reciente. Espera unos segundos antes de repetir.",
+        })
+
+    # 2. Candados de seguridad + fases permitidas (sin mutar estado si falla)
+    fase_ok = _fase_permitida_voz(fase_act, cmd["fases_permitidas"])
+    cand_ok = _evaluar_candados_voz(cmd["candados"], tele)
+    if not fase_ok or not cand_ok:
+        motivo_blq, msg_blq = _extraer_bloqueo_voz(cmd, tele)
+        return _registrar({
+            "intencion": cid,
+            "aceptado": False,
+            "motivo_rechazo": motivo_blq,
+            "respuesta_tts": msg_blq,
+        })
+
+    # 3. Ejecución segura
+    _ultimos_comandos_mono[cid] = ahora
+    resp = cmd["respuesta_ok"] or "Recibido."
+    if cid == "DESEMBARCAR":
+        forzar_desembarque(motivo="voz_confirmada", estado_sim=est, ahora_mono=ahora)
+    elif cid == "FINALIZAR_DESEMBARQUE":
+        with lock_cabina:
+            _pasajeros.finalizar_desembarque(motivo="voz_confirmada")
+    elif cid == "CANCELAR_ULTIMO":
+        with lock_cabina:
+            rev = _pasajeros.cancelar_desembarque(ahora_mono=ahora)
+        if not rev:
+            resp = "No hay ningún desembarque reciente por cancelar."
+    elif cid == "INICIAR_EMBARQUE":
+        _estado_voz_flags["abordando"] = True
+    elif cid == "EMBARQUE_COMPLETADO":
+        _estado_voz_flags["abordando"] = False
+    elif cid == "CINTURONES_ON":
+        _vuelo["cinturones"] = True
+    elif cid == "CINTURONES_OFF":
+        _vuelo["cinturones"] = False
+    elif cid == "PREPARAR_DESPEGUE":
+        _estado_voz_flags["cabina_preparada_despegue"] = True
+        _vuelo["cinturones"] = True
+    elif cid == "PREPARAR_ATERRIZAJE":
+        _estado_voz_flags["cabina_preparada_aterrizaje"] = True
+        _vuelo["cinturones"] = True
+    elif cid == "AVISO_TURBULENCIA":
+        _estado_voz_flags["turbulencia_avisada"] = True
+        _vuelo["cinturones"] = True
+    elif cid == "AVISO_DEMORA":
+        _estado_voz_flags["demora_comunicada"] = True
+    elif cid == "AVISO_DESVIO":
+        _estado_voz_flags["desvio_comunicado"] = True
+    elif cid == "ESTADO_CABINA":
+        ctx = contexto(est, est_despacho)
+        with lock_cabina:
+            snap = _pasajeros.snapshot_situacional("consulta_estado", est, fase_act or "tierra", ctx=ctx)
+        sat = snap["cabina"]["satisfaccion_actual"]
+        cint = "encendidos" if _vuelo.get("cinturones") else "apagados"
+        resp = f"Cabina estable, satisfacción en {sat} sobre 100, cinturones {cint}."
+    elif cid == "ESTADO_JORNADA":
+        ctx = contexto(est, est_despacho)
+        mj = ctx.get("modo_jornada")
+        idx = ctx.get("indice_tramo_jornada") or 1
+        tot = ctx.get("total_tramos_jornada") or 1
+        hrs = ctx.get("horas_servicio_estimadas")
+        if mj == "vuelo_rapido":
+            resp = "Vuelo rápido, tramo 1 de 1."
+        elif mj == "dia_normal":
+            extra = f" Servicio estimado {hrs} horas." if hrs is not None else ""
+            resp = f"Día normal, tramo {idx} de {tot}.{extra}"
+        else:
+            resp = "Sin jornada de despacho activa en este momento."
+
+    return _registrar({
+        "intencion": cid,
+        "aceptado": True,
+        "motivo_rechazo": None,
+        "respuesta_tts": resp,
+    })
 
 
 # ----------------------------------------------------------------------------

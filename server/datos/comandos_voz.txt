@@ -1,0 +1,186 @@
+# ==============================================================================
+# COMANDOS POR VOZ — CABINA VIVA (cabina-carrera)
+# Archivo: server/datos/comandos_voz.txt
+# Formato de cada comando:
+#   [ID_COMANDO]
+#   FRASES_CLAVE: lista separada por "|" (insensible a tildes y mayúsculas)
+#   FASES_PERMITIDAS: fases de vuelo donde aplica
+#   CANDADOS: condiciones obligatorias de telemetría
+#   ACCION_SISTEMA: qué ejecuta el backend / UI
+#   ANTI_REBOTE_SEG: tiempo mínimo en segundos (time.monotonic()) entre disparos
+#   SI_BLOQUEADO: comportamiento y mensaje corto para TTS/iPad
+#   RESPUESTA_OK: confirmación corta para TTS/iPad
+#   PERFIL_HERMANO: cómo se comporta en modo casual_hermano
+# ==============================================================================
+
+[REGLAS_GLOBALES]
+- Nunca ejecutar un comando físico de tierra (desembarque, puertas, combustible, pushback) con on_ground == False o ground_speed >= 15 kt.
+- Si una frase activa un comando bloqueado por seguridad, NO mutar fase ni estado de cabina; registrar en ultimo_comando_voz con aceptado=False y motivo_rechazo claro.
+- Normalizar texto de entrada: minúsculas, quitar tildes, colapsar espacios y puntuar salida con cabNormalizarTts().
+- Si dos comandos coinciden en la misma frase, priorizar el más específico (ej. "cancelar desembarque" antes que "desembarcar").
+- Usar reloj monotónico (time.monotonic()) para ANTI_REBOTE_SEG; nunca depender de sim_time para cooldowns de voz.
+- Ante fallo HTTP (!r.ok) o error de red en iPad, no mutar estado local y mostrar aviso discreto.
+
+# ==============================================================================
+# 1. DESEMBARQUE Y PUERTAS (ALTA PRIORIDAD — RESUELVE BUG DE PASAJEROS ATRAPADOS)
+# ==============================================================================
+
+[DESEMBARCAR]
+FRASES_CLAVE: ya pueden desembarcar|pueden desembarcar|procedan a desembarcar|iniciar desembarque|inicia el desembarque|abran puertas|abrir puertas|bajen pasajeros|que se bajen los pasajeros|desembarquen|puertas abiertas|liberen la cabina
+FASES_PERMITIDAS: llegada|estacionado|turnaround|aterrizaje_completado
+CANDADOS: on_ground == True AND ground_speed < 15 AND altitud_agl_ft < 100
+ACCION_SISTEMA: Ejecuta forzar_desembarque(motivo="voz_confirmada"). Marca cabina como desembarcando/liberada, actualiza estado de pasajeros (separando los que terminan en este aeropuerto vs. los que continúan en conexión si aplica) y habilita el panel de turnaround/siguiente tramo.
+ANTI_REBOTE_SEG: 10
+SI_BLOQUEADO: motivo_rechazo="condicion_insegura_desembarque". Si on_ground == False -> "No es posible desembarcar en vuelo. Estamos en el aire." Si ground_speed >= 15 -> "Aún estamos en movimiento. Reduce velocidad y detén la aeronave."
+RESPUESTA_OK: "Recibido. Puertas liberadas e iniciando desembarque de pasajeros."
+PERFIL_HERMANO: Mismas validaciones físicas de seguridad; sin penalización de reputación.
+
+[FINALIZAR_DESEMBARQUE]
+FRASES_CLAVE: desembarque completado|cabina vacía|cabina vacia|todos abajo|ya bajaron todos|terminó el desembarque|termino el desembarque|pasajeros abajo
+FASES_PERMITIDAS: llegada|estacionado|turnaround
+CANDADOS: on_ground == True AND ground_speed < 5
+ACCION_SISTEMA: Marca estado de pasajeros como 0 a bordo (excepto quienes queden en conexión en tránsito si el turnaround lo conserva). Deja listo el estado para iniciar embarque o preparar siguiente tramo.
+ANTI_REBOTE_SEG: 8
+SI_BLOQUEADO: motivo_rechazo="aeronave_no_detenida". "La aeronave debe estar detenida en plataforma para confirmar cabina vacía."
+RESPUESTA_OK: "Confirmado. Desembarque finalizado y cabina despejada."
+PERFIL_HERMANO: Igual, sin impacto en reputación.
+
+# ==============================================================================
+# 2. EMBARQUE Y PREPARACIÓN EN TIERRA
+# ==============================================================================
+
+[INICIAR_EMBARQUE]
+FRASES_CLAVE: iniciar embarque|inicia el embarque|pueden abordar|ya pueden abordar|que suban los pasajeros|embarquen|abrir abordaje|comenzar abordaje
+FASES_PERMITIDAS: tierra|puerta|preflight|turnaround
+CANDADOS: on_ground == True AND ground_speed < 2 AND (puerta_abierta == True OR modo_turnaround == True)
+ACCION_SISTEMA: Inicia secuencia de embarque, activa estado abordando en cabina y dispara hook de audio de abordaje (si pack_audio_aerolinea existe en disco; si es None, solo TTS/evento local).
+ANTI_REBOTE_SEG: 10
+SI_BLOQUEADO: motivo_rechazo="no_listo_para_embarque". "No podemos iniciar el embarque todavía. Verifica que la aeronave esté detenida en puerta."
+RESPUESTA_OK: "Recibido. Iniciando el embarque de pasajeros."
+PERFIL_HERMANO: Igual; sin penalizaciones.
+
+[EMBARQUE_COMPLETADO]
+FRASES_CLAVE: embarque completado|embarque finalizado|todos a bordo|ya subieron todos|cerrar puertas|cierra puertas|puertas cerradas|armar toboganes|cabina lista para salir
+FASES_PERMITIDAS: tierra|puerta|preflight|turnaround
+CANDADOS: on_ground == True AND ground_speed < 2
+ACCION_SISTEMA: Cierra embarque, fija manifiesto final de pasajeros/peso, marca cabina lista para pushback/rodaje y actualiza anuncio inicial según aerolínea activa.
+ANTI_REBOTE_SEG: 8
+SI_BLOQUEADO: motivo_rechazo="condicion_puerta_invalida". "Detén la aeronave antes de confirmar el cierre de puertas."
+RESPUESTA_OK: "Puertas cerradas y cabina asegurada. Listos para iniciar maniobras."
+PERFIL_HERMANO: Igual.
+
+# ==============================================================================
+# 3. CINTURONES, SEGURIDAD Y PREPARACIÓN DE CABINA
+# ==============================================================================
+
+[CINTURONES_ON]
+FRASES_CLAVE: abrochen cinturones|abrochen sus cinturones|cinturones encendidos|enciende cinturones|poner cinturones|señal de cinturones|senal de cinturones|pasajeros sentados
+FASES_PERMITIDAS: preflight|rodaje|despegue|ascenso|crucero|descenso|aproximacion|aterrizaje
+CANDADOS: ninguno (operativo en cualquier fase de vuelo o rodaje)
+ACCION_SISTEMA: Cambia cinturones = True en estado de cabina, registra evento en historial de vuelo y lanza chime/anuncio corto si no viola cooldown anti-repetición.
+ANTI_REBOTE_SEG: 6
+SI_BLOQUEADO: no aplica salvo anti-rebote.
+RESPUESTA_OK: "Señal de cinturones encendida. Por favor permanezcan sentados."
+PERFIL_HERMANO: Igual.
+
+[CINTURONES_OFF]
+FRASES_CLAVE: pueden quitarse el cinturon|pueden quitarse los cinturones|apaga cinturones|cinturones apagados|libre por cabina|pueden levantarse
+FASES_PERMITIDAS: crucero|estacionado|llegada
+CANDADOS: (on_ground == True AND ground_speed < 15) OR (on_ground == False AND altitud_agl_ft >= 10000 AND vertical_speed_abs < 800)
+ACCION_SISTEMA: Cambia cinturones = False en estado de cabina.
+ANTI_REBOTE_SEG: 6
+SI_BLOQUEADO: motivo_rechazo="fase_no_segura_cinturones_off". "No es seguro apagar la señal de cinturones en esta fase del vuelo."
+RESPUESTA_OK: "Señal de cinturones apagada. Mantengan precaución al desplazarse."
+PERFIL_HERMANO: Igual.
+
+[PREPARAR_DESPEGUE]
+FRASES_CLAVE: cabina lista para despegue|preparar cabina para despegue|tripulacion en sus puestos despegue|tripulación en sus puestos despegue|proximos al despegue|próximos al despegue
+FASES_PERMITIDAS: rodaje|preflight|despegue
+CANDADOS: on_ground == True
+ACCION_SISTEMA: Marca cabina_preparada_despegue = True, asegura cinturones = True y actualiza contexto para que los pasajeros reaccionen acorde a la fase de despegue.
+ANTI_REBOTE_SEG: 12
+SI_BLOQUEADO: motivo_rechazo="no_en_tierra". "Este aviso solo aplica antes del despegue, estando en tierra."
+RESPUESTA_OK: "Cabina verificada y tripulación en sus puestos para el despegue."
+PERFIL_HERMANO: Igual.
+
+[PREPARAR_ATERRIZAJE]
+FRASES_CLAVE: preparar cabina para aterrizaje|preparan cabina para aterrizaje|cabina lista para aterrizaje|tripulacion en sus puestos aterrizaje|tripulación en sus puestos aterrizaje|vamos a aterrizar|proximos a aterrizar|próximos a aterrizar
+FASES_PERMITIDAS: descenso|aproximacion|aterrizaje
+CANDADOS: on_ground == False AND altitud_agl_ft <= 20000
+ACCION_SISTEMA: Marca cabina_preparada_aterrizaje = True, activa cinturones = True y actualiza ánimo/expectativa de llegada con datos reales de destino y clima.
+ANTI_REBOTE_SEG: 12
+SI_BLOQUEADO: motivo_rechazo="fuera_de_aproximacion". "Aún no estamos en descenso ni aproximación para preparar el aterrizaje."
+RESPUESTA_OK: "Recibido. Cabina asegurada y lista para el aterrizaje."
+PERFIL_HERMANO: Igual.
+
+# ==============================================================================
+# 4. TURBULENCIA, CLIMA Y DESVÍOS
+# ==============================================================================
+
+[AVISO_TURBULENCIA]
+FRASES_CLAVE: zona de turbulencia|hay turbulencia|turbulencia adelante|aviso de turbulencia|mal tiempo adelante|movimiento fuerte|tripulacion tomen asiento|tripulación tomen asiento
+FASES_PERMITIDAS: ascenso|crucero|descenso|aproximacion
+CANDADOS: on_ground == False
+ACCION_SISTEMA: Activa flag turbulencia_avisada = True, enciende cinturones = True y reduce penalización/sorpresa de los pasajeros ante sacudidas posteriores.
+ANTI_REBOTE_SEG: 15
+SI_BLOQUEADO: motivo_rechazo="en_tierra". "Estamos en tierra. No aplica aviso de turbulencia."
+RESPUESTA_OK: "Entendido. Señal de cinturones encendida y pasajeros avisados por turbulencia."
+PERFIL_HERMANO: Igual; sin penalizaciones de reputación.
+
+[AVISO_DEMORA]
+FRASES_CLAVE: tenemos demora|hay demora|retraso en puerta|espera en plataforma|demora por trafico|demora por tráfico|demora por clima
+FASES_PERMITIDAS: tierra|puerta|preflight|rodaje|turnaround
+CANDADOS: on_ground == True
+ACCION_SISTEMA: Marca demora_comunicada = True en el estado de cabina; amortigua la caída de paciencia de los pasajeros y registra el motivo en contexto para preguntas posteriores.
+ANTI_REBOTE_SEG: 20
+SI_BLOQUEADO: motivo_rechazo="no_en_tierra". "El aviso de demora en puerta solo aplica en tierra."
+RESPUESTA_OK: "Gracias por informar. Se ha comunicado la demora a los pasajeros."
+PERFIL_HERMANO: Igual.
+
+[AVISO_DESVIO]
+FRASES_CLAVE: nos vamos a desviar|cambio de destino|vamos a alterno|aeropuerto alterno|desvio|desvío|no podemos aterrizar
+FASES_PERMITIDAS: ascenso|crucero|descenso|aproximacion
+CANDADOS: on_ground == False
+ACCION_SISTEMA: Marca desvio_comunicado = True, conserva destino_original sin sobreescribirlo y actualiza estado de pasajeros para diferenciar entre quienes siguen en conexión y quienes terminan en destino original.
+ANTI_REBOTE_SEG: 20
+SI_BLOQUEADO: motivo_rechazo="en_tierra". "Estamos en tierra. El aviso de desvío solo aplica en vuelo."
+RESPUESTA_OK: "Entendido. Pasajeros informados del cambio hacia el aeropuerto alterno."
+PERFIL_HERMANO: Igual; sin castigos de reputación.
+
+# ==============================================================================
+# 5. CONSULTAS RÁPIDAS DE ESTADO (NO MUTAN FASE)
+# ==============================================================================
+
+[ESTADO_CABINA]
+FRASES_CLAVE: como van los pasajeros|cómo van los pasajeros|estado de la cabina|reporte de cabina|todo bien atras|todo bien atrás
+FASES_PERMITIDAS: todas
+CANDADOS: ninguno
+ACCION_SISTEMA: Consulta snapshot_situacional() actual y devuelve resumen corto con satisfacción/ánimo, cinturones y fase real. No muta estado.
+ANTI_REBOTE_SEG: 5
+SI_BLOQUEADO: no aplica.
+RESPUESTA_OK: Generada dinámicamente desde snapshot_situacional().
+PERFIL_HERMANO: Igual.
+
+[ESTADO_JORNADA]
+FRASES_CLAVE: como vamos de turno|cómo vamos de turno|cuantos vuelos faltan|cuántos vuelos faltan|estado de la jornada|siguiente vuelo
+FASES_PERMITIDAS: todas
+CANDADOS: ninguno
+ACCION_SISTEMA: Lee modo_jornada, indice_tramo_jornada, total_tramos_jornada, horas_servicio_estimadas y fin_jornada. No muta estado.
+ANTI_REBOTE_SEG: 5
+SI_BLOQUEADO: no aplica.
+RESPUESTA_OK: Generada dinámicamente (ej. "Vuelo rápido, tramo 1 de 1." o "Día normal, tramo X de Y.").
+PERFIL_HERMANO: Igual.
+
+# ==============================================================================
+# 6. CANCELACIÓN / FALSO POSITIVO
+# ==============================================================================
+
+[CANCELAR_ULTIMO]
+FRASES_CLAVE: cancela eso|falsa alarma|cancela desembarque|no desembarquen|esperen a bordo|mantengan puertas cerradas
+FASES_PERMITIDAS: todas
+CANDADOS: ninguno
+ACCION_SISTEMA: Si el último comando fue un desembarque recién iniciado en menos de 15 s y aún no se ha completado, revierte el flag de desembarque en curso. Si no, responde que no hay acción pendiente por cancelar.
+ANTI_REBOTE_SEG: 4
+SI_BLOQUEADO: no aplica.
+RESPUESTA_OK: "Entendido. Acción cancelada, pasajeros permanecen a bordo."
+PERFIL_HERMANO: Igual.

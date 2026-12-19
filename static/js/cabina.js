@@ -958,8 +958,39 @@ function cabHtmlVoz(soporta, escuchando, estado, modo, lang) {
     + 'placeholder="Ej: Señores pasajeros, ligera turbulencia, abrochen cinturones…">'
     + '<button class="dsp-btn" data-cab-enviar="1">Anunciar</button></div>';
   if (!soporta && estado) h += '<div class="cab-voz-estado">' + dspEsc(estado) + '</div>';
+  h += '<div class="cab-respaldo-row"><button class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
   h += cabHtmlBriefFeedback(cabUltimoBrief);
   return h;
+}
+
+let cabUltimoComandoVoz = null;
+
+function cabForzarDesembarque() {
+  return fetch('/api/cabina/desembarcar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ motivo: 'manual_respaldo' }),
+  }).then(r => {
+    if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
+      return r && typeof r.json === 'function'
+        ? r.json().catch(() => ({ ok: false, respuesta_tts: 'No se pudo iniciar el desembarque.' }))
+        : { ok: false, respuesta_tts: 'No se pudo iniciar el desembarque.' };
+    }
+    return r.json();
+  }).then(d => {
+    if (!d || !d.ok) {
+      const msg = cabNormalizarTts((d && (d.respuesta_tts || d.motivo)) || 'No se pudo iniciar el desembarque.');
+      aeroAviso('Cabina', msg, 4000);
+      return d || null;
+    }
+    const msg = cabNormalizarTts(d.respuesta_tts || 'Puertas liberadas e iniciando desembarque de pasajeros.');
+    cabUltimoComandoVoz = { intencion: 'DESEMBARCAR', aceptado: true, motivo_rechazo: null, respuesta_tts: msg };
+    if (typeof paxPedir === 'function') paxPedir();
+    aeroAviso('Desembarque', msg, 4000);
+    return d;
+  }).catch(() => {
+    aeroAviso('Cabina', 'Sin conexión con la cabina; no se modificó el estado.', 3500);
+    return null;
+  });
 }
 
 function cabAplicarReaccionVoz(d) {
@@ -1022,6 +1053,18 @@ function cabEnviarVoz(texto, modo, tipoBrief) {
     if (!d || !d.ok) {
       aeroAviso('Micrófono', (d && d.motivo) || 'No se pudo enviar', 4000);
       return d || null;
+    }
+    if (d.es_comando_voz && d.comando) {
+      const respTts = cabNormalizarTts(d.comando.respuesta_tts || '');
+      const cmdNorm = Object.assign({}, d.comando, { respuesta_tts: respTts });
+      if (cmdNorm.aceptado) {
+        cabUltimoComandoVoz = cmdNorm;
+        if (typeof paxPedir === 'function') paxPedir();
+        aeroAviso('Cabina', respTts || 'Comando ejecutado.', 4000);
+      } else {
+        aeroAviso('Cabina', respTts || 'Comando bloqueado por seguridad.', 4000);
+      }
+      return Object.assign({}, d, { comando: cmdNorm, texto_normalizado: respTts });
     }
     if (d.brief) cabUltimoBrief = d.brief;
     aeroAviso('Capitán', d.texto_normalizado || limpio, 4000);
@@ -1327,6 +1370,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
           return;
         }
         if (e.target.closest && e.target.closest('[data-cab-mute]')) { cabPanicMute(); return; }
+        if (e.target.closest && e.target.closest('[data-cab-desembarcar]')) { cabForzarDesembarque(); return; }
         if (e.target.closest && e.target.closest('[data-cab-enviar]')) { enviarInput(); return; }
         if (e.target.closest && e.target.closest('[data-cab-mic]')) { togglePa(); }
       });

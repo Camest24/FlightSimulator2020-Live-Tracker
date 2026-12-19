@@ -736,3 +736,52 @@ test('Fase 9: cabNormalizarTts limpia puntuación/símbolos y cabEncolar evita r
   assert.equal(cola[0].id, 1);
   assert.equal(cola[1].id, 3);
 });
+
+test('Paso 3: botón de desembarque manual, normalización TTS y no-mutación ante fallo HTTP/red', async () => {
+  const html = js('cabHtmlVoz(true, false, "", "local", "es")');
+  assert.ok(html.includes('data-cab-desembarcar="1"') && html.includes('Desembarcar ahora (respaldo)'));
+
+  js(`{
+    globalThis.__origFetchP3 = globalThis.fetch;
+    cabUltimoComandoVoz = null;
+  }`);
+
+  // 1. Fallo HTTP 400 (en el aire) NO muta cabUltimoComandoVoz
+  js(`globalThis.fetch = () => Promise.resolve({
+    ok: false, status: 400,
+    json: () => Promise.resolve({ ok: false, motivo_rechazo: 'condicion_insegura_desembarque', respuesta_tts: 'No es posible desembarcar en vuelo' }),
+  });`);
+  const rBlq = await app.ctx.cabForzarDesembarque();
+  assert.equal(rBlq.ok, false);
+  assert.equal(js('cabUltimoComandoVoz'), null);
+
+  // 2. Error de red NO muta cabUltimoComandoVoz
+  js(`globalThis.fetch = () => Promise.reject(new Error('NetworkDown'));`);
+  const rNet = await app.ctx.cabForzarDesembarque();
+  assert.equal(rNet, null);
+  assert.equal(js('cabUltimoComandoVoz'), null);
+
+  // 3. Éxito en tierra actualiza cabUltimoComandoVoz con TTS normalizado
+  js(`globalThis.fetch = () => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({ ok: true, motivo_desembarque: 'manual_respaldo', respuesta_tts: '  Recibido, puertas liberadas  ' }),
+  });`);
+  const rOk = await app.ctx.cabForzarDesembarque();
+  assert.equal(rOk.ok, true);
+  assert.equal(js('cabUltimoComandoVoz && cabUltimoComandoVoz.respuesta_tts'), 'Recibido, puertas liberadas.');
+
+  // 4. Comando por voz bloqueado vía cabEnviarVoz no pisa cabUltimoComandoVoz
+  js(`globalThis.fetch = () => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({
+      ok: true, es_comando_voz: true,
+      comando: { intencion: 'DESEMBARCAR', aceptado: false, motivo_rechazo: 'condicion_insegura_desembarque', respuesta_tts: 'Estamos en el aire' },
+    }),
+  });`);
+  const rCmd = await app.ctx.cabEnviarVoz('ya pueden desembarcar', 'local', null);
+  assert.equal(rCmd.comando.aceptado, false);
+  assert.equal(rCmd.comando.respuesta_tts, 'Estamos en el aire.');
+  assert.equal(js('cabUltimoComandoVoz && cabUltimoComandoVoz.aceptado'), true);
+
+  js(`globalThis.fetch = globalThis.__origFetchP3; cabUltimoComandoVoz = null;`);
+});

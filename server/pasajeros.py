@@ -1667,6 +1667,9 @@ class Pasajeros:
         self.desembarque = None      # desembarque simple en tierra tras llegada normal
         self._cola_desembarque = []
         self._desembarque_acum = 0.0
+        self.motivo_desembarque = None
+        self._desembarque_iniciado_mono = None
+        self.ultimo_comando_voz = None
         self.parking_confirmado = False
         self.tramo_encadenado = 0
         self.numero_tramo = 1
@@ -2788,6 +2791,8 @@ class Pasajeros:
                 "horas_servicio_estimadas": ctx.get("horas_servicio_estimadas"),
                 "fin_jornada": bool(ctx.get("fin_jornada")) if ctx.get("modo_jornada") else False,
                 "aviso_compatibilidad": ctx.get("aviso_compatibilidad"),
+                "motivo_desembarque": self.motivo_desembarque,
+                "ultimo_comando_voz": ctx.get("ultimo_comando_voz") or self.ultimo_comando_voz,
                 "cansancio_jornada": bool(
                     ctx.get("modo_jornada") == "dia_normal"
                     and self.perfil_vuelo != "casual_hermano"
@@ -3439,7 +3444,7 @@ class Pasajeros:
         txt = _formatear_ritmo_tts(txt)
         return self.decir(txt, "bien" if self.humor >= 50 else "mal", asiento, clave="tramo_encadenado")
 
-    def _iniciar_desembarque(self, parking_confirmado=True):
+    def _iniciar_desembarque(self, parking_confirmado=True, motivo="auto_puerta", ahora_mono=None):
         """Desembarque simple en puerta tras llegada normal con parking real confirmado."""
         if self.sin_pasajeros or not self.asientos:
             return
@@ -3454,14 +3459,87 @@ class Pasajeros:
             return
         self.parking_confirmado = True
         self.evacuacion_activa = False
-        self._cola_desembarque = list(self.asientos)
+        self.motivo_desembarque = motivo
+        self._desembarque_iniciado_mono = time.monotonic() if ahora_mono is None else float(ahora_mono)
+        conex = set(self.asientos_conexion or [])
+        self._cola_desembarque = [a for a in self.asientos if a not in conex] or list(self.asientos)
         self._desembarque_acum = 0.0
         n = len(self._cola_desembarque)
         m0 = re.match(r"(\d+)", self._cola_desembarque[0]) if self._cola_desembarque else None
         self.desembarque = {"activo": True, "completado": False, "parking_confirmado": True,
+                            "motivo": motivo, "en_conexion": len(conex),
                             "inicial": n, "restantes": n, "bajados": 0, "progreso": 0,
                             "fila_actual": int(m0.group(1)) if m0 else 1,
                             "asientos_fuera": []}
+
+    def forzar_desembarque(self, motivo="manual_respaldo", ahora_mono=None):
+        """Desembarque manual de respaldo o por voz confirmada cuando el detector automático
+        de quietud/motores falla al apagar el avión. Respeta casual_hermano sin penalizaciones."""
+        mot = motivo if motivo in ("manual_respaldo", "auto_puerta", "voz_confirmada") else "manual_respaldo"
+        self.motivo_desembarque = mot
+        self.parking_confirmado = True
+        self.evacuacion_activa = False
+        self._desembarque_iniciado_mono = time.monotonic() if ahora_mono is None else float(ahora_mono)
+        conex = set(self.asientos_conexion or [])
+        cola = [a for a in self.asientos if a not in conex] if self.asientos else []
+        self._cola_desembarque = list(cola)
+        self._desembarque_acum = 0.0
+        n = len(cola)
+        m0 = re.match(r"(\d+)", cola[0]) if cola else None
+        self.desembarque = {
+            "activo": n > 0,
+            "completado": n == 0,
+            "parking_confirmado": True,
+            "motivo": mot,
+            "en_conexion": len(conex),
+            "inicial": n,
+            "restantes": n,
+            "bajados": 0,
+            "progreso": 100 if n == 0 else 0,
+            "fila_actual": int(m0.group(1)) if m0 else 1,
+            "asientos_fuera": [],
+        }
+        return dict(self.desembarque)
+
+    def finalizar_desembarque(self, motivo="voz_confirmada"):
+        """Marca desembarque completado (0 a bordo excepto quienes queden en conexión)."""
+        mot = motivo if motivo in ("manual_respaldo", "auto_puerta", "voz_confirmada") else "voz_confirmada"
+        self.motivo_desembarque = mot
+        conex = set(self.asientos_conexion or [])
+        fuera = [a for a in self.asientos if a not in conex] if self.asientos else []
+        self._cola_desembarque = []
+        self._desembarque_acum = 0.0
+        self.desembarque = {
+            "activo": False,
+            "completado": True,
+            "parking_confirmado": True,
+            "motivo": mot,
+            "en_conexion": len(conex),
+            "inicial": len(fuera),
+            "restantes": 0,
+            "bajados": len(fuera),
+            "progreso": 100,
+            "fila_actual": 1,
+            "asientos_fuera": fuera,
+        }
+        return dict(self.desembarque)
+
+    def cancelar_desembarque(self, ahora_mono=None, ventana_seg=15.0):
+        """Revierte un desembarque recién iniciado si han pasado menos de `ventana_seg` segundos
+        en reloj monotónico y aún no ha finalizado."""
+        if not self.desembarque or not self.desembarque.get("activo") or self.desembarque.get("completado"):
+            return False
+        if self._desembarque_iniciado_mono is None:
+            return False
+        ahora = time.monotonic() if ahora_mono is None else float(ahora_mono)
+        if (ahora - self._desembarque_iniciado_mono) >= float(ventana_seg):
+            return False
+        self.desembarque = None
+        self._cola_desembarque = []
+        self._desembarque_acum = 0.0
+        self._desembarque_iniciado_mono = None
+        self.motivo_desembarque = None
+        return True
 
     def _avanzar_desembarque(self, en_tierra, gs, dt, parking_brake=None):
         if not self.desembarque or not self.desembarque["activo"]:
@@ -3600,5 +3678,7 @@ class Pasajeros:
                 "resumen_tramo_anterior": self.resumen_tramo_anterior(),
                 "tramos_historial": list(self.tramos_historial),
                 "evacuacion_activa": self.evacuacion_activa,
+                "motivo_desembarque": self.motivo_desembarque,
+                "ultimo_comando_voz": self.ultimo_comando_voz,
                 "desembarque": self.desembarque,
                 "resena": self.resena}
