@@ -236,7 +236,11 @@ def contexto(estado_sim, est_despacho=None):
                    destino_icao=t.get("destino"), origen_fuente=v.get("origen_fuente", "despacho"),
                    callsign=v.get("callsign") or t.get("vuelo"),
                    llegada=hora_txt(t.get("sta")), nm=t.get("nm"),
-                   sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"))
+                   sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"),
+                   motivo_asignacion=t.get("motivo_asignacion"),
+                   equipo_tipico=t.get("equipo_tipico"),
+                   tipo_ruta_catalogo=t.get("tipo_ruta_catalogo"),
+                   pack_audio_aerolinea=t.get("pack_audio_aerolinea"))
         if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
             ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
     else:

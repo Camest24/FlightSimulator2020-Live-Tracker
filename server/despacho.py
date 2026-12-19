@@ -71,6 +71,239 @@ with open(os.path.join(DATOS, "carga.json"), encoding="utf-8") as _f:
 REDES = _cargar_redes()
 AEROPUERTOS = _cargar_aeropuertos()
 
+# ---------------------------------------------------------------------------
+# Catálogo real de rutas colombianas (rutas_colombia_2026.txt) e índices
+# ---------------------------------------------------------------------------
+RUTAS_COLOMBIA_FILE = os.path.join(DATOS, "rutas_colombia_2026.txt")
+TIPOS_RUTA_VALIDOS = (
+    "domestica_troncal",
+    "domestica_regional",
+    "internacional_corta",
+    "internacional_media",
+    "internacional_larga",
+)
+AEROLINEA_ICAO_A_SLUG = {
+    "AVA": "avianca",
+    "ARE": "latam",
+    "RPB": "wingo",
+    "JEC": "jetsmart",
+    "CMP": "copa",
+    "EFY": "clic",
+    "NSE": "satena",
+}
+SLUG_A_AEROLINEA_ICAO = {v: k for k, v in AEROLINEA_ICAO_A_SLUG.items()}
+_EQUIPO_ALIAS = {"ERJ145": "E145", "AT45": "AT46"}
+_RUTAS_CO_CACHE = {}
+
+
+def _normalizar_aerolinea_icao(aerolinea_o_slug):
+    v = str(aerolinea_o_slug or "").strip()
+    if not v:
+        return ""
+    up = v.upper()
+    if up in AEROLINEA_ICAO_A_SLUG:
+        return up
+    return SLUG_A_AEROLINEA_ICAO.get(v.lower(), up if len(up) == 3 and up.isalpha() else "")
+
+
+def _tipo_avion_info(tipo):
+    t = str(tipo or "").strip().upper()
+    t = _EQUIPO_ALIAS.get(t, t)
+    return t, TIPOS.get(t)
+
+
+def cargar_rutas_colombia(ruta_archivo=None, recargar=False):
+    """Carga, valida e indexa `rutas_colombia_2026.txt` en memoria (cacheado por ruta).
+    Formato: AEROLINEA_ICAO|ORIGEN_ICAO|DESTINO_ICAO|EQUIPO_TYPICO|TIPO_RUTA."""
+    archivo = ruta_archivo or RUTAS_COLOMBIA_FILE
+    if not recargar and archivo in _RUTAS_CO_CACHE:
+        return _RUTAS_CO_CACHE[archivo]
+    rutas = []
+    por_aero_orig = {}
+    por_orig_dest = {}
+    por_aero = {}
+    errores = []
+    if archivo and os.path.isfile(archivo):
+        with open(archivo, encoding="utf-8") as f:
+            for num_linea, raw in enumerate(f, 1):
+                linea = raw.strip()
+                if not linea or linea.startswith("#"):
+                    continue
+                partes = [p.strip() for p in linea.split("|")]
+                if len(partes) != 5:
+                    errores.append((num_linea, "se esperaban 5 campos"))
+                    continue
+                aero, orig, dest, equipo, tipo_ruta = partes
+                if (len(aero) != 3 or not aero.isalpha() or aero != aero.upper()
+                        or len(orig) != 4 or not orig.isalnum() or orig != orig.upper()
+                        or len(dest) != 4 or not dest.isalnum() or dest != dest.upper()
+                        or not equipo or tipo_ruta not in TIPOS_RUTA_VALIDOS):
+                    errores.append((num_linea, f"fila inválida: {linea}"))
+                    continue
+                item = {
+                    "aerolinea": aero,
+                    "origen": orig,
+                    "destino": dest,
+                    "equipo": equipo.upper(),
+                    "tipo_ruta": tipo_ruta,
+                }
+                rutas.append(item)
+                por_aero_orig.setdefault((aero, orig), []).append(item)
+                por_orig_dest.setdefault((orig, dest), []).append(item)
+                por_aero.setdefault(aero, []).append(item)
+    res = {
+        "rutas": rutas,
+        "por_aerolinea_origen": por_aero_orig,
+        "por_origen_destino": por_orig_dest,
+        "por_aerolinea": por_aero,
+        "errores": errores,
+    }
+    _RUTAS_CO_CACHE[archivo] = res
+    return res
+
+
+def _es_ruta_excluida_auto(orig, dest):
+    return {orig, dest} == {"SKBO", "LEMD"}
+
+
+def _compatibilidad_avion_ruta(tipo, ap_orig, ap_dest, dist_nm=None):
+    """Evalúa compatibilidad avión-pista y clase de aeronave (widebody/narrowbody/regional).
+    Devuelve (ok, motivo_asignacion_o_None, detalle_o_None)."""
+    t_cod, t_info = _tipo_avion_info(tipo)
+    if not t_info:
+        return True, None, None
+    # 1. Validación de pista mínima real en origen y destino (si el dato de pista existe)
+    for ap in (ap_orig, ap_dest):
+        if not ap:
+            continue
+        pista = ap.get("pista_max_m") or 0
+        if pista > 0 and pista < t_info["pista_m"]:
+            return False, "incompatibilidad_pista", (
+                f"Pista insuficiente en {ap.get('icao')} ({int(pista)} m < {t_info['pista_m']} m para {t_cod})."
+            )
+    # 2. Avión pesado/widebody no debe hacer saltos domésticos cortos (< 350 NM) como comercial normal
+    if dist_nm is None and ap_orig and ap_dest:
+        dist_nm = distancia_nm(ap_orig, ap_dest)
+    if t_info.get("categoria") == "widebody" and dist_nm is not None:
+        mismo_pais = (ap_orig and ap_dest and _pais(ap_orig) == _pais(ap_dest))
+        if mismo_pais and dist_nm < 350.0:
+            return False, "posicionamiento", (
+                f"Tramo doméstico corto ({round(dist_nm)} NM) no comercial para widebody {t_cod}; requiere posicionamiento."
+            )
+    if dist_nm is not None and dist_nm > t_info["alcance_nm"]:
+        return False, "posicionamiento", f"Fuera de alcance para {t_cod} ({round(dist_nm)} NM)."
+    return True, None, None
+
+
+def proponer_hub_compatible(aerolinea_o_slug, tipo_avion, desde_icao, buscar_ap=None, ruta_archivo=None):
+    """Propone el aeropuerto hub más cercano compatible donde exista al menos una ruta real
+    en `rutas_colombia_2026.txt` para la aerolínea y equipo indicados."""
+    buscar_ap = buscar_ap or aeropuerto
+    cat = cargar_rutas_colombia(ruta_archivo)
+    aero = _normalizar_aerolinea_icao(aerolinea_o_slug)
+    desde = (desde_icao or "").strip().upper()
+    ap_desde = buscar_ap(desde) if desde else None
+    t_cod, t_info = _tipo_avion_info(tipo_avion)
+    if not t_info:
+        return None
+    pools = []
+    if aero and aero in cat["por_aerolinea"]:
+        pools.append(cat["por_aerolinea"][aero])
+    pools.append(cat["rutas"])
+
+    for pool in pools:
+        candidatos = {}
+        for r in pool:
+            if _es_ruta_excluida_auto(r["origen"], r["destino"]):
+                continue
+            orig = r["origen"]
+            if orig in candidatos:
+                continue
+            ap_o = buscar_ap(orig)
+            ap_d = buscar_ap(r["destino"])
+            if not ap_o or not ap_d:
+                continue
+            dist_r = distancia_nm(ap_o, ap_d)
+            ok, _, _ = _compatibilidad_avion_ruta(t_cod, ap_o, ap_d, dist_nm=dist_r)
+            if not ok:
+                continue
+            if t_info.get("categoria") == "widebody" and r["tipo_ruta"] not in ("internacional_media", "internacional_larga"):
+                continue
+            d_hub = round(distancia_nm(ap_desde, ap_o), 1) if (ap_desde and ap_o) else 9999.0
+            candidatos[orig] = {
+                "hub_icao": orig,
+                "hub_nombre": ap_o.get("ciudad") or ap_o.get("nombre") or orig,
+                "distancia_nm": d_hub if ap_desde else None,
+                "ejemplo_destino": r["destino"],
+                "equipo_tipico": r["equipo"],
+                "tipo_ruta_catalogo": r["tipo_ruta"],
+                "aerolinea": r["aerolinea"],
+            }
+        if candidatos:
+            ordenados = sorted(candidatos.values(), key=lambda x: (x["distancia_nm"] if x["distancia_nm"] is not None else 9999.0, x["hub_icao"]))
+            return ordenados[0]
+    return None
+
+
+def evaluar_asignacion_ruta(aerolinea_o_slug, tipo_avion, origen_icao, destino_icao,
+                            buscar_ap=None, manual=False, ruta_archivo=None):
+    """Evalúa asignación realista de una ruta contra `rutas_colombia_2026.txt` y metadatos reales
+    de pista/alcance. Devuelve contrato completo con `motivo_asignacion`, `equipo_tipico`,
+    `tipo_ruta_catalogo`, `hub_sugerido` (si incompatible) y `pack_audio_aerolinea`."""
+    buscar_ap = buscar_ap or aeropuerto
+    cat = cargar_rutas_colombia(ruta_archivo)
+    aero = _normalizar_aerolinea_icao(aerolinea_o_slug)
+    orig = (origen_icao or "").strip().upper()
+    dest = (destino_icao or "").strip().upper()
+    ap_o = buscar_ap(orig) if orig else None
+    ap_d = buscar_ap(dest) if dest else None
+    dist = round(distancia_nm(ap_o, ap_d), 1) if (ap_o and ap_d) else None
+
+    coincidencias = cat["por_origen_destino"].get((orig, dest), [])
+    exacta = next((r for r in coincidencias if aero and r["aerolinea"] == aero), None)
+    en_colombia = orig.startswith("SK") or dest.startswith("SK")
+    ref_cat = exacta or (coincidencias[0] if (coincidencias and en_colombia) else None)
+
+    ok_comp, mot_incomp, detalle = _compatibilidad_avion_ruta(tipo_avion, ap_o, ap_d, dist_nm=dist)
+    if not ok_comp:
+        hub = proponer_hub_compatible(aero, tipo_avion, orig, buscar_ap=buscar_ap, ruta_archivo=ruta_archivo)
+        return {
+            "compatible": False,
+            "motivo_asignacion": mot_incomp,
+            "detalle": detalle,
+            "equipo_tipico": ref_cat["equipo"] if ref_cat else None,
+            "tipo_ruta_catalogo": ref_cat["tipo_ruta"] if ref_cat else None,
+            "hub_sugerido": hub,
+            "pack_audio_aerolinea": None,
+        }
+
+    if not manual and _es_ruta_excluida_auto(orig, dest):
+        return {
+            "compatible": False,
+            "motivo_asignacion": "posicionamiento",
+            "detalle": "Ruta SKBO-LEMD excluida de asignación automática salvo petición manual.",
+            "equipo_tipico": None,
+            "tipo_ruta_catalogo": None,
+            "hub_sugerido": proponer_hub_compatible(aero, tipo_avion, orig, buscar_ap=buscar_ap, ruta_archivo=ruta_archivo),
+            "pack_audio_aerolinea": None,
+        }
+
+    if exacta:
+        motivo = "red_real_colombia"
+    elif ref_cat and en_colombia:
+        motivo = "prioridad_colombia"
+    else:
+        motivo = "fallback_general"
+    return {
+        "compatible": True,
+        "motivo_asignacion": motivo,
+        "detalle": None,
+        "equipo_tipico": ref_cat["equipo"] if ref_cat else None,
+        "tipo_ruta_catalogo": ref_cat["tipo_ruta"] if ref_cat else None,
+        "hub_sugerido": None,
+        "pack_audio_aerolinea": None,
+    }
+
 
 def indice_nav(nav_airports):
     """{ICAO: aeropuerto} de NAV["airports"], para no recorrer 70 000 en cada búsqueda."""
@@ -221,9 +454,27 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
         raise DespachoError("No conozco el aeropuerto %s." % (posicion or "(vacío)"))
 
     def destinos(icao):
-        if slug in REDES:
-            return destinos_red(slug, icao)
-        return respaldo(icao) if respaldo else {}
+        en_red = slug in REDES
+        base_d = dict(destinos_red(slug, icao)) if en_red else dict(respaldo(icao) if respaldo else {})
+        # Prioridad colombiana desde rutas_colombia_2026.txt cuando toca Colombia (SK*)
+        aero_icao = SLUG_A_AEROLINEA_ICAO.get(slug)
+        if aero_icao and (icao.startswith("SK") or any(d.startswith("SK") for d in base_d)):
+            cat_co = cargar_rutas_colombia()
+            for r in cat_co["por_aerolinea_origen"].get((aero_icao, icao), ()):
+                d_co = r["destino"]
+                if _es_ruta_excluida_auto(icao, d_co):
+                    continue
+                if en_red:
+                    if d_co in base_d:
+                        base_d[d_co] = max(base_d[d_co], 4)
+                elif buscar_ap(d_co):
+                    base_d[d_co] = max(base_d.get(d_co, 0), 4)
+        # Excluye SKBO <-> LEMD en generación automática
+        if icao == "SKBO":
+            base_d.pop("LEMD", None)
+        elif icao == "LEMD":
+            base_d.pop("SKBO", None)
+        return base_d
 
     pais_salida = _pais(origen)
 
@@ -294,6 +545,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
         if lista and volado + blq > MAX_BLOQUE_DIA_MIN:
             break
         volado += blq
+        ev_asig = evaluar_asignacion_ruta(slug, tipo, actual, dest, buscar_ap=buscar_ap)
         tramo = {
             "vuelo": "%s %d" % (codigo, numero + i),
             "origen": actual, "destino": dest,
@@ -303,6 +555,10 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=TRAMOS_PO
             "dist_nm": round(dist), "bloque_min": blq,
             "std": hora, "sta": None if hora is None else (hora + blq * 60) % 86400,
             "estado": "pendiente",
+            "motivo_asignacion": ev_asig["motivo_asignacion"],
+            "equipo_tipico": ev_asig["equipo_tipico"],
+            "tipo_ruta_catalogo": ev_asig["tipo_ruta_catalogo"],
+            "pack_audio_aerolinea": ev_asig["pack_audio_aerolinea"],
         }
         if AEROLINEAS.get(slug, {}).get("estilo") == "carga":
             c = rnd.choice(CARGA["tipos"])

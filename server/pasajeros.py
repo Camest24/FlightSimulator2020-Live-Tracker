@@ -2753,6 +2753,10 @@ class Pasajeros:
                 "hora_local_sim": _num(muestra.get("local_time")),
                 "fpm_aterrizaje": _num((muestra.get("aterrizaje") or {}).get("fpm")),
                 "clima": self.clima_actual,
+                "motivo_asignacion": ctx.get("motivo_asignacion"),
+                "equipo_tipico": ctx.get("equipo_tipico"),
+                "tipo_ruta_catalogo": ctx.get("tipo_ruta_catalogo"),
+                "pack_audio_aerolinea": ctx.get("pack_audio_aerolinea"),
             },
             "cabina": {
                 "satisfaccion_actual": round(self.humor),
