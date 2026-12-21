@@ -2,8 +2,8 @@
 aislados por perfil) y Preparativo en menú con checklist automático.
 
 Reglas clave:
-- Aislamiento estricto por perfil (`carrera` vs. `casual_hermano`): nunca mezclar slots,
-  `ultimo_slot_abierto`, fatiga ni reputación.
+- Aislamiento estricto por piloto (server/perfiles.py) y por perfil de vuelo (`carrera` vs.
+  `casual_hermano`): nunca mezclar slots, `ultimo_slot_abierto`, fatiga ni reputación.
 - Reloj dual: `time.monotonic()` para ventanas de tolerancia y anti-rebote de auto-save;
   reloj de jornada congelado sin penalización al guardar/dormir.
 - Cero suposiciones: valores sin telemetría SimConnect en vivo se marcan `estimado=True`.
@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from server import cabina, core, despacho, flota, pasajeros
+from server import archivos, cabina, core, despacho, flota, pasajeros, perfiles
 
 PERFILES_VALIDOS = ("carrera", "casual_hermano")
 MAX_SLOTS = 5
@@ -60,8 +60,23 @@ def _perfil_seguro(perfil=None):
 
 
 def _dir_perfil(perfil, base_dir=None):
+    """Carpeta del piloto activo. La del primer piloto es la de siempre (saves/<perfil>): igual
+    que en el historial, lo que no dice de quién es, es del primero (perfiles.es_del_perfil).
+    Así los guardados anteriores a esto siguen en su lugar sin mover ningún archivo."""
     raiz = base_dir or SAVES_DIR
+    datos = perfiles.cargar()
+    pid = perfiles.activo(datos)["id"]
+    if pid != datos.get("primero"):
+        raiz = os.path.join(raiz, "pilotos", pid)
     return os.path.join(raiz, _perfil_seguro(perfil))
+
+
+def apartar_guardados(pid):
+    """Al borrar un piloto: su número se puede volver a usar, y el nuevo no debe heredar los
+    guardados. No se borran: la carpeta cambia de nombre."""
+    origen = os.path.join(SAVES_DIR, "pilotos", pid)
+    if os.path.isdir(origen):
+        os.replace(origen, "%s-borrado-%d" % (origen, time.time()))
 
 
 def _ruta_slot(perfil, slot_id, base_dir=None):
@@ -74,17 +89,15 @@ def _ruta_meta(perfil, base_dir=None):
 
 def _escribir_json_atomico(ruta, datos):
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
-    tmp = ruta + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(datos, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, ruta)
+    archivos.escribir_json(ruta, datos, indent=2)
 
 
 def _leer_json_seguro(ruta):
+    """None = no existe o está dañado. Un fallo pasajero de lectura sube: tomarlo como "libre"
+    haría que otro guardado lo pisara."""
     try:
-        with open(ruta, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        return archivos.leer_json(ruta)
+    except (FileNotFoundError, ValueError):
         return None
 
 
@@ -132,8 +145,10 @@ def actualizar_permanencia(estado_sim=None, ahora_mono=None, tolerancia_seg=VENT
     prev = _permanencia["estado"]
     conectado = bool(est.get("connected"))
     lat, lon = est.get("lat"), est.get("lon")
-    null_island = (lat is None or lon is None or (abs(float(lat or 0)) < 0.001 and abs(float(lon or 0)) < 0.001))
-    en_pausa = bool(est.get("paused") or est.get("active_pause") or est.get("en_pausa"))
+    # Mismo margen que la página (handleState): en el menú MSFS da una posición cercana a 0,0
+    null_island = (lat is None or lon is None or (abs(float(lat or 0)) < 0.5 and abs(float(lon or 0)) < 0.5))
+    # `pausado` es la clave real de `state`; las otras son de quien llame con datos propios
+    en_pausa = bool(est.get("pausado") or est.get("paused") or est.get("active_pause") or est.get("en_pausa"))
     en_menu_exp = bool(est.get("in_menu") or est.get("en_menu"))
 
     autosave_info = None
@@ -193,6 +208,25 @@ def actualizar_permanencia(estado_sim=None, ahora_mono=None, tolerancia_seg=VENT
         "pausa_acumulada_neutras_seg": round(_permanencia["pausa_acumulada_neutras_seg"], 1),
         "autosave": autosave_info,
     }
+
+
+def registrar_edicion(editado_en_menu=None, campos_editados=None):
+    """Lo único que la página sabe y el servidor no: qué se tocó en el Hub."""
+    if editado_en_menu is not None:
+        _permanencia["editado_en_menu"] = bool(editado_en_menu)
+    for c in campos_editados or []:
+        if c and str(c) not in _permanencia["campos_editados"]:
+            _permanencia["campos_editados"] = _permanencia["campos_editados"] + [str(c)]
+            _permanencia["editado_en_menu"] = True
+
+
+def guardar_al_cerrar(estado_sim=None):
+    """MSFS se cerró y la app también se va a cerrar: guarda la jornada si queda algo por volar."""
+    est = despacho.cargar()
+    if not despacho.viaje_activo(est):
+        return None
+    return guardar_slot(etiqueta="Auto-guardado al cerrar MSFS", es_autosave=True,
+                        estado_sim=estado_sim, est_despacho=est)
 
 
 def estado_permanencia():
@@ -291,6 +325,8 @@ def _construir_save_dict(perfil, slot_id, etiqueta, es_autosave, estado_sim, est
             "combustible_objetivo_kg": comb_tr["combustible_objetivo_kg"],
             "delta_combustible_kg": comb_tr["delta_combustible_kg"],
             "combustible_estimado": bool(comb_tr["estimado"]),
+            # Lo que fijó el usuario (None = calculado): solo eso vuelve como fijado al cargar
+            "combustible_fijado_kg": cabina._turnaround.get("combustible_objetivo_override"),
             "peso_estimado_kg": comb_tr["peso_estimado_kg"],
             "listas_verificacion": dict(tr["listas_verificacion"]),
             "editado_en_menu": bool(_permanencia["editado_en_menu"]),
@@ -299,6 +335,7 @@ def _construir_save_dict(perfil, slot_id, etiqueta, es_autosave, estado_sim, est
             "servicio_acumulado_seg": round(float(horas_srv or 0.0) * 3600.0, 1),
             "pausa_acumulada_neutras_seg": round(float(_permanencia["pausa_acumulada_neutras_seg"]), 1),
             "nota_reloj": "congelado_sin_penalizacion",
+            "hora_sim": (estado_sim or {}).get("local_time"),
         },
         "_despacho_snapshot": json.loads(json.dumps(est_dsp or {})),
     }
@@ -382,13 +419,19 @@ def guardar_slot(perfil=None, slot_id=None, etiqueta=None, es_autosave=False,
                 if isinstance(d, dict):
                     existentes[i] = d
             libres = [i for i in range(1, MAX_SLOTS + 1) if i not in existentes]
-            if libres:
+            autos = [i for i, d in existentes.items() if d.get("es_autosave")]
+            if autos and (es_autosave or not libres):
+                # El auto-guardado reusa su lugar: si no, uno solo llenaba los cinco
+                sid = slot_rotado = min(autos, key=lambda i: (existentes[i].get("guardado_en_utc") or "", i))
+            elif libres:
                 sid = libres[0]
             else:
-                autos = [i for i, d in existentes.items() if d.get("es_autosave")]
-                pool = autos or list(existentes.keys())
-                sid = min(pool, key=lambda i: (existentes[i].get("guardado_en_utc") or "", i))
-                slot_rotado = sid
+                # Cinco guardados a mano: ninguno se pisa sin que lo elija el usuario
+                return {
+                    "ok": False, "status": 409, "codigo": "slots_llenos", "perfil": p, "slot_id": None,
+                    "slot_rotado": None,
+                    "motivo": "Los %d guardados están ocupados: elige cuál reemplazar o borra uno." % MAX_SLOTS,
+                }
 
         datos = _construir_save_dict(p, sid, etiqueta, es_autosave, estado_sim, est_despacho)
         _escribir_json_atomico(_ruta_slot(p, sid, base_dir), datos)
@@ -406,8 +449,20 @@ def guardar_slot(perfil=None, slot_id=None, etiqueta=None, es_autosave=False,
     }
 
 
+def _correr_horarios(est, hora_guardada, hora_actual):
+    """Reloj congelado: la hora del sim que pasó entre guardar y cargar no es atraso. Corre los
+    horarios de los tramos que faltan volar."""
+    if hora_guardada is None or hora_actual is None:
+        return
+    dif = float(hora_actual) - float(hora_guardada)
+    for t in ((est.get("viaje") or {}).get("tramos") or [])[int(est.get("tramo", 0) or 0):]:
+        for k in ("std", "sta"):
+            if t.get(k) is not None:
+                t[k] = int((float(t[k]) + dif) % 86400)
+
+
 def cargar_slot(slot_id, perfil=None, avion_icao_actual=None, solo_lectura=False,
-                guardar_despacho=True, base_dir=None):
+                guardar_despacho=True, base_dir=None, hora_sim=None):
     """Restaura un save state del perfil validando estrictamente que coincida el `avion_icao`.
     Si el avión difiere, devuelve conflicto_avion=True sin mutar ningún estado."""
     p = _perfil_seguro(perfil)
@@ -439,19 +494,34 @@ def cargar_slot(slot_id, perfil=None, avion_icao_actual=None, solo_lectura=False
         }
 
     # Restauración completa (cero penalización de reputación por dormir)
+    rc = datos.get("reloj_congelado") or {}
     est_dsp = datos.get("_despacho_snapshot")
     if isinstance(est_dsp, dict) and est_dsp:
+        est_dsp = json.loads(json.dumps(est_dsp))
+        _correr_horarios(est_dsp, rc.get("hora_sim"), hora_sim)
         if guardar_despacho:
+            suya = perfiles.activo(perfiles.cargar()).get("aerolinea")
+            del_viaje = (est_dsp.get("viaje") or {}).get("aerolinea")
+            if p == "carrera" and suya and del_viaje and suya != del_viaje:
+                return {"ok": False, "status": 409, "codigo": "otra_aerolinea",
+                        "motivo": "Ese guardado es de %s y ya no trabajas ahí." % (
+                            flota.nombre_aerolinea(del_viaje) or del_viaje)}
+
+            def restaurar(actual):
+                # Solo el viaje: lo ya volado y los cambios del día son de hoy, no del guardado
+                nuevo = dict(est_dsp, **{k: actual[k] for k in ("completados", "dia", "cambios_usados",
+                                                                "limite_cambios") if k in actual})
+                nuevo.pop("vuelo_libre", None)
+                return nuevo, None
             try:
-                with despacho.lock_despacho:
-                    despacho.guardar(est_dsp)
+                despacho.mutar(restaurar)
             except OSError:
-                pass
+                return {"ok": False, "status": 503,
+                        "motivo": "No se pudo escribir el despacho; no se cambió nada. Intenta de nuevo."}
 
     j = datos.get("jornada") or {}
     cp = datos.get("cabina_y_pasajeros") or {}
     tp = datos.get("turnaround_y_pesos") or {}
-    rc = datos.get("reloj_congelado") or {}
     mem = cp.get("memoria_anuncios_resumen") or {}
 
     with cabina.lock_cabina:
@@ -466,12 +536,21 @@ def cargar_slot(slot_id, perfil=None, avion_icao_actual=None, solo_lectura=False
             pax.hechos_confirmados = list(mem["hechos_confirmados"])
         cabina.cabina["fase"] = cp.get("fase_vuelo") or "tierra"
 
-    cabina._vuelo["cinturones"] = bool(cp.get("cinturones"))
+    if guardar_despacho:
+        cabina._guardar_config()       # el modo del guardado, también al reiniciar la app
+    # El detector se ubica de nuevo con el avión de ahora, pero sin borrar lo que se cargó
+    cabina._vuelo.update(cinturones=bool(cp.get("cinturones")), restaurada=True, recargar=True,
+                         reinicio_pendiente=False, renovada=tp.get("etapa_turnaround") == "listo_despacho")
+    cabina._tramo_volado.update(viaje=None, indice=None)
     # Limpia cooldowns monotónicos volátiles para evitar bloqueos fantasma tras dormir
     cabina._ultimos_comandos_mono.clear()
+    # Los guardados viejos no distinguen: solo cuenta como fijado si no era estimado
+    fijado = tp.get("combustible_fijado_kg") if "combustible_fijado_kg" in tp else (
+        None if tp.get("combustible_estimado") else tp.get("combustible_objetivo_kg"))
     cabina._turnaround.update(
         etapa=tp.get("etapa_turnaround") or "llegada_cerrada",
-        combustible_objetivo_override=tp.get("combustible_objetivo_kg"),
+        duenio=cabina._duenio_escala(est_dsp) if isinstance(est_dsp, dict) else None,
+        combustible_objetivo_override=fijado,
         listas_verificacion=dict(tp.get("listas_verificacion") or cabina._turnaround_vacio()["listas_verificacion"]),
         despachado=False,
     )

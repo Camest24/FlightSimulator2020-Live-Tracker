@@ -178,8 +178,9 @@ def _calcular_reputacion(vuelos_lista):
 def hoja(historial, ultimos=12, perfil=None, primero=None):
     """perfil: solo los vuelos de ese piloto (Etapa F). Los vuelos sin `perfil`, de antes
     de los perfiles, son del primero."""
+    # Los casuales no suman horas de carrera (la reputación ya los dejaba afuera)
     vuelos = [v for v in (historial or ()) if isinstance(v, dict) and isinstance(v.get("despacho"), dict)
-              and v.get("despacho") and not v.get("duplicado")
+              and v.get("despacho") and not v.get("duplicado") and not _es_vuelo_casual(v)
               and (perfil is None or v["despacho"].get("perfil", primero) == perfil)]
     vuelos.sort(key=lambda v: v.get("end_time") or 0)
     tot = {"vuelos": len(vuelos), "horas": 0.0, "nm": 0.0, "a_tiempo": 0, "con_horario": 0,

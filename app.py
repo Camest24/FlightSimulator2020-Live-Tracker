@@ -1480,7 +1480,7 @@ def _vuelos_con(historial, datos_pf, p):
     n = 0
     for v in historial:
         d = v.get("despacho") or {}
-        if (d and not v.get("duplicado") and d.get("aerolinea") == p["aerolinea"]
+        if (d and not v.get("duplicado") and not servicio._es_vuelo_casual(v) and d.get("aerolinea") == p["aerolinea"]
                 and d.get("perfil", datos_pf.get("primero")) == p["id"]
                 and time.strftime("%Y-%m-%d", time.localtime(v.get("end_time") or 0)) >= desde):
             n += 1
@@ -1571,7 +1571,10 @@ def _perfiles_cambio(fn):
 @app.route("/api/perfiles/borrar", methods=["POST"])
 def api_perfiles_borrar():
     pid = (request.get_json(silent=True) or {}).get("id")
-    return _perfiles_cambio(lambda d: perfiles.borrar(d, pid))
+    r = _perfiles_cambio(lambda d: perfiles.borrar(d, pid))
+    if r.get_json().get("ok"):
+        permanencia.apartar_guardados(pid)
+    return r
 
 
 @app.route("/api/perfiles/renombrar", methods=["POST"])
@@ -1836,6 +1839,8 @@ def api_jornada_guardar():
         )
     except ValueError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 400
+    if not res.get("ok"):
+        return jsonify(res), int(res.get("status") or 400)
     return jsonify(res)
 
 
@@ -1845,6 +1850,9 @@ def api_jornada_cargar():
     d = request.get_json(silent=True) or {}
     with lock:
         est_sim = dict(state)
+    if est_sim.get("connected") and est_sim.get("on_ground") is False and not d.get("solo_lectura"):
+        return jsonify({"ok": False, "codigo": "vuelo_en_curso",
+                        "motivo": "Hay un vuelo en curso: aterriza antes de cargar otra jornada."}), 409
     avion_act = d.get("avion_icao_actual")
     if not avion_act and est_sim.get("connected"):
         avion_act = flota.normalizar_tipo(est_sim.get("ac_icao") or "", est_sim.get("aircraft") or "")
@@ -1854,6 +1862,7 @@ def api_jornada_cargar():
         avion_icao_actual=avion_act,
         solo_lectura=bool(d.get("solo_lectura")),
         guardar_despacho=True,
+        hora_sim=est_sim.get("local_time") if est_sim.get("connected") else None,
     )
     if not res.get("ok"):
         return jsonify(res), int(res.get("status") or 400)
@@ -1917,18 +1926,10 @@ def api_jornada_permanencia():
         return jsonify({"ok": False, "motivo": "campos_editados debe ser una lista."}), 400
     if d.get("perfil") is not None and str(d.get("perfil")).strip().lower() not in permanencia.PERFILES_VALIDOS:
         return jsonify({"ok": False, "motivo": "Perfil inválido para permanencia."}), 400
-    with lock:
-        est_sim = dict(state)
-    if isinstance(d.get("estado_sim"), dict):
-        est_sim = dict(est_sim, **d["estado_sim"])
-    res = permanencia.actualizar_permanencia(
-        estado_sim=est_sim,
-        editado_en_menu=d.get("editado_en_menu"),
-        campos_editados=d.get("campos_editados"),
-        est_despacho=despacho.cargar(),
-        perfil=d.get("perfil"),
-    )
-    return jsonify({"ok": True, "permanencia": res})
+    # `estado_sim` se ignora: la página mandaba "conectado y en tierra" fijo. El estado lo
+    # calcula cabina.bucle con la telemetría de verdad.
+    permanencia.registrar_edicion(d.get("editado_en_menu"), d.get("campos_editados"))
+    return jsonify({"ok": True, "permanencia": permanencia.estado_permanencia()})
 
 
 @app.route("/api/cabina/turnaround", methods=["GET"])
@@ -2144,6 +2145,12 @@ def _cerrar_con_msfs():
                 # flush: os._exit no vacía el buffer de salida y el aviso se perdía
                 print("MSFS se cerró: guardando el vuelo y cerrando MSFS Live.", flush=True)
                 save_current_flight()
+                try:
+                    with lock:
+                        est_sim = dict(state)
+                    permanencia.guardar_al_cerrar(est_sim)
+                except Exception as e:   # noqa: BLE001 — cerrar es lo importante
+                    print("No se pudo guardar la jornada:", e, flush=True)
                 os._exit(0)
 
 
