@@ -1338,7 +1338,7 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
                           forzar=False):
     """Regla determinista de prioridad de ruta (MSFS vs. Despacho):
       - Prioridad 1: plan activo en MSFS con from_icao != to_icao válidos.
-        * Sin jornada previa activa (o ruta distinta en tierra): crea/adopta vuelo como
+        * Sin viaje activo (o si el activo también vino de MSFS): crea/adopta vuelo como
           `vuelo_rapido` (1/1, `fin_jornada=True`, `origen_plan="menu_aerolinea"`,
           `motivo_asignacion="asignacion_aerolinea_menu"`).
         * En `dia_normal` activo con mismo par origen–destino: NO pisa ni degrada la jornada.
@@ -1447,6 +1447,11 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
         # El .PLN del tramo recién volado sigue cargado: ni recrear un viaje fantasma al
         # terminar, ni reemplazar la jornada que sigue por un vuelo rápido ya hecho.
         if en_tierra is not False and _tramo_ya_volado(est, orig, dest):
+            return est, "sin_cambio"
+        # Un viaje asignado no se borra por cargar otra ruta en MSFS (lo decidió el usuario el
+        # 2026-12-21): se ofrece con un botón (plan_sugerido). Uno que ya venía de MSFS sí la sigue.
+        if activo and viaje_act.get("origen_plan") != "menu_aerolinea" \
+                and viaje_act.get("origen_fuente") != "msfs_auto":
             return est, "sin_cambio"
 
     ap_o = _info_ap(orig, buscar_ap)

@@ -139,3 +139,19 @@ def test_la_revision_cambia_solo_al_escribir(cliente):
     assert cliente.get("/api/state").get_json()["despacho_rev"] == a
     despacho.guardar(despacho.estado_vacio())
     assert cliente.get("/api/state").get_json()["despacho_rev"] != a
+
+
+def test_otra_ruta_en_msfs_se_ofrece_y_no_borra_el_viaje(cliente):
+    despacho.guardar(_viaje(_tramo("SKRG", "SKCL"), _tramo("SKCL", "SKSP")))
+    otra = _muestra("SKBO", "SKCG")
+    with core.lock:
+        core.state.update(otra)
+    _vueltas(otra)
+    r = cliente.get("/api/despacho").get_json()
+    assert len(r["estado"]["viaje"]["tramos"]) == 2
+    assert r["plan_msfs_sugerido"] == {"origen": "SKBO", "destino": "SKCG"}
+    r = cliente.post("/api/despacho/usar_plan_msfs", json={}).get_json()
+    assert [t["destino"] for t in r["estado"]["viaje"]["tramos"]] == ["SKCG"]
+    # Ese viaje vino de MSFS: si allá se cambia la ruta, la sigue
+    _vueltas(_muestra("SKBO", "SKPE"))
+    assert despacho.cargar()["viaje"]["tramos"][0]["destino"] == "SKPE"

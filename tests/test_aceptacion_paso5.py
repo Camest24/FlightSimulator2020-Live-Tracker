@@ -189,8 +189,11 @@ def test_c19_c26_permanencia_pausa_tolerancia_edicion_y_transiciones(tmp_path):
     assert prep["editado_en_menu"] is True and prep["combustible_estimado"] is True
     assert "lat" not in prep and "alt" not in prep and "gs" not in prep
 
-    # 24. menu_sim -> ruta distinta reemplaza dia_normal por vuelo_rapido
-    est_dist, acc_d = despacho.sincronizar_msfs_auto(est, {"from_icao": "SKCL", "to_icao": "SKCG"}, {"on_ground": True, "ac_icao": "A320", "atc_airline": "LATAM"})
+    # 24. menu_sim -> ruta distinta conserva dia_normal; solo la reemplaza si el usuario lo pide
+    otra = ({"from_icao": "SKCL", "to_icao": "SKCG"}, {"on_ground": True, "ac_icao": "A320", "atc_airline": "LATAM"})
+    est_igual, acc_i = despacho.sincronizar_msfs_auto(est, *otra)
+    assert acc_i == "sin_cambio" and est_igual["viaje"] == est["viaje"]
+    est_dist, acc_d = despacho.sincronizar_msfs_auto(est, *otra, forzar=True)
     assert acc_d == "reemplazado" and est_dist["viaje"]["modo_jornada"] == "vuelo_rapido"
 
     # 25. menu_sim -> reconexión mismo tramo de dia_normal NO degrada

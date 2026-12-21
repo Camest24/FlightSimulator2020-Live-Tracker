@@ -525,8 +525,10 @@ def test_msfs_auto_2_reemplaza_viaje_viejo_en_tierra_y_limpia_memoria(monkeypatc
         "fplan": {"from_icao": "SKRG", "to_icao": "SKCG"},
     }
     cabina.sincronizar_plan_msfs(muestra, viaje_viejo, guardar=False)
-    est_nuevo, acc = cabina.sincronizar_plan_msfs(muestra, viaje_viejo, guardar=False)
-    assert acc == "reemplazado"
+    _, acc = cabina.sincronizar_plan_msfs(muestra, viaje_viejo, guardar=False)
+    assert acc == "sin_cambio"            # el viaje asignado no se borra solo...
+    est_nuevo, acc = cabina.sincronizar_plan_msfs(muestra, viaje_viejo, guardar=False, forzar=True)
+    assert acc == "reemplazado"           # ...pero sí con el botón
     assert est_nuevo["viaje"]["origen_fuente"] == "msfs_auto"
     assert est_nuevo["viaje"]["tramos"][0]["origen"] == "SKRG"
     assert est_nuevo["viaje"]["tramos"][0]["destino"] == "SKCG"

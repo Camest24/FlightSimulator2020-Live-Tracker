@@ -261,11 +261,11 @@ def test_paso2b_proteccion_dia_normal_invalidacion_y_microcorte_en_vuelo():
     assert est_aire["viaje"]["modo_jornada"] == "dia_normal"
     assert est_aire["tramo"] == 1
 
-    # 3. En tierra, si el usuario carga un par origen-destino completamente distinto -> invalida dia_normal y adopta vuelo_rapido
-    est_rep, acc_rep = despacho.sincronizar_msfs_auto(
-        est_dia, {"from_icao": "SKCL", "to_icao": "SKCG"},
-        {"on_ground": True, "ac_icao": "A320", "atc_airline": "LATAM"},
-    )
+    # 3. En tierra, si el usuario carga un par origen-destino completamente distinto -> conserva dia_normal; con el botón adopta vuelo_rapido
+    otra = ({"from_icao": "SKCL", "to_icao": "SKCG"},
+            {"on_ground": True, "ac_icao": "A320", "atc_airline": "LATAM"})
+    assert despacho.sincronizar_msfs_auto(est_dia, *otra)[1] == "sin_cambio"
+    est_rep, acc_rep = despacho.sincronizar_msfs_auto(est_dia, *otra, forzar=True)
     assert acc_rep == "reemplazado"
     assert est_rep["viaje"]["modo_jornada"] == "vuelo_rapido"
     assert est_rep["viaje"]["origen_plan"] == "menu_aerolinea"
