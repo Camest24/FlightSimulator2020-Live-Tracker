@@ -1348,3 +1348,11 @@ test('Corrección #4: Volver al Hub en vuelo se mantiene abierto y cargar un slo
   assert.equal(iso.js('bentoEstado.vueloLibreActivo'), false);
 });
 
+test('Corrección #6: handleState pasa s.pausado a showWaiting y refleja Pausa en simulador', () => {
+  const iso = cargarApp();
+  iso.js(`handleState({ connected: true, lat: 4.7, lon: -74.1, pausado: true });`);
+  assert.equal(iso.js('bentoEstado.estadoSim'), 'Pausa en simulador');
+  iso.js(`handleState({ connected: true, lat: 4.7, lon: -74.1, pausado: false });`);
+  assert.equal(iso.js('bentoEstado.estadoSim'), 'En vuelo');
+});
+
