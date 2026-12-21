@@ -236,6 +236,27 @@ CABINAS = {
     "A388": [(4, _J1, "j"), (46, _E343, "y")],
 }
 CABINA_DEFECTO = "A20N"
+# Aviones que no están en CABINAS (un PC-6, un DA62, un CRJ de Community): una cabina
+# genérica de su tamaño, no la del A320 (un Pilatus salió con 30 filas, 2026-12-21).
+CABINAS.update({
+    "_avioneta": [(2, "A_B", "y")],
+    "_ejecutivo": [(4, "A_D", "y")],
+    "_regional": [(3, "A_CD", "j"), (18, "AB_CD", "y")],
+    "_ancho": [(6, _J1, "j"), (28, _E333, "y")],
+})
+NOMBRE_CABINA = {"_avioneta": "Avioneta", "_ejecutivo": "Avión ejecutivo",
+                 "_regional": "Regional", "_ancho": "Fuselaje ancho"}
+MTOW_AVIONETA_LB = 12500   # el límite de "avión liviano" de la FAA
+
+
+def cabina_para(tipo, categoria=None, mtow_lb=None):
+    """La cabina del mapa: la del tipo si está en CABINAS; si no, una genérica según la
+    categoría del avión (por su peso). None = la por defecto (sin saber nada del avión)."""
+    if tipo in CABINAS:
+        return tipo
+    if categoria == "privado":
+        return "_avioneta" if 0 < (_num(mtow_lb, 0) or 0) <= MTOW_AVIONETA_LB else "_ejecutivo"
+    return {"turbohelice": "_regional", "regional": "_regional", "widebody": "_ancho"}.get(categoria)
 # Pasajeros por peso: la carga útil del avión (total − vacío − combustible) dividida por lo
 # que pesa cada uno con su maleta (~104 kg, lo que usan el FBW A320 y la mayoría de las EFB).
 # Con menos de un pasajero de carga útil (avión sin cargar), se llena según la hora.
@@ -3007,7 +3028,7 @@ class Pasajeros:
         self.idioma = ctx.get("idioma") or "es"
         # La cabina se arma con el tipo del avión y la hora de salida, mientras no haya
         # despegado (después ya no se cambia a nadie de asiento)
-        tipo = ctx.get("tipo") if ctx.get("tipo") in CABINAS else None
+        tipo = cabina_para(ctx.get("tipo"), ctx.get("categoria"), ctx.get("mtow_lb"))
         hora = _num(ctx.get("hora_seg"))
         por_peso = int(_num(ctx.get("carga_util_lb"), 0) // LB_POR_PAX) or None
         if not self.en_el_aire and not self.toco and (
@@ -3744,7 +3765,8 @@ class Pasajeros:
                 "filas": sum(z[0] for z in self._zonas()),
                 "letras": self._zonas()[-1][1].replace("_", ""),
                 "zonas": [{"filas": f, "letras": l, "clase": c} for f, l, c in self._zonas()],
-                "cabina": flota.TIPOS.get(self.tipo or CABINA_DEFECTO, {}).get("nombre", "A320"),
+                "cabina": (NOMBRE_CABINA.get(self.tipo)
+                           or flota.TIPOS.get(self.tipo or CABINA_DEFECTO, {}).get("nombre", "A320")),
                 "evento_raro": self.evento_raro,
                 "requiere_desvio": bool(self.evento_raro and self.evento_raro["requiere_desvio"]),
                 "estado_emergencia": self.estado_emergencia,

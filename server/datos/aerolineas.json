@@ -11,6 +11,36 @@
     "apodos": ["avianca cargo", "tampa", "tampa cargo"],
     "titulo": ["avianca cargo", "tampa cargo"]
   },
+  "atlas_air": {
+    "nombre": "Atlas Air", "codigo": "5Y", "pais": "US", "idioma": "en", "estilo": "carga",
+    "apodos": ["atlas air", "giant", "atlas"],
+    "titulo": ["atlas air"]
+  },
+  "ups": {
+    "nombre": "UPS", "codigo": "5X", "pais": "US", "idioma": "en", "estilo": "carga",
+    "apodos": ["ups", "united parcel service"],
+    "titulo": ["ups"]
+  },
+  "fedex": {
+    "nombre": "FedEx", "codigo": "FX", "pais": "US", "idioma": "en", "estilo": "carga",
+    "apodos": ["fedex", "federal express"],
+    "titulo": ["fedex"]
+  },
+  "dhl": {
+    "nombre": "DHL", "codigo": "D0", "pais": "DE", "idioma": "en", "estilo": "carga",
+    "apodos": ["dhl", "dhx", "dhl aviation"],
+    "titulo": ["dhl"]
+  },
+  "cargolux": {
+    "nombre": "Cargolux", "codigo": "CV", "pais": "LU", "idioma": "en", "estilo": "carga",
+    "apodos": ["cargolux"],
+    "titulo": ["cargolux"]
+  },
+  "kalitta": {
+    "nombre": "Kalitta Air", "codigo": "K4", "pais": "US", "idioma": "en", "estilo": "carga",
+    "apodos": ["kalitta", "kalitta air", "connie"],
+    "titulo": ["kalitta"]
+  },
   "latam": {
     "nombre": "LATAM", "codigo": "LA", "pais": "CO", "idioma": "es", "estilo": "completo",
     "apodos": ["latam", "lan", "lan colombia", "aires", "tam", "latam airlines"],

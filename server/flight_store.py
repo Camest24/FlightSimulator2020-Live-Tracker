@@ -372,8 +372,12 @@ def archive_flight_to_history():
     # De qué piloto es (Etapa F): la hoja de servicio y la carrera cuentan por perfil. Bajo
     # el lock de perfiles para que nadie cambie de piloto (y de despacho.json) en el medio.
     from server import perfiles
+    # Con qué avión se voló (no va al historial): un Pilatus que sale del origen del tramo
+    # no es el tramo de Avianca (despacho.avion_ajeno)
+    with lock:
+        avion = {k: state.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
     with perfiles.lock_perfiles:
-        info = registrar_vuelo(entry)
+        info = registrar_vuelo(dict(entry, **avion))
         if info:
             info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
     if info:

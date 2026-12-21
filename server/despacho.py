@@ -1280,10 +1280,17 @@ def _resolver_aerolinea_menu(plan, estado_sim, orig, dest, tipo_avion, slug_prev
     if not slug:
         slug = flota.identificar(atc_air, titulo)
 
-    # 2. Catálogo rutas_colombia_2026.txt cuando no hay aerolínea explícita
-    if not slug:
+    # 2. Catálogo rutas_colombia_2026.txt cuando no hay aerolínea explícita. Solo para un avión
+    # de aerolínea sin librea conocida que vuele el equipo de esa ruta: un 747 de Atlas Air o
+    # una avioneta en SKBO-SKRG no son de Avianca (pasó el 2026-12-21). Si el sim trae el
+    # nombre de otra aerolínea (atc_airline que no conocemos), es esa, no una del catálogo.
+    categoria = flota.categoria_avion(tipo_avion, estado_sim.get("ac_mtow_lb"))
+    if not slug and not atc_air and categoria != "privado" and not flota.es_carguero(titulo):
         cat = cargar_rutas_colombia(ruta_archivo)
         coincidencias = cat["por_origen_destino"].get((orig, dest), [])
+        if coincidencias and tipo_avion:
+            t_cod_f, _ = _tipo_avion_info(tipo_avion)
+            coincidencias = [r for r in coincidencias if _tipo_avion_info(r.get("equipo"))[0] == t_cod_f]
         if coincidencias:
             t_cod, _ = _tipo_avion_info(tipo_avion)
             prio = {c: i for i, c in enumerate(_PRIORIDAD_AEROLINEAS_CO)}
@@ -1296,12 +1303,13 @@ def _resolver_aerolinea_menu(plan, estado_sim, orig, dest, tipo_avion, slug_prev
             elegida = sorted(coincidencias, key=_orden)[0]
             slug = AEROLINEA_ICAO_A_SLUG.get(elegida["aerolinea"])
 
-    # 3. Conserva la aerolínea previa si existía; si no, fallback neutro. Solo con un avión de
-    # aerolínea (o sin saber cuál es): un DA62 salió como vuelo de Avianca por heredarla.
+    # 3. Conserva la aerolínea previa solo si todavía no se sabe qué avión hay (el título llega
+    # unos segundos después del plan). Con el avión a la vista, la librea manda: un DA62 y
+    # después un 747 de Atlas Air salieron como vuelos de Avianca por heredarla de un viaje
+    # que ya había terminado.
     if not slug and slug_previo:
         conocido = bool(titulo or (estado_sim.get("ac_icao") or "").strip())
-        categoria = (flota.TIPOS.get(tipo_avion) or {}).get("categoria")
-        if not conocido or categoria not in (None, "privado"):
+        if not conocido:
             slug = slug_previo
 
     if slug:
@@ -1332,6 +1340,70 @@ def _aviso_compatibilidad_menu(aero_o_slug, tipo_avion, orig, dest, buscar_ap=No
         "hub_sugerido": ev["hub_sugerido"],
         "bloqueante": False,
     }
+
+
+def es_de_msfs(viaje):
+    """¿El viaje lo armó la app con el plan cargado en MSFS (y no el usuario en Viaje)?"""
+    return bool(viaje) and (viaje.get("origen_plan") == "menu_aerolinea"
+                            or viaje.get("origen_fuente") == "msfs_auto")
+
+
+def avion_ajeno(viaje, estado_sim):
+    """¿El avión cargado en MSFS es claramente otro que el del viaje? Un Pilatus o un carguero
+    sobre un viaje de pasajeros de Avianca: ese vuelo no es el tramo, y la cabina no puede
+    mostrar a Avianca ni un A320 lleno (2026-12-21). Con dudas (avión sin reconocer y sin
+    peso), no es ajeno: mejor no quitarle al piloto el tramo que sí está volando."""
+    from server import flota
+    if not viaje:
+        return False
+    estado_sim = estado_sim or {}
+    titulo = estado_sim.get("aircraft") or estado_sim.get("avion") or ""
+    tipo = flota.normalizar_tipo(estado_sim.get("ac_icao") or "", titulo)
+    cat = flota.categoria_avion(tipo, estado_sim.get("ac_mtow_lb"))
+    cat_v = flota.categoria_avion(viaje.get("tipo"))
+    if cat and cat_v and (cat == "privado") != (cat_v == "privado"):
+        return True
+    viaje_carga = (flota.AEROLINEAS.get(viaje.get("aerolinea") or "") or {}).get("estilo") == "carga"
+    return bool(titulo) and not viaje_carga and flota.es_carguero(titulo, estado_sim.get("atc_airline") or "")
+
+
+# Lejos del origen y del destino, en tierra: ese viaje de MSFS ya no se está haciendo
+NM_FUERA_DEL_VIAJE = 30
+
+
+def soltar_viaje_msfs(est, estado_sim, buscar_ap=aeropuerto, volado=False):
+    """Un vuelo rápido armado con el plan de MSFS sigue a ese plan: si en tierra ya no hay plan
+    y cambiaste de avión, o el avión está lejos del origen y del destino, se suelta. Antes
+    quedaba para siempre (un "AV123 de Avianca en Icon A5" seguía mandando en los vuelos
+    siguientes con otros aviones). Nunca en el aire, ni con el tramo ya volado sin archivar,
+    ni un viaje que asignó el usuario. Devuelve (est, accion)."""
+    if not viaje_activo(est) or volado:
+        return est, "sin_cambio"
+    v = est["viaje"]
+    estado_sim = estado_sim or {}
+    if not es_de_msfs(v) or estado_sim.get("on_ground") is not True or estado_sim.get("lat") is None:
+        return est, "sin_cambio"
+    t = v["tramos"][est.get("tramo", 0)]
+    if t.get("estado") not in (None, "pendiente"):
+        return est, "sin_cambio"
+    titulo = (estado_sim.get("aircraft") or "").strip()
+    otro_avion = bool(titulo and v.get("aeronave") and titulo != v["aeronave"])
+    lejos = True
+    for icao, lat, lon in ((t.get("origen"), None, None), (t.get("destino"), t.get("destino_lat"), t.get("destino_lon"))):
+        ap = (buscar_ap(icao) if (buscar_ap and icao) else None) or {}
+        lat = ap.get("lat", lat)
+        lon = ap.get("lon", lon)
+        if lat is None or lon is None:
+            lejos = False      # sin saber dónde queda, no se suelta por distancia
+            continue
+        if _haversine_nm(lat, lon, estado_sim["lat"], estado_sim["lon"]) <= NM_FUERA_DEL_VIAJE:
+            lejos = False
+    if not (otro_avion or lejos):
+        return est, "sin_cambio"
+    est = json.loads(json.dumps(est))
+    est["viaje"], est["tramo"] = None, 0
+    est.pop("planes_descartados", None)
+    return est, "soltado"
 
 
 def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto, ruta_archivo=None,
@@ -1402,7 +1474,9 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
         slug_n, aero_icao_n, aero_nombre_n, cod_n = _resolver_aerolinea_menu(
             plan, estado_sim, orig, dest, tipo_nuevo, slug_previo=slug_prev, ruta_archivo=ruta_archivo,
         )
-        cambio_aero = bool(slug_n and slug_n != slug_prev)
+        # Sin aerolínea reconocida también es un cambio: cargar un Pilatus sobre un vuelo
+        # rápido de Avianca no puede seguir siendo de Avianca.
+        cambio_aero = slug_n != slug_prev
         cambio_avion = bool(tipo_nuevo and tipo_nuevo != viaje_act.get("tipo"))
         if not cambio_aero and not cambio_avion:
             return est, "sin_cambio"
@@ -1566,6 +1640,9 @@ def al_archivar(est, vuelo):
     i = est["tramo"]
     t = v["tramos"][i]
     if not _mismo_aeropuerto(vuelo.get("from_icao"), t["origen"]):
+        return est, None
+    # Salir del origen en un Pilatus no es volar el tramo de Avianca (ni desviarlo)
+    if avion_ajeno(v, vuelo):
         return est, None
     llego = _mismo_aeropuerto(vuelo.get("to_icao"), t["destino"])
     fue_desvio = (not llego) or bool(t.get("desvio_emergencia"))

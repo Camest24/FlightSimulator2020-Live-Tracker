@@ -492,6 +492,8 @@ def _debug_telemetry_loop():
 # 1 s: lo que el panel muestra (se redibuja 1 vez/s) o lo que usa la lógica de vuelo
 # (fin de vuelo, salto imposible con sim rate, tiempo de vuelo con el reloj del sim) y las
 # luces, para que el botón de la app responda rápido.
+# Alrededor de 0,0 no hay ningún aeropuerto: ahí es donde MSFS pone el avión mientras carga
+SIN_POSICION_GRADOS = 0.1
 SIMVARS_CADA_1S = (
     "SIM_ON_GROUND", "GEAR_CENTER_POSITION", "AIRSPEED_INDICATED", "AIRSPEED_MACH",
     "SIMULATION_RATE", "ABSOLUTE_TIME", "PLANE_ALT_ABOVE_GROUND",
@@ -553,6 +555,11 @@ def telemetry_loop():
             # Llegamos hasta acá sin excepción => SimConnect está respondiendo.
             consecutive_errors = 0
 
+            # En la pantalla de carga MSFS da 0,0 (en el mar, frente a África) y no None: un
+            # 747 "voló" ahí 3,7 min sin despegar y quedó en el historial (2026-12-21).
+            if lat is not None and lon is not None and abs(lat) < SIN_POSICION_GRADOS \
+                    and abs(lon) < SIN_POSICION_GRADOS:
+                lat = lon = None
             if lat is None or lon is None:
                 # Conectado pero sin posición válida: menú principal, pantalla de carga
                 # o transición entre vuelos. NO tiramos la conexión ni marcamos

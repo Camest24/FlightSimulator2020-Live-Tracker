@@ -61,6 +61,7 @@ manual = {"aerolinea": None, "idioma": None}
 _rotacion = {}             # clave -> cuántas veces se usó (para no repetir la misma frase)
 # Debounce / histéresis para detección automática de ruta desde MSFS (evita reinicios por planes a medio cargar)
 MSFS_AUTO_HITS = 2
+MSFS_SOLTAR_HITS = 10      # vueltas (s) sin plan antes de soltar un vuelo rápido de MSFS
 _msfs_auto = {"cand": None, "hits": 0}
 _COMANDOS_VOZ_CACHE = {}
 _ultimos_comandos_mono = {}
@@ -259,7 +260,9 @@ def contexto(estado_sim, est_despacho=None):
     ctx = {"slug": None, "aerolinea": None, "vuelo": None, "origen": None, "destino": None,
            "origen_icao": None, "destino_icao": None, "origen_fuente": None, "callsign": None,
            "llegada": None, "destino_pos": None, "sta": None, "tipo": None}
-    if despacho.viaje_activo(est_despacho):
+    # Un viaje con otro avión cargado (un Pilatus sobre el viaje de Avianca) no manda: la
+    # cabina es la del avión que de verdad está en MSFS. El viaje sigue esperando.
+    if despacho.viaje_activo(est_despacho) and not despacho.avion_ajeno(est_despacho["viaje"], estado_sim):
         v = est_despacho["viaje"]
         idx_t = est_despacho.get("tramo", 0)
         t = v["tramos"][idx_t]
@@ -298,21 +301,22 @@ def contexto(estado_sim, est_despacho=None):
             ctx["destino_icao"] = _pasajeros.desvio.get("destino_alterno") or ctx.get("destino_icao")
     # Categoría del avión (para el modo Auto y los cortes del aterrizaje): el del despacho,
     # si no el ICAO que trae el avión cargado, si no por el peso máximo.
-    tipo = ctx["tipo"] or flota.normalizar_tipo(estado_sim.get("ac_icao") or "", estado_sim.get("aircraft") or "")
+    # El avión cargado manda sobre el del viaje cuando se lo reconoce (en un vuelo rápido de
+    # MSFS el viaje puede llevar el tipo de otro avión hasta el próximo plan).
+    tipo = (flota.normalizar_tipo(estado_sim.get("ac_icao") or "", estado_sim.get("aircraft") or "")
+            or ctx["tipo"])
     ctx["tipo"] = tipo or None   # cabina del mapa de asientos
     ctx["carga_util_lb"] = estado_sim.get("carga_util_lb")
-    if tipo in flota.TIPOS:
-        ctx["categoria"] = flota.TIPOS[tipo]["categoria"]
-    else:
-        mtow = estado_sim.get("ac_mtow_lb") or 0
-        ctx["categoria"] = ("widebody" if mtow > 300000 else "narrowbody" if mtow > 100000
-                            else "regional" if mtow > 40000 else "privado" if mtow else None)
+    ctx["mtow_lb"] = estado_sim.get("ac_mtow_lb")
+    ctx["categoria"] = flota.categoria_avion(tipo, estado_sim.get("ac_mtow_lb"))
     if manual["aerolinea"] and not despacho.viaje_activo(est_despacho):
         ctx.update(slug=manual["aerolinea"], aerolinea=flota.nombre_aerolinea(manual["aerolinea"]))
     info = flota.AEROLINEAS.get(ctx["slug"] or "", {})
     idioma = manual["idioma"] or info.get("idioma", "es")
     ctx["idioma"] = idioma if idioma in ("es", "en") else "en"   # fr/de: en inglés
     ctx["estilo"] = info.get("estilo", "completo" if ctx["slug"] else "*")
+    if flota.es_carguero(estado_sim.get("aircraft") or "", estado_sim.get("atc_airline") or ""):
+        ctx["estilo"] = "carga"     # un 747 de carga no lleva pasajeros, sea de quien sea
     pais = info.get("pais", "CO")
     if ctx["idioma"] == "es":
         ctx["voz"] = "es-ES" if pais == "ES" else "es-MX"   # Mónica / Paulina en el iPad
@@ -662,7 +666,10 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
     dest = despacho._icao_valido(fp.get("to_icao") or fp.get("destination"))
     if not orig or not dest or despacho._mismo_aeropuerto(orig, dest):
         _msfs_auto.update(cand=None, hits=0)
+        if guardar:
+            return _soltar_viaje_msfs_si_toca(muestra, est_despacho)
         return est_despacho, "sin_cambio"
+    _msfs_auto["sin_plan"] = 0
     # Protección contra reversión por .PLN viejo tras un desvío activo en vuelo:
     # si ya estamos desviados a un alterno y MSFS sigue reportando el destino original en aire, no pisar el alterno.
     with lock_cabina:
@@ -726,6 +733,36 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
             "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
         }
+    return est_nuevo, accion
+
+
+def _soltar_viaje_msfs_si_toca(muestra, est_despacho):
+    """Sin plan en MSFS un rato seguido: suelta el vuelo rápido que había armado ese plan si
+    ya no se está haciendo (despacho.soltar_viaje_msfs). Espera MSFS_SOLTAR_HITS vueltas: el
+    plan desaparece unos segundos al cargar un vuelo o reconectar."""
+    _msfs_auto["sin_plan"] = _msfs_auto.get("sin_plan", 0) + 1
+    if _msfs_auto["sin_plan"] < MSFS_SOLTAR_HITS:
+        return est_despacho, "sin_cambio"
+    buscar = lambda cod: (_aeropuerto_por_icao(cod) or despacho.aeropuerto(cod))  # noqa: E731
+
+    def soltar(base):
+        nuevo, acc = despacho.soltar_viaje_msfs(base, muestra, buscar_ap=buscar,
+                                                volado=tramo_sin_archivar(base))
+        return (None if acc == "sin_cambio" else nuevo), (nuevo, acc)
+
+    if est_despacho is None:
+        est_nuevo, accion = despacho.mutar(soltar)     # relee con el candado puesto
+    else:
+        _, (est_nuevo, accion) = soltar(est_despacho)
+        if accion != "sin_cambio":
+            with despacho.lock_despacho:
+                despacho.guardar(est_nuevo)
+    if accion == "soltado":
+        _crucero.reiniciar()
+        with lock_cabina:
+            _pasajeros.reiniciar_para_ruta_nueva()
+            for a in cabina["anuncios"]:
+                a["obsoleto"] = True
     return est_nuevo, accion
 
 
@@ -803,6 +840,17 @@ def procesar(muestra, t, est_despacho=None):
     # Guardas declarativas por fase/altitud/VS: descarta cualquier anuncio fuera de ventana
     claves = [c for c in claves if anuncio_permitido(c, _detector.fase, muestra)]
     _reiniciar_cabina_si_toca(eventos, fase_antes, est_despacho, ctx_t=t)
+    # Otro avión en tierra = otro vuelo: los pasajeros del anterior no se pasan al Pilatus
+    # (antes la cabina se rearmaba solo si no había aterrizado todavía con la anterior).
+    titulo = (muestra.get("aircraft") or "").strip()
+    if titulo and muestra.get("on_ground") and _vuelo.get("avion") not in (None, titulo) \
+            and not _vuelo.get("restaurada"):
+        _crucero.reiniciar()
+        with lock_cabina:
+            _pasajeros.reiniciar()
+            _dilemas.reiniciar()
+    if titulo:
+        _vuelo["avion"] = titulo
     if any(e["evento"] == "fase" and e["fase"] in ("rodaje_salida", "despegue")
            and (not e.get("silencioso") or e.get("en_pista")) for e in eventos):
         # La reseña del vuelo anterior se descarta recién cuando arranca el siguiente: la
@@ -889,7 +937,8 @@ def reiniciar():
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False,
                   en_pista=False, bienvenida_aire=False)
     manual.update(aerolinea=None, idioma=None)
-    _msfs_auto.update(cand=None, hits=0)
+    _msfs_auto.update(cand=None, hits=0, sin_plan=0)
+    _vuelo["avion"] = None
     _rotacion.clear()
     _ultimos_comandos_mono.clear()
     _ultimo_comando_voz.clear()

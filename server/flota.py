@@ -174,9 +174,37 @@ _PATRONES_TIPO = [
     (r"787|\bb788\b", "B788"),
     (r"\bcj ?4\b|citation|\bc25c\b", "C25C"),
     (r"king ?air|\bb350\b", "B350"),
-    (r"pc ?12|pilatus", "PC12"),
+    (r"pc ?12|pilatus(?!.*\bpc ?6\b)", "PC12"),   # el PC-6 Porter no es un PC-12
     (r"g ?650|gulfstream", "GLF6"),
 ]
+
+
+# Cargueros por el título de la librea: no llevan pasajeros aunque su aerolínea sí (un 747
+# de carga salió con la cabina de pasajeros llena, 2026-12-21). "747 400f", "777f", "bcf"...
+_CARGUERO = re.compile(r"\bcargo\b|freighter|\bbcf\b|\bbdsf\b|\b\d{3} ?\d*f\b")
+
+
+def es_carguero(titulo="", atc_airline=""):
+    """¿El avión cargado es de carga? Por el título o por ser de una aerolínea de carga."""
+    if _CARGUERO.search(normalizar(titulo or "")):
+        return True
+    slug = identificar(atc_airline or "", titulo or "")
+    return bool(slug and AEROLINEAS.get(slug, {}).get("estilo") == "carga")
+
+
+def categoria_avion(tipo, mtow_lb=None):
+    """turbohelice/regional/narrowbody/widebody/privado: la del tipo si se conoce, si no por
+    el peso máximo que da el sim (un DA62 o un PC-6 no están en TIPOS). None si no se sabe."""
+    if tipo in TIPOS:
+        return TIPOS[tipo]["categoria"]
+    try:
+        mtow = float(mtow_lb or 0)
+    except (TypeError, ValueError):
+        mtow = 0
+    if mtow <= 0:
+        return None
+    return ("widebody" if mtow > 300000 else "narrowbody" if mtow > 100000
+            else "regional" if mtow > 40000 else "privado")
 
 
 def normalizar_tipo(*textos):
