@@ -24,6 +24,7 @@ let dspDestino = '';          // destino opcional elegido desde el mapa de red d
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
 let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
+let dspUltimoError = null;    // último motivo de error en Viaje (persiste al cambiar a Viaje tras fallo del Hub)
 
 try {
   const mGuardado = localStorage.getItem('dsp-modo');
@@ -348,7 +349,8 @@ function dspHtmlHoja(h) {
 function dspPintar(error) {
   const body = document.getElementById('desp-body');
   if (!body) return;
-  body.innerHTML = dspPestana === 'hoja' ? dspHtmlHoja(dspHoja) : dspHtml(dspDatos, error);
+  const errMostrar = error !== undefined ? error : dspUltimoError;
+  body.innerHTML = dspPestana === 'hoja' ? dspHtmlHoja(dspHoja) : dspHtml(dspDatos, errMostrar);
 }
 
 function dspPedirHoja() {
@@ -378,20 +380,32 @@ function dspPedir(url, cuerpo, btn) {
   }).then(d => {
     dspCancelarArmado = false;
     if (d && d.ok) {
+      dspUltimoError = null;
       if (url === '/api/despacho/asignar') {
         dspOrigen = '';
         dspDestino = '';
+        if (d.aviso) aeroAviso('Aviso de flota', d.aviso, 5500);
       }
-      dspDatos = d; dspPintar();
+      dspDatos = d; dspPintar(null);
       const pil = document.getElementById('aero-piloto');
       if (pil && d.perfil) pil.innerHTML = aeroHtmlPiloto(d.perfil);
       // El botón de la esquina en ámbar mientras hay un viaje asignado
       const ab = document.getElementById('aero-btn');
       if (ab) ab.classList.toggle('on', !!(d.estado && d.estado.viaje));
+    } else {
+      let msg = (d && d.motivo) || 'No se pudo';
+      if (d && d.codigo === 'avion_no_disponible' && Array.isArray(d.tipos_disponibles) && d.tipos_disponibles.length && !msg.includes(d.tipos_disponibles[0])) {
+        msg += ' Disponibles: ' + d.tipos_disponibles.join(', ') + '.';
+      }
+      dspUltimoError = msg;
+      dspPintar(msg);
     }
-    else dspPintar((d && d.motivo) || 'No se pudo');
     return d;
-  }).catch(() => dspPintar('Sin conexión con la app'));
+  }).catch(() => {
+    dspUltimoError = 'Sin conexión con la app';
+    dspPintar(dspUltimoError);
+    return null;
+  });
 }
 
 // Globito del modo pegado al botón de la esquina. ms = 0: queda hasta que lo saquen
@@ -483,6 +497,7 @@ function cerrarDespacho() {
 
 function dspAlCambiarPiloto() {
   dspHoja = null;
+  dspUltimoError = null;
   dspOrigen = '';
   dspDestino = '';
   dspAerolinea = null;
@@ -743,22 +758,27 @@ function bentoSincronizarPerfil(perfil, opts) {
 function bentoCapturarBorradorDom() {
   const el = document.getElementById('bento-hub');
   if (!el) return bentoEstado.borrador;
-  const origEl = document.getElementById('bento-orig');
-  const destEl = document.getElementById('bento-dest');
-  const aeroEl = document.getElementById('bento-aero');
-  const avEl = document.getElementById('bento-avion');
-  const modoEl = document.getElementById('bento-modo');
-  const combEl = document.getElementById('bento-comb');
-  const cargaEl = document.getElementById('bento-carga');
-  if (!origEl && !destEl && !aeroEl && !avEl) return bentoEstado.borrador;
+  const val = id => {
+    const n = document.getElementById(id);
+    return n && typeof n.value === 'string' ? n.value : null;
+  };
+  const vOrig = val('bento-orig');
+  const vDest = val('bento-dest');
+  const vAero = val('bento-aero');
+  const vAv = val('bento-avion');
+  const vModo = val('bento-modo');
+  const vComb = val('bento-comb');
+  const vCarga = val('bento-carga');
+  if (vOrig === null && vDest === null && vAero === null && vAv === null) return bentoEstado.borrador;
+  const prev = bentoEstado.borrador || bentoEstado.preparativo || {};
   bentoEstado.borrador = {
-    origen_icao: origEl ? origEl.value : ((bentoEstado.borrador && bentoEstado.borrador.origen_icao) || 'SKBO'),
-    destino_icao: destEl ? destEl.value : ((bentoEstado.borrador && bentoEstado.borrador.destino_icao) || 'SKRG'),
-    aerolinea_icao: aeroEl ? aeroEl.value : ((bentoEstado.borrador && bentoEstado.borrador.aerolinea_icao) || 'AVA'),
-    avion_icao: avEl ? avEl.value : ((bentoEstado.borrador && bentoEstado.borrador.avion_icao) || 'A320'),
-    modo_jornada: modoEl ? modoEl.value : ((bentoEstado.borrador && bentoEstado.borrador.modo_jornada) || 'dia_normal'),
-    combustible_objetivo_kg: combEl ? combEl.value : ((bentoEstado.borrador && bentoEstado.borrador.combustible_objetivo_kg) || ''),
-    peso_carga_borrador_kg: cargaEl ? cargaEl.value : ((bentoEstado.borrador && bentoEstado.borrador.peso_carga_borrador_kg) || 12000),
+    origen_icao: vOrig !== null ? vOrig : (prev.origen_icao || 'SKBO'),
+    destino_icao: vDest !== null ? vDest : (prev.destino_icao || 'SKRG'),
+    aerolinea_icao: vAero !== null ? vAero : (prev.aerolinea_icao || 'AVA'),
+    avion_icao: vAv !== null ? vAv : (prev.avion_icao || 'A320'),
+    modo_jornada: vModo !== null ? vModo : (prev.modo_jornada || 'dia_normal'),
+    combustible_objetivo_kg: vComb !== null ? vComb : (prev.combustible_objetivo_kg != null ? prev.combustible_objetivo_kg : ''),
+    peso_carga_borrador_kg: vCarga !== null ? vCarga : (prev.peso_carga_borrador_kg != null ? prev.peso_carga_borrador_kg : 12000),
   };
   return bentoEstado.borrador;
 }
@@ -1133,37 +1153,49 @@ function bentoCambiarPerfilVuelo(perfil) {
 }
 
 function bentoEntrarModoAerolineaDesdeHub() {
-  const prep = bentoEstado.preparativo || bentoCapturarBorradorDom() || {};
+  const bor = bentoCapturarBorradorDom() || bentoEstado.borrador || null;
+  const prep = Object.assign({}, bentoEstado.preparativo || {}, bor || {});
   const orig = String(prep.origen_icao || '').trim().toUpperCase();
   const dest = String(prep.destino_icao || '').trim().toUpperCase();
-  const slug = bentoAeroIcaoASlug(prep.aerolinea_icao || 'AVA');
+  const aeroRaw = String(prep.aerolinea_icao || 'AVA').trim();
+  const slug = bentoAeroIcaoASlug(aeroRaw);
   const avion = String(prep.avion_icao || '').trim().toUpperCase();
   const modo = prep.modo_jornada === 'vuelo_rapido' ? 'vuelo_rapido' : 'dia_normal';
+  const combNum = prep.combustible_objetivo_kg !== '' && prep.combustible_objetivo_kg != null ? Number(prep.combustible_objetivo_kg) : null;
+  const cargaRaw = prep.peso_carga_borrador_kg != null ? prep.peso_carga_borrador_kg : prep.peso_carga_kg;
+  const cargaNum = cargaRaw !== '' && cargaRaw != null ? Number(cargaRaw) : null;
   if (orig) dspOrigen = orig;
   if (dest) dspDestino = dest;
   if (slug) dspAerolinea = slug;
+  dspTipo = avion;
   dspModo = modo;
   try {
     localStorage.setItem('dsp-aerolinea', dspAerolinea || '');
+    localStorage.setItem('dsp-tipo', dspTipo || '');
     localStorage.setItem('dsp-modo', dspModo);
   } catch (e) {}
-  return dspPedir('/api/despacho/asignar', {
-    aerolinea: slug,
+  const body = {
+    aerolinea: slug || aeroRaw,
     tipo: avion || null,
     posicion: orig,
     destino: dest || null,
     modo,
     alcance: null,
-  }).then(d => {
+  };
+  if (combNum != null && isFinite(combNum) && combNum > 0) body.combustible_objetivo_kg = combNum;
+  if (cargaNum != null && isFinite(cargaNum) && cargaNum > 0) body.peso_carga_kg = cargaNum;
+  return dspPedir('/api/despacho/asignar', body).then(d => {
     if (d && d.ok) {
       bentoEstado.hubManual = false;
       bentoEstado.vueloLibreActivo = true;
       bentoEstado.visible = false;
       bentoPintar();
-      aeroAviso('Modo Aerolínea', (orig && dest) ? ('Viaje despachado: ' + orig + ' → ' + dest) : 'Viaje despachado.', 3500);
+      if (!d.aviso) {
+        aeroAviso('Modo Aerolínea', (orig && dest) ? ('Viaje despachado: ' + orig + ' → ' + dest) : 'Viaje despachado.', 3500);
+      }
       return d;
     }
-    // Si no se pudo despachar automático (p. ej. sin flota cargada), abre Viaje ya prellenado sin perder datos ni mutar slots
+    // Si no se pudo despachar automático (HTTP !ok u ok:false), abre Viaje conservando aerolínea, avión, origen, destino y el motivo
     bentoEstado.hubManual = false;
     bentoEstado.vueloLibreActivo = true;
     bentoEstado.visible = false;
@@ -1173,6 +1205,7 @@ function bentoEntrarModoAerolineaDesdeHub() {
       const m = document.getElementById('aero-modal');
       if (m) m.classList.remove('hidden');
       aeroPestana('viaje');
+      if (dspUltimoError) dspPintar(dspUltimoError);
     }
     return d || null;
   });
