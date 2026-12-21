@@ -22,6 +22,8 @@ data/flota.txt
 data/despacho.json
 data/cabina.json
 data/prueba/
+# Guardados de jornada (personales, igual que los perfiles)
+data/saves/
 
 # Python
 __pycache__/

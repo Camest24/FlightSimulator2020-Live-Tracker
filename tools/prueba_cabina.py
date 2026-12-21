@@ -33,7 +33,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, flight_store, flota, navdata, pasajeros, perfiles  # noqa: E402
+from server import cabina, core, despacho, flight_store, flota, navdata, pasajeros, perfiles, permanencia  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -59,6 +59,8 @@ def aislar_datos():
     if os.path.exists(flota_real) and not os.path.exists(despacho.FLOTA_FILE):
         shutil.copy(flota_real, despacho.FLOTA_FILE)
     cabina.CONFIG_FILE = os.path.join(PRUEBA_DIR, "cabina.json")
+    # Los guardados de jornada también: sin esto la prueba escribía en data/saves/ de verdad
+    permanencia.SAVES_DIR = os.path.join(PRUEBA_DIR, "saves")
     # Perfiles: copia de los de verdad (Camilo, Esteban...); las fotos se leen de data/avatares
     perfiles_real = perfiles.PERFILES_FILE
     perfiles.PERFILES_FILE = os.path.join(PRUEBA_DIR, "perfiles.json")

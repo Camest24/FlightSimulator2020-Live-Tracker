@@ -1,5 +1,6 @@
 # Perfiles de piloto (Etapa F, empezada) y el selector de la entrada.
 import json
+import time
 
 import pytest
 
@@ -148,7 +149,8 @@ def test_resumen_muestra_lo_que_pide_el_siguiente_nivel():
 
 
 def test_api_carrera_aceptar_cancela_el_viaje_de_la_anterior(cliente):
-    d, o = carrera.al_dia(_contratado(), BUENO, ["latam"], "2026-12-17", _Siempre(1))
+    # Con la fecha de hoy: la API mira el calendario de verdad y una oferta fija vencía a los 3 días
+    d, o = carrera.al_dia(_contratado(), BUENO, ["latam"], time.strftime("%Y-%m-%d"), _Siempre(1))
     perfiles.guardar(d)
     despacho.guardar(dict(despacho.estado_vacio(), viaje={"aerolinea": "satena", "tramos": []}))
     r = cliente.get("/api/carrera").get_json()
