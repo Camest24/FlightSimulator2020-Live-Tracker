@@ -1566,3 +1566,115 @@ test('Contrato nuevo: despacho_rev en /api/state, plan_msfs_sugerido + usar_plan
   assert.ok(iso.js('bentoEstado.avisoSaves').includes('despacho.json'));
 });
 
+test('Tanda 3 #2: mapa elige el aeropuerto más cercano entre SKRG y SKMD en SVG y con un solo handler en Mapbox', () => {
+  const iso = cargarApp();
+  const res = iso.js(`(() => {
+    bentoMapaEstado.abierto = true;
+    bentoMapaEstado.zoom = 8;
+    bentoMapaEstado.panX = 0;
+    bentoMapaEstado.panY = 0;
+    bentoMapaEstado.filtroOrigen = null;
+    bentoMapaEstado.selOrigen = null;
+    bentoMapaEstado.selDestino = null;
+    // SKRG y SKMD están a ~10 NM: sus círculos táctiles de 44 px se solapan
+    bentoMapaEstado.aeropuertos = [
+      { icao: 'SKRG', nombre: 'Rionegro', lat: 6.1645, lon: -75.4231 },
+      { icao: 'SKMD', nombre: 'Olaya Herrera', lat: 6.2200, lon: -75.5905 },
+    ];
+    bentoMapaEstado.rutas = [
+      { origen_icao: 'SKRG', destino_icao: 'SKMD', aeronaves: ['AT76'] },
+      { origen_icao: 'SKMD', destino_icao: 'SKRG', aeronaves: ['AT76'] },
+    ];
+
+    // 1. SVG: aunque el target DOM reportado sea SKMD (círculo pintado encima), tocar en el punto de SKRG elige SKRG
+    const vb = bentoMapaViewBox(bentoMapaEstado);
+    const pRg = bentoProyectarMundo(6.1645, -75.4231);
+    const pMd = bentoProyectarMundo(6.2200, -75.5905);
+    const rect = { left: 0, top: 0, width: 640, height: 360 };
+    const escala = Math.min(rect.width / vb.vw, rect.height / vb.vh);
+    const offX = (rect.width - vb.vw * escala) / 2;
+    const offY = (rect.height - vb.vh * escala) / 2;
+    const toClient = p => ({ x: offX + (p.x - vb.vx) * escala, y: offY + (p.y - vb.vy) * escala });
+    const cRg = toClient(pRg);
+    const cMd = toClient(pMd);
+    const svgMock = { getBoundingClientRect: () => rect };
+
+    // Target reporta SKMD (como si tapara a SKRG), pero coordenadas son las de SKRG
+    const evCercaRg = {
+      clientX: cRg.x, clientY: cRg.y,
+      target: { closest: sel => sel === '.bento-rutas-svg' ? svgMock : (sel === '[data-mapa-ap]' ? { dataset: { mapaAp: 'SKMD' } } : null) },
+    };
+    bentoManejarClickMapa(evCercaRg, { querySelector: () => svgMock });
+    const origElegido = bentoMapaEstado.filtroOrigen;
+
+    // Ahora con filtroOrigen=SKRG, tocar en el punto de SKMD (aunque target sea SKRG) elige SKMD como destino sin cerrar
+    const evCercaMd = {
+      clientX: cMd.x, clientY: cMd.y,
+      target: { closest: sel => sel === '.bento-rutas-svg' ? svgMock : (sel === '[data-mapa-ap]' ? { dataset: { mapaAp: 'SKRG' } } : null) },
+    };
+    bentoManejarClickMapa(evCercaMd, { querySelector: () => svgMock });
+    const destElegido = bentoMapaEstado.selDestino;
+    const abiertoTrasSvg = bentoMapaEstado.abierto;
+
+    // 2. Mapbox GL: se registra EXACTAMENTE 1 handler 'click' (no 3 por capas) y elige el más cercano (SKRG vs SKMD)
+    const clickHandlers = [];
+    let tapCount = 0;
+    const origTap = bentoAplicarTapAeropuertoMapa;
+    bentoAplicarTapAeropuertoMapa = cod => { tapCount += 1; return origTap(cod); };
+    const origMap = mapboxgl.Map;
+    const origGet = document.getElementById;
+    const mockCont = { style: {} };
+    document.getElementById = id => id === 'bento-rutas-modal'
+      ? { querySelector: s => s === '#bento-rutas-mapbox' ? mockCont : null }
+      : origGet.call(document, id);
+    mapboxgl.Map = function() {
+      const listeners = {};
+      return {
+        on(ev, a, b) {
+          if (ev === 'click') clickHandlers.push(typeof a === 'function' ? a : b);
+          else listeners[ev] = a;
+        },
+        addSource() {}, addLayer() {}, fitBounds() {}, resize() {}, remove() {},
+        project([lon, lat]) {
+          // Proyección en píxeles con SKRG en (200, 150) y SKMD en (212, 144) (a 13.4 px: dentro de 22 px ambos)
+          return lon > -75.5 ? { x: 200, y: 150 } : { x: 212, y: 144 };
+        },
+        _triggerLoad() { if (listeners.load) listeners.load(); },
+      };
+    };
+
+    bentoMapaEstado.filtroOrigen = null;
+    bentoMapaEstado.selDestino = null;
+    bentoMapaMontarGL();
+    bentoMapaGL._triggerLoad();
+
+    // Un toque en (202, 149) está a 2.2 px de SKRG y 11.2 px de SKMD -> elige SKRG en 1 sola invocación
+    clickHandlers[0]({ point: { x: 202, y: 149 } });
+    const glOrig = bentoMapaEstado.filtroOrigen;
+    const tapsTras1 = tapCount;
+
+    // Un toque en (211, 145) está a 1.4 px de SKMD -> elige SKMD como destino en 1 sola invocación sin cerrar
+    clickHandlers[0]({ point: { x: 211, y: 145 } });
+    const glDest = bentoMapaEstado.selDestino;
+    const tapsTras2 = tapCount;
+    const abiertoTrasGl = bentoMapaEstado.abierto;
+
+    bentoAplicarTapAeropuertoMapa = origTap;
+    mapboxgl.Map = origMap;
+    document.getElementById = origGet;
+    bentoMapaDestruirGL();
+
+    return { origElegido, destElegido, abiertoTrasSvg, nClickHandlers: clickHandlers.length, glOrig, tapsTras1, glDest, tapsTras2, abiertoTrasGl };
+  })()`);
+
+  assert.equal(res.origElegido, 'SKRG');
+  assert.equal(res.destElegido, 'SKMD');
+  assert.equal(res.abiertoTrasSvg, true);
+  assert.equal(res.nClickHandlers, 1, 'Mapbox debe registrar exactamente 1 manejador click');
+  assert.equal(res.glOrig, 'SKRG');
+  assert.equal(res.tapsTras1, 1);
+  assert.equal(res.glDest, 'SKMD');
+  assert.equal(res.tapsTras2, 2);
+  assert.equal(res.abiertoTrasGl, true);
+});
+
