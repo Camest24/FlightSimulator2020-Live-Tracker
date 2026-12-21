@@ -546,6 +546,7 @@ function dspAlCambiarPiloto() {
   bentoEstado.avisoSaves = null;
   bentoEstado.menuSlotId = null;
   bentoEstado.confirmarEliminarSlot = null;
+  bentoEstado.confirmarReemplazarSlot = null;
   bentoEstado.hubManual = false;
   dspPedir('/api/despacho');
   if (typeof bentoInicializarPerfilSaves === 'function') bentoInicializarPerfilSaves();
@@ -669,6 +670,7 @@ function dspAccion(btn) {
       bentoEstado.savesAbierto = false;
       bentoEstado.menuSlotId = null;
       bentoEstado.confirmarEliminarSlot = null;
+      bentoEstado.confirmarReemplazarSlot = null;
       bentoEstado.avisoSaves = null;
       bentoPintarSavesModal();
       bentoRestaurarFoco(bentoSavesUltimoFoco);
@@ -766,6 +768,7 @@ let bentoEstado = {
   savesAbierto: false,
   menuSlotId: null,
   confirmarEliminarSlot: null,
+  confirmarReemplazarSlot: null,
 };
 
 function bentoSincronizarPerfil(perfil, opts) {
@@ -1039,6 +1042,9 @@ function bentoHtmlSavesModal(st) {
         : '<div class="dsp-acciones">'
           + '<button class="dsp-btn dsp-prim" type="button" data-bento-cargar="' + sl.slot_id + '">Continuar</button>'
           + '<button class="dsp-btn dsp-sec" type="button" data-bento-inspeccionar="' + sl.slot_id + '">Inspeccionar</button>'
+          + '<button class="dsp-btn ' + (s.confirmarReemplazarSlot === sl.slot_id ? 'dsp-peligro' : 'dsp-sec')
+          + '" type="button" data-bento-reemplazar="' + sl.slot_id + '">'
+          + (s.confirmarReemplazarSlot === sl.slot_id ? '¿Reemplazar? Toca otra vez' : 'Reemplazar') + '</button>'
           + '</div>')
       + '</div>';
   });
@@ -1318,7 +1324,12 @@ function bentoGuardarJornada(etiqueta, slotId) {
   }).then(d => {
     if (!d || !d.ok) {
       const msg = (d && d.motivo) || 'No se pudo guardar la jornada.';
-      if (bentoEstado.savesAbierto) {
+      if (d && d.codigo === 'slots_llenos') {
+        bentoEstado.savesAbierto = true;
+        bentoEstado.avisoSaves = msg;
+        bentoEstado.confirmarReemplazarSlot = null;
+        bentoPintarSavesModal();
+      } else if (bentoEstado.savesAbierto) {
         bentoEstado.avisoSaves = msg;
         bentoPintarSavesModal();
       }
@@ -1326,6 +1337,7 @@ function bentoGuardarJornada(etiqueta, slotId) {
       return d || null;
     }
     bentoEstado.avisoSaves = null;
+    bentoEstado.confirmarReemplazarSlot = null;
     aeroAviso('Guardado', 'Jornada guardada en slot ' + d.slot_id + '.', 3500);
     bentoCargarListaSaves(bentoEstado.perfil);
     return d;
@@ -2542,6 +2554,7 @@ function bentoManejarClickSavesModal(e, modalRef) {
     bentoEstado.savesAbierto = false;
     bentoEstado.menuSlotId = null;
     bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.confirmarReemplazarSlot = null;
     bentoEstado.avisoSaves = null;
     bentoEstado.slotInspeccionado = null;
     bentoPintarSavesModal();
@@ -2560,6 +2573,18 @@ function bentoManejarClickSavesModal(e, modalRef) {
     bentoEstado.menuSlotId = null;
     bentoEstado.confirmarEliminarSlot = null;
     bentoPintarSavesModal();
+    return true;
+  }
+  const reempEl = tgt && tgt.closest && tgt.closest('[data-bento-reemplazar]');
+  if (reempEl) {
+    const sid = Number(reempEl.dataset.bentoReemplazar);
+    if (bentoEstado.confirmarReemplazarSlot !== sid) {
+      bentoEstado.confirmarReemplazarSlot = sid;
+      bentoPintarSavesModal();
+      return true;
+    }
+    bentoEstado.confirmarReemplazarSlot = null;
+    bentoGuardarJornada(null, sid);
     return true;
   }
   const loadEl = tgt && tgt.closest && tgt.closest('[data-bento-cargar]');

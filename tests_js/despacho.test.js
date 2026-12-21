@@ -1725,3 +1725,45 @@ test('Tanda 3 #3: combustible estimado del preparativo no se envía al cambiar d
   assert.equal(asig2.body.combustible_objetivo_kg, 18500);
 });
 
+test('Tanda 3 #4: 409 slots_llenos abre guardados y reemplazar un slot exige segundo toque para llamar bentoGuardarJornada(null, slotId)', async () => {
+  const iso = cargarApp({ relojControlado: true });
+  const envios = [];
+  iso.setFetch((url, opts) => {
+    const body = opts && opts.body ? JSON.parse(opts.body) : null;
+    envios.push({ url: String(url), body });
+    if (String(url) === '/api/jornada/guardar' && body && body.slot_id == null) {
+      return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, codigo: 'slots_llenos', motivo: 'Los 5 guardados están llenos: elige cuál reemplazar.' }) });
+    }
+    if (String(url) === '/api/jornada/guardar' && body && body.slot_id === 3) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, slot_id: 3 }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, slots: [{ slot_id: 3, etiqueta: 'Reemplazado' }] }) });
+  });
+
+  iso.js(`bentoEstado.slots = [1, 2, 3, 4, 5].map(id => ({ slot_id: id, etiqueta: 'Turno ' + id, avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' }));`);
+  iso.js(`bentoEstado.savesAbierto = false;`);
+
+  // 1. Guardar sin slot_id con 5 llenos -> 409 slots_llenos abre el modal de guardados con el aviso
+  const rFull = await iso.ctx.bentoGuardarJornada(null, null);
+  assert.equal(rFull.ok, false);
+  assert.equal(iso.js('bentoEstado.savesAbierto'), true);
+  assert.ok(iso.js('bentoEstado.avisoSaves').includes('elige cuál reemplazar'));
+  const htmlAntes = iso.js('bentoHtmlSavesModal(bentoEstado)');
+  assert.ok(htmlAntes.includes('data-bento-reemplazar="3"') && htmlAntes.includes('>Reemplazar<'));
+
+  // 2. Primer toque en "Reemplazar" del slot 3 -> arma confirmación sin enviar POST todavía
+  envios.length = 0;
+  iso.js(`bentoManejarClickSavesModal({ target: { closest: sel => sel === '[data-bento-reemplazar]' ? { dataset: { bentoReemplazar: '3' } } : null } }, {});`);
+  assert.equal(iso.js('bentoEstado.confirmarReemplazarSlot'), 3);
+  assert.equal(envios.length, 0, 'El primer toque solo arma la confirmación');
+  const htmlArmado = iso.js('bentoHtmlSavesModal(bentoEstado)');
+  assert.ok(htmlArmado.includes('¿Reemplazar? Toca otra vez'));
+
+  // 3. Segundo toque en "Reemplazar" del slot 3 -> llama bentoGuardarJornada(null, 3)
+  iso.js(`bentoManejarClickSavesModal({ target: { closest: sel => sel === '[data-bento-reemplazar]' ? { dataset: { bentoReemplazar: '3' } } : null } }, {});`);
+  await new Promise(r => setTimeout(r, 0));
+  const saveReemp = envios.find(e => e.url === '/api/jornada/guardar');
+  assert.ok(saveReemp && saveReemp.body && saveReemp.body.slot_id === 3);
+  assert.equal(iso.js('bentoEstado.confirmarReemplazarSlot'), null);
+});
+
