@@ -25,6 +25,25 @@ let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin c
 let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
 let dspUltimoError = null;    // último motivo de error en Viaje (persiste al cambiar a Viaje tras fallo del Hub)
+let dspUltimaRev = null;      // última despacho_rev vista en /api/state
+
+function dspSincronizarRev(rev) {
+  if (rev == null) return false;
+  if (dspUltimaRev === null) {
+    dspUltimaRev = rev;
+    return false;
+  }
+  if (dspUltimaRev !== rev) {
+    dspUltimaRev = rev;
+    dspPedir('/api/despacho');
+    return true;
+  }
+  return false;
+}
+
+function dspCambiarVueloLibre(activo) {
+  return dspPedir('/api/despacho/vuelo_libre', { activo: !!activo });
+}
 
 try {
   const mGuardado = localStorage.getItem('dsp-modo');
@@ -252,7 +271,17 @@ function dspHtml(d, error) {
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="flota">Buscar mis aviones</button></div>';
   }
   const gj = dspResumenViajeActivo(d);
-  return err + dspHtmlViaje(d.estado) + dspHtmlForm(d)
+  let sugHtml = '';
+  if (d.plan_msfs_sugerido && d.plan_msfs_sugerido.origen && d.plan_msfs_sugerido.destino) {
+    sugHtml += '<div class="dsp-plan-sugerido"><span>Plan en MSFS: <b>'
+      + dspEsc(d.plan_msfs_sugerido.origen) + ' → ' + dspEsc(d.plan_msfs_sugerido.destino) + '</b></span>'
+      + '<button type="button" class="dsp-btn dsp-sec" data-acc="usar-plan-msfs">Usar plan de MSFS</button></div>';
+  }
+  if (d.vuelo_libre) {
+    sugHtml += '<div class="dsp-plan-sugerido"><span>Modo vuelo libre activo (MSFS no crea viajes solo).</span>'
+      + '<button type="button" class="dsp-btn dsp-sec" data-acc="salir-vuelo-libre">Salir de vuelo libre</button></div>';
+  }
+  return err + sugHtml + dspHtmlViaje(d.estado) + dspHtmlForm(d)
     + '<div class="dsp-hub-bar">'
     + '<button type="button" class="dsp-btn dsp-sec" data-acc="guardar-jornada"'
     + (gj.activo ? '' : ' disabled') + ' title="' + dspEsc(gj.title) + '">'
@@ -576,6 +605,10 @@ function dspAccion(btn) {
     });
   } else if (acc === 'oir') {
     aeroPestana('anuncios');     // ahí se eligen uno por uno y se prenden
+  } else if (acc === 'usar-plan-msfs') {
+    dspPedir('/api/despacho/usar_plan_msfs', {}, btn);
+  } else if (acc === 'salir-vuelo-libre') {
+    dspCambiarVueloLibre(false);
   } else if (acc === 'guardar-jornada') {
     if (!dspResumenViajeActivo(dspDatos).activo) {
       aeroAviso('Guardado', 'Sin viaje activo para guardar.', 3000);
@@ -1188,6 +1221,7 @@ function bentoEntrarModoAerolineaDesdeHub() {
       bentoEstado.vueloLibreActivo = true;
       bentoEstado.visible = false;
       bentoPintar();
+      if (dspDatos && dspDatos.vuelo_libre) dspCambiarVueloLibre(false);
       if (!d.aviso) {
         aeroAviso('Modo Aerolínea', (orig && dest) ? ('Viaje despachado: ' + orig + ' → ' + dest) : 'Viaje despachado.', 3500);
       }
@@ -1277,9 +1311,15 @@ function bentoGuardarJornada(etiqueta, slotId) {
     return r.json();
   }).then(d => {
     if (!d || !d.ok) {
-      aeroAviso('Guardado', (d && d.motivo) || 'No se pudo guardar la jornada.', 3500);
+      const msg = (d && d.motivo) || 'No se pudo guardar la jornada.';
+      if (bentoEstado.savesAbierto) {
+        bentoEstado.avisoSaves = msg;
+        bentoPintarSavesModal();
+      }
+      aeroAviso('Guardado', msg, 4500);
       return d || null;
     }
+    bentoEstado.avisoSaves = null;
     aeroAviso('Guardado', 'Jornada guardada en slot ' + d.slot_id + '.', 3500);
     bentoCargarListaSaves(bentoEstado.perfil);
     return d;
@@ -2550,6 +2590,7 @@ function bentoInicializarPerfilSaves() {
         bentoEstado.vueloLibreActivo = true;
         bentoEstado.visible = false;
         bentoPintar();
+        dspCambiarVueloLibre(true);
       } else if (acc === 'entrar-linea') {
         bentoEntrarModoAerolineaDesdeHub();
       } else if (acc === 'abrir-saves') {

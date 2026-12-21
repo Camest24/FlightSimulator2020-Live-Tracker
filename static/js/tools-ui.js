@@ -532,6 +532,9 @@ function handleState(s){
   lastState=s;
   lastState.route=lastRoute;
   const dbg=document.getElementById('debug-badge'); if(dbg) dbg.classList.toggle('hidden', !s.debug);
+  if (s && s.despacho_rev != null && typeof dspSincronizarRev === 'function') {
+    dspSincronizarRev(s.despacho_rev);
+  }
   // "null island" (lat 0, lon 0) = estás en el menú del sim, no en un vuelo real
   const nullIsland = (s.lat!=null && Math.abs(s.lat)<0.5 && Math.abs(s.lon)<0.5);
   const ready = s.connected && s.lat!=null && s.lon!=null && !nullIsland;
