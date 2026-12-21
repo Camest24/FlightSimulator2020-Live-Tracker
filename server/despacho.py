@@ -24,6 +24,7 @@ import os
 import random
 import threading
 import time
+import zlib
 
 from . import archivos
 from .core import DATA_DIR
@@ -1193,6 +1194,16 @@ def cancelar(est, plan_msfs=None):
 def _icao_valido(cod):
     s = (cod or "").strip().upper()
     return s if (3 <= len(s) <= 4 and s.isalnum()) else None
+
+
+def clave_viaje(est):
+    """Identifica el viaje actual (no cambia al avanzar de tramo ni con un desvío). "" = no hay."""
+    v = (est or {}).get("viaje") or {}
+    tramos = v.get("tramos") or []
+    if not tramos:
+        return ""
+    texto = "|".join([str(v.get("aerolinea"))] + ["%s:%s" % (t.get("vuelo"), t.get("origen")) for t in tramos])
+    return "%08x" % zlib.crc32(texto.encode("utf-8"))
 
 
 def par_del_plan(plan):

@@ -302,12 +302,25 @@ def _revisar_fin_de_vuelo(on_ground, gs):
     if time.time() - quieto_desde < FIN_QUIETO_S:
         return
 
-    if archive_flight_to_history():
-        with lock:
-            state["guardado_en"] = time.time()
-    vuelo_archivado = True
-    fue_al_aire = False
-    quieto_desde = None
+    _archivar_vuelo_terminado()
+
+
+# El vuelo lo cierra el hilo de telemetría o Flask (al despachar la escala): uno solo a la vez
+_lock_fin_de_vuelo = threading.Lock()
+
+
+def _archivar_vuelo_terminado():
+    """Pasa el vuelo al historial, una sola vez. Es lo que avanza el tramo del despacho."""
+    global fue_al_aire, quieto_desde, vuelo_archivado
+    with _lock_fin_de_vuelo:
+        if not fue_al_aire or vuelo_archivado:
+            return
+        if archive_flight_to_history():
+            with lock:
+                state["guardado_en"] = time.time()
+        vuelo_archivado = True
+        fue_al_aire = False
+        quieto_desde = None
 
 
 
@@ -1521,12 +1534,15 @@ def api_perfiles_elegir():
     pid = (request.get_json(silent=True) or {}).get("id")
     with perfiles.lock_perfiles, despacho.lock_despacho:
         try:
-            datos, est = perfiles.elegir(_perfiles_cargados(), pid, despacho.cargar(), despacho.estado_vacio)
+            antes = _perfiles_cargados()
+            datos, est = perfiles.elegir(antes, pid, despacho.cargar(), despacho.estado_vacio)
         except perfiles.PerfilError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         despacho.guardar(est)       # despacho.json es siempre el del perfil activo
         perfiles.guardar(datos)
-        return jsonify(dict(perfiles.resumen(datos), ok=True))
+    if datos["activo"] != antes["activo"]:      # volver a elegir el mismo no borra nada
+        cabina.cambiar_piloto()
+    return jsonify(dict(perfiles.resumen(datos), ok=True))
 
 
 @app.route("/api/perfiles/crear", methods=["POST"])
@@ -1572,7 +1588,18 @@ def api_perfiles_borrar_empleo():
 
 @app.route("/api/perfiles/renunciar", methods=["POST"])
 def api_perfiles_renunciar():
-    return _perfiles_cambio(lambda d: perfiles.renunciar(d, time.strftime("%Y-%m-%d")))
+    # El viaje era de esa aerolínea: se cancela con el empleo (igual que al aceptar una oferta)
+    with perfiles.lock_perfiles, despacho.lock_despacho:
+        antes = _perfiles_cargados()
+        try:
+            datos = perfiles.renunciar(antes, time.strftime("%Y-%m-%d"))
+        except perfiles.PerfilError as e:
+            return jsonify({"ok": False, "motivo": str(e)})
+        est = despacho.cargar()
+        if (est.get("viaje") or {}).get("aerolinea") == perfiles.activo(antes).get("aerolinea"):
+            despacho.guardar(despacho.cancelar(est))
+        perfiles.guardar(datos)
+    return jsonify(dict(perfiles.resumen(datos), ok=True))
 
 
 # ---------------------------------------------------------------------------
@@ -1942,7 +1969,11 @@ def api_cabina_turnaround_despachar():
     with lock:
         est = dict(state)
     try:
-        res = cabina.despachar_turnaround(estado_sim=est, est_despacho=despacho.cargar(), guardar=True)
+        # Escala terminada antes de los ~45 s quieto que espera el archivado: primero se guarda
+        # el vuelo, o el tramo avanzaba y ese vuelo nunca llegaba a la hoja de servicio.
+        if est.get("on_ground") and (est.get("gs") or 0) <= FIN_GS_KT and cabina.tramo_sin_archivar(despacho.cargar()):
+            _archivar_vuelo_terminado()
+        res = cabina.despachar_turnaround(estado_sim=est, guardar=True)
     except PermissionError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 409
     except ValueError as e:

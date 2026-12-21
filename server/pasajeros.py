@@ -3557,7 +3557,8 @@ class Pasajeros:
         elif self.asientos_conexion:
             en_conex = min(total_actual, len(self.asientos_conexion))
         else:
-            cat_r = clasificar_ruta_escala(origen_icao, destino_siguiente, distancia_nm=dist_nm_siguiente)
+            cat_r = clasificar_ruta_escala(origen_icao, destino_siguiente,
+                                           distancia_nm=dist_nm_siguiente)["categoria"]
             if cat_r == "regional_terminal":
                 en_conex = 0
             else:
@@ -3580,6 +3581,31 @@ class Pasajeros:
             "total_manifiesto_siguiente": manifiesto,
             "pasajeros_a_bordo": a_bordo,
         }
+
+    # Lo que un piloto arrastra de un tramo al siguiente, y lo que trae la gente ya embarcada
+    _DE_LA_JORNADA = ("nivel_fatiga", "numero_tramo", "tramo_encadenado", "tramos_historial",
+                      "categoria_ruta_previa")
+    _DEL_EMBARQUE = ("tipo", "hora_salida", "por_peso", "perfiles", "edades", "generos", "asientos",
+                     "nombres", "asientos_conexion", "proporcion_conexion", "sin_pasajeros", "carga",
+                     "categoria", "idioma")
+
+    def nuevo_tramo(self, renovada=False, t=None):
+        """Arranca otro tramo de la misma jornada: puntaje, reseña y memoria corta de cero, pero
+        con la fatiga y el historial de la jornada. Con `renovada` (escala completa) también
+        conserva a los pasajeros que ya embarcaron."""
+        numero = self.numero_tramo
+        gente = {k: getattr(self, k) for k in self._DEL_EMBARQUE}
+        if self.toco:
+            if renovada:
+                self.numero_tramo = max(1, numero - 1)   # el embarque ya lo había subido
+            self.iniciar_tramo_encadenado(t=t)      # suma la fatiga del tramo que terminó
+        self.numero_tramo = numero if renovada else numero + 1
+        guardado = {k: getattr(self, k) for k in self._DE_LA_JORNADA}
+        if renovada:
+            guardado.update(gente)
+        self.reiniciar()
+        for k, v in guardado.items():
+            setattr(self, k, v)
 
     def renovar_cabina_para_tramo(self, total_manifiesto_siguiente, pasajeros_conexion=0):
         """Renueva el manifiesto y ánimo base para el siguiente tramo tras completar embarque,

@@ -87,6 +87,7 @@ def _turnaround_vacio():
         "embarque_ok": False,
         "advertencia": None,
         "despachado": False,
+        "duenio": None,          # viaje|tramo que se está cerrando: en otro, la escala empieza de cero
     }
 
 
@@ -728,6 +729,44 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
     return est_nuevo, accion
 
 
+def _sigue_la_jornada(est_despacho):
+    """¿Queda otro tramo después del que se acaba de volar?"""
+    _, tramos, idx, _, sig, modo_j, _, _, _ = _info_jornada_turnaround(est_despacho)
+    volado = bool(tramos) and (tramos[idx].get("estado") in ("hecho", "desviado") or tramo_sin_archivar(est_despacho))
+    return bool(sig and volado and modo_j != "vuelo_rapido")
+
+
+def _reiniciar_cabina_si_toca(eventos, fase_antes, est_despacho, ctx_t=None):
+    """La cabina empieza de cero con cada VUELO, no con cada evento "puerta". Antes, quedarse
+    180 s en la escala borraba el desembarque a medias, y salir borraba la gente recién
+    embarcada, la fatiga y lo que se hubiera cargado de un guardado."""
+    fases_ev = [e for e in eventos if e["evento"] == "fase"]
+    if not fases_ev:
+        return
+    if _vuelo.pop("restaurada", False):
+        return                        # primera ubicación después de cargar: respeta lo cargado
+    sale = any(e.get("nuevo_vuelo") for e in fases_ev)
+    if any(e["fase"] == "puerta" for e in fases_ev) and fase_antes == "llegada":
+        with lock_cabina:
+            bajando = bool(_pasajeros.desembarque)
+        if bajando or _vuelo.get("renovada") or _sigue_la_jornada(est_despacho):
+            _vuelo["reinicio_pendiente"] = True      # se hace al salir, no en plena escala
+            return
+    elif _vuelo.get("reinicio_pendiente") and any(e["fase"] != "puerta" for e in fases_ev):
+        sale = True
+    if not (sale or any(e["fase"] == "puerta" or e.get("en_pista") for e in fases_ev)):
+        return
+    # Al archivarse, el despacho ya apunta al tramo que sale: el anterior está "hecho"
+    renovada = _vuelo.pop("renovada", False)
+    _vuelo["reinicio_pendiente"] = False
+    with lock_cabina:
+        if sale and (renovada or _sigue_la_jornada(est_despacho)):
+            _pasajeros.nuevo_tramo(renovada=renovada, t=ctx_t)
+        else:
+            _pasajeros.reiniciar()
+        _dilemas.reiniciar()
+
+
 def procesar(muestra, t, est_despacho=None):
     """Una vuelta: muestra de `state` -> detector -> anuncios nuevos. Devuelve la lista
     de anuncios agregados (para las pruebas)."""
@@ -735,8 +774,14 @@ def procesar(muestra, t, est_despacho=None):
         est_despacho, _ = sincronizar_plan_msfs(muestra, est_despacho, guardar=False)
     at = muestra.get("aterrizaje") or {}
     muestra = dict(muestra, toque_fpm=at.get("fpm"))
+    if _vuelo.pop("recargar", False):
+        # Se cargó un guardado (o cambió el piloto): el detector se ubica de nuevo donde está
+        # el avión. Lo pide otro hilo, por eso se hace acá y no allá.
+        _detector.reiniciar()
     fase_antes = _detector.fase
     eventos = _detector.paso(muestra, t)
+    if any(e["evento"] == "toque" for e in eventos) and despacho.viaje_activo(est_despacho or {}):
+        _tramo_volado.update(viaje=despacho.clave_viaje(est_despacho), indice=est_despacho.get("tramo", 0))
     with lock_cabina:
         cabina["fase"] = _detector.fase
     if _detector.fase != fase_antes:
@@ -757,11 +802,7 @@ def procesar(muestra, t, est_despacho=None):
         claves.append("embarque")
     # Guardas declarativas por fase/altitud/VS: descarta cualquier anuncio fuera de ventana
     claves = [c for c in claves if anuncio_permitido(c, _detector.fase, muestra)]
-    if any(e["evento"] == "fase" and (e["fase"] == "puerta" or e.get("nuevo_vuelo") or e.get("en_pista"))
-           for e in eventos):
-        with lock_cabina:             # humor y puntaje de cero para el vuelo que viene
-            _pasajeros.reiniciar()
-            _dilemas.reiniciar()
+    _reiniciar_cabina_si_toca(eventos, fase_antes, est_despacho, ctx_t=t)
     if any(e["evento"] == "fase" and e["fase"] in ("rodaje_salida", "despegue")
            and (not e.get("silencioso") or e.get("en_pista")) for e in eventos):
         # La reseña del vuelo anterior se descarta recién cuando arranca el siguiente: la
@@ -822,6 +863,21 @@ def probar(clave, estado_sim, est_despacho=None):
     return a
 
 
+def cambiar_piloto():
+    """Entró otro piloto: ni los pasajeros, ni la escala, ni los avisos del anterior son suyos."""
+    _crucero.reiniciar()
+    _turnaround.clear()
+    _turnaround.update(_turnaround_vacio())
+    _tramo_volado.update(viaje=None, indice=None)
+    _vuelo.update(renovada=False, reinicio_pendiente=False, restaurada=False, recargar=True)
+    with lock_cabina:
+        _pasajeros.reiniciar()
+        _dilemas.reiniciar()
+        _resultado.update(resena=None, archivado=False)
+        for a in cabina["anuncios"]:
+            a["obsoleto"] = True
+
+
 def reiniciar():
     """Vuelta a cero (pruebas)."""
     _detector.reiniciar()
@@ -839,6 +895,8 @@ def reiniciar():
     _ultimo_comando_voz.clear()
     _turnaround.clear()
     _turnaround.update(_turnaround_vacio())
+    _tramo_volado.update(viaje=None, indice=None)
+    _vuelo.update(recargar=False, restaurada=False, reinicio_pendiente=False, renovada=False)
     for k in _estado_voz_flags:
         _estado_voz_flags[k] = False
     with lock_cabina:
@@ -1198,11 +1256,35 @@ def evaluar_comando_voz(texto, estado_sim=None, est_despacho=None, fase=None,
 # Máquina de estados estricta de Turnaround y despacho guiado (Paso 4)
 # ----------------------------------------------------------------------------
 
+# Tramo del último toque de pista (clave del viaje, índice). Dice si el tramo actual ya se voló y
+# falta archivarlo, o si es el que sigue: al archivar, el despacho avanza solo.
+_tramo_volado = {"viaje": None, "indice": None}
+
+
+def tramo_sin_archivar(est):
+    """¿El tramo actual ya tocó pista y todavía no pasó al historial?"""
+    return bool(despacho.viaje_activo(est or {}) and _tramo_volado["viaje"] == despacho.clave_viaje(est)
+                and _tramo_volado["indice"] == est.get("tramo", 0))
+
+
+def _tramo_que_se_cierra(est, tramos):
+    """Índice del tramo que cierra la escala. Archivar el vuelo YA avanzó `est["tramo"]`
+    (despacho.al_archivar): ahí el que se cierra es el anterior. Tomar siempre el actual
+    adelantaba dos veces: con 2 tramos daba fin de jornada y con 3 se saltaba uno."""
+    idx = int(est.get("tramo", 0) or 0)
+    if idx >= len(tramos):
+        return max(0, len(tramos) - 1)
+    if idx > 0 and not tramo_sin_archivar(est) and tramos[idx].get("estado") == "pendiente" \
+            and tramos[idx - 1].get("estado") in ("hecho", "desviado"):
+        return idx - 1
+    return idx
+
+
 def _info_jornada_turnaround(est_despacho):
     est = est_despacho or {}
     v = est.get("viaje") if despacho.viaje_activo(est) else (est.get("viaje") or {})
     tramos = list(v.get("tramos") or [])
-    idx = int(est.get("tramo", 0) or 0)
+    idx = _tramo_que_se_cierra(est, tramos)
     tramo_act = tramos[idx] if (0 <= idx < len(tramos)) else (tramos[-1] if tramos else None)
     tramo_sig = tramos[idx + 1] if (0 <= idx + 1 < len(tramos)) else None
     res_j = v.get("resumen_jornada") or {}
@@ -1212,9 +1294,25 @@ def _info_jornada_turnaround(est_despacho):
     return v, tramos, idx, tramo_act, tramo_sig, modo_j, fin_j, motivo_fin, res_j
 
 
+def _duenio_escala(est):
+    tramos = ((est or {}).get("viaje") or {}).get("tramos") or []
+    return "%s|%d" % (despacho.clave_viaje(est), _tramo_que_se_cierra(est, tramos)) if tramos else ""
+
+
+def _escala_de(est):
+    """La escala pertenece a un viaje y un tramo. Si cambió (otro viaje, cancelado, otro piloto
+    o el tramo siguiente ya volado), lo que quedaba de la anterior no vale."""
+    duenio = _duenio_escala(est)
+    if _turnaround.get("duenio") not in (None, duenio):
+        _turnaround.clear()
+        _turnaround.update(_turnaround_vacio())
+    _turnaround["duenio"] = duenio
+
+
 def obtener_turnaround(estado_sim=None, est_despacho=None):
     """Devuelve el snapshot completo de Turnaround (etapas, pasajeros, combustible, listas y fin_jornada)."""
     est = est_despacho if est_despacho is not None else despacho.cargar()
+    _escala_de(est)
     v, tramos, idx, tramo_act, tramo_sig, modo_j, fin_j, motivo_fin, res_j = _info_jornada_turnaround(est)
     orig_sig = (tramo_sig or {}).get("origen") or (tramo_act or {}).get("destino")
     dest_sig = (tramo_sig or {}).get("destino")
@@ -1234,6 +1332,9 @@ def obtener_turnaround(estado_sim=None, est_despacho=None):
         combustible_objetivo_override=_turnaround.get("combustible_objetivo_override"),
     )
     return {
+        # Estable mientras no cambie el viaje, el tramo o la etapa (la página la usa para
+        # recordar qué cierre de turno ya se ocultó)
+        "clave": "%s|%s" % (_turnaround["duenio"], _turnaround["etapa"]),
         "etapa": _turnaround["etapa"],
         "etapas": list(despacho.ETAPAS_TURNAROUND),
         "tramo_cerrado": bool(_turnaround["tramo_cerrado"]),
@@ -1267,6 +1368,8 @@ def avanzar_turnaround(etapa_objetivo, combustible_objetivo_kg=None, listas_veri
     idx_act = etapas.index(_turnaround["etapa"])
     idx_obj = etapas.index(etapa_obj)
     es_hermano = (snap["perfil_vuelo"] == "casual_hermano")
+    if (estado_sim or {}).get("on_ground") is False:
+        raise ValueError("La escala se hace en tierra: todavía estás en vuelo.")
     permite_salto = bool(modo_rapido_debug or es_hermano)
 
     if idx_obj < idx_act:
@@ -1330,13 +1433,18 @@ def avanzar_turnaround(etapa_objetivo, combustible_objetivo_kg=None, listas_veri
                 snap["pasajeros"]["total_manifiesto_siguiente"],
                 pasajeros_conexion=snap["pasajeros"]["pasajeros_conexion"],
             )
+        _vuelo["renovada"] = True        # el próximo despegue sale con esta gente
     _turnaround["etapa"] = etapa_obj
     _turnaround["despachado"] = False
     return obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
 
 
 def despachar_turnaround(estado_sim=None, est_despacho=None, guardar=True):
-    """Cierra la escala y despacha el siguiente tramo, respetando fin_jornada y casual_hermano."""
+    """Cierra la escala y despacha el siguiente tramo, respetando fin_jornada y casual_hermano.
+    El que avanza de tramo es despacho.al_archivar; acá solo se avanza si el vuelo no pasó por
+    el historial (sin traza, muy corto)."""
+    if (estado_sim or {}).get("on_ground") is False:
+        raise ValueError("No se puede despachar en vuelo.")
     est = json.loads(json.dumps(est_despacho if est_despacho is not None else despacho.cargar()))
     snap = obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
     es_hermano = (snap["perfil_vuelo"] == "casual_hermano")
@@ -1346,26 +1454,33 @@ def despachar_turnaround(estado_sim=None, est_despacho=None, guardar=True):
     if _turnaround["etapa"] != "listo_despacho" and not es_hermano:
         raise ValueError("Completa todas las etapas del turnaround antes de despachar.")
 
-    v = est.get("viaje") or {}
-    tramos = v.get("tramos") or []
-    idx = int(est.get("tramo", 0) or 0)
-    if tramos and idx + 1 < len(tramos):
+    duenio = _turnaround["duenio"]
+
+    def avanzar(e):
+        e = json.loads(json.dumps(e))
+        tramos = (e.get("viaje") or {}).get("tramos") or []
+        idx = int(e.get("tramo", 0) or 0)
+        if _duenio_escala(e) != duenio or _tramo_que_se_cierra(e, tramos) != idx or idx + 1 >= len(tramos):
+            return None, e            # ya avanzó al archivarse (o es el último)
         if tramos[idx].get("estado") == "pendiente":
             tramos[idx]["estado"] = "hecho"
-        est["tramo"] = idx + 1
-        est["posicion"] = tramos[idx + 1].get("origen") or est.get("posicion")
-        if guardar:
-            try:
-                with despacho.lock_despacho:
-                    despacho.guardar(est)
-            except OSError:
-                pass
+        e["tramo"] = idx + 1
+        e["posicion"] = tramos[idx + 1].get("origen") or e.get("posicion")
+        return e, e
+
+    if guardar and est_despacho is None:
+        est = despacho.mutar(avanzar)
+    else:
+        nuevo, est = avanzar(est)
+        if guardar and nuevo is not None:
+            with despacho.lock_despacho:
+                despacho.guardar(nuevo)
 
     _rotacion.clear()
     _crucero.reiniciar()
     _turnaround.clear()
     _turnaround.update(_turnaround_vacio())
-    _turnaround["despachado"] = True
+    _turnaround.update(despachado=True, duenio=duenio)
     nuevo_snap = obtener_turnaround(estado_sim=estado_sim, est_despacho=est)
     return {
         "ok": True,
