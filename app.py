@@ -1302,6 +1302,7 @@ def _despacho_respuesta(est=None, **extra):
     with lock:
         lat, lon, hora = state.get("lat"), state.get("lon"), state.get("local_time")
         plan_msfs = dict(state.get("fplan") or {})
+        avion = {k: state.get(k) for k in ("aircraft", "ac_icao", "ac_mtow_lb", "atc_airline")}
     cerca = nearest_airport(lat, lon, max_nm=5.0) if lat is not None else None
     aerolineas = []
     for slug, d in resumen.items():
@@ -1330,6 +1331,11 @@ def _despacho_respuesta(est=None, **extra):
         # Plan cargado en MSFS que la app no adoptó sola (cancelado, vuelo libre...): la página
         # lo ofrece con un botón (/api/despacho/usar_plan_msfs)
         "plan_msfs_sugerido": despacho.plan_sugerido(est, plan_msfs),
+        # El avión cargado en MSFS claramente no es el del viaje (un Pilatus sobre un viaje
+        # de Avianca): ese vuelo no cuenta como tramo. La página lo avisa; None si no.
+        "avion_ajeno": ({"cargado": avion.get("aircraft"), "viaje": est["viaje"].get("tipo_nombre")
+                         or est["viaje"].get("tipo")}
+                        if despacho.viaje_activo(est) and despacho.avion_ajeno(est["viaje"], avion) else None),
     }, **extra))
 
 

@@ -179,3 +179,15 @@ def test_la_pantalla_de_carga_en_0_0_no_deja_un_vuelo(monkeypatch, reloj):
     import app as appmod
     assert appmod.route == [] and appmod.fue_al_aire is False
     assert read_history() == []
+
+
+def test_la_pagina_sabe_que_el_avion_cargado_no_es_el_del_viaje(cliente):
+    from server import core
+    _viaje_asignado()
+    with core.lock:
+        core.state.update(_muestra(**PILATUS))
+    aj = cliente.get("/api/despacho").get_json()["avion_ajeno"]
+    assert aj == {"cargado": "Pilatus PC-6 Porter", "viaje": "A20N"}
+    with core.lock:
+        core.state.update(_muestra(ac_mtow_lb=None))
+    assert cliente.get("/api/despacho").get_json()["avion_ajeno"] is None
