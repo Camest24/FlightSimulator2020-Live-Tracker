@@ -21,6 +21,7 @@ import json
 import os
 import threading
 
+from . import archivos
 from .core import DATA_DIR
 
 PERFILES_FILE = os.path.join(DATA_DIR, "perfiles.json")
@@ -60,24 +61,20 @@ def migrar(est_despacho, hoy):
 def cargar(est_despacho=None, hoy=None, ruta=None):
     ruta = ruta or PERFILES_FILE
     try:
-        with open(ruta, encoding="utf-8") as f:
-            datos = json.load(f)
+        datos = archivos.leer_json(ruta)
         if datos.get("perfiles"):
             datos.setdefault("primero", datos["perfiles"][0]["id"])
             if not any(p["id"] == datos.get("activo") for p in datos["perfiles"]):
                 datos["activo"] = datos["perfiles"][0]["id"]
             return datos
-    except (OSError, ValueError):
-        pass
+    except (FileNotFoundError, ValueError):
+        pass          # cualquier otro error sube: no es que no haya pilotos
     return migrar(est_despacho, hoy)
 
 
 def guardar(datos, ruta=None):
     ruta = ruta or PERFILES_FILE
-    tmp = ruta + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(datos, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, ruta)
+    archivos.escribir_json(ruta, datos, indent=1)
 
 
 def buscar(datos, pid):

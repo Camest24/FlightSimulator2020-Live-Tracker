@@ -961,7 +961,8 @@ def api_state():
     # nuevas se acumulaban esperando red en vez de llegar al buffer de interpolación a tiempo).
     # La ruta ahora vive en /api/route, pedida aparte y con menos frecuencia.
     with lock:
-        return jsonify({**state})
+        # despacho_rev: cambia al escribirse el despacho; la página vuelve a pedir /api/despacho
+        return jsonify({**state, "despacho_rev": despacho.revision()})
 
 
 @app.route("/api/route")
@@ -1277,6 +1278,7 @@ def _despacho_respuesta(est=None, **extra):
     resumen, errores, existe = despacho.flota_actual()
     with lock:
         lat, lon, hora = state.get("lat"), state.get("lon"), state.get("local_time")
+        plan_msfs = dict(state.get("fplan") or {})
     cerca = nearest_airport(lat, lon, max_nm=5.0) if lat is not None else None
     aerolineas = []
     for slug, d in resumen.items():
@@ -1301,6 +1303,10 @@ def _despacho_respuesta(est=None, **extra):
         "estado": est,
         "posicion_detectada": cerca["icao"] if cerca else None,
         "hora_sim": hora,
+        "vuelo_libre": bool(est.get("vuelo_libre")),
+        # Plan cargado en MSFS que la app no adoptó sola (cancelado, vuelo libre...): la página
+        # lo ofrece con un botón (/api/despacho/usar_plan_msfs)
+        "plan_msfs_sugerido": despacho.plan_sugerido(est, plan_msfs),
     }, **extra))
 
 
@@ -1340,7 +1346,6 @@ def api_despacho_rutas_aerolinea():
 @app.route("/api/despacho/asignar", methods=["POST"])
 def api_despacho_asignar():
     datos = request.get_json(silent=True) or {}
-    slug = (datos.get("aerolinea") or "").strip()
     posicion = (datos.get("posicion") or "").strip().upper()
     destino = (datos.get("destino") or "").strip().upper() or None
     try:
@@ -1350,9 +1355,27 @@ def api_despacho_asignar():
     alcance = datos.get("alcance") or None      # nacional / internacional (None = todos)
     modo = (datos.get("modo") or datos.get("modo_jornada") or "dia_normal").strip().lower()
     resumen, _, _ = despacho.flota_actual()
+    slug = despacho.resolver_slug(datos.get("aerolinea"), resumen)
+    aviso = None
     # Tipo de avión elegido a mano (selector partido en dos, idea del usuario): el viaje
     # sale solo con ese tipo; sin elegir, el despacho elige entre todos los de la aerolínea.
     tipo = (datos.get("tipo") or "").strip().upper()
+    if tipo and slug in resumen:
+        # Elegido a mano: sale con ese, o con su hermano de familia avisando. Antes, si no
+        # estaba en la flota, salía cualquier otro sin decir nada.
+        tipos = resumen[slug]["tipos"]
+        hay = despacho.tipo_en_flota(tipo, tipos)
+        nombre_t = (flota.TIPOS.get(tipo) or {}).get("nombre") or tipo
+        if hay is None:
+            disponibles = sorted(t for t in tipos if t in flota.TIPOS)
+            return jsonify({"ok": False, "codigo": "avion_no_disponible", "tipos_disponibles": disponibles,
+                            "motivo": "No tienes ningún %s de %s en la flota. Disponibles: %s." % (
+                                nombre_t, resumen[slug]["nombre"],
+                                ", ".join(flota.TIPOS[t]["nombre"] for t in disponibles) or "ninguno")})
+        if hay != tipo:
+            aviso = "Sale con %s: no tienes %s de %s." % (
+                flota.TIPOS[hay]["nombre"], nombre_t, resumen[slug]["nombre"])
+        tipo = hay
     if not tipo:
         # "Cualquiera": si el avión cargado en el sim es de un tipo que la aerolínea tiene,
         # el viaje sale con ese (no tiene sentido asignar un E170 con un 787 en la pista)
@@ -1373,7 +1396,7 @@ def api_despacho_asignar():
             datos_pf = perfiles.contratar_si_libre(
                 _perfiles_cargados(), slug, (resumen.get(slug) or {}).get("nombre") or slug, hoy)
         except perfiles.PerfilError as e:
-            return jsonify({"ok": False, "motivo": str(e)})
+            return jsonify({"ok": False, "codigo": "otra_aerolinea", "motivo": str(e)})
         est = despacho.cargar()
         try:
             est = despacho.asignar(
@@ -1382,18 +1405,50 @@ def api_despacho_asignar():
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
                 respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]),
                 alcance=alcance, modo=modo, destino=destino)
+            despacho.anotar_pesos(est, datos.get("combustible_objetivo_kg"), datos.get("peso_carga_kg"))
         except despacho.DespachoError as e:
-            return jsonify({"ok": False, "motivo": str(e)})
+            return jsonify({"ok": False, "codigo": "no_asignable", "motivo": str(e)})
         despacho.guardar(est)
         perfiles.guardar(datos_pf)
+    return _despacho_respuesta(est, **({"aviso": aviso} if aviso else {}))
+
+
+@app.route("/api/despacho/vuelo_libre", methods=["POST"])
+def api_despacho_vuelo_libre():
+    """`{activo}`: en vuelo libre la app no arma viajes sola con el plan de MSFS. No toca el
+    viaje que haya: si vuelas su tramo, cuenta igual."""
+    activo = bool((request.get_json(silent=True) or {}).get("activo"))
+
+    def cambiar(est):
+        if bool(est.get("vuelo_libre")) == activo:
+            return None, est
+        est = dict(est, vuelo_libre=activo)
+        return est, est
+    return _despacho_respuesta(despacho.mutar(cambiar))
+
+
+@app.route("/api/despacho/usar_plan_msfs", methods=["POST"])
+def api_despacho_usar_plan_msfs():
+    """Adopta a propósito el plan cargado en MSFS, aunque se haya cancelado antes."""
+    with lock:
+        muestra = dict(state)
+    if muestra.get("on_ground") is False:
+        return jsonify({"ok": False, "codigo": "vuelo_en_curso",
+                        "motivo": "Aterriza antes de cambiar de viaje."}), 409
+    if not despacho.par_del_plan(muestra.get("fplan")):
+        return jsonify({"ok": False, "codigo": "sin_plan_msfs",
+                        "motivo": "MSFS no tiene un plan de vuelo completo cargado."})
+    est, _ = cabina.sincronizar_plan_msfs(muestra, guardar=True, hits_min=1, forzar=True)
     return _despacho_respuesta(est)
 
 
 @app.route("/api/despacho/cancelar", methods=["POST"])
 def api_despacho_cancelar():
     historial = read_history()
+    with lock:
+        plan_msfs = dict(state.get("fplan") or {})
     with perfiles.lock_perfiles, despacho.lock_despacho:
-        est = despacho.cancelar(despacho.cargar())
+        est = despacho.cancelar(despacho.cargar(), plan_msfs)
         despacho.guardar(est)
         # Si el viaje cancelado fue el que lo contrató y no voló nada, queda libre otra vez
         datos_pf = _perfiles_cargados()

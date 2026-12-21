@@ -653,7 +653,7 @@ def en_pista(lat, lon, margen_m=15.0):
 _detector.en_pista = en_pista
 
 
-def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSFS_AUTO_HITS):
+def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSFS_AUTO_HITS, forzar=False):
     """Sincroniza el plan activo de MSFS con despacho y cabina usando debounce de `hits_min` lecturas.
     En tierra reemplaza y reinicia memoria corta/anuncios obsoletos; en vuelo solo actualiza destino/ETA."""
     fp = (muestra or {}).get("fplan") or {}
@@ -681,17 +681,21 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
     if _msfs_auto["hits"] < max(1, int(hits_min)):
         return est_despacho, "esperando_debounce"
 
-    base = est_despacho if est_despacho is not None else despacho.cargar()
     buscar = lambda cod: (_aeropuerto_por_icao(cod) or despacho.aeropuerto(cod))  # noqa: E731
-    est_nuevo, accion = despacho.sincronizar_msfs_auto(base, fp, muestra, buscar_ap=buscar)
-    if accion == "sin_cambio":
-        return base, "sin_cambio"
-    if guardar:
-        try:
+
+    def sincronizar(base):
+        nuevo, acc = despacho.sincronizar_msfs_auto(base, fp, muestra, buscar_ap=buscar, forzar=forzar)
+        return (None if acc == "sin_cambio" else nuevo), (nuevo if acc != "sin_cambio" else base, acc)
+
+    if guardar and est_despacho is None:
+        est_nuevo, accion = despacho.mutar(sincronizar)     # relee con el candado puesto
+    else:
+        _, (est_nuevo, accion) = sincronizar(est_despacho if est_despacho is not None else despacho.cargar())
+        if guardar and accion != "sin_cambio":
             with despacho.lock_despacho:
                 despacho.guardar(est_nuevo)
-        except OSError:
-            pass
+    if accion == "sin_cambio":
+        return est_nuevo, "sin_cambio"
     if accion in ("creado", "reemplazado"):
         _crucero.reiniciar()
         with lock_cabina:
@@ -1536,10 +1540,13 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
     if not ap:
         raise ValueError(f"Aeropuerto alterno '{cod}' no encontrado.")
     nombre_alt = ap.get("city") or ap.get("ciudad") or ap.get("name") or ap.get("nombre") or cod
-    base = est_despacho if est_despacho is not None else despacho.cargar()
-    base = json.loads(json.dumps(base or {}))
     dest_orig = None
-    if despacho.viaje_activo(base):
+
+    def desviar(est):
+        nonlocal dest_orig
+        base = json.loads(json.dumps(est or {}))
+        if not despacho.viaje_activo(base):
+            return None, base
         t = base["viaje"]["tramos"][base.get("tramo", 0)]
         dest_orig = t.get("destino_original") or t.get("destino")
         t["destino_original"] = dest_orig
@@ -1548,13 +1555,16 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
         t["destino_lat"] = ap.get("lat")
         t["destino_lon"] = ap.get("lon")
         t["desvio_emergencia"] = True
-        if guardar:
-            try:
-                with despacho.lock_despacho:
-                    despacho.guardar(base)
-            except OSError:
-                pass
+        return base, base
+
+    if guardar and est_despacho is None:
+        base = despacho.mutar(desviar)
     else:
+        nuevo, base = desviar(est_despacho if est_despacho is not None else despacho.cargar())
+        if guardar and nuevo is not None:
+            with despacho.lock_despacho:
+                despacho.guardar(nuevo)
+    if not despacho.viaje_activo(base):
         dest_orig = (cabina.get("contexto") or {}).get("destino")
     with lock_cabina:
         for a in cabina["anuncios"]:
@@ -1667,9 +1677,10 @@ def bucle(state, lock, intervalo=INTERVALO):
         try:
             with lock:
                 muestra = dict(state)
-            est_desp = despacho.cargar()
-            est_desp, _ = sincronizar_plan_msfs(muestra, est_desp, guardar=True)
-            procesar(muestra, time.time(), est_desp)
+            # Sin pasarle el despacho: lo relee con el candado tomado, para no pisar un viaje
+            # que se haya asignado o cancelado mientras tanto.
+            est_desp, _ = sincronizar_plan_msfs(muestra, guardar=True)
+            procesar(muestra, time.time(), est_desp if est_desp is not None else despacho.cargar())
         except Exception as e:   # noqa: BLE001 — el hilo no se puede morir
             print("cabina:", e, flush=True)
         time.sleep(intervalo)

@@ -23,7 +23,9 @@ import math
 import os
 import random
 import threading
+import time
 
+from . import archivos
 from .core import DATA_DIR
 from .flota import AEROLINEAS, TIPOS, leer as leer_flota, nombre_aerolinea, resumen as resumen_flota
 from .geo import _haversine_nm
@@ -171,6 +173,39 @@ AEROLINEA_IATA_A_ICAO = {
 SLUG_A_AEROLINEA_ICAO = {v: k for k, v in AEROLINEA_ICAO_A_SLUG.items()}
 _EQUIPO_ALIAS = {"ERJ145": "E145", "AT45": "AT46"}
 _RUTAS_CO_CACHE = {}
+
+
+def resolver_slug(valor, resumen):
+    """Slug de la flota a partir de lo que mande la página: slug, ICAO/IATA o nombre. Es el
+    único lugar que traduce: el Hub hablaba en ICAO y el despacho en slug. Si no se reconoce,
+    devuelve lo mismo que llegó y el despacho da su error de siempre."""
+    v = str(valor or "").strip()
+    if v in resumen:
+        return v
+    bajo = v.lower().replace(" ", "_").replace("-", "_")
+    if bajo in resumen:
+        return bajo
+    por_icao = AEROLINEA_ICAO_A_SLUG.get(_normalizar_aerolinea_icao(v) or "")
+    if por_icao in resumen:
+        return por_icao
+    for slug, d in resumen.items():
+        if (d.get("nombre") or "").strip().lower() == v.lower():
+            return slug
+    return por_icao or v
+
+
+# Mismo avión con otro motor: el Hub ofrece "A320" y la flota puede tener solo el neo.
+_MISMA_FAMILIA = ({"A320", "A20N"}, {"A321", "A21N"}, {"B738", "B38M"})
+
+
+def tipo_en_flota(tipo, tipos):
+    """El tipo pedido, o su hermano de familia si es el que hay; None si no hay ninguno."""
+    if tipo in tipos:
+        return tipo
+    for familia in _MISMA_FAMILIA:
+        if tipo in familia:
+            return next((t for t in sorted(familia) if t in tipos), None)
+    return None
 
 
 def _normalizar_aerolinea_icao(aerolinea_o_slug):
@@ -1052,22 +1087,41 @@ def cargar(ruta=None):
     # Las rutas se leen al llamar (no como valor por defecto): así las pruebas pueden
     # apuntar ESTADO_FILE / FLOTA_FILE a una carpeta temporal y nunca tocar data/.
     ruta = ruta or ESTADO_FILE
+    # Solo "no existe" o "dañado" es un estado vacío. Si no se pudo leer en este momento, el
+    # error sube: devolver vacío hacía que quien guardara después borrara el viaje.
     try:
-        with open(ruta, encoding="utf-8") as f:
-            est = json.load(f)
-        base = estado_vacio()
-        base.update(est)
-        return base
-    except (OSError, ValueError):
+        est = archivos.leer_json(ruta)
+    except (FileNotFoundError, ValueError):
         return estado_vacio()
+    base = estado_vacio()
+    base.update(est)
+    return base
 
 
 def guardar(est, ruta=None):
-    ruta = ruta or ESTADO_FILE
-    tmp = ruta + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(est, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, ruta)
+    global _revision
+    archivos.escribir_json(ruta or ESTADO_FILE, est, indent=1)
+    _revision += 1
+
+
+# Cambia cada vez que se escribe el despacho: va en /api/state para que la página sepa cuándo
+# volver a pedirlo. Arranca en la hora para no repetir números al reiniciar el servidor.
+_revision = int(time.time())
+
+
+def revision():
+    return _revision
+
+
+def mutar(fn, ruta=None):
+    """Lee, cambia y guarda en un solo paso, con el candado tomado de punta a punta.
+    `fn(est)` devuelve (estado nuevo, resultado); estado None = no guardar nada.
+    Leer afuera y guardar después pisaba lo que otro hilo hubiera escrito en el medio."""
+    with lock_despacho:
+        nuevo, resultado = fn(cargar(ruta))
+        if nuevo is not None:
+            guardar(nuevo, ruta)
+        return resultado
 
 
 def viaje_activo(est):
@@ -1096,18 +1150,89 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
     if cambio:
         est["cambios_usados"] = est.get("cambios_usados", 0) + 1
     est.update(aerolinea=slug, posicion=viaje["tramos"][0]["origen"], viaje=viaje, tramo=0)
+    est.pop("planes_descartados", None)
+    est.pop("vuelo_libre", None)
     return est
 
 
-def cancelar(est):
+def anotar_pesos(est, combustible_kg=None, carga_kg=None):
+    """Combustible y carga que pidió el Hub, en el primer tramo. DespachoError si el valor no
+    es un número o no entra en el avión (mismos límites que la escala)."""
+    t = est["viaje"]["tramos"][est.get("tramo", 0)]
+    if combustible_kg not in (None, ""):
+        calcular_combustible_y_pesos(est["viaje"].get("tipo"), t.get("dist_nm") or t.get("nm"), 0,
+                                     estado_sim={}, combustible_objetivo_override=combustible_kg)
+        t["combustible_objetivo_kg"] = round(float(combustible_kg))
+    if carga_kg not in (None, ""):
+        try:
+            carga = float(carga_kg)
+        except (TypeError, ValueError):
+            carga = -1.0
+        if not 0 <= carga <= 150000:
+            raise DespachoError("Peso de carga inválido.")
+        t["peso_carga_kg"] = round(carga)
+
+
+def cancelar(est, plan_msfs=None):
+    """Cancela el viaje. Recuerda su ruta y el plan que MSFS tenga cargado (`plan_msfs`): el
+    .PLN sigue en el simulador y sin esto el viaje volvía solo a los dos segundos."""
     est = dict(est)
+    descartados = []
+    if viaje_activo(est):
+        t = est["viaje"]["tramos"][est.get("tramo", 0)]
+        descartados.append([t.get("origen"), t.get("destino")])
+    par = par_del_plan(plan_msfs)
+    if par and list(par) not in descartados:
+        descartados.append(list(par))
     est["viaje"], est["tramo"] = None, 0
+    if descartados:
+        est["planes_descartados"] = descartados
     return est
 
 
 def _icao_valido(cod):
     s = (cod or "").strip().upper()
     return s if (3 <= len(s) <= 4 and s.isalnum()) else None
+
+
+def par_del_plan(plan):
+    """(origen, destino) del plan de MSFS, o None si está incompleto o no sirve."""
+    plan = plan or {}
+    orig = _icao_valido(plan.get("from_icao") or plan.get("departure"))
+    dest = _icao_valido(plan.get("to_icao") or plan.get("destination"))
+    if not orig or not dest or _mismo_aeropuerto(orig, dest):
+        return None
+    return orig, dest
+
+
+def _es_par(par, orig, dest):
+    return bool(par) and _mismo_aeropuerto(par[0], orig) and _mismo_aeropuerto(par[1], dest)
+
+
+def _plan_descartado(est, orig, dest):
+    return any(_es_par(p, orig, dest) for p in est.get("planes_descartados") or [])
+
+
+def _tramo_ya_volado(est, orig, dest):
+    """¿Ese par ya se voló en el viaje actual? El .PLN del tramo anterior sigue cargado
+    durante toda la escala. Mira también el destino original de un desvío."""
+    return any(t.get("estado") in ("hecho", "desviado")
+               and (_es_par((t.get("origen"), t.get("destino")), orig, dest)
+                    or _es_par((t.get("origen"), t.get("destino_original")), orig, dest))
+               for t in ((est.get("viaje") or {}).get("tramos") or []))
+
+
+def plan_sugerido(est, plan_msfs):
+    """El plan de MSFS que la app NO adoptó sola, para ofrecerlo con un botón. None si no hay
+    plan, si es el del tramo actual o si ese tramo ya se voló."""
+    par = par_del_plan(plan_msfs)
+    if not par or _tramo_ya_volado(est, *par):
+        return None
+    if viaje_activo(est):
+        t = est["viaje"]["tramos"][est.get("tramo", 0)]
+        if _es_par((t.get("origen"), t.get("destino")), *par) or t.get("desvio_emergencia"):
+            return None
+    return {"origen": par[0], "destino": par[1]}
 
 
 def _info_ap(icao, buscar_ap):
@@ -1160,9 +1285,13 @@ def _resolver_aerolinea_menu(plan, estado_sim, orig, dest, tipo_avion, slug_prev
             elegida = sorted(coincidencias, key=_orden)[0]
             slug = AEROLINEA_ICAO_A_SLUG.get(elegida["aerolinea"])
 
-    # 3. Conserva aerolínea previa si existía; si no, fallback neutro
+    # 3. Conserva la aerolínea previa si existía; si no, fallback neutro. Solo con un avión de
+    # aerolínea (o sin saber cuál es): un DA62 salió como vuelo de Avianca por heredarla.
     if not slug and slug_previo:
-        slug = slug_previo
+        conocido = bool(titulo or (estado_sim.get("ac_icao") or "").strip())
+        categoria = (flota.TIPOS.get(tipo_avion) or {}).get("categoria")
+        if not conocido or categoria not in (None, "privado"):
+            slug = slug_previo
 
     if slug:
         aero_nombre = flota.nombre_aerolinea(slug)
@@ -1194,7 +1323,8 @@ def _aviso_compatibilidad_menu(aero_o_slug, tipo_avion, orig, dest, buscar_ap=No
     }
 
 
-def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto, ruta_archivo=None):
+def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto, ruta_archivo=None,
+                          forzar=False):
     """Regla determinista de prioridad de ruta (MSFS vs. Despacho):
       - Prioridad 1: plan activo en MSFS con from_icao != to_icao válidos.
         * Sin jornada previa activa (o ruta distinta en tierra): crea/adopta vuelo como
@@ -1206,6 +1336,8 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
         * En vuelo (`on_ground=False`): nunca resetea jornada/aerolínea; solo actualiza destino/ETA
           si cambia el destino con el mismo origen (desvío FMC).
       - Prioridad 2/3: sin plan válido (o incompleto/origen==destino), degrada seguro sin cambio.
+      - Nunca adopta solo un plan cancelado, uno ya volado en este viaje ni nada en "Vuelo libre".
+        `forzar=True` (botón "usar el plan de MSFS") se salta esas tres protecciones.
     Devuelve (est_nuevo, accion)."""
     est = json.loads(json.dumps(est or {}))
     estado_sim = estado_sim or {}
@@ -1297,13 +1429,13 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
             )
         return est, ("actualizado_aerolinea" if cambio_aero else "actualizado_avion")
 
-    # Protección: si el viaje ya terminó en el destino y el .PLN sigue en disco con la misma ruta
-    # mientras el avión está en tierra, no recrear un viaje fantasma que borre la reseña/memoria.
-    if not activo and en_tierra is not False:
-        ult_tramo = ((est.get("viaje") or {}).get("tramos") or [None])[-1]
-        if ult_tramo and ult_tramo.get("estado") in ("hecho", "desviado") \
-                and _mismo_aeropuerto(ult_tramo.get("origen"), orig) \
-                and (_mismo_aeropuerto(ult_tramo.get("destino"), dest) or _mismo_aeropuerto(ult_tramo.get("destino_original"), dest)):
+    if not forzar:
+        # Vuelo libre: lo eligió el usuario, la app no arma viajes por su cuenta
+        if est.get("vuelo_libre") or _plan_descartado(est, orig, dest):
+            return est, "sin_cambio"
+        # El .PLN del tramo recién volado sigue cargado: ni recrear un viaje fantasma al
+        # terminar, ni reemplazar la jornada que sigue por un vuelo rápido ya hecho.
+        if en_tierra is not False and _tramo_ya_volado(est, orig, dest):
             return est, "sin_cambio"
 
     ap_o = _info_ap(orig, buscar_ap)
@@ -1382,6 +1514,8 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
     }
     accion = "reemplazado" if activo else "creado"
     est.update(aerolinea=slug, posicion=orig, viaje=viaje_nuevo, tramo=0)
+    est.pop("planes_descartados", None)
+    est.pop("vuelo_libre", None)
     return est, accion
 
 
