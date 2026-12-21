@@ -556,6 +556,7 @@ function dspAccion(btn) {
     bentoGuardarJornada();
   } else if (acc === 'abrir-hub') {
     cerrarDespacho();
+    bentoEstado.hubManual = true;
     bentoEstado.vueloLibreActivo = false;
     bentoEstado.visible = true;
     bentoPintar();
@@ -566,7 +567,8 @@ function dspAccion(btn) {
     const t = est && est.viaje && est.viaje.tramos[est.tramo];
     if (!t) return;
     cerrarDespacho();
-    if (bentoEstado.visible) {
+    if (bentoEstado.visible || bentoEstado.hubManual) {
+      bentoEstado.hubManual = false;
       bentoEstado.vueloLibreActivo = true;
       bentoEstado.visible = false;
       bentoPintar();
@@ -690,6 +692,7 @@ function dspAccion(btn) {
 // ---- Bento Hub, Preparativo en menú y Save States (Paso 5) ----
 let bentoEstado = {
   visible: false,
+  hubManual: false,
   vueloLibreActivo: false,
   estadoSim: 'Sin enlace SimConnect',
   perfil: 'carrera',
@@ -1140,6 +1143,7 @@ function bentoEntrarModoAerolineaDesdeHub() {
     alcance: null,
   }).then(d => {
     if (d && d.ok) {
+      bentoEstado.hubManual = false;
       bentoEstado.vueloLibreActivo = true;
       bentoEstado.visible = false;
       bentoPintar();
@@ -1147,6 +1151,7 @@ function bentoEntrarModoAerolineaDesdeHub() {
       return d;
     }
     // Si no se pudo despachar automático (p. ej. sin flota cargada), abre Viaje ya prellenado sin perder datos ni mutar slots
+    bentoEstado.hubManual = false;
     bentoEstado.vueloLibreActivo = true;
     bentoEstado.visible = false;
     bentoPintar();
@@ -1164,7 +1169,7 @@ function bentoActualizarEstado(enEspera, connected, paused) {
   bentoEstado.estadoSim = !enEspera
     ? (paused ? 'Pausa en simulador' : 'En vuelo')
     : (connected ? 'En menú / Permanencia' : 'Sin enlace SimConnect');
-  bentoEstado.visible = !!enEspera && !bentoEstado.vueloLibreActivo;
+  bentoEstado.visible = !!bentoEstado.hubManual || (!!enEspera && !bentoEstado.vueloLibreActivo);
   bentoPintar();
   if (enEspera || paused || !connected) {
     bentoSincronizarPermanencia({
@@ -1287,9 +1292,14 @@ function bentoRestaurarSlot(slotId, avionActual, soloLectura) {
     bentoEstado.savesAbierto = false;
     bentoEstado.menuSlotId = null;
     bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.hubManual = false;
+    bentoEstado.vueloLibreActivo = true;
     bentoEstado.visible = false;
     aeroAviso('Jornada', 'Guardado restaurado sin penalizaciones.', 3500);
     bentoPintar();
+    dspPedir('/api/despacho');
+    if (typeof cabPedirTurnaround === 'function') cabPedirTurnaround({ forzar: true });
+    if (typeof paxPedir === 'function') paxPedir();
     return d;
   }).catch(() => {
     if (bentoEstado.savesAbierto) {
@@ -2480,6 +2490,7 @@ function bentoInicializarPerfilSaves() {
     if (accEl) {
       const acc = accEl.dataset.bentoAcc;
       if (acc === 'libre') {
+        bentoEstado.hubManual = false;
         bentoEstado.vueloLibreActivo = true;
         bentoEstado.visible = false;
         bentoPintar();

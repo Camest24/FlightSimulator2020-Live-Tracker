@@ -1301,3 +1301,50 @@ test('Corrección #3: bentoPintar y bentoPintarSavesModal no rehacen innerHTML s
   res.restore();
 });
 
+test('Corrección #4: Volver al Hub en vuelo se mantiene abierto y cargar un slot no reabre el Hub y refresca Viaje y escala', async () => {
+  const iso = cargarApp({ relojControlado: true });
+  const urls = [];
+  iso.setFetch((url, opts) => {
+    urls.push(String(url));
+    if (String(url).includes('/api/jornada/cargar')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ultimo_slot_abierto: 2 }) });
+    }
+    if (String(url).includes('/api/despacho')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] } }) });
+    }
+    if (String(url).includes('/api/cabina/turnaround')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, turnaround: { etapa: 'embarque', etapas: ['embarque'], fin_jornada: false } }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  });
+
+  // 1. Estando en vuelo (enEspera=false), pulsar "Volver al Hub" abre el Hub y los ticks siguientes NO lo cierran
+  iso.js(`dspAccion({ dataset: { acc: 'abrir-hub' } });`);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+  assert.equal(iso.js('bentoEstado.hubManual'), true);
+  iso.js(`bentoActualizarEstado(false, true, false);`);
+  iso.js(`bentoActualizarEstado(false, true, false);`);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+
+  // 2. Cargar un slot en menú cierra el Hub, NO reaparece en ticks de menú siguientes, y refresca Viaje (/api/despacho) + escala (/api/cabina/turnaround)
+  urls.length = 0;
+  const rLoad = await iso.ctx.bentoRestaurarSlot(2, 'A320', false);
+  assert.equal(rLoad.ok, true);
+  assert.equal(iso.js('bentoEstado.visible'), false);
+  assert.equal(iso.js('bentoEstado.hubManual'), false);
+  assert.equal(iso.js('bentoEstado.vueloLibreActivo'), true);
+  iso.js(`bentoActualizarEstado(true, true, false);`);
+  assert.equal(iso.js('bentoEstado.visible'), false);
+  assert.ok(urls.some(u => u.includes('/api/despacho')), 'Debe refrescar /api/despacho');
+  assert.ok(urls.some(u => u.includes('/api/cabina/turnaround')), 'Debe refrescar /api/cabina/turnaround');
+  assert.ok(urls.some(u => u.includes('/api/cabina?')), 'Debe refrescar pasajeros/cabina');
+
+  // 3. Si falla cargar slot (409), NO cierra el Hub ni cambia vueloLibreActivo
+  iso.js(`bentoEstado.visible = true; bentoEstado.savesAbierto = true; bentoEstado.vueloLibreActivo = false;`);
+  iso.setFetch(() => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, motivo: 'Vuelo en curso', codigo: 'vuelo_en_curso' }) }));
+  const rFail = await iso.ctx.bentoRestaurarSlot(2, 'A320', false);
+  assert.equal(rFail.ok, false);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+  assert.equal(iso.js('bentoEstado.vueloLibreActivo'), false);
+});
+
