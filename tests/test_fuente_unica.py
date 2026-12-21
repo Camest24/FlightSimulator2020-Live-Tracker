@@ -155,3 +155,12 @@ def test_otra_ruta_en_msfs_se_ofrece_y_no_borra_el_viaje(cliente):
     # Ese viaje vino de MSFS: si allá se cambia la ruta, la sigue
     _vueltas(_muestra("SKBO", "SKPE"))
     assert despacho.cargar()["viaje"]["tramos"][0]["destino"] == "SKPE"
+
+
+def test_la_revision_avisa_cuando_msfs_carga_otro_plan(cliente):
+    rev = lambda: cliente.get("/api/state").get_json()["despacho_rev"]  # noqa: E731
+    antes = rev()
+    with core.lock:
+        core.state.update(_muestra("SKBO", "SKCG"))
+    con_plan = rev()
+    assert con_plan != antes and rev() == con_plan

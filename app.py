@@ -974,8 +974,11 @@ def api_state():
     # nuevas se acumulaban esperando red en vez de llegar al buffer de interpolación a tiempo).
     # La ruta ahora vive en /api/route, pedida aparte y con menos frecuencia.
     with lock:
-        # despacho_rev: cambia al escribirse el despacho; la página vuelve a pedir /api/despacho
-        return jsonify({**state, "despacho_rev": despacho.revision()})
+        # despacho_rev: cambia al escribirse el despacho o al cargar otro plan en MSFS (el botón
+        # para usarlo sale de /api/despacho); cuando cambia, la página lo vuelve a pedir
+        plan = despacho.par_del_plan(state.get("fplan"))
+        rev = "%d|%s" % (despacho.revision(), "-".join(plan) if plan else "")
+        return jsonify({**state, "despacho_rev": rev})
 
 
 @app.route("/api/route")
