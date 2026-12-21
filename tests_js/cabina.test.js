@@ -905,3 +905,32 @@ test('Corrección #8: cabina.js no conserva listeners muertos de escala ni desem
   assert.ok(!bloqueVoz.includes('[data-cab-tr-nuevo-dia]'));
   assert.ok(!bloqueVoz.includes('[data-cab-desembarcar]'));
 });
+
+test('Corrección #7: cabTurnaroundClave usa turnaround.clave para ocultar fin de jornada y reaparecer en clave nueva', async () => {
+  const { cargarApp } = require('./entorno');
+  const iso = cargarApp({ relojControlado: true });
+  assert.equal(iso.js('cabTurnaroundClave({ clave: "v1:2:listo_despacho", etapa: "listo_despacho", fin_jornada: true })'), 'v1:2:listo_despacho');
+
+  // Si el usuario cerró esa clave de fin de jornada, un fetch con la misma clave la mantiene oculta
+  iso.js(`cabTurnaroundOcultoClave = 'v1:2:fin'; cabTurnaroundEstado = null;`);
+  iso.setFetch(() => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({ ok: true, turnaround: { clave: 'v1:2:fin', etapa: 'listo_despacho', fin_jornada: true } }),
+  }));
+  await iso.ctx.cabPedirTurnaround({ forzar: true });
+  assert.equal(iso.js('cabTurnaroundEstado'), null);
+
+  // Con una clave distinta (nuevo viaje/tramo), vuelve a mostrarse
+  iso.setFetch(() => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({ ok: true, turnaround: { clave: 'v2:0:desembarque', etapa: 'desembarque', fin_jornada: false } }),
+  }));
+  await iso.ctx.cabPedirTurnaround({ forzar: true });
+  assert.equal(iso.js('cabTurnaroundEstado && cabTurnaroundEstado.clave'), 'v2:0:desembarque');
+
+  // Avanzar/despachar escala en vuelo (HTTP 400) no muta cabTurnaroundEstado
+  iso.setFetch(() => Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ ok: false, motivo: 'Aterriza antes de avanzar la escala.' }) }));
+  const rAv = await iso.ctx.cabAvanzarTurnaround('embarque', {});
+  assert.equal(rAv.ok, false);
+  assert.equal(iso.js('cabTurnaroundEstado.etapa'), 'desembarque');
+});
