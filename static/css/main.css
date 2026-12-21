@@ -135,13 +135,14 @@
   .bento-ruta-arco.activa{ stroke:#f5b800; stroke-width:2.4; vector-effect:non-scaling-stroke; }
   .bento-ruta-arco.atenuada{ stroke:rgba(148,163,184,0.14); stroke-width:0.9; vector-effect:non-scaling-stroke; }
   .bento-ap-pin{ cursor:pointer; }
-  .bento-ap-pin circle{ fill:#94a3b8; stroke:#0b111e; stroke-width:1.5; }
-  .bento-ap-pin.origen circle{ fill:#f5b800; r:7; }
-  .bento-ap-pin.destino circle{ fill:#38bdf8; r:5.5; }
+  .bento-ap-pin circle.bento-ap-hit{ fill:transparent; stroke:none; pointer-events:all; }
+  .bento-ap-pin circle:not(.bento-ap-hit){ fill:#94a3b8; stroke:#0b111e; stroke-width:1.5; }
+  .bento-ap-pin.origen circle:not(.bento-ap-hit){ fill:#f5b800; r:7; }
+  .bento-ap-pin.destino circle:not(.bento-ap-hit){ fill:#38bdf8; r:5.5; }
   .bento-ap-pin text{ fill:#e2e8f0; font-size:10px; font-weight:600; pointer-events:none; }
   .bento-rutas-pie{ position:relative; z-index:5; }
   .bento-rutas-dests{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .bento-dest-chip{ border:1px solid rgba(245,184,0,0.35); background:rgba(245,184,0,0.12); color:#fef08a; border-radius:999px; padding:5px 11px; font-size:12px; font-weight:600; cursor:pointer; }
+  .bento-dest-chip{ min-height:44px; display:inline-flex; align-items:center; border:1px solid rgba(245,184,0,0.35); background:rgba(245,184,0,0.12); color:#fef08a; border-radius:999px; padding:5px 14px; font-size:12px; font-weight:600; cursor:pointer; }
   .bento-dest-chip:hover{ background:#f5b800; color:#0f172a; }
   .bento-conflicto{ border-radius:12px; padding:8px 10px; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fecaca; font-size:12px; }
   .bento-modal-aviso{ border-radius:10px; padding:7px 10px; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.42); color:#bae6fd; font-size:12px; font-weight:600; }

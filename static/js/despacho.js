@@ -1768,6 +1768,10 @@ function bentoMapaMontarGL() {
         },
       });
       map.addLayer({
+        id: 'bento-aps-hit', type: 'circle', source: 'bento-aps',
+        paint: { 'circle-radius': 22, 'circle-opacity': 0, 'circle-stroke-opacity': 0 },
+      });
+      map.addLayer({
         id: 'bento-aps-circle', type: 'circle', source: 'bento-aps',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 4, 7, 7],
@@ -1786,10 +1790,17 @@ function bentoMapaMontarGL() {
         const cod = f.properties.icao;
         if (bentoMapaEstado.filtroOrigen && bentoMapaEstado.filtroOrigen !== cod) {
           const existe = (bentoMapaEstado.rutas || []).some(r => r.origen_icao === bentoMapaEstado.filtroOrigen && r.destino_icao === cod);
-          if (existe) { bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod); return; }
+          if (existe) {
+            bentoMapaEstado.selOrigen = bentoMapaEstado.filtroOrigen;
+            bentoMapaEstado.selDestino = cod;
+            bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod, { cerrar: false });
+            bentoActualizarBarraMapaDom();
+            return;
+          }
         }
         bentoFiltrarMapaOrigen(cod);
       };
+      map.on('click', 'bento-aps-hit', onTapAp);
       map.on('click', 'bento-aps-circle', onTapAp);
       map.on('click', 'bento-aps-label', onTapAp);
       bentoMapaGlAjustarBounds(map, bentoMapaEstado.aeropuertos);
@@ -1845,13 +1856,15 @@ function bentoHtmlMapaRutas(st) {
   arcos += '</g>';
 
   const rPin = Math.max(1.2, Math.min(4.8, 4.4 / Math.pow(vb.z, 0.78)));
+  const rHit = Math.max(rPin * 2.5, Math.min(26, 22 * (vb.w / 640)));
   const fTxt = Math.max(2.6, Math.min(9.5, 8.8 / Math.pow(vb.z, 0.78)));
   let pines = '<g class="bento-pines-capa" data-capa="aeropuertos">';
   aps.forEach(a => {
     const p = bentoProyectarMundo(a.lat, a.lon);
     const cls = a.icao === orig ? ' origen' : (destSet.has(a.icao) ? ' destino' : '');
     pines += '<g class="bento-ap-pin' + cls + '" data-mapa-ap="' + dspEsc(a.icao) + '">'
-      + '<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rPin.toFixed(2) + '"/>'
+      + '<circle class="bento-ap-hit" cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rHit.toFixed(2) + '"/>'
+      + '<circle class="bento-ap-dot" cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rPin.toFixed(2) + '"/>'
       + '<text x="' + (p.x + rPin * 1.4).toFixed(2) + '" y="' + (p.y + fTxt * 0.35).toFixed(2) + '" font-size="' + fTxt.toFixed(2) + '">' + dspEsc(a.icao) + '</text></g>';
   });
   pines += '</g>';
@@ -2304,7 +2317,13 @@ function bentoManejarClickMapa(e, modalRef) {
     const cod = (apEl.dataset && apEl.dataset.mapaAp) || (apEl.getAttribute && apEl.getAttribute('data-mapa-ap'));
     if (bentoMapaEstado.filtroOrigen && bentoMapaEstado.filtroOrigen !== cod) {
       const existe = (bentoMapaEstado.rutas || []).some(r => r.origen_icao === bentoMapaEstado.filtroOrigen && r.destino_icao === cod);
-      if (existe) { return bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod); }
+      if (existe) {
+        bentoMapaEstado.selOrigen = bentoMapaEstado.filtroOrigen;
+        bentoMapaEstado.selDestino = cod;
+        const ok = bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod, { cerrar: false });
+        bentoActualizarBarraMapaDom();
+        return ok;
+      }
     }
     bentoFiltrarMapaOrigen(cod);
     return true;

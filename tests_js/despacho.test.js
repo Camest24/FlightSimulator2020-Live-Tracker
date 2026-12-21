@@ -1356,3 +1356,45 @@ test('Corrección #6: handleState pasa s.pausado a showWaiting y refleja Pausa e
   assert.equal(iso.js('bentoEstado.estadoSim'), 'En vuelo');
 });
 
+test('Corrección #9: tocar un pin destino en el mapa no cierra el modal y los pines tienen área táctil de 44 px', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const iso = cargarApp();
+  const res = iso.js(`(() => {
+    bentoMapaEstado.abierto = true;
+    bentoMapaEstado.aerolinea_icao = 'AVA';
+    bentoMapaEstado.aerolinea_nombre = 'Avianca';
+    bentoMapaEstado.filtroOrigen = 'SKBO';
+    bentoMapaEstado.selOrigen = 'SKBO';
+    bentoMapaEstado.selDestino = null;
+    bentoMapaEstado.aeropuertos = [
+      { icao: 'SKBO', nombre: 'Bogotá', lat: 4.7, lon: -74.1 },
+      { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+    ];
+    bentoMapaEstado.rutas = [{ origen_icao: 'SKBO', destino_icao: 'SKRG', aeronaves: ['A320'] }];
+
+    const html = bentoHtmlMapaRutas(bentoMapaEstado);
+    const evTapDest = { target: { closest: sel => sel === '[data-mapa-ap]' ? { dataset: { mapaAp: 'SKRG' } } : null } };
+    const ok = bentoManejarClickMapa(evTapDest, {});
+    return {
+      html, ok,
+      abierto: bentoMapaEstado.abierto,
+      selOrigen: bentoMapaEstado.selOrigen,
+      selDestino: bentoMapaEstado.selDestino,
+      dspDestino,
+    };
+  })()`);
+
+  assert.equal(res.ok, true);
+  assert.equal(res.abierto, true, 'Tocar un pin destino NO debe cerrar el mapa');
+  assert.equal(res.selOrigen, 'SKBO');
+  assert.equal(res.selDestino, 'SKRG');
+  assert.equal(res.dspDestino, 'SKRG');
+  assert.ok(res.html.includes('class="bento-ap-hit"') && res.html.includes('class="bento-ap-dot"'));
+
+  const dspSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'despacho.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');
+  assert.ok(dspSrc.includes("id: 'bento-aps-hit'") && dspSrc.includes("'circle-radius': 22"));
+  assert.ok(cssSrc.includes('.bento-ap-pin circle.bento-ap-hit') && cssSrc.includes('min-height:44px'));
+});
+
