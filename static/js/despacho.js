@@ -485,11 +485,24 @@ function dspAlCambiarPiloto() {
   dspHoja = null;
   dspOrigen = '';
   dspDestino = '';
+  dspAerolinea = null;
+  dspTipo = '';
+  try {
+    localStorage.removeItem('dsp-aerolinea');
+    localStorage.removeItem('dsp-tipo');
+  } catch (e) {}
+  if (typeof cabTurnaroundEstado !== 'undefined') cabTurnaroundEstado = null;
+  if (typeof cabTurnaroundOcultoClave !== 'undefined') cabTurnaroundOcultoClave = null;
+  if (typeof cabTrError !== 'undefined') cabTrError = null;
+  if (typeof cabTrUltimoFetchMs !== 'undefined') cabTrUltimoFetchMs = 0;
   bentoEstado.preparativo = null;
   bentoEstado.borrador = null;
   bentoEstado.slotInspeccionado = null;
   bentoEstado.conflictoAvion = null;
   bentoEstado.avisoSaves = null;
+  bentoEstado.menuSlotId = null;
+  bentoEstado.confirmarEliminarSlot = null;
+  bentoEstado.hubManual = false;
   dspPedir('/api/despacho');
   if (typeof bentoInicializarPerfilSaves === 'function') bentoInicializarPerfilSaves();
   if (typeof paxPedir === 'function') paxPedir();
@@ -556,6 +569,7 @@ function dspAccion(btn) {
     bentoGuardarJornada();
   } else if (acc === 'abrir-hub') {
     cerrarDespacho();
+    bentoEstado.hubManual = true;
     bentoEstado.vueloLibreActivo = false;
     bentoEstado.visible = true;
     bentoPintar();
@@ -566,7 +580,8 @@ function dspAccion(btn) {
     const t = est && est.viaje && est.viaje.tramos[est.tramo];
     if (!t) return;
     cerrarDespacho();
-    if (bentoEstado.visible) {
+    if (bentoEstado.visible || bentoEstado.hubManual) {
+      bentoEstado.hubManual = false;
       bentoEstado.vueloLibreActivo = true;
       bentoEstado.visible = false;
       bentoPintar();
@@ -690,6 +705,7 @@ function dspAccion(btn) {
 // ---- Bento Hub, Preparativo en menú y Save States (Paso 5) ----
 let bentoEstado = {
   visible: false,
+  hubManual: false,
   vueloLibreActivo: false,
   estadoSim: 'Sin enlace SimConnect',
   perfil: 'carrera',
@@ -978,7 +994,16 @@ function bentoPintarSavesModal() {
   const modal = document.getElementById('bento-saves-modal');
   if (!modal) return;
   modal.classList.toggle('hidden', !bentoEstado.savesAbierto);
-  if (bentoEstado.savesAbierto) modal.innerHTML = bentoHtmlSavesModal(bentoEstado);
+  if (!bentoEstado.savesAbierto) {
+    modal._bentoUltimoHtml = null;
+    return;
+  }
+  if (bentoLp && bentoLp.timer != null) return;
+  const html = bentoHtmlSavesModal(bentoEstado);
+  if (modal._bentoUltimoHtml !== html) {
+    modal.innerHTML = html;
+    modal._bentoUltimoHtml = html;
+  }
 }
 
 function bentoHtmlSavesBtn(st) {
@@ -999,24 +1024,36 @@ function bentoPintar() {
   const el = document.getElementById('bento-hub');
   if (el) {
     el.classList.toggle('hidden', !bentoEstado.visible);
-    if (bentoEstado.visible) {
+    if (!bentoEstado.visible) {
+      el._bentoUltimoHtml = null;
+      el._bentoUltimoSavesBtnHtml = null;
+    } else {
       const act = typeof document !== 'undefined' ? document.activeElement : null;
       const editandoEnHub = !!(act && el.contains && el.contains(act) && (act.tagName === 'INPUT' || act.tagName === 'SELECT'));
       if (editandoEnHub) {
         bentoCapturarBorradorDom();
+        const nuevoEst = bentoEstado.estadoSim || 'Sin enlace SimConnect';
         const pillEst = el.querySelector && el.querySelector('.bento-pill-estado');
-        if (pillEst) pillEst.textContent = bentoEstado.estadoSim || 'Sin enlace SimConnect';
-        const btnExist = el.querySelector && el.querySelector('.bento-saves-btn');
+        if (pillEst && pillEst.textContent !== nuevoEst) pillEst.textContent = nuevoEst;
         const nuevoHtml = bentoHtmlSavesBtn(bentoEstado);
-        if (nuevoHtml) {
-          if (btnExist) btnExist.outerHTML = nuevoHtml;
-          else if (typeof el.insertAdjacentHTML === 'function') el.insertAdjacentHTML('beforeend', nuevoHtml);
-        } else if (btnExist && typeof btnExist.remove === 'function') {
-          btnExist.remove();
+        if (el._bentoUltimoSavesBtnHtml !== nuevoHtml) {
+          const btnExist = el.querySelector && el.querySelector('.bento-saves-btn');
+          if (nuevoHtml) {
+            if (btnExist) btnExist.outerHTML = nuevoHtml;
+            else if (typeof el.insertAdjacentHTML === 'function') el.insertAdjacentHTML('beforeend', nuevoHtml);
+          } else if (btnExist && typeof btnExist.remove === 'function') {
+            btnExist.remove();
+          }
+          el._bentoUltimoSavesBtnHtml = nuevoHtml;
         }
       } else {
         bentoCapturarBorradorDom();
-        el.innerHTML = bentoHtmlHub(bentoEstado);
+        const html = bentoHtmlHub(bentoEstado);
+        if (el._bentoUltimoHtml !== html) {
+          el.innerHTML = html;
+          el._bentoUltimoHtml = html;
+          el._bentoUltimoSavesBtnHtml = bentoHtmlSavesBtn(bentoEstado);
+        }
       }
     }
   }
@@ -1119,6 +1156,7 @@ function bentoEntrarModoAerolineaDesdeHub() {
     alcance: null,
   }).then(d => {
     if (d && d.ok) {
+      bentoEstado.hubManual = false;
       bentoEstado.vueloLibreActivo = true;
       bentoEstado.visible = false;
       bentoPintar();
@@ -1126,6 +1164,7 @@ function bentoEntrarModoAerolineaDesdeHub() {
       return d;
     }
     // Si no se pudo despachar automático (p. ej. sin flota cargada), abre Viaje ya prellenado sin perder datos ni mutar slots
+    bentoEstado.hubManual = false;
     bentoEstado.vueloLibreActivo = true;
     bentoEstado.visible = false;
     bentoPintar();
@@ -1143,7 +1182,7 @@ function bentoActualizarEstado(enEspera, connected, paused) {
   bentoEstado.estadoSim = !enEspera
     ? (paused ? 'Pausa en simulador' : 'En vuelo')
     : (connected ? 'En menú / Permanencia' : 'Sin enlace SimConnect');
-  bentoEstado.visible = !!enEspera && !bentoEstado.vueloLibreActivo;
+  bentoEstado.visible = !!bentoEstado.hubManual || (!!enEspera && !bentoEstado.vueloLibreActivo);
   bentoPintar();
   if (enEspera || paused || !connected) {
     bentoSincronizarPermanencia({
@@ -1266,9 +1305,14 @@ function bentoRestaurarSlot(slotId, avionActual, soloLectura) {
     bentoEstado.savesAbierto = false;
     bentoEstado.menuSlotId = null;
     bentoEstado.confirmarEliminarSlot = null;
+    bentoEstado.hubManual = false;
+    bentoEstado.vueloLibreActivo = true;
     bentoEstado.visible = false;
     aeroAviso('Jornada', 'Guardado restaurado sin penalizaciones.', 3500);
     bentoPintar();
+    dspPedir('/api/despacho');
+    if (typeof cabPedirTurnaround === 'function') cabPedirTurnaround({ forzar: true });
+    if (typeof paxPedir === 'function') paxPedir();
     return d;
   }).catch(() => {
     if (bentoEstado.savesAbierto) {
@@ -1737,6 +1781,10 @@ function bentoMapaMontarGL() {
         },
       });
       map.addLayer({
+        id: 'bento-aps-hit', type: 'circle', source: 'bento-aps',
+        paint: { 'circle-radius': 22, 'circle-opacity': 0, 'circle-stroke-opacity': 0 },
+      });
+      map.addLayer({
         id: 'bento-aps-circle', type: 'circle', source: 'bento-aps',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 4, 7, 7],
@@ -1755,10 +1803,17 @@ function bentoMapaMontarGL() {
         const cod = f.properties.icao;
         if (bentoMapaEstado.filtroOrigen && bentoMapaEstado.filtroOrigen !== cod) {
           const existe = (bentoMapaEstado.rutas || []).some(r => r.origen_icao === bentoMapaEstado.filtroOrigen && r.destino_icao === cod);
-          if (existe) { bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod); return; }
+          if (existe) {
+            bentoMapaEstado.selOrigen = bentoMapaEstado.filtroOrigen;
+            bentoMapaEstado.selDestino = cod;
+            bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod, { cerrar: false });
+            bentoActualizarBarraMapaDom();
+            return;
+          }
         }
         bentoFiltrarMapaOrigen(cod);
       };
+      map.on('click', 'bento-aps-hit', onTapAp);
       map.on('click', 'bento-aps-circle', onTapAp);
       map.on('click', 'bento-aps-label', onTapAp);
       bentoMapaGlAjustarBounds(map, bentoMapaEstado.aeropuertos);
@@ -1814,13 +1869,15 @@ function bentoHtmlMapaRutas(st) {
   arcos += '</g>';
 
   const rPin = Math.max(1.2, Math.min(4.8, 4.4 / Math.pow(vb.z, 0.78)));
+  const rHit = Math.max(rPin * 2.5, Math.min(26, 22 * (vb.w / 640)));
   const fTxt = Math.max(2.6, Math.min(9.5, 8.8 / Math.pow(vb.z, 0.78)));
   let pines = '<g class="bento-pines-capa" data-capa="aeropuertos">';
   aps.forEach(a => {
     const p = bentoProyectarMundo(a.lat, a.lon);
     const cls = a.icao === orig ? ' origen' : (destSet.has(a.icao) ? ' destino' : '');
     pines += '<g class="bento-ap-pin' + cls + '" data-mapa-ap="' + dspEsc(a.icao) + '">'
-      + '<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rPin.toFixed(2) + '"/>'
+      + '<circle class="bento-ap-hit" cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rHit.toFixed(2) + '"/>'
+      + '<circle class="bento-ap-dot" cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + rPin.toFixed(2) + '"/>'
       + '<text x="' + (p.x + rPin * 1.4).toFixed(2) + '" y="' + (p.y + fTxt * 0.35).toFixed(2) + '" font-size="' + fTxt.toFixed(2) + '">' + dspEsc(a.icao) + '</text></g>';
   });
   pines += '</g>';
@@ -2273,7 +2330,13 @@ function bentoManejarClickMapa(e, modalRef) {
     const cod = (apEl.dataset && apEl.dataset.mapaAp) || (apEl.getAttribute && apEl.getAttribute('data-mapa-ap'));
     if (bentoMapaEstado.filtroOrigen && bentoMapaEstado.filtroOrigen !== cod) {
       const existe = (bentoMapaEstado.rutas || []).some(r => r.origen_icao === bentoMapaEstado.filtroOrigen && r.destino_icao === cod);
-      if (existe) { return bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod); }
+      if (existe) {
+        bentoMapaEstado.selOrigen = bentoMapaEstado.filtroOrigen;
+        bentoMapaEstado.selDestino = cod;
+        const ok = bentoAplicarParRuta(bentoMapaEstado.filtroOrigen, cod, { cerrar: false });
+        bentoActualizarBarraMapaDom();
+        return ok;
+      }
     }
     bentoFiltrarMapaOrigen(cod);
     return true;
@@ -2459,6 +2522,7 @@ function bentoInicializarPerfilSaves() {
     if (accEl) {
       const acc = accEl.dataset.bentoAcc;
       if (acc === 'libre') {
+        bentoEstado.hubManual = false;
         bentoEstado.vueloLibreActivo = true;
         bentoEstado.visible = false;
         bentoPintar();

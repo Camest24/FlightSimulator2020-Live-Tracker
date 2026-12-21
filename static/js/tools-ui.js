@@ -535,7 +535,7 @@ function handleState(s){
   // "null island" (lat 0, lon 0) = estás en el menú del sim, no en un vuelo real
   const nullIsland = (s.lat!=null && Math.abs(s.lat)<0.5 && Math.abs(s.lon)<0.5);
   const ready = s.connected && s.lat!=null && s.lon!=null && !nullIsland;
-  showWaiting(!ready, s.connected);
+  showWaiting(!ready, s.connected, !!s.pausado);
   if(!ready) return;        // no dibujamos el avión hasta tener una posición real
   try{
     updatePlane(s);         // RÁPIDO (~10 Hz): solo alimenta el buffer de interpolación (barato)

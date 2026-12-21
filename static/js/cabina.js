@@ -1565,33 +1565,6 @@ function cabIniciarMic(alTexto, alEstado, lang) {
           return;
         }
         if (e.target.closest && e.target.closest('[data-cab-mute]')) { cabPanicMute(); return; }
-        if (e.target.closest && e.target.closest('[data-cab-desembarcar]')) { cabForzarDesembarque(); return; }
-        const trAv = e.target.closest && e.target.closest('[data-cab-tr-avanzar]');
-        if (trAv) {
-          const fuelEl = document.getElementById('cab-tr-fuel');
-          const listas = {};
-          vozBox.querySelectorAll('[data-cab-tr-check]').forEach(cb => { listas[cb.dataset.cabTrCheck] = !!cb.checked; });
-          const fuelVal = fuelEl && fuelEl.value !== '' ? Number(fuelEl.value) : undefined;
-          cabAvanzarTurnaround(trAv.dataset.cabTrAvanzar, {
-            combustible_objetivo_kg: isFinite(fuelVal) ? fuelVal : undefined,
-            listas_verificacion: listas,
-          }).then(() => pintarVoz());
-          return;
-        }
-        if (e.target.closest && e.target.closest('[data-cab-tr-despachar]')) {
-          cabDespacharTurnaround().then(() => pintarVoz());
-          return;
-        }
-        if (e.target.closest && e.target.closest('[data-cab-tr-cerrar]')) {
-          cabTurnaroundOcultoClave = cabTurnaroundClave(cabTurnaroundEstado);
-          cabTurnaroundEstado = null;
-          pintarVoz();
-          return;
-        }
-        if (e.target.closest && e.target.closest('[data-cab-tr-nuevo-dia]')) {
-          if (typeof aeroPestana === 'function') aeroPestana('viaje');
-          return;
-        }
         if (e.target.closest && e.target.closest('[data-cab-enviar]')) { enviarInput(); return; }
         if (e.target.closest && e.target.closest('[data-cab-mic]')) { togglePa(); }
       });

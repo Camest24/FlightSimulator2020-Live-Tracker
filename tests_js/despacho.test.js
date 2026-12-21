@@ -1248,3 +1248,189 @@ test('Paso 6: Turnaround en Viaje, Permanencia, Hub unificado, Barra Origen/Dest
   }`);
 });
 
+test('Corrección #3: bentoPintar y bentoPintarSavesModal no rehacen innerHTML sin cambios y preservan long-press', () => {
+  const iso = cargarApp({ relojControlado: true });
+  iso.setFetch(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) }));
+  const res = iso.js(`(() => {
+    let hubWrites = 0;
+    let savesWrites = 0;
+    const mkEl = onWrite => {
+      let _html = '';
+      return {
+        classList: { toggle() {} },
+        contains: () => false,
+        get innerHTML() { return _html; },
+        set innerHTML(v) { _html = v; onWrite(); },
+      };
+    };
+    const hubEl = mkEl(() => { hubWrites += 1; });
+    const savesEl = mkEl(() => { savesWrites += 1; });
+    const origGet = document.getElementById;
+    document.getElementById = id => {
+      if (id === 'bento-hub') return hubEl;
+      if (id === 'bento-saves-modal') return savesEl;
+      return origGet.call(document, id);
+    };
+
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'Turno 1', avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' }];
+    bentoEstado.savesAbierto = true;
+    // 8 ticks idénticos (simula 4 Hz durante 2 s en espera)
+    for (let i = 0; i < 8; i++) {
+      bentoActualizarEstado(true, true, false);
+    }
+    const tras8Ticks = { hubWrites, savesWrites };
+
+    // Inicia long-press en slot 1: incluso si cambia un dato externo, el modal de guardados no destruye el DOM hasta que venza el timer
+    bentoIniciarLongPress(1, 50, 50, { classList: { add() {}, remove() {} } });
+    bentoEstado.avisoSaves = 'Aviso concurrente';
+    bentoActualizarEstado(true, true, false);
+    const duranteLp = savesWrites;
+
+    return { tras8Ticks, duranteLp, lpActivo: bentoLp.timer != null, getSavesWrites: () => savesWrites, restore: () => { document.getElementById = origGet; } };
+  })()`);
+
+  assert.equal(res.tras8Ticks.hubWrites, 1);
+  assert.equal(res.tras8Ticks.savesWrites, 1);
+  assert.equal(res.lpActivo, true);
+  assert.equal(res.duranteLp, 1);
+
+  // Al avanzar 600 ms en el reloj controlado, el long-press dispara y abre el menú del slot (repinta 1 vez)
+  iso.timers.avanzar(600);
+  assert.equal(iso.js('bentoEstado.menuSlotId'), 1);
+  assert.equal(res.getSavesWrites(), 2);
+  res.restore();
+});
+
+test('Corrección #4: Volver al Hub en vuelo se mantiene abierto y cargar un slot no reabre el Hub y refresca Viaje y escala', async () => {
+  const iso = cargarApp({ relojControlado: true });
+  const urls = [];
+  iso.setFetch((url, opts) => {
+    urls.push(String(url));
+    if (String(url).includes('/api/jornada/cargar')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ultimo_slot_abierto: 2 }) });
+    }
+    if (String(url).includes('/api/despacho')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] } }) });
+    }
+    if (String(url).includes('/api/cabina/turnaround')) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, turnaround: { etapa: 'embarque', etapas: ['embarque'], fin_jornada: false } }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  });
+
+  // 1. Estando en vuelo (enEspera=false), pulsar "Volver al Hub" abre el Hub y los ticks siguientes NO lo cierran
+  iso.js(`dspAccion({ dataset: { acc: 'abrir-hub' } });`);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+  assert.equal(iso.js('bentoEstado.hubManual'), true);
+  iso.js(`bentoActualizarEstado(false, true, false);`);
+  iso.js(`bentoActualizarEstado(false, true, false);`);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+
+  // 2. Cargar un slot en menú cierra el Hub, NO reaparece en ticks de menú siguientes, y refresca Viaje (/api/despacho) + escala (/api/cabina/turnaround)
+  urls.length = 0;
+  const rLoad = await iso.ctx.bentoRestaurarSlot(2, 'A320', false);
+  assert.equal(rLoad.ok, true);
+  assert.equal(iso.js('bentoEstado.visible'), false);
+  assert.equal(iso.js('bentoEstado.hubManual'), false);
+  assert.equal(iso.js('bentoEstado.vueloLibreActivo'), true);
+  iso.js(`bentoActualizarEstado(true, true, false);`);
+  assert.equal(iso.js('bentoEstado.visible'), false);
+  assert.ok(urls.some(u => u.includes('/api/despacho')), 'Debe refrescar /api/despacho');
+  assert.ok(urls.some(u => u.includes('/api/cabina/turnaround')), 'Debe refrescar /api/cabina/turnaround');
+  assert.ok(urls.some(u => u.includes('/api/cabina?')), 'Debe refrescar pasajeros/cabina');
+
+  // 3. Si falla cargar slot (409), NO cierra el Hub ni cambia vueloLibreActivo
+  iso.js(`bentoEstado.visible = true; bentoEstado.savesAbierto = true; bentoEstado.vueloLibreActivo = false;`);
+  iso.setFetch(() => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, motivo: 'Vuelo en curso', codigo: 'vuelo_en_curso' }) }));
+  const rFail = await iso.ctx.bentoRestaurarSlot(2, 'A320', false);
+  assert.equal(rFail.ok, false);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+  assert.equal(iso.js('bentoEstado.vueloLibreActivo'), false);
+});
+
+test('Corrección #6: handleState pasa s.pausado a showWaiting y refleja Pausa en simulador', () => {
+  const iso = cargarApp();
+  iso.js(`handleState({ connected: true, lat: 4.7, lon: -74.1, pausado: true });`);
+  assert.equal(iso.js('bentoEstado.estadoSim'), 'Pausa en simulador');
+  iso.js(`handleState({ connected: true, lat: 4.7, lon: -74.1, pausado: false });`);
+  assert.equal(iso.js('bentoEstado.estadoSim'), 'En vuelo');
+});
+
+test('Corrección #9: tocar un pin destino en el mapa no cierra el modal y los pines tienen área táctil de 44 px', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const iso = cargarApp();
+  const res = iso.js(`(() => {
+    bentoMapaEstado.abierto = true;
+    bentoMapaEstado.aerolinea_icao = 'AVA';
+    bentoMapaEstado.aerolinea_nombre = 'Avianca';
+    bentoMapaEstado.filtroOrigen = 'SKBO';
+    bentoMapaEstado.selOrigen = 'SKBO';
+    bentoMapaEstado.selDestino = null;
+    bentoMapaEstado.aeropuertos = [
+      { icao: 'SKBO', nombre: 'Bogotá', lat: 4.7, lon: -74.1 },
+      { icao: 'SKRG', nombre: 'Rionegro', lat: 6.16, lon: -75.42 },
+    ];
+    bentoMapaEstado.rutas = [{ origen_icao: 'SKBO', destino_icao: 'SKRG', aeronaves: ['A320'] }];
+
+    const html = bentoHtmlMapaRutas(bentoMapaEstado);
+    const evTapDest = { target: { closest: sel => sel === '[data-mapa-ap]' ? { dataset: { mapaAp: 'SKRG' } } : null } };
+    const ok = bentoManejarClickMapa(evTapDest, {});
+    return {
+      html, ok,
+      abierto: bentoMapaEstado.abierto,
+      selOrigen: bentoMapaEstado.selOrigen,
+      selDestino: bentoMapaEstado.selDestino,
+      dspDestino,
+    };
+  })()`);
+
+  assert.equal(res.ok, true);
+  assert.equal(res.abierto, true, 'Tocar un pin destino NO debe cerrar el mapa');
+  assert.equal(res.selOrigen, 'SKBO');
+  assert.equal(res.selDestino, 'SKRG');
+  assert.equal(res.dspDestino, 'SKRG');
+  assert.ok(res.html.includes('class="bento-ap-hit"') && res.html.includes('class="bento-ap-dot"'));
+
+  const dspSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'despacho.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');
+  assert.ok(dspSrc.includes("id: 'bento-aps-hit'") && dspSrc.includes("'circle-radius': 22"));
+  assert.ok(cssSrc.includes('.bento-ap-pin circle.bento-ap-hit') && cssSrc.includes('min-height:44px'));
+});
+
+test('Corrección #10: dspAlCambiarPiloto limpia escala (turnaround), aerolínea y avión elegidos', () => {
+  const iso = cargarApp();
+  iso.setFetch(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] } }) }));
+  const res = iso.js(`(() => {
+    dspAerolinea = 'avianca';
+    dspTipo = 'A320';
+    localStorage.setItem('dsp-aerolinea', 'avianca');
+    localStorage.setItem('dsp-tipo', 'A320');
+    cabTurnaroundEstado = { etapa: 'embarque', fin_jornada: false };
+    cabTurnaroundOcultoClave = 'vieja';
+    cabTrError = 'Error previo';
+    cabTrUltimoFetchMs = 999999;
+
+    dspAlCambiarPiloto();
+    return {
+      dspAerolinea,
+      dspTipo,
+      lsAero: localStorage.getItem('dsp-aerolinea'),
+      lsTipo: localStorage.getItem('dsp-tipo'),
+      cabTurnaroundEstado,
+      cabTurnaroundOcultoClave,
+      cabTrError,
+      cabTrUltimoFetchMs,
+    };
+  })()`);
+
+  assert.equal(res.dspAerolinea, null);
+  assert.equal(res.dspTipo, '');
+  assert.equal(res.lsAero, null);
+  assert.equal(res.lsTipo, null);
+  assert.equal(res.cabTurnaroundEstado, null);
+  assert.equal(res.cabTurnaroundOcultoClave, null);
+  assert.equal(res.cabTrError, null);
+  assert.equal(res.cabTrUltimoFetchMs, 0);
+});
+
