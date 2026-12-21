@@ -1159,14 +1159,12 @@ test('Paso 6: Turnaround en Viaje, Permanencia, Hub unificado, Barra Origen/Dest
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
     };
   }`);
-  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true } });
-  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: true, on_ground: false, in_menu: false } });
-  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true }, editado_en_menu: true });
+  await app.ctx.bentoSincronizarPermanencia({ editado_en_menu: true, campos_editados: ['bento-orig'] });
   const permCalls = js('__callsP6.filter(c => c.url.includes("/api/jornada/permanencia"))');
-  assert.equal(permCalls.length, 3);
-  assert.ok(permCalls[0].opts.body.includes('"in_menu":true'));
-  assert.ok(permCalls[1].opts.body.includes('"paused":true'));
-  assert.ok(permCalls[2].opts.body.includes('"editado_en_menu":true'));
+  assert.equal(permCalls.length, 1);
+  assert.ok(permCalls[0].opts.body.includes('"editado_en_menu":true'));
+  assert.ok(permCalls[0].opts.body.includes('"campos_editados":["bento-orig"]'));
+  assert.ok(!permCalls[0].opts.body.includes('"estado_sim"'), 'Nunca debe enviar telemetría inventada');
 
   // 4. Pill Carrera | Casual en Hub sincroniza /api/cabina/perfil_vuelo y recarga slots del perfil sin mezclar
   const rPerf = await app.ctx.bentoCambiarPerfilVuelo('casual_hermano');

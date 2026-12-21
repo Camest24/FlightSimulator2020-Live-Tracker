@@ -588,7 +588,6 @@ function dspAccion(btn) {
     bentoEstado.vueloLibreActivo = false;
     bentoEstado.visible = true;
     bentoPintar();
-    bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true }, forzar: true });
     bentoCargarListaSaves(bentoEstado.perfil);
   } else if (acc === 'ruta') {
     const est = dspDatos && dspDatos.estado;
@@ -1086,15 +1085,14 @@ let bentoPermEstado = null;
 function bentoSincronizarPermanencia(opts) {
   if (typeof fetch !== 'function') return Promise.resolve(null);
   const o = opts || {};
-  const estSim = o.estado_sim || {};
   const editado = o.editado_en_menu != null ? !!o.editado_en_menu : undefined;
   const campos = Array.isArray(o.campos_editados) ? o.campos_editados : undefined;
-  const clave = [estSim.connected ? 1 : 0, estSim.paused ? 1 : 0, estSim.in_menu ? 1 : 0, bentoEstado.perfil, editado ? 1 : 0].join('|');
+  const clave = [bentoEstado.perfil, editado ? 1 : 0, (campos || []).join(',')].join('|');
   if (!o.forzar && !editado && clave === bentoPermUltClave) {
     return Promise.resolve(bentoPermEstado);
   }
   bentoPermUltClave = clave;
-  const body = { estado_sim: estSim, perfil: bentoEstado.perfil };
+  const body = { perfil: bentoEstado.perfil };
   if (editado !== undefined) body.editado_en_menu = editado;
   if (campos !== undefined) body.campos_editados = campos;
   return fetch('/api/jornada/permanencia', {
@@ -1217,11 +1215,6 @@ function bentoActualizarEstado(enEspera, connected, paused) {
     : (connected ? 'En menú / Permanencia' : 'Sin enlace SimConnect');
   bentoEstado.visible = !!bentoEstado.hubManual || (!!enEspera && !bentoEstado.vueloLibreActivo);
   bentoPintar();
-  if (enEspera || paused || !connected) {
-    bentoSincronizarPermanencia({
-      estado_sim: { connected: !!connected, paused: !!paused, on_ground: true, in_menu: !!enEspera },
-    });
-  }
 }
 
 function bentoCargarListaSaves(perfil) {
@@ -1261,7 +1254,6 @@ function bentoEnviarPreparativo(payload) {
     bentoEstado.borrador = null;
     bentoPintar();
     bentoSincronizarPermanencia({
-      estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true },
       editado_en_menu: true,
       campos_editados: Object.keys(payload || {}),
     });
@@ -2528,7 +2520,6 @@ function bentoInicializarPerfilSaves() {
     bentoCapturarBorradorDom();
     if (e && e.target && e.target.id && e.target.id.startsWith('bento-')) {
       bentoSincronizarPermanencia({
-        estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true },
         editado_en_menu: true,
         campos_editados: [e.target.id],
       });
