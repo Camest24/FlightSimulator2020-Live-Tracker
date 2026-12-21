@@ -891,3 +891,17 @@ test('Paso 6: Anuncios reorganizado (<details>, sin desembarque/turnaround) y tu
     cabFaseActual = '';
   }`);
 });
+
+test('Corrección #8: cabina.js no conserva listeners muertos de escala ni desembarque en #cab-voz', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'cabina.js'), 'utf8');
+  const idxVoz = src.indexOf("const vozBox = document.getElementById('cab-voz')");
+  assert.ok(idxVoz > 0);
+  const bloqueVoz = src.slice(idxVoz);
+  assert.ok(!bloqueVoz.includes('[data-cab-tr-avanzar]'));
+  assert.ok(!bloqueVoz.includes('[data-cab-tr-despachar]'));
+  assert.ok(!bloqueVoz.includes('[data-cab-tr-cerrar]'));
+  assert.ok(!bloqueVoz.includes('[data-cab-tr-nuevo-dia]'));
+  assert.ok(!bloqueVoz.includes('[data-cab-desembarcar]'));
+});
