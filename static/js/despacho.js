@@ -803,13 +803,15 @@ function bentoCapturarBorradorDom() {
   const vCarga = val('bento-carga');
   if (vOrig === null && vDest === null && vAero === null && vAv === null) return bentoEstado.borrador;
   const prev = bentoEstado.borrador || bentoEstado.preparativo || {};
+  const combPrevManual = bentoEstado.borrador && bentoEstado.borrador.combustible_objetivo_kg != null
+    ? bentoEstado.borrador.combustible_objetivo_kg : '';
   bentoEstado.borrador = {
     origen_icao: vOrig !== null ? vOrig : (prev.origen_icao || 'SKBO'),
     destino_icao: vDest !== null ? vDest : (prev.destino_icao || 'SKRG'),
     aerolinea_icao: vAero !== null ? vAero : (prev.aerolinea_icao || 'AVA'),
     avion_icao: vAv !== null ? vAv : (prev.avion_icao || 'A320'),
     modo_jornada: vModo !== null ? vModo : (prev.modo_jornada || 'dia_normal'),
-    combustible_objetivo_kg: vComb !== null ? vComb : (prev.combustible_objetivo_kg != null ? prev.combustible_objetivo_kg : ''),
+    combustible_objetivo_kg: vComb !== null ? vComb : combPrevManual,
     peso_carga_borrador_kg: vCarga !== null ? vCarga : (prev.peso_carga_borrador_kg != null ? prev.peso_carga_borrador_kg : 12000),
   };
   return bentoEstado.borrador;
@@ -908,7 +910,8 @@ function bentoHtmlHub(st) {
   const valAero = bor.aerolinea_icao != null ? bor.aerolinea_icao : ((prep && prep.aerolinea_icao) || 'AVA');
   const valAvion = bor.avion_icao != null ? bor.avion_icao : ((prep && prep.avion_icao) || 'A320');
   const valModo = bor.modo_jornada != null ? bor.modo_jornada : ((prep && prep.modo_jornada) || 'dia_normal');
-  const valComb = bor.combustible_objetivo_kg != null ? bor.combustible_objetivo_kg : ((prep && prep.combustible_objetivo_kg) || '');
+  const valComb = bor.combustible_objetivo_kg != null ? bor.combustible_objetivo_kg : '';
+  const phComb = prep && prep.combustible_objetivo_kg ? ('Estimado: ' + prep.combustible_objetivo_kg + ' kg') : 'Estimado';
   const valCarga = bor.peso_carga_borrador_kg != null ? bor.peso_carga_borrador_kg : ((prep && prep.peso_carga_borrador_kg) || 12000);
   h += '<article class="bento-card bento-hero bento-hero-linea" data-bento-card="linea">'
     + '<div class="bento-head">'
@@ -942,7 +945,7 @@ function bentoHtmlHub(st) {
     + '<option value="dia_normal"' + (valModo !== 'vuelo_rapido' ? ' selected' : '') + '>Día normal</option>'
     + '<option value="vuelo_rapido"' + (valModo === 'vuelo_rapido' ? ' selected' : '') + '>Vuelo rápido</option>'
     + '</select></label>'
-    + '<label class="dsp-campo"><span>Combustible (kg)</span><input id="bento-comb" type="number" value="' + dspEsc(valComb) + '" placeholder="Estimado"></label>'
+    + '<label class="dsp-campo"><span>Combustible (kg)</span><input id="bento-comb" type="number" value="' + dspEsc(valComb) + '" placeholder="' + dspEsc(phComb) + '"></label>'
     + '<label class="dsp-campo"><span>Carga / Payload (kg)</span><input id="bento-carga" type="number" value="' + dspEsc(valCarga) + '"></label>'
     + '</div>';
   if (prep && prep.checklist && prep.checklist.length) {
@@ -1192,7 +1195,8 @@ function bentoEntrarModoAerolineaDesdeHub() {
   const slug = bentoAeroIcaoASlug(aeroRaw);
   const avion = String(prep.avion_icao || '').trim().toUpperCase();
   const modo = prep.modo_jornada === 'vuelo_rapido' ? 'vuelo_rapido' : 'dia_normal';
-  const combNum = prep.combustible_objetivo_kg !== '' && prep.combustible_objetivo_kg != null ? Number(prep.combustible_objetivo_kg) : null;
+  const combRaw = bor && bor.combustible_objetivo_kg != null ? String(bor.combustible_objetivo_kg).trim() : '';
+  const combNum = combRaw !== '' ? Number(combRaw) : null;
   const cargaRaw = prep.peso_carga_borrador_kg != null ? prep.peso_carga_borrador_kg : prep.peso_carga_kg;
   const cargaNum = cargaRaw !== '' && cargaRaw != null ? Number(cargaRaw) : null;
   if (orig) dspOrigen = orig;
@@ -1285,7 +1289,9 @@ function bentoEnviarPreparativo(payload) {
       return d || null;
     }
     bentoEstado.preparativo = d.preparativo;
-    bentoEstado.borrador = null;
+    const combManual = payload && payload.combustible_objetivo_kg != null && Number(payload.combustible_objetivo_kg) > 0
+      ? String(payload.combustible_objetivo_kg) : '';
+    bentoEstado.borrador = combManual ? { combustible_objetivo_kg: combManual } : null;
     bentoPintar();
     bentoSincronizarPermanencia({
       editado_en_menu: true,

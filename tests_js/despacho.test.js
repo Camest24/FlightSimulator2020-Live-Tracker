@@ -1678,3 +1678,50 @@ test('Tanda 3 #2: mapa elige el aeropuerto más cercano entre SKRG y SKMD en SVG
   assert.equal(res.abiertoTrasGl, true);
 });
 
+test('Tanda 3 #3: combustible estimado del preparativo no se envía al cambiar de avión; solo si lo escribió el usuario', async () => {
+  const iso = cargarApp({ relojControlado: true });
+  const envios = [];
+  iso.setFetch((url, opts) => {
+    const body = opts && opts.body ? JSON.parse(opts.body) : null;
+    envios.push({ url: String(url), body });
+    if (String(url).includes('/api/jornada/preparativo')) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true,
+          preparativo: {
+            origen_icao: 'SKBO', destino_icao: 'SKRG', aerolinea_icao: 'AVA', avion_icao: 'A320',
+            modo_jornada: 'dia_normal', combustible_objetivo_kg: 2875, peso_carga_borrador_kg: 12000,
+          },
+        }),
+      });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] } }) });
+  });
+
+  // 1. "Preparar vuelo" sin escribir combustible -> servidor estima 2875 kg; #bento-comb queda vacío con placeholder
+  await iso.ctx.bentoEnviarPreparativo({ origen_icao: 'SKBO', destino_icao: 'SKRG', aerolinea_icao: 'AVA', avion_icao: 'A320', combustible_objetivo_kg: null });
+  const htmlHub = iso.js('bentoHtmlHub(bentoEstado)');
+  assert.ok(htmlHub.includes('id="bento-comb" type="number" value="" placeholder="Estimado: 2875 kg"'));
+
+  // 2. Usuario cambia avión a B788 sin tocar #bento-comb -> asignar NO envía combustible_objetivo_kg
+  iso.js(`{
+    const domVals = { 'bento-orig': 'SKBO', 'bento-dest': 'SKRG', 'bento-aero': 'AVA', 'bento-avion': 'B788', 'bento-modo': 'dia_normal', 'bento-comb': '', 'bento-carga': '12000' };
+    const origGet = document.getElementById;
+    document.getElementById = id => (id in domVals) ? { value: domVals[id] } : origGet.call(document, id);
+    bentoCapturarBorradorDom();
+    globalThis.__domValsT3 = domVals;
+  }`);
+  await iso.ctx.bentoEntrarModoAerolineaDesdeHub();
+  const asig1 = envios.find(e => e.url.includes('/api/despacho/asignar'));
+  assert.equal(asig1.body.tipo, 'B788');
+  assert.equal('combustible_objetivo_kg' in asig1.body, false, 'No debe enviar el estimado 2875 kg si el usuario no lo escribió');
+
+  // 3. Usuario SÍ escribe 18500 en #bento-comb -> asignar SÍ envía combustible_objetivo_kg: 18500
+  envios.length = 0;
+  iso.js(`__domValsT3['bento-comb'] = '18500'; bentoCapturarBorradorDom();`);
+  await iso.ctx.bentoEntrarModoAerolineaDesdeHub();
+  const asig2 = envios.find(e => e.url.includes('/api/despacho/asignar'));
+  assert.equal(asig2.body.combustible_objetivo_kg, 18500);
+});
+
