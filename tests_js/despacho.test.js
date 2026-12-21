@@ -1248,3 +1248,56 @@ test('Paso 6: Turnaround en Viaje, Permanencia, Hub unificado, Barra Origen/Dest
   }`);
 });
 
+test('Corrección #3: bentoPintar y bentoPintarSavesModal no rehacen innerHTML sin cambios y preservan long-press', () => {
+  const iso = cargarApp({ relojControlado: true });
+  iso.setFetch(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) }));
+  const res = iso.js(`(() => {
+    let hubWrites = 0;
+    let savesWrites = 0;
+    const mkEl = onWrite => {
+      let _html = '';
+      return {
+        classList: { toggle() {} },
+        contains: () => false,
+        get innerHTML() { return _html; },
+        set innerHTML(v) { _html = v; onWrite(); },
+      };
+    };
+    const hubEl = mkEl(() => { hubWrites += 1; });
+    const savesEl = mkEl(() => { savesWrites += 1; });
+    const origGet = document.getElementById;
+    document.getElementById = id => {
+      if (id === 'bento-hub') return hubEl;
+      if (id === 'bento-saves-modal') return savesEl;
+      return origGet.call(document, id);
+    };
+
+    bentoEstado.slots = [{ slot_id: 1, etiqueta: 'Turno 1', avion_icao: 'A320', aerolinea_icao: 'AVA', origen_icao: 'SKBO', destino_icao: 'SKRG' }];
+    bentoEstado.savesAbierto = true;
+    // 8 ticks idénticos (simula 4 Hz durante 2 s en espera)
+    for (let i = 0; i < 8; i++) {
+      bentoActualizarEstado(true, true, false);
+    }
+    const tras8Ticks = { hubWrites, savesWrites };
+
+    // Inicia long-press en slot 1: incluso si cambia un dato externo, el modal de guardados no destruye el DOM hasta que venza el timer
+    bentoIniciarLongPress(1, 50, 50, { classList: { add() {}, remove() {} } });
+    bentoEstado.avisoSaves = 'Aviso concurrente';
+    bentoActualizarEstado(true, true, false);
+    const duranteLp = savesWrites;
+
+    return { tras8Ticks, duranteLp, lpActivo: bentoLp.timer != null, getSavesWrites: () => savesWrites, restore: () => { document.getElementById = origGet; } };
+  })()`);
+
+  assert.equal(res.tras8Ticks.hubWrites, 1);
+  assert.equal(res.tras8Ticks.savesWrites, 1);
+  assert.equal(res.lpActivo, true);
+  assert.equal(res.duranteLp, 1);
+
+  // Al avanzar 600 ms en el reloj controlado, el long-press dispara y abre el menú del slot (repinta 1 vez)
+  iso.timers.avanzar(600);
+  assert.equal(iso.js('bentoEstado.menuSlotId'), 1);
+  assert.equal(res.getSavesWrites(), 2);
+  res.restore();
+});
+

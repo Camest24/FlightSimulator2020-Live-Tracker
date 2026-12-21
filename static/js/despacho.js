@@ -978,7 +978,16 @@ function bentoPintarSavesModal() {
   const modal = document.getElementById('bento-saves-modal');
   if (!modal) return;
   modal.classList.toggle('hidden', !bentoEstado.savesAbierto);
-  if (bentoEstado.savesAbierto) modal.innerHTML = bentoHtmlSavesModal(bentoEstado);
+  if (!bentoEstado.savesAbierto) {
+    modal._bentoUltimoHtml = null;
+    return;
+  }
+  if (bentoLp && bentoLp.timer != null) return;
+  const html = bentoHtmlSavesModal(bentoEstado);
+  if (modal._bentoUltimoHtml !== html) {
+    modal.innerHTML = html;
+    modal._bentoUltimoHtml = html;
+  }
 }
 
 function bentoHtmlSavesBtn(st) {
@@ -999,24 +1008,36 @@ function bentoPintar() {
   const el = document.getElementById('bento-hub');
   if (el) {
     el.classList.toggle('hidden', !bentoEstado.visible);
-    if (bentoEstado.visible) {
+    if (!bentoEstado.visible) {
+      el._bentoUltimoHtml = null;
+      el._bentoUltimoSavesBtnHtml = null;
+    } else {
       const act = typeof document !== 'undefined' ? document.activeElement : null;
       const editandoEnHub = !!(act && el.contains && el.contains(act) && (act.tagName === 'INPUT' || act.tagName === 'SELECT'));
       if (editandoEnHub) {
         bentoCapturarBorradorDom();
+        const nuevoEst = bentoEstado.estadoSim || 'Sin enlace SimConnect';
         const pillEst = el.querySelector && el.querySelector('.bento-pill-estado');
-        if (pillEst) pillEst.textContent = bentoEstado.estadoSim || 'Sin enlace SimConnect';
-        const btnExist = el.querySelector && el.querySelector('.bento-saves-btn');
+        if (pillEst && pillEst.textContent !== nuevoEst) pillEst.textContent = nuevoEst;
         const nuevoHtml = bentoHtmlSavesBtn(bentoEstado);
-        if (nuevoHtml) {
-          if (btnExist) btnExist.outerHTML = nuevoHtml;
-          else if (typeof el.insertAdjacentHTML === 'function') el.insertAdjacentHTML('beforeend', nuevoHtml);
-        } else if (btnExist && typeof btnExist.remove === 'function') {
-          btnExist.remove();
+        if (el._bentoUltimoSavesBtnHtml !== nuevoHtml) {
+          const btnExist = el.querySelector && el.querySelector('.bento-saves-btn');
+          if (nuevoHtml) {
+            if (btnExist) btnExist.outerHTML = nuevoHtml;
+            else if (typeof el.insertAdjacentHTML === 'function') el.insertAdjacentHTML('beforeend', nuevoHtml);
+          } else if (btnExist && typeof btnExist.remove === 'function') {
+            btnExist.remove();
+          }
+          el._bentoUltimoSavesBtnHtml = nuevoHtml;
         }
       } else {
         bentoCapturarBorradorDom();
-        el.innerHTML = bentoHtmlHub(bentoEstado);
+        const html = bentoHtmlHub(bentoEstado);
+        if (el._bentoUltimoHtml !== html) {
+          el.innerHTML = html;
+          el._bentoUltimoHtml = html;
+          el._bentoUltimoSavesBtnHtml = bentoHtmlSavesBtn(bentoEstado);
+        }
       }
     }
   }
