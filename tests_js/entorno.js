@@ -38,10 +38,72 @@ function scriptsDeLaPagina() {
   return [...html.matchAll(/<script src="\/static\/js\/([^"]+)"/g)].map(m => m[1]);
 }
 
+// Reloj determinista para probar temporizadores (long-press, polling, debounce, VAD)
+// sin depender de waits reales ni flakiness.
+function crearRelojControlado(ahoraInicial) {
+  let ahora = typeof ahoraInicial === 'number' ? ahoraInicial : 1000;
+  let nextId = 1;
+  const cola = new Map();
+
+  function programar(fn, ms, repetitivo) {
+    const id = nextId++;
+    const delay = Math.max(0, Number(ms) || 0);
+    cola.set(id, { id, fn, cuando: ahora + delay, cada: repetitivo ? Math.max(1, delay) : 0 });
+    return id;
+  }
+
+  function cancelar(id) {
+    cola.delete(id);
+  }
+
+  function avanzar(ms) {
+    const meta = ahora + Math.max(0, Number(ms) || 0);
+    let pasos = 0;
+    while (pasos < 1000) {
+      let sig = null;
+      for (const item of cola.values()) {
+        if (item.cuando <= meta && (!sig || item.cuando < sig.cuando || (item.cuando === sig.cuando && item.id < sig.id))) {
+          sig = item;
+        }
+      }
+      if (!sig) break;
+      ahora = sig.cuando;
+      if (sig.cada > 0) {
+        sig.cuando = ahora + sig.cada;
+      } else {
+        cola.delete(sig.id);
+      }
+      pasos += 1;
+      if (typeof sig.fn === 'function') sig.fn();
+    }
+    ahora = meta;
+  }
+
+  return {
+    now: () => ahora,
+    setTimeout: (fn, ms) => programar(fn, ms, false),
+    clearTimeout: cancelar,
+    setInterval: (fn, ms) => programar(fn, ms, true),
+    clearInterval: cancelar,
+    requestAnimationFrame: fn => programar(fn, 16, false),
+    cancelAnimationFrame: cancelar,
+    avanzar,
+    pendientes: () => [...cola.values()],
+    limpiar: () => { cola.clear(); },
+  };
+}
+
 // Devuelve una app recién cargada. `js(codigo)` evalúa código dentro de la página, con
 // acceso a sus variables (lastState, routeTarget...) y funciones.
-function cargarApp() {
+// `opts` opcional: { fetch, relojControlado, ahoraInicial }.
+function cargarApp(opts) {
+  const o = opts || {};
   const almacen = {};
+  const defaultFetch = () => new Promise(() => {});
+  const reloj = o.relojControlado ? crearRelojControlado(o.ahoraInicial) : null;
+  let fetchActivo = typeof o.fetch === 'function' ? o.fetch : defaultFetch;
+  const fetchProxy = (...args) => fetchActivo(...args);
+
   const ctx = {
     console, Math, Date, JSON, Number, String, Array, Object, Map, Set, RegExp, Error, Promise,
     Symbol, Intl, parseFloat, parseInt, isNaN, isFinite, Boolean,
@@ -53,12 +115,16 @@ function cargarApp() {
       setItem: (k, v) => { almacen[k] = String(v); },
       removeItem: k => { delete almacen[k]; },
     },
-    fetch: () => new Promise(() => {}),          // nunca responde: no hay servidor
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+    fetch: fetchProxy,
+    setTimeout: reloj ? reloj.setTimeout : () => 0,
+    clearTimeout: reloj ? reloj.clearTimeout : () => {},
+    setInterval: reloj ? reloj.setInterval : () => 0,
+    clearInterval: reloj ? reloj.clearInterval : () => {},
+    requestAnimationFrame: reloj ? reloj.requestAnimationFrame : () => 0,
+    cancelAnimationFrame: reloj ? reloj.cancelAnimationFrame : () => {},
     matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
     alert() {}, addEventListener() {}, removeEventListener() {},
-    performance: { now: () => Date.now() },
+    performance: { now: () => (reloj ? reloj.now() : Date.now()) },
     MAPBOX_TOKEN: 'pk.prueba',
   };
   ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
@@ -68,7 +134,15 @@ function cargarApp() {
     vm.runInContext(codigo, ctx, { filename: s });
   }
   const js = codigo => vm.runInContext(codigo, ctx);
-  return { ctx, js };
+  const setFetch = fn => {
+    fetchActivo = typeof fn === 'function' ? fn : defaultFetch;
+    ctx.fetch = fetchProxy;
+  };
+  const resetFetch = () => {
+    fetchActivo = defaultFetch;
+    ctx.fetch = fetchProxy;
+  };
+  return { ctx, js, timers: reloj, setFetch, resetFetch };
 }
 
-module.exports = { cargarApp, scriptsDeLaPagina, RAIZ };
+module.exports = { cargarApp, crearRelojControlado, scriptsDeLaPagina, RAIZ };
