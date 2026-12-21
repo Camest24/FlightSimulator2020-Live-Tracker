@@ -1159,14 +1159,12 @@ test('Paso 6: Turnaround en Viaje, Permanencia, Hub unificado, Barra Origen/Dest
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
     };
   }`);
-  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true } });
-  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: true, on_ground: false, in_menu: false } });
-  await app.ctx.bentoSincronizarPermanencia({ estado_sim: { connected: true, paused: false, on_ground: true, in_menu: true }, editado_en_menu: true });
+  await app.ctx.bentoSincronizarPermanencia({ editado_en_menu: true, campos_editados: ['bento-orig'] });
   const permCalls = js('__callsP6.filter(c => c.url.includes("/api/jornada/permanencia"))');
-  assert.equal(permCalls.length, 3);
-  assert.ok(permCalls[0].opts.body.includes('"in_menu":true'));
-  assert.ok(permCalls[1].opts.body.includes('"paused":true'));
-  assert.ok(permCalls[2].opts.body.includes('"editado_en_menu":true'));
+  assert.equal(permCalls.length, 1);
+  assert.ok(permCalls[0].opts.body.includes('"editado_en_menu":true'));
+  assert.ok(permCalls[0].opts.body.includes('"campos_editados":["bento-orig"]'));
+  assert.ok(!permCalls[0].opts.body.includes('"estado_sim"'), 'Nunca debe enviar telemetría inventada');
 
   // 4. Pill Carrera | Casual en Hub sincroniza /api/cabina/perfil_vuelo y recarga slots del perfil sin mezclar
   const rPerf = await app.ctx.bentoCambiarPerfilVuelo('casual_hermano');
@@ -1432,5 +1430,76 @@ test('Corrección #10: dspAlCambiarPiloto limpia escala (turnaround), aerolínea
   assert.equal(res.cabTurnaroundOcultoClave, null);
   assert.equal(res.cabTrError, null);
   assert.equal(res.cabTrUltimoFetchMs, 0);
+});
+
+test('Correcciones #1 y #2: Hub envía borrador editado + combustible/carga, muestra aviso de flota, y al fallar conserva campos y motivo en Viaje', async () => {
+  const iso = cargarApp({ relojControlado: true });
+  const envios = [];
+  const avisos = [];
+  iso.js(`{
+    if (typeof CustomEvent === 'undefined') globalThis.CustomEvent = function(t, o) { this.type = t; this.detail = o && o.detail; };
+    aeroAviso = (tit, txt) => { globalThis.__av12.push({ tit, txt }); };
+    globalThis.__av12 = [];
+    dspDatos = { ok: true, estado: {}, flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [{ tipo: 'A20N', nombre: 'A320neo' }] }] } };
+    // Preparativo viejo vs borrador editado después
+    bentoEstado.preparativo = { origen_icao: 'SKBO', destino_icao: 'SKRG', aerolinea_icao: 'AVA', avion_icao: 'A320', modo_jornada: 'dia_normal', combustible_objetivo_kg: 3000, peso_carga_borrador_kg: 9000 };
+    bentoEstado.borrador = { origen_icao: 'SKCL', destino_icao: 'SKCG', aerolinea_icao: 'ARE', avion_icao: 'B738', modo_jornada: 'vuelo_rapido', combustible_objetivo_kg: 5200, peso_carga_borrador_kg: 14500 };
+  }`);
+
+  // 1. Fallo con HTTP 200 ok:false + avion_no_disponible -> envía borrador editado, conserva aerolínea/avión/origen/destino y pinta motivo en Viaje
+  iso.setFetch((url, opts) => {
+    envios.push({ url: String(url), body: opts && opts.body ? JSON.parse(opts.body) : null });
+    return Promise.resolve({
+      ok: true, status: 200,
+      json: () => Promise.resolve({
+        ok: false, codigo: 'avion_no_disponible',
+        tipos_disponibles: ['A20N', 'A319'],
+        motivo: 'No tienes ningún B738 de LATAM en la flota.',
+      }),
+    });
+  });
+
+  iso.js(`{
+    const origGet = document.getElementById;
+    globalThis.__despBody12 = { innerHTML: '' };
+    document.getElementById = id => {
+      if (id === 'desp-body') return globalThis.__despBody12;
+      if (id.startsWith('bento-')) return null;
+      return origGet.call(document, id);
+    };
+  }`);
+  const rFail = await iso.ctx.bentoEntrarModoAerolineaDesdeHub();
+  assert.equal(rFail.ok, false);
+  const sent = envios[0].body;
+  assert.equal(sent.aerolinea, 'latam');
+  assert.equal(sent.posicion, 'SKCL');
+  assert.equal(sent.destino, 'SKCG');
+  assert.equal(sent.tipo, 'B738');
+  assert.equal(sent.modo, 'vuelo_rapido');
+  assert.equal(sent.combustible_objetivo_kg, 5200);
+  assert.equal(sent.peso_carga_kg, 14500);
+  // Conserva campos en Viaje y muestra motivo + tipos disponibles
+  assert.equal(iso.js('dspAerolinea'), 'latam');
+  assert.equal(iso.js('dspTipo'), 'B738');
+  assert.equal(iso.js('dspOrigen'), 'SKCL');
+  assert.equal(iso.js('dspDestino'), 'SKCG');
+  const htmlViaje = iso.js('__despBody12.innerHTML');
+  assert.ok(htmlViaje.includes('dsp-error') && htmlViaje.includes('B738') && htmlViaje.includes('A20N'));
+
+  // 2. Éxito con ok:true + aviso de flota -> muestra el aviso y limpia dspUltimoError
+  iso.setFetch(() => Promise.resolve({
+    ok: true, status: 200,
+    json: () => Promise.resolve({
+      ok: true,
+      aviso: 'Sale con A320neo: no tienes A320 de Avianca.',
+      estado: { viaje: { aerolinea: 'avianca', tramos: [] } },
+      flota: { existe: true, aerolineas: [] },
+    }),
+  }));
+  const rOk = await iso.ctx.bentoEntrarModoAerolineaDesdeHub();
+  assert.equal(rOk.ok, true);
+  assert.equal(iso.js('dspUltimoError'), null);
+  avisos.push(...iso.js('__av12'));
+  assert.ok(avisos.some(a => a.txt && a.txt.includes('A320neo')));
 });
 

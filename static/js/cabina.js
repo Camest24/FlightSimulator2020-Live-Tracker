@@ -984,7 +984,8 @@ let cabTrError = null;
 
 function cabTurnaroundClave(tr) {
   if (!tr || typeof tr !== 'object') return '';
-  return [tr.etapa || '', tr.tramo_actual || tr.indice_tramo || 0, tr.fin_jornada ? '1' : '0', tr.origen_siguiente || tr.origen || ''].join('|');
+  if (tr.clave) return String(tr.clave);
+  return [tr.etapa || '', tr.fin_jornada ? '1' : '0'].join('|');
 }
 
 const CAB_ETAPAS_TR_LABELS = {
