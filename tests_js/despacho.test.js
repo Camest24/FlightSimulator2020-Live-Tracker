@@ -1389,6 +1389,9 @@ test('Corrección #9: tocar un pin destino en el mapa no cierra el modal y los p
   assert.equal(res.selDestino, 'SKRG');
   assert.equal(res.dspDestino, 'SKRG');
   assert.ok(res.html.includes('class="bento-ap-hit"') && res.html.includes('class="bento-ap-dot"'));
+  assert.ok(!res.html.includes('r="NaN"'), 'Ningún círculo del SVG puede renderizar r="NaN"');
+  const hitRadii = [...res.html.matchAll(/class="bento-ap-hit"[^>]*\br="([^"]+)"/g)].map(m => Number(m[1]));
+  assert.ok(hitRadii.length >= 2 && hitRadii.every(r => Number.isFinite(r) && r > 0), 'Todo pin hit SVG debe tener r > 0 finito');
 
   const dspSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'despacho.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');

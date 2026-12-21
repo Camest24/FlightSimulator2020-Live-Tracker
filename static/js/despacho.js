@@ -1934,7 +1934,7 @@ function bentoHtmlMapaRutas(st) {
   arcos += '</g>';
 
   const rPin = Math.max(1.2, Math.min(4.8, 4.4 / Math.pow(vb.z, 0.78)));
-  const rHit = Math.max(rPin * 2.5, Math.min(26, 22 * (vb.w / 640)));
+  const rHit = Math.max(rPin * 2.5, Math.min(26, 22 * (vb.vw / 640)));
   const fTxt = Math.max(2.6, Math.min(9.5, 8.8 / Math.pow(vb.z, 0.78)));
   let pines = '<g class="bento-pines-capa" data-capa="aeropuertos">';
   aps.forEach(a => {
