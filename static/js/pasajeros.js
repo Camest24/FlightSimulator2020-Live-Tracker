@@ -124,11 +124,13 @@ function paxHtmlAsientos(p, elegido, zoom) {
   const fuera = {};
   ((p.desembarque && p.desembarque.asientos_fuera) || []).forEach(a => { fuera[a] = true; });
   const reciente = (p.todos || []).length ? (p.todos[p.todos.length - 1].asiento || null) : null;
-  const altoMax = Math.max.apply(null, zonas.map(z => paxAltoZona(z.letras)));
+  const altoMax = Math.max(PAX_FILA, Math.max.apply(null, zonas.map(z => paxAltoZona(z.letras || 'A_B'))));
   const H = altoMax + 20, mid = H / 2, k = H / 122;
+  const c1 = Math.max(4, Math.min(21 * k, mid - 5));
+  const c2 = Math.max(6, Math.min(33 * k, mid - 5));
   let largo = 0, total = 0;
-  zonas.forEach(z => { largo += z.filas * (z.clase === 'j' ? PAX_PASO_J : PAX_PASO); });
-  const ancho = PAX_X0 + largo + 34 + 8 * (zonas.length - 1);
+  zonas.forEach(z => { largo += (Number(z.filas) || 0) * (z.clase === 'j' ? PAX_PASO_J : PAX_PASO); });
+  const ancho = Math.max(112, PAX_X0 + largo + 34 + 8 * Math.max(0, zonas.length - 1));
   const pct = Math.round(z * 100);
   let h = '<div class="pax-zoom-bar">'
     + '<button type="button" class="dsp-chip" data-pax-zoom="-" title="Alejar">−</button>'
@@ -139,8 +141,8 @@ function paxHtmlAsientos(p, elegido, zoom) {
     + '<svg class="pax-avion" style="width:' + pct + '%" viewBox="0 0 ' + ancho + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">'
     + '<path class="pax-fuselaje" d="M8 ' + mid + ' C 8 ' + (mid - 39 * k) + ', 40 3, 70 3 L ' + (ancho - 30) + ' 3 Q ' + (ancho - 4) + ' 3, ' + (ancho - 4) + ' ' + mid + ' Q '
     + (ancho - 4) + ' ' + (H - 3) + ', ' + (ancho - 30) + ' ' + (H - 3) + ' L 70 ' + (H - 3) + ' C 40 ' + (H - 3) + ', 8 ' + (mid + 39 * k) + ', 8 ' + mid + ' Z"/>'
-    + '<path class="pax-cabina" d="M14 ' + mid + ' C 14 ' + (mid - 21) + ', 26 ' + (mid - 33) + ', 40 ' + (mid - 33) + ' L 40 ' + (mid + 33)
-    + ' C 26 ' + (mid + 33) + ', 14 ' + (mid + 21) + ', 14 ' + mid + ' Z"/>';
+    + '<path class="pax-cabina" d="M14 ' + mid + ' C 14 ' + (mid - c1) + ', 26 ' + (mid - c2) + ', 40 ' + (mid - c2) + ' L 40 ' + (mid + c2)
+    + ' C 26 ' + (mid + c2) + ', 14 ' + (mid + c1) + ', 14 ' + mid + ' Z"/>';
   // Centro de cada bloque de asientos (entre pasillos) de la zona más ancha: los bloques
   // de las otras zonas (business) se centran ahí. Un 787 tiene business 1-2-1 sobre una
   // económica 3-3-3: cada asiento de business queda sobre su bloque, no estirado (antes
@@ -389,9 +391,11 @@ function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
   let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + paxHtmlDilema(p.dilema);
   if (p.resena) h += paxHtmlResena(p.resena);
-  h += paxHtmlServicio(p.servicio);
-  const desHtml = paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
-  h += desHtml || '<div class="pax-desembarque-resp"><button type="button" class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
+  if (!p.sin_pasajeros) {
+    h += paxHtmlServicio(p.servicio);
+    const desHtml = paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
+    h += desHtml || '<div class="pax-desembarque-resp"><button type="button" class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
+  }
   if (p.tramo_encadenado > 0 || (p.numero_tramo && p.numero_tramo >= 2)) {
     const numT = p.numero_tramo || (p.tramo_encadenado + 1);
     const fatPct = p.nivel_fatiga != null ? Math.round(Math.max(0, Math.min(1, p.nivel_fatiga)) * 100) : null;
@@ -426,18 +430,22 @@ function paxHtml(p) {
   }
   h += '<div class="aero-sec pax-puntaje"><div class="aero-sec-t">Puntaje del vuelo</div><div class="pax-cifra"><b>'
     + p.puntaje + ' · ' + paxEsc(p.nota) + '</b><small>Sale de cómo vuelas: suavidad, horario y procedimientos</small></div></div></div>';
-  if (!p.sin_pasajeros && p.asientos) {
-    h += '<div class="aero-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + ' · ' + paxZonas(p).reduce((a, z) => a + z.filas, 0) + ' filas</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+  if (!p.sin_pasajeros) {
+    if (p.asientos) {
+      const totalFilas = paxZonas(p).reduce((a, z) => a + (Number(z.filas) || 0), 0);
+      h += '<div class="aero-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + ' · ' + totalFilas + (totalFilas === 1 ? ' fila' : ' filas') + '</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+    }
+    const coms = (p.todos || []).slice().reverse();
+    h += '<div class="aero-sec"><div class="aero-sec-t">Lo que dicen</div>';
+    if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
+    coms.forEach(c => {
+      h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
+        + (c.asiento ? '<span class="pax-quien">' + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
+        + '«' + paxEsc(c.texto) + '»</div>';
+    });
+    h += '</div>';
   }
-  const coms = (p.todos || []).slice().reverse();
-  h += '<div class="aero-sec"><div class="aero-sec-t">Lo que dicen</div>';
-  if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
-  coms.forEach(c => {
-    h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
-      + (c.asiento ? '<span class="pax-quien">' + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
-      + '«' + paxEsc(c.texto) + '»</div>';
-  });
-  h += '</div><div class="aero-sec"><div class="aero-sec-t">Ajustes</div>';
+  h += '<div class="aero-sec"><div class="aero-sec-t">Ajustes</div>';
   h += '<div class="dsp-tiempo pax-modos"><span>Exigencia</span><div class="seg">';
   PAX_MODOS.forEach(([v, txt]) => {
     const auto = v === 'auto' && p.modo === 'auto' ? ' (' + (PAX_MODOS.find(m => m[0] === p.modo_efectivo) || [0, ''])[1] + ')' : '';

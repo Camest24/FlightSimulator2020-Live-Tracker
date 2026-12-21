@@ -378,3 +378,57 @@ test('Paso 6: botón Desembarcar ahora (respaldo) reubicado en Pasajeros junto a
   const hBloq = js('paxHtmlDesembarque({ activo: true, parking_confirmado: false, progreso: 0.5 })');
   assert.equal(hBloq, '');
 });
+
+test('Tanda 4 #2: cabinas genéricas (Avioneta 2 filas A_B, Avión ejecutivo, Regional, Fuselaje ancho) dibujan SVG válido', () => {
+  const casos = [
+    { cabina: 'Avioneta', zonas: [{ filas: 2, letras: 'A_B', clase: 'y' }], asientos: { '1A': 0, '2B': 5 }, titulo: 'Avioneta · 2 filas' },
+    { cabina: 'Avión ejecutivo', zonas: [{ filas: 4, letras: 'A_D', clase: 'j' }], asientos: { '1A': 4, '4D': -2 }, titulo: 'Avión ejecutivo · 4 filas' },
+    { cabina: 'Regional', zonas: [{ filas: 12, letras: 'AB_CD', clase: 'y' }], asientos: { '1A': 0, '12D': 0 }, titulo: 'Regional · 12 filas' },
+    { cabina: 'Fuselaje ancho', zonas: [{ filas: 4, letras: 'A_CD_G', clase: 'j' }, { filas: 20, letras: 'ABC_DEF_GHJ', clase: 'y' }], asientos: { '1A': 2, '10E': -4 }, titulo: 'Fuselaje ancho · 24 filas' },
+  ];
+  casos.forEach(c => {
+    app.ctx.__pCab = {
+      humor: 76, estado: 'Contentos', puntaje: 94, nota: 'A', modo: 'auto', modo_efectivo: 'estandar',
+      sin_pasajeros: false, cabina: c.cabina, zonas: c.zonas, asientos: c.asientos, todos: [],
+    };
+    const svg = js('paxHtmlAsientos(__pCab, null)');
+    assert.ok(svg.includes('class="pax-avion"'), c.cabina);
+    assert.ok(!svg.includes('NaN'), 'No debe haber NaN en SVG de ' + c.cabina);
+    const vb = svg.match(/viewBox="0 0 ([0-9.-]+) ([0-9.-]+)"/);
+    assert.ok(vb, 'Debe tener viewBox válido en ' + c.cabina);
+    assert.ok(Number(vb[1]) > 0 && Number(vb[2]) > 0, 'Ancho y alto positivos en ' + c.cabina);
+    const full = js('paxHtml(__pCab)');
+    assert.ok(full.includes(c.titulo), 'Debe mostrar título ' + c.titulo);
+  });
+});
+
+test('Tanda 4 #3: vuelo de carga sin manifiesto (sin_pasajeros: true, carga: null) solo muestra Carga a bordo y puntaje, y puntito sin color', () => {
+  const { cargarApp } = require('./entorno');
+  const iso = cargarApp();
+  iso.ctx.__pCarga = {
+    humor: 75, estado: 'Contentos', puntaje: 96, nota: 'A+', modo: 'auto', modo_efectivo: 'estandar',
+    sin_pasajeros: true, carga: null,
+    asientos: { '1A': 0 },
+    todos: [{ texto: 'Comentario residual de pasajero', tono: 'bien', asiento: '1A', nombre: 'Ana Ruiz' }],
+  };
+  const h = iso.js('paxHtml(__pCarga)');
+  assert.ok(h.includes('Carga a bordo'));
+  assert.ok(h.includes('Puntaje del vuelo') && h.includes('96 · A+'));
+  assert.ok(!h.includes('Ánimo a bordo'), 'No debe mostrar ánimo de pasajeros');
+  assert.ok(!h.includes('pax-avion'), 'No debe mostrar mapa de asientos');
+  assert.ok(!h.includes('Lo que dicen'), 'No debe mostrar sección Lo que dicen');
+  assert.ok(!h.includes('Comentario residual de pasajero'), 'No debe mostrar comentarios de pasajeros');
+  assert.ok(!h.includes('data-cab-desembarcar'), 'No debe mostrar botón de desembarcar pasajeros');
+
+  // El puntito de humor del botón no muestra color cuando sin_pasajeros es true
+  const bg = iso.js(`(() => {
+    const puntoMock = { style: { background: '#4ade80' } };
+    const origGet = document.getElementById;
+    document.getElementById = id => id === 'pax-punto' ? puntoMock : origGet.call(document, id);
+    paxDatos = __pCarga;
+    paxPintar();
+    document.getElementById = origGet;
+    return puntoMock.style.background;
+  })()`);
+  assert.equal(bg, 'transparent');
+});

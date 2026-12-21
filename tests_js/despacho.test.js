@@ -1767,3 +1767,25 @@ test('Tanda 3 #4: 409 slots_llenos abre guardados y reemplazar un slot exige seg
   assert.equal(iso.js('bentoEstado.confirmarReemplazarSlot'), null);
 });
 
+test('Tanda 4 #1: aviso avion_ajeno aparece en la tarjeta del viaje y desaparece cuando es null', () => {
+  const iso = cargarApp();
+  const base = {
+    ok: true,
+    estado: { tramo: 0, viaje: VIAJE },
+    flota: { existe: true, aerolineas: [{ slug: 'satena', nombre: 'Satena', red: true, tipos: [] }] },
+  };
+  iso.ctx.__dAjeno = Object.assign({}, base, {
+    avion_ajeno: { cargado: 'Pilatus PC-6 Porter', viaje: 'Airbus A320neo' },
+  });
+  const htmlCon = iso.js('dspHtml(__dAjeno)');
+  assert.ok(htmlCon.includes('class="dsp-aviso-ajeno"'));
+  assert.ok(htmlCon.includes('Tienes cargado Pilatus PC-6 Porter; este viaje es en Airbus A320neo. Lo que vueles con ese avión no cuenta como tramo.'));
+  // Va dentro de .dsp-viaje (panel #aero-modal)
+  assert.ok(htmlCon.indexOf('class="dsp-viaje"') < htmlCon.indexOf('class="dsp-aviso-ajeno"'));
+
+  iso.ctx.__dNull = Object.assign({}, base, { avion_ajeno: null });
+  const htmlSin = iso.js('dspHtml(__dNull)');
+  assert.ok(!htmlSin.includes('dsp-aviso-ajeno'));
+  assert.ok(!htmlSin.includes('no cuenta como tramo'));
+});
+

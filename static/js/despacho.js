@@ -140,7 +140,7 @@ function dspHtmlTurnaroundEnViaje() {
   }
   return '';
 }
-function dspHtmlViaje(est) {
+function dspHtmlViaje(est, avionAjeno) {
   const v = est && est.viaje;
   if (!v) return '';
   const actual = est.tramo || 0;
@@ -159,10 +159,15 @@ function dspHtmlViaje(est) {
       + (hrsSrv != null ? ' · Servicio est. ~' + hrsSrv + ' h' : '') + '</div>';
   const avisoCompHtml = avisoComp && avisoComp.detalle
     ? '<div class="dsp-nota dsp-aviso-compat">' + dspEsc(avisoComp.detalle) + '</div>' : '';
+  const avisoAjenoHtml = avionAjeno && avionAjeno.cargado && avionAjeno.viaje
+    ? '<div class="dsp-aviso-ajeno" role="status">Tienes cargado ' + dspEsc(avionAjeno.cargado)
+      + '; este viaje es en ' + dspEsc(avionAjeno.viaje)
+      + '. Lo que vueles con ese avión no cuenta como tramo.</div>' : '';
   let h = '<div class="dsp-viaje">'
     + '<div class="dsp-quien">Piloto de ' + aeroLogo(v.aerolinea, v.aerolinea_nombre, true)
     + (v.sin_red ? '<span class="dsp-etq">sin red: vuelos de la región</span>' : '') + '</div>'
     + '<div class="dsp-avion"><b>' + dspEsc(v.tipo_nombre) + '</b><span>Carga en MSFS: ' + librea + '</span></div>'
+    + avisoAjenoHtml
     + resumenJornadaHtml + avisoCompHtml
     + '<div class="dsp-tramos">';
   v.tramos.forEach((t, i) => {
@@ -281,7 +286,7 @@ function dspHtml(d, error) {
     sugHtml += '<div class="dsp-plan-sugerido"><span>Modo vuelo libre activo (MSFS no crea viajes solo).</span>'
       + '<button type="button" class="dsp-btn dsp-sec" data-acc="salir-vuelo-libre">Salir de vuelo libre</button></div>';
   }
-  return err + sugHtml + dspHtmlViaje(d.estado) + dspHtmlForm(d)
+  return err + sugHtml + dspHtmlViaje(d.estado, d.avion_ajeno) + dspHtmlForm(d)
     + '<div class="dsp-hub-bar">'
     + '<button type="button" class="dsp-btn dsp-sec" data-acc="guardar-jornada"'
     + (gj.activo ? '' : ' disabled') + ' title="' + dspEsc(gj.title) + '">'
