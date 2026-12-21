@@ -150,6 +150,7 @@
   .bento-entrar-linea{ width:100%; border-radius:12px; padding:10px 14px; font-size:13px; font-weight:700; }
   .bento-dest-lbl{ font-size:11.5px; color:#94a3b8; font-weight:600; }
   .dsp-hub-bar{ display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:10px; }
+  .dsp-plan-sugerido{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; padding:8px 10px; border-radius:12px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.34); color:#e0f2fe; font-size:12px; }
   .dsp-tr-acceso{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(245,184,0,0.12); border:1px solid rgba(245,184,0,0.38); font-size:12.5px; }
   .dsp-tr-error{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.38); font-size:12.5px; color:#fecaca; }
   .cab-detalles summary, .cab-detalles-voz summary{ cursor:pointer; font-weight:600; color:#7dd3fc; list-style:none; }

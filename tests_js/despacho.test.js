@@ -1503,3 +1503,63 @@ test('Correcciones #1 y #2: Hub envía borrador editado + combustible/carga, mue
   assert.ok(avisos.some(a => a.txt && a.txt.includes('A320neo')));
 });
 
+test('Contrato nuevo: despacho_rev en /api/state, plan_msfs_sugerido + usar_plan_msfs, vuelo_libre y errores 409/503 en saves', async () => {
+  const iso = cargarApp({ relojControlado: true });
+  const calls = [];
+  iso.setFetch((url, opts) => {
+    calls.push({ url: String(url), body: opts && opts.body ? JSON.parse(opts.body) : null });
+    if (String(url) === '/api/despacho') {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] }, vuelo_libre: false, plan_msfs_sugerido: { origen: 'SKBO', destino: 'SKRG' } }) });
+    }
+    if (String(url) === '/api/despacho/usar_plan_msfs') {
+      return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, codigo: 'vuelo_en_curso', motivo: 'Aterriza antes de cambiar de viaje.' }) });
+    }
+    if (String(url) === '/api/despacho/vuelo_libre') {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] }, vuelo_libre: true }) });
+    }
+    if (String(url) === '/api/jornada/guardar') {
+      return Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, codigo: 'slots_llenos', motivo: 'Los 5 guardados están llenos.' }) });
+    }
+    if (String(url) === '/api/jornada/cargar') {
+      return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ ok: false, motivo: 'No se pudo escribir despacho.json.' }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  });
+
+  // 1. despacho_rev: primera lectura inicializa sin re-pedir; al cambiar vuelve a pedir /api/despacho
+  iso.js(`handleState({ connected: true, lat: 0, lon: 0, despacho_rev: 1 });`);
+  assert.equal(calls.filter(c => c.url === '/api/despacho').length, 0);
+  iso.js(`handleState({ connected: true, lat: 0, lon: 0, despacho_rev: 2 });`);
+  assert.equal(calls.filter(c => c.url === '/api/despacho').length, 1);
+  await new Promise(r => setTimeout(r, 0));
+
+  // 2. Render de plan_msfs_sugerido y vuelo_libre en dspHtml
+  const htmlSug = iso.js(`dspHtml({ ok: true, estado: {}, flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] }, vuelo_libre: true, plan_msfs_sugerido: { origen: 'SKBO', destino: 'SKRG' } })`);
+  assert.ok(htmlSug.includes('data-acc="usar-plan-msfs"') && htmlSug.includes('SKBO') && htmlSug.includes('SKRG'));
+  assert.ok(htmlSug.includes('data-acc="salir-vuelo-libre"'));
+
+  // 3. usar_plan_msfs con 409 vuelo_en_curso muestra error sin mutar dspDatos
+  iso.js(`dspDatos = { ok: true, estado: { viaje: { aerolinea: 'avianca', tramos: [] } }, flota: { existe: true, aerolineas: [] } };`);
+  await iso.ctx.dspPedir('/api/despacho/usar_plan_msfs', {});
+  assert.ok(iso.js('dspUltimoError').includes('Aterriza'));
+  assert.equal(iso.js('dspDatos.estado.viaje.aerolinea'), 'avianca');
+
+  // 4. vuelo_libre envía { activo: true }
+  const rVl = await iso.ctx.dspCambiarVueloLibre(true);
+  assert.equal(rVl.ok, true);
+  assert.ok(calls.some(c => c.url === '/api/despacho/vuelo_libre' && c.body && c.body.activo === true));
+
+  // 5. guardar 409 slots_llenos y cargar 503 NO mutan slots ni cierran modal
+  iso.js(`bentoEstado.slots = [{ slot_id: 1 }]; bentoEstado.savesAbierto = true; bentoEstado.visible = true;`);
+  const rG = await iso.ctx.bentoGuardarJornada('Extra', null);
+  assert.equal(rG.ok, false);
+  assert.equal(iso.js('bentoEstado.slots.length'), 1);
+  assert.ok(iso.js('bentoEstado.avisoSaves').includes('5 guardados'));
+
+  const rC = await iso.ctx.bentoRestaurarSlot(1, 'A320', false);
+  assert.equal(rC.ok, false);
+  assert.equal(iso.js('bentoEstado.visible'), true);
+  assert.equal(iso.js('bentoEstado.savesAbierto'), true);
+  assert.ok(iso.js('bentoEstado.avisoSaves').includes('despacho.json'));
+});
+
