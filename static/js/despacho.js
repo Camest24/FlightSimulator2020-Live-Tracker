@@ -485,11 +485,24 @@ function dspAlCambiarPiloto() {
   dspHoja = null;
   dspOrigen = '';
   dspDestino = '';
+  dspAerolinea = null;
+  dspTipo = '';
+  try {
+    localStorage.removeItem('dsp-aerolinea');
+    localStorage.removeItem('dsp-tipo');
+  } catch (e) {}
+  if (typeof cabTurnaroundEstado !== 'undefined') cabTurnaroundEstado = null;
+  if (typeof cabTurnaroundOcultoClave !== 'undefined') cabTurnaroundOcultoClave = null;
+  if (typeof cabTrError !== 'undefined') cabTrError = null;
+  if (typeof cabTrUltimoFetchMs !== 'undefined') cabTrUltimoFetchMs = 0;
   bentoEstado.preparativo = null;
   bentoEstado.borrador = null;
   bentoEstado.slotInspeccionado = null;
   bentoEstado.conflictoAvion = null;
   bentoEstado.avisoSaves = null;
+  bentoEstado.menuSlotId = null;
+  bentoEstado.confirmarEliminarSlot = null;
+  bentoEstado.hubManual = false;
   dspPedir('/api/despacho');
   if (typeof bentoInicializarPerfilSaves === 'function') bentoInicializarPerfilSaves();
   if (typeof paxPedir === 'function') paxPedir();

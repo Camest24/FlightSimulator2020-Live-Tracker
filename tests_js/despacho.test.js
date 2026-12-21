@@ -1398,3 +1398,39 @@ test('Corrección #9: tocar un pin destino en el mapa no cierra el modal y los p
   assert.ok(cssSrc.includes('.bento-ap-pin circle.bento-ap-hit') && cssSrc.includes('min-height:44px'));
 });
 
+test('Corrección #10: dspAlCambiarPiloto limpia escala (turnaround), aerolínea y avión elegidos', () => {
+  const iso = cargarApp();
+  iso.setFetch(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, estado: {}, flota: { existe: true, aerolineas: [] } }) }));
+  const res = iso.js(`(() => {
+    dspAerolinea = 'avianca';
+    dspTipo = 'A320';
+    localStorage.setItem('dsp-aerolinea', 'avianca');
+    localStorage.setItem('dsp-tipo', 'A320');
+    cabTurnaroundEstado = { etapa: 'embarque', fin_jornada: false };
+    cabTurnaroundOcultoClave = 'vieja';
+    cabTrError = 'Error previo';
+    cabTrUltimoFetchMs = 999999;
+
+    dspAlCambiarPiloto();
+    return {
+      dspAerolinea,
+      dspTipo,
+      lsAero: localStorage.getItem('dsp-aerolinea'),
+      lsTipo: localStorage.getItem('dsp-tipo'),
+      cabTurnaroundEstado,
+      cabTurnaroundOcultoClave,
+      cabTrError,
+      cabTrUltimoFetchMs,
+    };
+  })()`);
+
+  assert.equal(res.dspAerolinea, null);
+  assert.equal(res.dspTipo, '');
+  assert.equal(res.lsAero, null);
+  assert.equal(res.lsTipo, null);
+  assert.equal(res.cabTurnaroundEstado, null);
+  assert.equal(res.cabTurnaroundOcultoClave, null);
+  assert.equal(res.cabTrError, null);
+  assert.equal(res.cabTrUltimoFetchMs, 0);
+});
+
