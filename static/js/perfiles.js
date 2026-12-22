@@ -48,6 +48,9 @@ function perfHtml(d, creando) {
 
   fetch('/api/perfiles').then(parseResp).then(d => { if (d && d.perfiles) { datos = d; pintar(); } else pant.classList.add('hidden'); })
     .catch(() => { pant.classList.add('hidden'); });   // sin servidor: no trabar la app
+  // Si la lista no llega (el servidor se estaba reiniciando y el pedido quedó colgado),
+  // el selector quedaba vacío tapando toda la app: solo el fondo oscuro, sin nada que tocar.
+  setTimeout(() => { if (!datos) pant.classList.add('hidden'); }, 6000);
 
   cuerpo.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-pf]');
