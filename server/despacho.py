@@ -602,7 +602,11 @@ def _construir_resumen_jornada(modo, tramos, hora_inicio_sim, duty_min, limite_s
 
 def indice_nav(nav_airports):
     """{ICAO: aeropuerto} de NAV["airports"], para no recorrer 70 000 en cada búsqueda."""
-    return {a["icao"].upper(): a for a in nav_airports or ()}
+    out = {a["icao"].upper(): a for a in nav_airports or ()}
+    for a in nav_airports or ():
+        if a.get("viejo"):
+            out.setdefault(a["viejo"].upper(), a)
+    return out
 
 
 def aeropuerto(icao, nav_indice=None):

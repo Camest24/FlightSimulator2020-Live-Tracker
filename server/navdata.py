@@ -72,6 +72,15 @@ def _download_csv(name, url):
         return path if os.path.exists(path) else None
 
 
+def _codigo(a, idents, del_juego):
+    """El código OACI de verdad. OurAirports deja el viejo en `ident` cuando un aeropuerto cambia: Lima
+    seguía como SPIM y todo lo demás (el juego, las redes, el METAR) dice SPJC. El juego desempata."""
+    ident, nuevo = a.get("ident") or "", (a.get("icao_code") or "").strip().upper()
+    if len(nuevo) != 4 or not nuevo.isalnum() or nuevo == ident or nuevo in idents:
+        return ident
+    return ident if ident in del_juego and nuevo not in del_juego else nuevo
+
+
 def load_navdata():
     """Descarga (una vez) y parsea aeropuertos, pistas y VOR. Corre en background."""
     try:
@@ -109,9 +118,14 @@ def load_navdata():
                         "name": (r.get("le_ident") or "") + "/" + (r.get("he_ident") or ""),
                     })
 
+        # Con la base de Little Navmap, las pistas y los VOR del propio juego mandan: el número, el
+        # sitio y la frecuencia son los que ves en el avión
+        del_juego = lnm.pistas()
         airports = []
         if ap_path and os.path.exists(ap_path):
             keep = {"small_airport", "medium_airport", "large_airport"}
+            with open(ap_path, "r", encoding="utf-8") as f:
+                idents = {a.get("ident") for a in csv.DictReader(f)}
             with open(ap_path, "r", encoding="utf-8") as f:
                 for a in csv.DictReader(f):
                     if a.get("type") not in keep:
@@ -121,8 +135,10 @@ def load_navdata():
                     except (ValueError, KeyError, TypeError):
                         continue
                     ident = a.get("ident") or ""
+                    codigo = _codigo(a, idents, del_juego)
                     airports.append({
-                        "icao": ident,
+                        "icao": codigo,
+                        "viejo": ident if codigo != ident else "",   # los vuelos guardados pueden traerlo
                         "name": a.get("name") or ident,
                         "city": a.get("municipality") or "",   # nombre corto en la barra de progreso
                         "lat": lat,
@@ -160,9 +176,6 @@ def load_navdata():
                         "freq": freq,
                     })
 
-        # Con la base de Little Navmap, las pistas y los VOR del propio juego mandan: el número, el
-        # sitio y la frecuencia son los que ves en el avión
-        del_juego = lnm.pistas()
         for a in airports:
             a["runways"] = del_juego.get(a["icao"]) or a["runways"]
         NAV["airports"] = airports

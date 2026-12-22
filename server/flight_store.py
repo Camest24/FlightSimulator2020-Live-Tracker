@@ -266,6 +266,9 @@ def _coords_aeropuerto(icao):
     if not _coords_icao:
         for a in NAV["airports"]:
             _coords_icao[a["icao"].upper()] = (a["lat"], a["lon"])
+        for a in NAV["airports"]:             # vuelos guardados con el código viejo (Lima era SPIM)
+            if a.get("viejo"):
+                _coords_icao.setdefault(a["viejo"].upper(), (a["lat"], a["lon"]))
     return _coords_icao.get(icao.upper())
 
 

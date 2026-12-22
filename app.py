@@ -1467,7 +1467,7 @@ def api_airport():
     if not icao or not NAV["ready"]:
         return jsonify({})
     for a in NAV["airports"]:
-        if a["icao"].upper() == icao:
+        if icao in (a["icao"].upper(), (a.get("viejo") or "").upper()):
             return jsonify(a)
     return jsonify({})
 

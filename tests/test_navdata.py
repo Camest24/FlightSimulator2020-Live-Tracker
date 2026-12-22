@@ -443,3 +443,16 @@ def test_si_el_destino_esta_lejos_de_toda_aerovia_no_hay_ruta(datos_temporales):
     _grilla_aerovias(datos_temporales)
     load_airways()
     assert route_by_airways(3.0, -75.0, 40.0, -3.0) is None
+
+
+def test_un_aeropuerto_que_cambio_de_codigo_sale_con_el_nuevo():
+    """OurAirports guarda Lima como SPIM; el juego, las redes y el METAR dicen SPJC (2026-12-22)."""
+    f, ids = navdata._codigo, {"SPIM", "SKRG", "SKBO"}
+    lima = {"ident": "SPIM", "icao_code": "SPJC"}
+    assert f(lima, ids, {}) == f(lima, ids, {"SPJC": []}) == "SPJC"
+    assert f(lima, ids, {"SPIM": []}) == "SPIM"                         # el juego todavía usa el viejo
+    assert f({"ident": "SKRG", "icao_code": "SKBO"}, ids, {}) == "SKRG"      # ese código ya es de otro
+    assert f({"ident": "SKRG"}, ids, {}) == f({"ident": "SKRG", "icao_code": "X1"}, ids, {}) == "SKRG"
+    from server import despacho
+    a = {"icao": "SPJC", "viejo": "SPIM"}
+    assert despacho.indice_nav([a]) == {"SPJC": a, "SPIM": a}

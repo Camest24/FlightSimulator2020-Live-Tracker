@@ -742,7 +742,8 @@ function planHtmlPistas() {
           + (o ? '<p class="plan-nota">' + (o.mejor ? '<b class="dsp-bien">La mejor.</b> ' : '') + dspEsc(planTxtPista(cual, sel) || planN(o.largo) + ' m de largo') + '</p>' : '')) + '</div>';
   };
   const chip = v => '<button type="button" class="' + (planMapaVista === v[0] ? 'on' : '') + '" data-plan-vista="' + v[0] + '">' + v[1] + '</button>';
-  const mapa = !c ? '<div class="pax-vacio">Buscando la ruta…</div>'
+  const falta = ['salida', 'llegada'].map(x => planAps[x] && planAps[x].falta).filter(Boolean);
+  const mapa = !c ? '<div class="pax-vacio">' + (falta.length ? 'No pude traer los datos de ' + dspEsc(falta.join(' ni ')) + ', y sin ellos no puedo buscar la ruta. Cierra este menú y ábrelo otra vez.' : 'Buscando la ruta…') + '</div>'
     : !sirve ? planSvgPistas(planPistas(planAps.llegada, planViento(planClima.llegada), min).slice(0, 8), planPistaElegida('llegada'))
       : '<div class="plan-mapa" data-plan-mapa></div><div class="plan-flota plan-vistas">' + [['salida', 'Salida'], ['todo', 'Toda'], ['llegada', 'Llegada']].map(chip).join('') + '</div>'
         + (planAtras.length ? '<div class="plan-flota plan-atras"><button type="button" data-plan-ruta="deshacer">Deshacer</button></div>' : '')
@@ -965,7 +966,14 @@ function planPedir() {
     [['salida', t.origen], ['llegada', t.destino]].forEach(([c, icao]) => {
       pedir('/api/metar?icao=' + encodeURIComponent(icao)).then(si(x => { planClima[c] = x || nada; planBuscarRutas(k); }));
       pedir('/api/procedimientos?icao=' + encodeURIComponent(icao)).then(si(x => { planCartas[c] = x || {}; planCartasMemo = new Map(); planBuscarRutas(k); }));
-      if (!planAps[c]) pedir('/api/airport?icao=' + encodeURIComponent(icao)).then(si(x => { planAps[c] = x || {}; planBuscarRutas(k); }));
+      // Recién abierta, la app todavía está leyendo los aeropuertos y contesta vacío: se pregunta otra vez, y si
+      // de verdad no lo tiene se dice, en vez de quedarse en «Buscando la ruta…» para siempre
+      const traer = quedan => pedir('/api/airport?icao=' + encodeURIComponent(icao)).then(x => {
+        if (!planD || planD.clave !== k) return;
+        if ((!x || x.lat == null) && quedan) { setTimeout(() => traer(quedan - 1), 2000); return; }
+        planAps[c] = x && x.lat != null ? x : { falta: icao }; planBuscarRutas(k); planPintar();
+      });
+      if (!planAps[c] || planAps[c].lat == null) traer(7);
     });
     planBuscarRutas(k);
     pedir('/api/msfs_plan').then(si(x => {
