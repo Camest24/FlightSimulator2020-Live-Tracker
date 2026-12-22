@@ -257,6 +257,7 @@
       <div id="aero-iconos">
         <button type="button" class="aero-ico" data-acc="pestana" data-p="viaje" data-vista="viaje" title="Viaje" aria-label="Viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z"/><path d="m10.3 13.7 4-4"/></svg></button>
         <button type="button" class="aero-ico" data-acc="pestana" data-p="hoja" data-vista="hoja" title="Hoja de servicio" aria-label="Hoja de servicio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></svg></button>
+        <button type="button" class="aero-ico" data-acc="pestana" data-p="metar" data-vista="metar" title="METAR" aria-label="METAR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10.2a4.3 4.3 0 0 0 .6-8.55A6 6 0 0 0 6.3 11.2 3.7 3.7 0 0 0 7 18.5z"/></svg></button>
         <button type="button" class="aero-ico" data-acc="pestana" data-p="carrera" data-vista="carrera" title="Carrera" aria-label="Carrera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8l-5.3 2.8 1-6-4.4-4.2 6-.9z"/></svg></button>
         <button type="button" class="aero-ico" data-acc="pestana" data-p="ajustes" data-vista="ajustes" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></button>
       </div>
@@ -267,6 +268,8 @@
         <div id="desp-body" class="aero-panel"></div>
         <!-- Carrera (Etapa F/G): pilotos, empleador e historial de empleos. Lo pinta perfiles.js. -->
         <div id="aero-p-carrera" class="aero-panel hidden"></div>
+        <!-- METAR real del aeropuerto más cercano y del destino, traducido pedazo por pedazo (metarPintar en despacho.js) -->
+        <div id="aero-p-metar" class="aero-panel hidden"></div>
         <div id="pax-body" class="aero-panel hidden"></div>
         <div id="cab-body" class="aero-panel hidden">
           <!-- Ajustes de los pasajeros: exigencia, perfil y pines (paxHtmlAjustes en pasajeros.js) -->

@@ -1378,3 +1378,19 @@
 .ap-pop .pp-actions button.pp-btn-remove{ background:rgba(239,68,68,0.18); border-color:rgba(239,68,68,0.45); color:#fca5a5; }
 .ap-pop .pp-actions .ap-tp{ grid-column:1/-1; min-height:30px; background:none; border:none; color:var(--text-dim); font-weight:500; font-size:12px; }
 .ap-pop .pp-actions .pp-sub{ grid-column:1/-1; }
+
+
+/* METAR del modo aerolínea (metarHtml en despacho.js): el código en pedacitos tocables y
+   debajo qué significa cada uno; el pedacito tocado y su explicación se resaltan juntos. */
+.metar-raw{ display:flex; flex-wrap:wrap; gap:5px; margin:2px 0 10px; }
+.metar-tok{ font:700 14px var(--mono); color:var(--text); background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14);
+  border-radius:8px; padding:5px 8px; cursor:pointer; }
+.metar-tok.sin{ color:var(--text-dim); }
+.metar-tok.on{ background:var(--amber); color:#111; border-color:var(--amber); }
+.metar-lista{ display:flex; flex-direction:column; }
+.metar-fila{ display:grid; grid-template-columns:minmax(96px,max-content) 1fr; gap:12px; padding:7px 8px; border-radius:8px;
+  border-top:1px solid var(--row-border); font-size:13.5px; line-height:1.35; }
+.metar-fila:first-child{ border-top:none; }
+.metar-fila code{ font:700 12.5px var(--mono); color:#7dd3fc; }
+.metar-fila.on{ background:rgba(251,191,36,0.16); }
+.metar-fila.on code{ color:var(--amber); }

@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, despacho, flota, pasajeros, perfiles, permanencia, servicio
+from server import cabina, carrera, despacho, flota, metar, pasajeros, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1007,6 +1007,15 @@ def api_route():
         else:
             desde, puntos = 0, [list(p) for p in route]
     return jsonify({"route": puntos, "desde": desde})
+
+
+@app.route("/api/metar")
+def api_metar():
+    """METAR real traducido (icono METAR del modo aerolínea): ?icao=XXXX o ?lat=&lon= para el
+    más cercano. Solo cuando la página lo pide; ver server/metar.py."""
+    if request.args.get("icao"):
+        return jsonify(metar.por_icao(request.args.get("icao")))
+    return jsonify(metar.cercano(request.args.get("lat"), request.args.get("lon")))
 
 
 @app.route("/api/teleport", methods=["POST"])

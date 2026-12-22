@@ -568,7 +568,7 @@ function aeroAviso(titulo, texto, ms) {
 let aeroVista = 'momento';        // 'momento' o el icono abierto: viaje | hoja | carrera | ajustes | prueba
 let aeroMomentoActual = 'antes';  // antes | vuelo | llegada
 const AERO_MOMENTOS = { antes: 'Antes de salir', vuelo: 'En vuelo', llegada: 'Llegada' };
-const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', ajustes: 'Ajustes', prueba: 'Prueba' };
+const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', metar: 'METAR', ajustes: 'Ajustes', prueba: 'Prueba' };
 const AERO_FASES_VUELO = ['despegue', 'ascenso', 'crucero', 'descenso', 'aproximacion', 'aterrizaje'];
 function aeroMomento(fase) {
   if (AERO_FASES_VUELO.indexOf(fase) >= 0) return 'vuelo';
@@ -2854,5 +2854,68 @@ function bentoInicializarPerfilSaves() {
     if (loadEl) { bentoRestaurarSlot(loadEl.dataset.bentoCargar, null, false); return; }
     const inspEl = e.target.closest && e.target.closest('[data-bento-inspeccionar]');
     if (inspEl) { bentoRestaurarSlot(inspEl.dataset.bentoInspeccionar, null, true); }
+  });
+})();
+
+// ---- METAR (pedido del usuario el 2026-12-21: verlo y aprender a leerlo) ----
+// Dos tarjetas: el aeropuerto con METAR más cercano al avión y el destino (el tramo del viaje
+// o, si no hay, el destino de la ruta trazada). Cada pedacito del código se puede tocar para
+// resaltar su explicación. Se pide solo al abrir el icono (server/metar.py, /api/metar).
+let metarDatos = { cerca: null, destino: null, destIcao: null };
+let metarSel = null;          // "cerca:3" = pedacito tocado
+function metarDestino() {
+  const est = typeof dspDatos !== 'undefined' && dspDatos && dspDatos.estado;
+  const v = est && est.viaje, i = (est && est.tramo) || 0;
+  if (v && v.tramos && i < v.tramos.length) return v.tramos[i].destino;
+  return (typeof routeTarget !== 'undefined' && routeTarget && routeTarget.icao) || null;
+}
+function metarHtmlTarjeta(clave, titulo, r) {
+  let h = '<div class="aero-sec metar-sec"><div class="aero-sec-t">' + titulo;
+  if (r && r.ok) {
+    const extra = [r.nombre, r.dist_nm != null ? 'a ' + r.dist_nm + ' NM' : null,
+      r.hace_min != null ? (r.hace_min < 1 ? 'recién' : 'hace ' + dspDuracion(r.hace_min)) : null].filter(Boolean);
+    h += '<em>' + dspEsc(extra.join(' · ')) + '</em>';
+  }
+  h += '</div>';
+  if (!r) return h + '<div class="pax-vacio">Buscando…</div></div>';
+  if (!r.ok) return h + '<div class="pax-vacio">' + dspEsc(r.motivo || 'Sin datos') + '</div></div>';
+  h += '<div class="metar-raw">' + r.partes.map((p, i) => '<button type="button" class="metar-tok' + (p.d ? '' : ' sin')
+    + (metarSel === clave + ':' + i ? ' on' : '') + '" data-metar-tok="' + clave + ':' + i + '">' + dspEsc(p.t) + '</button>').join('') + '</div>';
+  h += '<div class="metar-lista">' + r.partes.map((p, i) => p.d ? '<div class="metar-fila' + (metarSel === clave + ':' + i ? ' on' : '')
+    + '"><code>' + dspEsc(p.t) + '</code><span>' + dspEsc(p.d) + '</span></div>' : '').join('') + '</div>';
+  return h + '</div>';
+}
+function metarHtml() {
+  const d = metarDatos;
+  return metarHtmlTarjeta('cerca', 'Aeropuerto más cercano', d.cerca)
+    + (d.destIcao ? metarHtmlTarjeta('destino', 'Destino · ' + dspEsc(d.destIcao), d.destino)
+      : '<div class="aero-sec metar-sec"><div class="aero-sec-t">Destino</div><div class="pax-vacio">Sin destino: pide un viaje o traza una ruta.</div></div>')
+    + '<div class="dsp-acciones"><button type="button" class="dsp-chip" data-metar-actualizar="1">Actualizar</button></div>';
+}
+function metarPintar() {
+  const el = document.getElementById('aero-p-metar');
+  if (el) el.innerHTML = metarHtml();
+}
+function metarPedir() {
+  const s = typeof lastState !== 'undefined' ? lastState : null;
+  const dest = metarDestino();
+  metarDatos = { cerca: null, destino: null, destIcao: dest };
+  metarSel = null;
+  metarPintar();
+  const pedir = url => fetch(url).then(r => (r && r.ok ? r.json() : { ok: false, motivo: 'Error del servidor.' }))
+    .catch(() => ({ ok: false, motivo: 'Sin conexión con la app.' }));
+  const cercaUrl = s && s.lat != null ? '/api/metar?lat=' + s.lat + '&lon=' + s.lon : null;
+  (cercaUrl ? pedir(cercaUrl) : Promise.resolve({ ok: false, motivo: 'Sin posición del avión.' }))
+    .then(r => { metarDatos.cerca = r; metarPintar(); });
+  if (dest) pedir('/api/metar?icao=' + encodeURIComponent(dest)).then(r => { metarDatos.destino = r; metarPintar(); });
+}
+(function metarEnganchar() {
+  const el = document.getElementById('aero-p-metar');
+  if (!el) return;
+  document.addEventListener('aero-pestana', e => { if (e.detail === 'metar') metarPedir(); });
+  el.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-metar-tok]');
+    if (t) { metarSel = metarSel === t.dataset.metarTok ? null : t.dataset.metarTok; metarPintar(); return; }
+    if (e.target.closest && e.target.closest('[data-metar-actualizar]')) metarPedir();
   });
 })();
