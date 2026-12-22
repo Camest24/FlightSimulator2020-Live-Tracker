@@ -51,7 +51,7 @@ test('carrera: ofertas con aceptar en dos toques y requisitos del siguiente nive
       requisitos: [{ clave: 'horas', texto: 'Horas de vuelo', pide: '8 h', tiene: 9.5, ok: true }],
       ofertas: [{ id: '2026-12-17-latam', nombre: 'LATAM', nivel: 'Línea completa', vence: '2026-12-20' }] } }`;
   const h = js(`carHtml(${d})`);
-  assert.ok(h.includes('LATAM') && h.includes('data-car="aceptar:2026-12-17-latam"') && h.includes('20 dic 2026'));
+  assert.ok(h.includes('LATAM') && h.includes('data-car="aceptar:2026-12-17-latam"') && /vence (hoy|mañana|en \d+ días)/.test(h));
   assert.ok(h.includes('✓ Horas de vuelo') && h.includes('9,5 / 8 h') && h.includes('1 / 3'));
   assert.ok(js(`carHtml(${d}, 'aceptar:2026-12-17-latam')`).includes('Toca otra vez'));
 });
@@ -60,4 +60,18 @@ test('carrera: reputación con cada aerolínea', () => {
   const h = js(`carHtml({ activo: 'p1', perfiles: [{ id: 'p1', nombre: 'Camilo', aerolinea: null, empleos: [] }],
     carrera: { reputaciones: [{ slug: 'satena', nombre: 'Satena', valor: 82, vuelos: 4, palabra: 'Muy buena' }] } })`);
   assert.ok(h.includes('Reputación') && h.includes('Muy buena · 4 vuelos') && h.includes('width:82%'));
+});
+
+test('2026-12-21: carrera con una barra por requisito y ofertas con días para vencer', () => {
+  app.ctx.__c = { siguiente: 'Bajo costo', en_empresa: 3, en_empresa_pide: 6, reputacion: 80, reputacion_pide: 55,
+    requisitos: [{ texto: 'Horas de vuelo', pide: '40', tiene: 10, ok: false }, { texto: 'Raro', pide: 'algo', tiene: null, ok: false }],
+    ofertas: [{ id: 'o1', aerolinea: 'latam', nombre: 'LATAM', nivel: 'Completo', vence: js('carIsoDentroDe(2)') }] };
+  const h = js(`carHtmlCarrera(__c, { aerolinea: 'satena', aerolinea_nombre: 'Satena' }, null)`);
+  assert.ok(h.includes('style="width:25%"'));   // 10 / 40
+  assert.ok(h.includes('style="width:50%"'));   // 3 / 6
+  assert.ok(h.includes('style="width:100%"'));  // reputación 80 / 55
+  assert.ok(h.includes('style="width:0%"'));    // sin dato
+  assert.ok(h.includes('vence en 2 días'));
+  assert.equal(js(`carDiasPara(carIsoDentroDe(0))`), 0);
+  assert.ok(js(`carHtmlCarrera({ ofertas: [{ id: 'o', nombre: 'X', vence: carIsoDentroDe(1) }] }, {}, null)`).includes('vence mañana'));
 });

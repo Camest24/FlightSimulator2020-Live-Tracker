@@ -141,7 +141,9 @@ function dspHtmlTurnaroundEnViaje() {
   }
   return '';
 }
-function dspHtmlViaje(est, avionAjeno) {
+// El viaje del día (icono Viaje): avión y librea arriba, y los tramos en la tarjeta "Tu día"
+function dspHtmlViaje(est, avionAjeno) { return dspHtmlViajeDia(est, avionAjeno); }
+function dspHtmlViajeDia(est, avionAjeno) {
   const v = est && est.viaje;
   if (!v) return '';
   const actual = est.tramo || 0;
@@ -170,7 +172,8 @@ function dspHtmlViaje(est, avionAjeno) {
     + '<div class="dsp-avion"><b>' + dspEsc(v.tipo_nombre) + '</b><span>Carga en MSFS: ' + librea + '</span></div>'
     + avisoAjenoHtml
     + resumenJornadaHtml + avisoCompHtml
-    + '<div class="dsp-tramos">';
+    + '<div class="aero-sec"><div class="aero-sec-t">Tu día' + (v.tipo_dia && DSP_TIPO_DIA[v.tipo_dia] ? '<em>' + dspEsc(DSP_TIPO_DIA[v.tipo_dia]) + '</em>' : '')
+    + '</div><div class="dsp-tramos">';
   v.tramos.forEach((t, i) => {
     const hecho = i < actual || t.estado !== 'pendiente';
     h += '<div class="dsp-tramo' + (i === actual && !terminado ? ' dsp-actual' : '') + (hecho ? ' dsp-hecho' : '') + '">'
@@ -184,7 +187,7 @@ function dspHtmlViaje(est, avionAjeno) {
         : '<b>' + dspHora(t.std) + '</b><span>llega ' + dspHora(t.sta) + '</span>') + '</span>'
       + '</div>';
   });
-  h += '</div>';
+  h += '</div></div>';
   if (terminado) {
     h += '<div class="dsp-fin">Viaje terminado. Pide el siguiente cuando quieras.</div>';
   } else {
@@ -193,7 +196,7 @@ function dspHtmlViaje(est, avionAjeno) {
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
       + '<button type="button" class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
       + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
-      + '<button type="button" class="dsp-btn dsp-sec dsp-oir" data-acc="oir" title="Ir a la pestaña Anuncios para escucharlos">🔊 Escuchar</button></div>'
+      + '</div>'
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
       + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
   }
@@ -417,13 +420,13 @@ function dspHtmlHoja(h) {
   }
   const r = h.rango;
   const pct = r.siguiente ? Math.max(4, Math.min(100, 100 * (1 - r.faltan_h / (t.horas + r.faltan_h)))) : 100;
-  let html = '<div class="dsp-rango"><span>' + (h.piloto ? 'Rango de ' + dspEsc(h.piloto) : 'Tu rango') + '</span><b>' + dspEsc(r.nombre) + '</b>'
+  let html = '<div class="aero-sec dsp-rango"><span>' + (h.piloto ? 'Rango de ' + dspEsc(h.piloto) : 'Tu rango') + '</span><b>' + dspEsc(r.nombre) + '</b>'
     + '<i><em style="width:' + pct.toFixed(0) + '%"></em></i>'
     + '<small>' + (r.siguiente ? 'Faltan ' + r.faltan_h + ' h para ' + dspEsc(r.siguiente) : 'El rango más alto') + '</small></div>';
   if (h.reputacion) {
     const rep = h.reputacion;
     const repColor = rep.bajo_revision ? '#ef4444' : rep.indice >= 88 ? '#4ade80' : rep.indice >= 72 ? '#38bdf8' : rep.indice >= 52 ? '#a3e635' : '#fbbf24';
-    html += '<div class="dsp-rango dsp-rep-global"><span>Reputación acumulada · ' + rep.tasa_sin_emergencias + '% sin emergencias</span>'
+    html += '<div class="aero-sec dsp-rango dsp-rep-global"><span>Reputación acumulada · ' + rep.tasa_sin_emergencias + '% sin emergencias</span>'
       + '<b style="color:' + repColor + '">' + rep.indice + '/100 · ' + dspEsc(rep.rango) + '</b>'
       + '<i><em style="width:' + Math.max(4, rep.indice) + '%;background:' + repColor + '"></em></i>'
       + '<small>' + (rep.accidentes ? (rep.accidentes + ' accidente(s) · ') : '')
@@ -445,17 +448,17 @@ function dspHtmlHoja(h) {
     + celda('Aeropuertos', t.aeropuertos, 'distintos')
     + (t.estrellas_prom != null ? celda('Reseña promedio', String(t.estrellas_prom).replace('.', ',') + ' ★', 'de los pasajeros', '#fbbf24') : '')
     + '</div>';
-  html += '<div class="hn-titulo">Por aerolínea</div>';
+  html += '<div class="aero-sec"><div class="aero-sec-t">Por aerolínea</div>';
   h.aerolineas.forEach(a => {
     const repTxt = a.reputacion ? (' · ' + a.reputacion.indice + '/100 ' + dspEsc(a.reputacion.rango)) : '';
     html += '<div class="dsp-fila"><b>' + aeroLogo(a.slug, a.nombre) + '</b><span>' + a.vuelos + ' vuelo' + (a.vuelos > 1 ? 's' : '')
       + ' · ' + String(a.horas).replace('.', ',') + ' h' + (a.puntualidad_pct != null ? ' · ' + a.puntualidad_pct + '% a tiempo' : '') + repTxt + '</span></div>';
   });
-  html += '<div class="hn-titulo">Por avión</div>';
+  html += '</div><div class="aero-sec"><div class="aero-sec-t">Por avión</div>';
   h.aviones.forEach(a => {
     html += '<div class="dsp-fila"><b>' + dspEsc(a.nombre) + '</b><span>' + a.vuelos + ' · ' + String(a.horas).replace('.', ',') + ' h</span></div>';
   });
-  html += '<div class="hn-titulo">Últimos vuelos</div>';
+  html += '</div><div class="aero-sec"><div class="aero-sec-t">Últimos vuelos</div>';
   h.ultimos.forEach(v => {
     const punt = v.desviado ? '<b class="dsp-mal">desviado</b>'
       : v.a_tiempo == null ? '' : v.a_tiempo ? '<b class="dsp-bien">a tiempo</b>' : '<b class="dsp-mal">+' + v.retraso_min + ' min</b>';
@@ -467,7 +470,7 @@ function dspHtmlHoja(h) {
       + (v.estrellas ? '<span style="color:#fbbf24">' + '★'.repeat(v.estrellas) + ' ' + dspEsc(v.nota || '') + '</span>' : '')
       + '</span></div>';
   });
-  return html;
+  return html + '</div>';
 }
 
 // ---- DOM ----
@@ -736,8 +739,6 @@ function dspAccion(btn) {
     dspPedir('/api/despacho/flota', {}, btn).then(d => {
       if (d && d.ok && d.generada) aeroAviso('Flota', 'Armada: ' + d.generada + ' libreas de ' + d.flota.aerolineas.length + ' aerolíneas');
     });
-  } else if (acc === 'oir') {
-    aeroPestana('anuncios');     // ahí se eligen uno por uno y se prenden
   } else if (acc === 'usar-plan-msfs') {
     dspPedir('/api/despacho/usar_plan_msfs', {}, btn);
   } else if (acc === 'tipo-viaje') {

@@ -149,6 +149,23 @@ function carHtml(d, armado, editando, creando) {
   return h + '</div>';
 }
 
+// Días que le quedan a una oferta (vence es 'AAAA-MM-DD', fecha local como la guarda carrera.py)
+function carIsoDentroDe(n) {
+  const d = new Date(); d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function carDiasPara(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return null;
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  return Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - hoy) / 86400000);
+}
+function carTextoVence(iso) {
+  const n = carDiasPara(iso);
+  if (n == null) return 'vence el ' + carFecha(iso);
+  return n <= 0 ? 'vence hoy' : n === 1 ? 'vence mañana' : 'vence en ' + n + ' días';
+}
+
 // Reputación con cada aerolínea para la que voló (Fase 5): barrita de 0 a 100
 function carHtmlReputacion(c) {
   if (!c || !c.reputaciones || !c.reputaciones.length) return '';
@@ -166,7 +183,7 @@ function carHtmlCarrera(c, p, armado) {
   if (!c) return '';
   let h = '';
   (c.ofertas || []).forEach(o => {
-    h += '<div class="car-oferta"><div><small>Oferta · vence el ' + perfEsc(carFecha(o.vence)) + '</small>'
+    h += '<div class="car-oferta"><div><small>Oferta · ' + perfEsc(carTextoVence(o.vence)) + '</small>'
       + '<b>' + aeroLogo(o.aerolinea, o.nombre, true) + '</b><span>' + perfEsc(o.nivel || '') + ' te ofrece un puesto de piloto'
       + (p.aerolinea ? '. Aceptar deja ' + aeroLogo(p.aerolinea, p.aerolinea_nombre) + ' (y cancela el viaje que tengas con ella).' : '.')
       + '</span></div><div class="car-of-btns">'
@@ -186,9 +203,13 @@ function carHtmlCarrera(c, p, armado) {
   if (c.reputacion_pide != null) {
     filas.push({ texto: 'Reputación con tu aerolínea', pide: String(c.reputacion_pide), tiene: c.reputacion, ok: c.reputacion >= c.reputacion_pide });
   }
+  // Una barrita por requisito (2026-12-21): cuánto llevas de lo que piden, de 0 a 100
   filas.forEach(r => {
-    h += '<div class="dsp-fila car-req' + (r.ok ? ' ok' : '') + '"><b>' + (r.ok ? '✓ ' : '· ') + perfEsc(r.texto) + '</b><span>'
-      + (r.tiene == null ? '—' : perfEsc(String(r.tiene).replace('.', ','))) + ' / ' + perfEsc(r.pide) + '</span></div>';
+    const tiene = Number(r.tiene), pide = Number(r.pide);
+    const pct = r.ok ? 100 : (r.tiene == null || !isFinite(tiene) || !(pide > 0)) ? 0 : Math.max(0, Math.min(100, Math.round(100 * tiene / pide)));
+    h += '<div class="car-req' + (r.ok ? ' ok' : '') + '"><div class="dsp-fila"><b>' + (r.ok ? '✓ ' : '· ') + perfEsc(r.texto) + '</b><span>'
+      + (r.tiene == null ? '—' : perfEsc(String(r.tiene).replace('.', ','))) + ' / ' + perfEsc(r.pide) + '</span></div>'
+      + '<i class="car-barra"><em style="width:' + pct + '%"></em></i></div>';
   });
   h += '<div class="dsp-nota">Las ofertas solo llegan de aerolíneas de tu flota, como mucho una por día, y vencen a los pocos días. Se revisan al abrir esta pestaña.</div></div>';
   return h;

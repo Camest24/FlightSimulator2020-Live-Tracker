@@ -1880,3 +1880,12 @@ test('dspVerRuta dibuja el tramo en el mapa y se limpia', () => {
   js('dspQuitarRuta(globalThis.map)');
   assert.ok(js('!__capas["aero-tramo"] && !__fuentes["aero-tramo"]'));
 });
+
+test('2026-12-21: el viaje del día en una tarjeta "Tu día", sin el botón Escuchar', () => {
+  app.ctx.__vt = { viaje: VIAJE, tramo: 1 };
+  const h = js('dspHtmlViajeDia(__vt)');
+  assert.ok(h.includes('<div class="aero-sec-t">Tu día'));
+  assert.ok(h.includes('dsp-hecho') && h.includes('dsp-actual'));
+  assert.ok(h.includes('data-acc="cancelar"'));
+  assert.ok(!h.includes('data-acc="oir"'));
+});

@@ -1266,3 +1266,7 @@
 .pax-siguiente-fila{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .pax-siguiente-fila b{ font-size:16px; }
 .pax-desembarque-resp{ margin-top:8px; text-align:right; }
+/* Carrera (2026-12-21): barrita por requisito */
+.car-barra{ display:block; height:5px; border-radius:3px; background:rgba(255,255,255,.1); overflow:hidden; margin:2px 0 8px; }
+.car-barra em{ display:block; height:100%; background:#38bdf8; border-radius:3px; }
+.car-req.ok .car-barra em{ background:#4ade80; }

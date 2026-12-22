@@ -31,3 +31,10 @@ test('con vuelos: rango, números, por aerolínea y últimos', () => {
   assert.match(h, /\+22 min/);
   assert.match(h, /-480 ft\/min/);
 });
+
+test('2026-12-21: la hoja va en tarjetas (rango, números, por aerolínea, por avión, últimos)', () => {
+  const h = js('dspHtmlHoja(__h)');
+  ['Por aerolínea', 'Por avión', 'Últimos vuelos'].forEach(t => assert.ok(h.includes('<div class="aero-sec-t">' + t + '</div>'), t));
+  assert.ok(!h.includes('hn-titulo'));
+  assert.ok(h.includes('class="aero-sec dsp-rango"'));
+});
