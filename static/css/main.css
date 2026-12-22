@@ -1344,3 +1344,7 @@
 .cab-voz-fila .dsp-chip{ flex:none; }
 .pax-pais{ font-size:12px; color:var(--text-dim); margin:0 6px 0 4px; }
 #aero-modal .dsp-tiempos{ grid-template-columns:1fr; }
+/* En vuelo (2026-12-21): cabina | datos, lado a lado; el visor se ajusta al alto que queda */
+.pax-vuelo-grid{ display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; align-items:start; }
+.pax-vuelo-grid > .aero-sec, .pax-vuelo-datos > .aero-sec{ margin-bottom:12px; }
+.pax-vuelo-grid .pax-visor{ max-height:calc(100vh - var(--dock-alto, 114px) - 330px); min-height:220px; }

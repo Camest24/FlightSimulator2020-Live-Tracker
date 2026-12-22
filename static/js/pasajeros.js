@@ -508,9 +508,12 @@ function paxHtmlVuelo(p) {
   if (p.sin_pasajeros) {
     return h + '<div class="aero-2col"><div class="aero-sec">' + paxHtmlCarga(p) + '</div>' + paxHtmlPuntaje(p) + '</div>';
   }
-  h += paxHtmlCabinaSec(p);
-  return h + '<div class="aero-3col">' + paxHtmlAnimo(p) + paxHtmlPuntaje(p)
-    + '<div class="aero-sec">' + paxHtmlServicio(p.servicio) + '</div></div>';
+  // La cabina a la izquierda y ánimo, puntaje y servicio en columna a la derecha: todo a la
+  // vista sin bajar (2026-12-21; abajo quedaban fuera de la pantalla del iPad)
+  const datos = paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio);
+  const cab = paxHtmlCabinaSec(p);
+  return h + (cab ? '<div class="pax-vuelo-grid">' + cab + '<div class="pax-vuelo-datos">' + datos + '</div></div>'
+    : '<div class="aero-3col">' + datos + '</div>');
 }
 
 // Llegada: la reseña en tarjetas (lo mejor y lo peor), el desembarque con un botón normal (antes
