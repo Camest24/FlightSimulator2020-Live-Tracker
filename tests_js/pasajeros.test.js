@@ -122,30 +122,8 @@ test('edad y género visibles al tocar un asiento, con fallback seguro si faltan
   assert.ok(hC.includes('<div class="pax-asiento-perfil">Turista</div>') && !hC.includes('pax-asiento-demo') && !hC.includes('undefined'));
 });
 
-test('zoom en mapa de cabina: controles, códigos de asiento >= 1.35x y tarjeta intacta', () => {
-  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
-    filas: 2, letras: 'ABCDEF', asientos: { '1A': -12, '2C': 8 },
-    nombres: { '1A': 'Laura Ríos', '2C': 'Carlos Díaz' },
-    perfiles: { '1A': 'nervioso', '2C': 'medico' },
-    edades: { '1A': 25, '2C': 41 }, generos: { '1A': 'F', '2C': 'M' }, todos: [] };
-  const h100 = js('paxHtmlAsientos(__p, "1A", 1)');
-  assert.ok(h100.includes('data-pax-zoom="-"') && h100.includes('data-pax-zoom="+"') && h100.includes('data-pax-zoom="reset"') && h100.includes('>100%<'));
-  assert.ok(!h100.includes('pax-asiento-cod'));
-  const h135 = js('paxHtmlAsientos(__p, "1A", 1.35)');
-  assert.ok(h135.includes('>135%<') && h135.includes('style="width:135%"') && h135.includes('class="pax-visor zoomed"'));
-  assert.ok(h135.includes('<text class="pax-asiento-cod"') && h135.includes('>1A</text>') && h135.includes('>2C</text>'));
-  // Mantiene selección y tarjeta con nombre, personalidad, edad y género
-  assert.ok(h135.includes('data-asiento="1A"') && h135.includes('<b>Laura Ríos</b> · 1A')
-    && h135.includes('<div class="pax-asiento-perfil">Nervioso</div><div class="pax-asiento-demo">25 años · Mujer</div>'));
-});
 
-test('pinch-to-zoom con dos dedos y conservación de scroll al redibujar', () => {
-  assert.equal(js('paxDistToques({clientX: 0, clientY: 0}, {clientX: 30, clientY: 40})'), 50);
-  assert.equal(js('paxZoomPorPinch(1, 100, 150)'), 1.5);
-  assert.equal(js('paxZoomPorPinch(1, 100, 400)'), 2.6);   // acotado a PAX_ZOOM_MAX
-  assert.equal(js('paxZoomPorPinch(1.5, 100, 50)'), 1);    // acotado a PAX_ZOOM_MIN
-  assert.equal(js('paxZoomPorPinch(1.4, 0, 100)'), 1.4);   // fallback seguro
-
+test('conservación del scroll del mapa al redibujar (sin zoom de pellizco desde 2026-12-21)', () => {
   // Al redibujar con paxPintar(): si hay dedo activo pospone; al forzar conserva scrollLeft/Top
   js(`
     globalThis.__visor = { scrollLeft: 180, scrollTop: 24, style: {} };
@@ -159,7 +137,6 @@ test('pinch-to-zoom con dos dedos y conservación de scroll al redibujar', () =>
     dspPestana = 'pasajeros';
     paxDatos = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar',
       resena: null, filas: 2, letras: 'ABCDEF', asientos: { '1A': 0 }, todos: [] };
-    paxZoom = 1.5;
     paxTocando = true;
     paxPintar();
     globalThis.__pospuesto = paxPintarPendiente && globalThis.__body.innerHTML === '';
@@ -167,7 +144,6 @@ test('pinch-to-zoom con dos dedos y conservación de scroll al redibujar', () =>
     paxPintar(true);
     globalThis.__scrollFinal = globalThis.__visor.scrollLeft;
     document.getElementById = origGet;
-    paxZoom = 1;
     paxScroll = { left: 0, top: 0 };
   `);
   assert.equal(js('__pospuesto'), true);
@@ -186,7 +162,7 @@ test('desembarque simple en puerta: barra de progreso y asientos atenuados', () 
   assert.equal(js('paxHtmlDesembarque(null)'), '');
 });
 
-test('tarjeta del asiento con memoria en vuelo, desembarque y fila actual con zoom >= 1.35x', () => {
+test('tarjeta del asiento con memoria en vuelo, desembarque y fila actual', () => {
   app.ctx.__p = { humor: 75, estado: 'Contentos', puntaje: 98, nota: 'S', modo: 'auto', modo_efectivo: 'estandar', resena: null,
     filas: 2, letras: 'ABCDEF', asientos: { '1A': -10, '2B': 6 },
     nombres: { '1A': 'Laura Ríos', '2B': 'Carlos Díaz' },
@@ -197,7 +173,6 @@ test('tarjeta del asiento con memoria en vuelo, desembarque y fila actual con zo
     todos: [] };
   const h = js('paxHtmlAsientos(__p, "1A", 1.35)');
   assert.ok(h.includes('class="pax-ocupado sel bajo" data-asiento="1A"'));
-  assert.ok(h.includes('<text class="pax-asiento-cod"') && h.includes('>1A</text>'));
   assert.ok(h.includes('<b>Laura Ríos</b> · 1A') && h.includes('Nervioso') && h.includes('29 años · Mujer'));
   assert.ok(h.includes('pax-asiento-mem') && h.includes('2 quejas previas') && h.includes('Ya desembarcó'));
   assert.ok(js('paxHtmlDesembarque(__p.desembarque)').includes('50% · Fila 2'));
@@ -431,4 +406,42 @@ test('Tanda 4 #3: vuelo de carga sin manifiesto (sin_pasajeros: true, carga: nul
     return puntoMock.style.background;
   })()`);
   assert.equal(bg, 'transparent');
+});
+
+// ---- Cabina real del avión cargado (server/datos/cabinas.json, 2026-12-21) ----
+const PLANOS = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'server', 'datos', 'cabinas.json'), 'utf8'));
+
+test('paxSvgCabina dibuja los 49 aviones sin NaN y con todos sus asientos', () => {
+  for (const [icao, c] of Object.entries(PLANOS)) {
+    if (icao.startsWith('_')) continue;
+    app.ctx.__c = c;
+    const h = js('paxSvgCabina(__c, null, null)');
+    assert.ok(!/NaN|undefined|Infinity/.test(h), icao);
+    if (c.pasajeros === false) continue;
+    const total = c.zonas.reduce((a, z) => a + z.filas * z.letras.replace(/_/g, '').length, 0);
+    const n = (h.match(/class="pax-(libre|ocupado)/g) || []).length;
+    assert.equal(n, total, icao);
+  }
+});
+
+test('paxSvgCabina: sin pasajeros, y asientos ocupados con su humor', () => {
+  app.ctx.__c = PLANOS.FA18;
+  const h = js('paxSvgCabina(__c, null, null)');
+  assert.ok(h.includes('SIN PASAJEROS') && !h.includes('data-asiento'));
+  app.ctx.__c = PLANOS.AT76;
+  app.ctx.__p = { humor: 80, asientos: { '1A': 0, '2C': -70 }, todos: [{ asiento: '2C', texto: 'uy', tono: 'mal' }] };
+  const h2 = js('paxSvgCabina(__c, __p, "1A")');
+  assert.ok(h2.includes('data-asiento="1A"') && h2.includes('class="pax-ocupado sel"'));
+  assert.ok(/class="pax-ocupado habla dijo" data-asiento="2C"[^>]*fill="#ef4444"/.test(h2));
+});
+
+test('paxPedirPlano: con !r.ok o sin red no pisa el último plano', async () => {
+  js('paxPlano = { nombre: "bueno" }');
+  js('globalThis.__f = globalThis.fetch; globalThis.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve({}) })');
+  await js('paxPedirPlano("B788")');
+  assert.equal(js('paxPlano.nombre'), 'bueno');
+  js('globalThis.fetch = () => Promise.reject(new Error("red"))');
+  await js('paxPedirPlano("B788")');
+  assert.equal(js('paxPlano.nombre') + js('String(paxPlanoDe)'), 'buenonull');
+  js('globalThis.fetch = globalThis.__f');
 });

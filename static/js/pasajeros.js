@@ -35,33 +35,11 @@ function aeroQuitarPines() {
 
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
 let paxAsiento = null;         // asiento tocado en el mapa de la cabina
-let paxZoom = 1;               // nivel de zoom del mapa de cabina (1..2.6)
 let paxScroll = { left: 0, top: 0 };   // posición del visor táctil (no volver a la nariz al redibujar)
 let paxTocando = false;        // dedo sobre .pax-visor: pospone el refresco de 2,5 s
 let paxPintarPendiente = false;
-let paxPinch = null;           // { dist, zoom } durante gesto de dos dedos
 let paxDilemaVisto = null;     // id del último dilema avisado en el globito
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
-
-const PAX_ZOOM_MIN = 1;
-const PAX_ZOOM_MAX = 2.6;
-const PAX_ZOOM_PASO = 0.35;
-const PAX_ZOOM_CODIGOS = 1.35; // desde este zoom se muestra el código (25C, 24C...) dentro de cada asiento
-
-function paxAjustarZoom(z) {
-  const n = Number(z);
-  if (!Number.isFinite(n)) return PAX_ZOOM_MIN;
-  return Math.round(Math.max(PAX_ZOOM_MIN, Math.min(PAX_ZOOM_MAX, n)) * 100) / 100;
-}
-
-function paxDistToques(t1, t2) {
-  return Math.hypot((t2.clientX || 0) - (t1.clientX || 0), (t2.clientY || 0) - (t1.clientY || 0));
-}
-
-function paxZoomPorPinch(zoomBase, distIni, distActual) {
-  if (!distIni || distIni <= 0 || !distActual || distActual <= 0) return paxAjustarZoom(zoomBase);
-  return paxAjustarZoom(zoomBase * (distActual / distIni));
-}
 
 const PAX_MODOS = [['auto', 'Auto'], ['chill', 'Chill'], ['estandar', 'Estándar'], ['exigente', 'Exigente']];
 // Mismos arquetipos que server/pasajeros.py (PERSONALIDADES)
@@ -85,107 +63,192 @@ function paxColor(h) {
   return h >= 70 ? '#4ade80' : h >= 55 ? '#a3e635' : h >= 40 ? '#fbbf24' : h >= 20 ? '#fb923c' : '#ef4444';
 }
 
-// ---- Mapa de asientos (idea del usuario): la cabina del tipo de avión del vuelo ----
-// Vista desde arriba con la nariz a la izquierda: mirando hacia la nariz, la ventanilla A
-// queda abajo y la última letra arriba. El servidor manda las zonas (business, económica)
-// con sus letras; "_" es un pasillo. Cada asiento con el color del humor de quien va
-// sentado (el del grupo más su carácter); el que habló hace poco brilla, y tocarlo muestra qué dijo.
-const PAX_PASO = 15.5, PAX_PASO_J = 23, PAX_X0 = 58, PAX_FILA = 14, PAX_PASILLO = 20;
+// Zonas de la cabina que manda el servidor (business, económica); "_" es un pasillo.
 function paxZonas(p) {
   if (p.zonas && p.zonas.length) return p.zonas;
   const l = p.letras || 'ABCDEF', m = Math.ceil(l.length / 2);
   return [{ filas: p.filas || 30, letras: l.slice(0, m) + '_' + l.slice(m), clase: 'y' }];
 }
-function paxAltoZona(letras) {
-  let h = -2;
-  letras.split('').forEach(c => { h += c === '_' ? PAX_PASILLO : PAX_FILA; });
-  return h;
+// ---- Mapa de asientos: el avión cargado dibujado de verdad (2026-12-21) ----
+// Vista desde arriba con la nariz arriba, como el mapa de asientos de una aerolínea (lo pidió el
+// usuario con fotos de referencia). La forma (alas, motores, salidas, cocinas) sale de
+// /api/cabina/plano (server/datos/cabinas.json, una por avión instalado); los asientos y su
+// humor, de /api/cabina. Reemplaza al mapa horizontal con zoom de pellizco, que se trababa en el
+// iPad: ahora el avión va a lo ancho del panel y se desliza hacia abajo.
+let paxPlano = null;        // último plano bueno: si falla la red se sigue dibujando este
+let paxPlanoDe = null;      // nombre de cabina (p.cabina) del plano ya pedido
+
+function paxTotalZonas(zonas) {
+  return (zonas || []).reduce((a, z) => a + (Number(z.filas) || 0) * String(z.letras || '').replace(/_/g, '').length, 0);
 }
-// Centros (y) de los bloques de asientos de unas letras, de arriba hacia abajo, con la
-// cabina empezando en y=10; si se da `alto`, la zona se centra en esa altura.
-function paxCentros(letras, alto) {
-  const off = alto ? (alto - paxAltoZona(letras)) / 2 : 0;
-  const out = [];
-  let y = 10 + off;
-  letras.split('_').reverse().forEach((b, i) => {
-    if (i) y += PAX_PASILLO;
-    out.push(y + (b.length * PAX_FILA - 2) / 2);
-    y += b.length * PAX_FILA;
-  });
-  return out;
-}
-function paxHtmlAsientos(p, elegido, zoom) {
-  if (!p || !p.asientos || p.sin_pasajeros) return '';
-  const z = paxAjustarZoom(zoom == null ? paxZoom : zoom);
-  const mostrarCod = z >= PAX_ZOOM_CODIGOS;
+// El plano a dibujar: el del servidor si es de esta cabina (mismos asientos); si no (avión
+// recién cambiado, o sin red), uno genérico armado con las zonas que manda /api/cabina.
+function paxPlanoPara(p) {
   const zonas = paxZonas(p);
+  if (paxPlano && paxPlano.zonas && paxTotalZonas(paxPlano.zonas) === paxTotalZonas(zonas)) return paxPlano;
+  const filas = zonas.reduce((a, z) => a + (Number(z.filas) || 0), 0);
+  const ancho = zonas.some(z => String(z.letras).split('_').length > 2) ? 1.45 : 1;
+  return { familia: 'narrowbody', fuselaje: { ancho: ancho, nariz: 'jet', cola: 'normal' },
+    alas: { tipo: 'baja', desde_fila: Math.max(1, Math.round(filas * 0.35)), hasta_fila: Math.max(1, Math.round(filas * 0.55)) },
+    motores: { donde: 'ala', n: 2, helice: false }, zonas: zonas, salidas: ['proa', 'popa'], servicios: [], pasajeros: true };
+}
+function paxPedirPlano(nombre) {
+  paxPlanoDe = nombre;
+  return fetch('/api/cabina/plano').then(r => (r.ok ? r.json() : null)).then(d => {
+    if (!d || !d.plano) { paxPlanoDe = null; return; }   // !r.ok: se queda el último bueno
+    paxPlano = d.plano;
+    paxPintar(true);
+  }).catch(() => { paxPlanoDe = null; });
+}
+
+// SVG del avión con sus asientos. `p` (los datos de /api/cabina) puede ser null: todos libres.
+function paxSvgCabina(c, p, elegido) {
+  c = c || {};
+  const asientos = (p && p.asientos) || {}, humorG = p ? (Number(p.humor) || 0) : 0;
+  const ultimo = {}, fuera = {};
+  ((p && p.todos) || []).forEach(x => { if (x.asiento) ultimo[x.asiento] = x; });
+  ((p && p.desembarque && p.desembarque.asientos_fuera) || []).forEach(a => { fuera[a] = true; });
+  const reciente = p && p.todos && p.todos.length ? (p.todos[p.todos.length - 1].asiento || null) : null;
+  const fu = c.fuselaje || {}, fam = c.familia || '', anchoF = Number(fu.ancho) || 1;
+  const chico = fam === 'avioneta' || fam === 'privado' || anchoF < 0.6;
+  const tandem = /t[aá]ndem/i.test(c.nota || '');
+  const FW = Math.max(70, 190 * anchoF);
+  const anchoTot = Math.max(FW + 200, 330), cx = anchoTot / 2, L = cx - FW / 2, R = cx + FW / 2;
+  const PASO = { j: 36, w: 30, y: 25 }, ALTO = { j: 28, w: 23, y: 20 };
+  const sal = c.salidas || [], filaY = {};
+  let body = '', f = 0;
+  const txt = (x, y, t, sz, col) => '<text x="' + x + '" y="' + y + '" font-family="JetBrains Mono,monospace" font-size="' + (sz || 9)
+    + '" fill="' + (col || 'rgba(255,255,255,0.45)') + '" text-anchor="middle">' + t + '</text>';
+  const resp = (x, y, w, h) => '<rect class="pax-resp" x="' + (x + 1.5) + '" y="' + (y + h - 5) + '" width="' + (w - 3) + '" height="4" rx="2" fill="rgba(0,0,0,0.28)" pointer-events="none"/>';
+  const piloto = (x, y, w, h) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" fill="rgba(148,163,184,0.45)"/>' + resp(x, y, w, h);
+  function asiento(id, x, y, w, h) {
+    const car = asientos[id];
+    if (car == null) {
+      return '<rect class="pax-libre" x="' + (x + 0.75) + '" y="' + (y + 0.75) + '" width="' + (w - 1.5) + '" height="' + (h - 1.5)
+        + '" rx="4" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>';
+    }
+    const humor = Math.max(0, Math.min(100, humorG + car));
+    const vip = !!(p && p.recurrentes && p.recurrentes[id]);
+    const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '') + (fuera[id] ? ' bajo' : '') + (vip ? ' vip' : '');
+    return '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" fill="' + paxColor(humor) + '"/>' + resp(x, y, w, h);
+  }
+  function servicios(lista, y) {
+    if (!lista.length) return 0;
+    const w = Math.min(48, (FW - 24) / 3);
+    lista.forEach(sv => {
+      const x = sv.lado === 'izq' ? L + 10 : sv.lado === 'der' ? R - 10 - w : cx - w / 2;
+      body += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="24" rx="5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)"/>'
+        + txt(x + w / 2, y + 15.5, sv.tipo === 'wc' ? 'WC' : 'COCINA', 8);
+    });
+    return 32;
+  }
+  const salida = y => '<path d="M' + (L + 3) + ' ' + y + ' l7 -5 v3 h6 v4 h-6 v3 z" fill="#f87171"/><path d="M' + (R - 3) + ' ' + y + ' l-7 -5 v3 h-6 v4 h6 v3 z" fill="#f87171"/>';
+  const srv = d => (c.servicios || []).filter(q => q.donde === d);
+  const top = chico ? 70 : (anchoF > 1.2 ? 130 : 110);
+  let y = top + (chico ? 6 : 30);
+  if (sal.indexOf('proa') >= 0 && !chico) body += salida(top + 8);
+  y += servicios(srv('proa'), y - 14);
+  let zonas = (c.zonas || []).slice();
+  // Pilotos solo en los chicos (en los jets van tras la puerta). Un biplaza lado a lado con la
+  // fila "B" lleva al pasajero junto al piloto, en la misma fila; en tándem, detrás.
+  if (chico && c.pasajeros !== false) {
+    const pw = Math.min(28, (FW - 30) / 2);
+    if (zonas.length === 1 && zonas[0].filas === 1 && zonas[0].letras === 'B') {
+      body += piloto(cx - pw - 5, y, pw, 26) + asiento('1B', cx + 5, y, pw, 26);
+      zonas = []; filaY[1] = y; y += 36;
+    } else if (tandem) {
+      body += piloto(cx - pw / 2, y, pw, 26); y += 36;
+    } else {
+      body += piloto(cx - pw - 5, y, pw, 26) + piloto(cx + 5, y, pw, 26); y += 36;
+    }
+  }
+  zonas.forEach((z, zi) => {
+    if (zi > 0) y += 8;
+    if (!chico && (c.zonas.length > 1 || zi === 0)) {
+      body += txt(cx, y, { j: 'BUSINESS', w: 'PREMIUM', y: 'ECONÓMICA' }[z.clase] || '', 8, z.clase === 'j' ? 'rgba(251,191,36,0.75)' : 'rgba(255,255,255,0.4)');
+      y += 10;
+    }
+    const blo = String(z.letras).split('_'), nAs = blo.join('').length, nPas = blo.length - 1;
+    const pas = chico ? 14 : Math.min(24, FW * 0.12), gap = 3;
+    const w = Math.min(z.clase === 'j' ? 32 : chico ? 28 : 21, (FW - 16 - nPas * pas - Math.max(0, nAs - nPas - 1) * gap) / nAs);
+    const h = chico ? 26 : ALTO[z.clase] || 20, paso = chico ? 34 : PASO[z.clase] || 25;
+    const anchoFila = nAs * w + (nAs - blo.length) * gap + nPas * pas, x0 = cx - anchoFila / 2;
+    for (let i = 0; i < z.filas; i++) {
+      f++; filaY[f] = y;
+      let x = x0;
+      blo.forEach((b, bi) => {
+        if (bi > 0) x += pas - gap;
+        b.split('').forEach(l => { body += asiento(f + l, x, y, w, h); x += w + gap; });
+      });
+      if (!chico && nPas > 0) body += txt(x0 + blo[0].length * (w + gap) - gap + pas / 2, y + h / 2 + 3, f, 8);
+      y += paso;
+      if (sal.indexOf(f) >= 0) { body += salida(y + 2); y += 12; }
+      y += servicios(srv('entre:' + f), y);
+    }
+  });
+  if (c.pasajeros === false) {
+    const largo = Math.max(160, 260 * anchoF);
+    body += txt(cx, y + largo / 2, 'SIN PASAJEROS', 10, 'rgba(255,255,255,0.5)');
+    y += largo;
+  }
+  if (sal.indexOf('popa') >= 0 && !chico) { body += salida(y + 6); y += 16; }
+  y += servicios(srv('popa'), y);
+  const fin = y + (chico ? 10 : 20), H = fin + (chico ? 130 : 120);
+  // Alas: de la fila desde_fila a la hasta_fila; en los chicos, a la altura de la cabina
+  const a = c.alas || {};
+  let y1 = filaY[a.desde_fila] || filaY[1] || top + 30;
+  let cuerda = Math.max(40, (filaY[a.hasta_fila] || y1) + 30 - y1);
+  if (chico || !filaY[1]) { y1 = top + 10 + (c.pasajeros === false ? 30 : 0); cuerda = Math.max(46, FW * 0.5); }
+  const span = anchoTot / 2 - 4, flecha = chico || a.tipo === 'alta' ? 6 : cuerda * 1.1;
+  const ala = d => {
+    const xr = cx + d * FW / 2 * 0.95, xt = cx + d * span;
+    return '<path d="M' + xr + ' ' + y1 + ' L' + xt + ' ' + (y1 + flecha) + ' L' + xt + ' ' + (y1 + flecha + Math.max(16, cuerda * 0.28))
+      + ' L' + xr + ' ' + (y1 + cuerda) + ' Z" fill="url(#paxGAla)" stroke="rgba(255,255,255,0.16)"/>';
+  };
+  const alas = ala(-1) + ala(1);
+  const m = c.motores || {}, n = Number(m.n) || 0;
+  const pod = (ex, ey, helice) => '<ellipse cx="' + ex + '" cy="' + ey + '" rx="' + (9 * Math.max(0.75, Math.min(1.3, anchoF))) + '" ry="' + (helice ? 15 : 23)
+    + '" fill="rgba(255,255,255,0.09)" stroke="rgba(255,255,255,0.2)"/>'
+    + (helice ? '<line x1="' + (ex - 24) + '" y1="' + (ey - 17) + '" x2="' + (ex + 24) + '" y2="' + (ey - 17) + '" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linecap="round"/>' : '');
+  let mot = '';
+  if (m.donde === 'ala' && n > 0) {
+    const porLado = Math.max(1, Math.round(n / 2));
+    for (let k = 0; k < porLado; k++) {
+      const kk = porLado === 1 ? 0.42 : 0.28 + 0.5 * k / (porLado - 1);
+      [-1, 1].forEach(d => { mot += pod(cx + d * (FW / 2 + (span - FW / 2) * kk), y1 + flecha * kk + (a.tipo === 'alta' ? 4 : 20), m.helice); });
+    }
+  }
+  if (m.donde === 'nariz') mot += '<line x1="' + (cx - 34) + '" y1="10" x2="' + (cx + 34) + '" y2="10" stroke="rgba(255,255,255,0.5)" stroke-width="3" stroke-linecap="round"/><circle cx="' + cx + '" cy="12" r="4" fill="rgba(255,255,255,0.4)"/>';
+  if (m.donde === 'cola') [-1, 1].forEach(d => { mot += pod(cx + d * (FW / 2 + 12), fin - 10, false); });
+  if (m.donde === 'fuselaje_alto') mot += pod(cx, y1 + cuerda + 10, true);
+  // Cola (en T: el estabilizador más chico, arriba de la deriva)
+  const ty = fin + (chico ? 38 : 30), es = fu.cola === 'T' ? 0.75 : 1, tsp = (chico ? 70 : 110) * es * Math.max(0.7, Math.min(1.4, anchoF));
+  let cola = '<path d="M' + (cx - 12) + ' ' + ty + ' L' + (cx - tsp) + ' ' + (ty + 48) + ' L' + (cx - tsp) + ' ' + (ty + 60) + ' L' + (cx - 8) + ' ' + (ty + 50)
+    + ' Z M' + (cx + 12) + ' ' + ty + ' L' + (cx + tsp) + ' ' + (ty + 48) + ' L' + (cx + tsp) + ' ' + (ty + 60) + ' L' + (cx + 8) + ' ' + (ty + 50)
+    + ' Z" fill="url(#paxGAla)" stroke="rgba(255,255,255,0.16)"/>';
+  if (fu.cola === 'T') cola += '<rect x="' + (cx - 2) + '" y="' + (ty - 10) + '" width="4" height="70" rx="2" fill="rgba(255,255,255,0.18)"/>';
+  const nz = chico ? 40 : (fu.nariz === 'turbohelice' ? 70 : 90), pico = chico ? 18 : 6;
+  let fus = '<path d="M' + cx + ' ' + pico + ' C ' + (cx + FW * 0.34) + ' 8, ' + R + ' ' + (top - nz * 0.55) + ', ' + R + ' ' + top + ' L ' + R + ' ' + (fin - 10)
+    + ' C ' + R + ' ' + (fin + 50) + ', ' + (cx + FW * 0.13) + ' ' + (H - 14) + ', ' + cx + ' ' + (H - 6) + ' C ' + (cx - FW * 0.13) + ' ' + (H - 14) + ', ' + L + ' ' + (fin + 50)
+    + ', ' + L + ' ' + (fin - 10) + ' L ' + L + ' ' + top + ' C ' + L + ' ' + (top - nz * 0.55) + ', ' + (cx - FW * 0.34) + ' 8, ' + cx + ' ' + pico
+    + ' Z" fill="url(#paxGFus)" stroke="rgba(255,255,255,0.26)" stroke-width="1.4"/>';
+  fus += chico
+    ? '<path d="M' + (L + 6) + ' ' + (top + 2) + ' Q ' + cx + ' ' + (top - 14) + ' ' + (R - 6) + ' ' + (top + 2) + '" fill="none" stroke="rgba(147,197,253,0.45)" stroke-width="3"/>'
+    : '<path d="M' + (cx - FW * 0.14) + ' 52 Q ' + cx + ' 38 ' + (cx + FW * 0.14) + ' 52 L ' + (cx + FW * 0.12) + ' 60 Q ' + cx + ' 50 ' + (cx - FW * 0.12) + ' 60 Z" fill="rgba(147,197,253,0.30)"/>';
+  const defs = '<defs><linearGradient id="paxGAla" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,0.11)"/><stop offset="1" stop-color="rgba(255,255,255,0.03)"/></linearGradient>'
+    + '<linearGradient id="paxGFus" x1="0" x2="1"><stop offset="0" stop-color="rgba(255,255,255,0.05)"/><stop offset=".5" stop-color="rgba(255,255,255,0.11)"/><stop offset="1" stop-color="rgba(255,255,255,0.05)"/></linearGradient></defs>';
+  // Ala alta: encima y semitransparente, para que se vean los asientos de abajo
+  const orden = a.tipo === 'alta' ? (cola + fus + body + '<g opacity=".55" pointer-events="none">' + alas + '</g>' + mot) : (alas + mot + cola + fus + body);
+  return '<svg class="pax-avion" viewBox="0 0 ' + anchoTot + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' + defs + orden + '</svg>';
+}
+function paxHtmlAsientos(p, elegido) {
+  if (!p || !p.asientos || p.sin_pasajeros) return '';
   const ultimo = {};
   (p.todos || []).forEach(c => { if (c.asiento) ultimo[c.asiento] = c; });
   const fuera = {};
   ((p.desembarque && p.desembarque.asientos_fuera) || []).forEach(a => { fuera[a] = true; });
-  const reciente = (p.todos || []).length ? (p.todos[p.todos.length - 1].asiento || null) : null;
-  const altoMax = Math.max(PAX_FILA, Math.max.apply(null, zonas.map(z => paxAltoZona(z.letras || 'A_B'))));
-  const H = altoMax + 20, mid = H / 2, k = H / 122;
-  const c1 = Math.max(4, Math.min(21 * k, mid - 5));
-  const c2 = Math.max(6, Math.min(33 * k, mid - 5));
-  let largo = 0, total = 0;
-  zonas.forEach(z => { largo += (Number(z.filas) || 0) * (z.clase === 'j' ? PAX_PASO_J : PAX_PASO); });
-  const ancho = Math.max(112, PAX_X0 + largo + 34 + 8 * Math.max(0, zonas.length - 1));
-  const pct = Math.round(z * 100);
-  let h = '<div class="pax-zoom-bar">'
-    + '<button type="button" class="dsp-chip" data-pax-zoom="-" title="Alejar">−</button>'
-    + '<span class="pax-zoom-pct">' + pct + '%</span>'
-    + '<button type="button" class="dsp-chip" data-pax-zoom="+" title="Acercar">+</button>'
-    + '<button type="button" class="dsp-chip" data-pax-zoom="reset" title="Restablecer zoom">Reset</button>'
-    + '</div><div class="pax-visor' + (z > 1 ? ' zoomed' : '') + '">'
-    + '<svg class="pax-avion" style="width:' + pct + '%" viewBox="0 0 ' + ancho + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">'
-    + '<path class="pax-fuselaje" d="M8 ' + mid + ' C 8 ' + (mid - 39 * k) + ', 40 3, 70 3 L ' + (ancho - 30) + ' 3 Q ' + (ancho - 4) + ' 3, ' + (ancho - 4) + ' ' + mid + ' Q '
-    + (ancho - 4) + ' ' + (H - 3) + ', ' + (ancho - 30) + ' ' + (H - 3) + ' L 70 ' + (H - 3) + ' C 40 ' + (H - 3) + ', 8 ' + (mid + 39 * k) + ', 8 ' + mid + ' Z"/>'
-    + '<path class="pax-cabina" d="M14 ' + mid + ' C 14 ' + (mid - c1) + ', 26 ' + (mid - c2) + ', 40 ' + (mid - c2) + ' L 40 ' + (mid + c2)
-    + ' C 26 ' + (mid + c2) + ', 14 ' + (mid + c1) + ', 14 ' + mid + ' Z"/>';
-  // Centro de cada bloque de asientos (entre pasillos) de la zona más ancha: los bloques
-  // de las otras zonas (business) se centran ahí. Un 787 tiene business 1-2-1 sobre una
-  // económica 3-3-3: cada asiento de business queda sobre su bloque, no estirado (antes
-  // se estiraban a todo el ancho y parecía un error).
-  const centros = paxCentros(zonas.find(z => paxAltoZona(z.letras) === altoMax).letras);
-  let x = PAX_X0, f = 0;
-  zonas.forEach((z, zi) => {
-    const j = z.clase === 'j', paso = j ? PAX_PASO_J : PAX_PASO, w = j ? 18 : 12, alto = j ? 16 : 12;
-    if (zi > 0) x += 8;   // cocina / separación entre clases
-    const bloques = z.letras.split('_').map(b => b.split('').reverse()).reverse();   // de arriba hacia abajo
-    const misCentros = bloques.length === centros.length ? centros : paxCentros(z.letras, altoMax);
-    // Número de fila en el primer pasillo de arriba
-    const yNum = centros.length > 1 ? (centros[0] + centros[1]) / 2 + 3 : mid + 3;
-    for (let i = 0; i < z.filas; i++) {
-      f++;
-      if (f === 1 || f % 5 === 0) h += '<text class="pax-fila-n" x="' + (x + 6) + '" y="' + yNum + '">' + f + '</text>';
-      bloques.forEach((cols, bi) => {
-        let y = misCentros[bi] - (cols.length * (alto + 2) - 2) / 2;
-        cols.forEach(l => {
-          const id = f + l, car = p.asientos[id];
-          total++;
-          if (car == null) {
-            h += '<rect class="pax-libre" x="' + x + '" y="' + y + '" width="' + w + '" height="' + alto + '" rx="3"/>';
-            if (mostrarCod) {
-              h += '<text class="pax-asiento-cod pax-cod-libre" x="' + (x + w / 2) + '" y="' + (y + alto / 2 + 1.6) + '">' + id + '</text>';
-            }
-          } else {
-            const humor = Math.max(0, Math.min(100, p.humor + car));
-            const esVip = !!(p.recurrentes && p.recurrentes[id]);
-            const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '') + (fuera[id] ? ' bajo' : '') + (esVip ? ' vip' : '');
-            h += '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + alto + '" rx="3" fill="'
-              + paxColor(humor) + '"/>';
-            if (mostrarCod) {
-              h += '<text class="pax-asiento-cod" x="' + (x + w / 2) + '" y="' + (y + alto / 2 + 1.6) + '">' + id + '</text>';
-            }
-          }
-          y += alto + 2;
-        });
-      });
-      x += paso;
-    }
-  });
-  h += '</svg></div>';
+  const total = paxTotalZonas(paxZonas(p));
+  const h = '<div class="pax-visor">' + paxSvgCabina(paxPlanoPara(p), p, elegido) + '</div>';
   const n = Object.keys(p.asientos).length;
   let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento.';
   if (elegido && p.asientos[elegido] != null) {
@@ -547,6 +610,8 @@ function paxProcesarDatos(p) {
       && typeof bentoEstado !== 'undefined' && bentoEstado && bentoEstado.perfil !== p.perfil_vuelo) {
     bentoSincronizarPerfil(p.perfil_vuelo, { sinRecargar: false });
   }
+  // La forma del avión se pide solo cuando cambia la cabina (otro avión), no en cada vuelta
+  if (!p.sin_pasajeros && p.cabina && p.cabina !== paxPlanoDe) paxPedirPlano(p.cabina);
   paxDatos = p;
   paxPintar();
 }
@@ -668,34 +733,9 @@ function paxDesviarAlterno(icao) {
     const visor = e.target.closest && e.target.closest('.pax-visor');
     if (!visor) return;
     paxTocando = true;
-    if (e.touches && e.touches.length === 2) {
-      paxPinch = { dist: paxDistToques(e.touches[0], e.touches[1]), zoom: paxZoom };
-      e.preventDefault();
-    }
-  }, { passive: false });
-  body.addEventListener('touchmove', e => {
-    if (!paxPinch || !e.touches || e.touches.length !== 2) return;
-    e.preventDefault();
-    const antes = paxZoom;
-    const nuevo = paxZoomPorPinch(paxPinch.zoom, paxPinch.dist, paxDistToques(e.touches[0], e.touches[1]));
-    if (nuevo === antes) return;
-    paxZoom = nuevo;
-    const cruzoUmbral = (antes < PAX_ZOOM_CODIGOS) !== (nuevo < PAX_ZOOM_CODIGOS);
-    if (cruzoUmbral) {
-      paxPintar(true);
-    } else {
-      const pct = Math.round(nuevo * 100) + '%';
-      const svg = body.querySelector('.pax-avion');
-      if (svg) svg.style.width = pct;
-      const visor = body.querySelector('.pax-visor');
-      if (visor) visor.classList.toggle('zoomed', nuevo > 1);
-      const lbl = body.querySelector('.pax-zoom-pct');
-      if (lbl) lbl.textContent = pct;
-    }
-  }, { passive: false });
+  }, { passive: true });
   const finToque = e => {
     const n = e.touches ? e.touches.length : 0;
-    if (n < 2) paxPinch = null;
     if (n === 0) {
       const habiaPend = paxPintarPendiente;
       paxTocando = false;
@@ -705,16 +745,6 @@ function paxDesviarAlterno(icao) {
   body.addEventListener('touchend', finToque, { passive: true });
   body.addEventListener('touchcancel', finToque, { passive: true });
   body.addEventListener('click', e => {
-    const zm = e.target.closest && e.target.closest('[data-pax-zoom]');
-    if (zm) {
-      const acc = zm.dataset.paxZoom;
-      paxZoom = acc === '+' ? paxAjustarZoom(paxZoom + PAX_ZOOM_PASO)
-        : acc === '-' ? paxAjustarZoom(paxZoom - PAX_ZOOM_PASO)
-        : PAX_ZOOM_MIN;
-      if (acc === 'reset' || paxZoom === PAX_ZOOM_MIN) paxScroll = { left: 0, top: 0 };
-      paxPintar(true);
-      return;
-    }
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
     const pvBtn = e.target.closest && e.target.closest('[data-pax-perfil]');
