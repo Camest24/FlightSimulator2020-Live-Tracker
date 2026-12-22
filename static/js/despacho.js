@@ -340,6 +340,8 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + (avionAjeno && avionAjeno.cargado && avionAjeno.viaje
         ? '<div class="dsp-aviso-ajeno" role="status">Tienes cargado ' + dspEsc(avionAjeno.cargado) + '; este viaje es en '
           + dspEsc(avionAjeno.viaje) + '. Lo que vueles con ese avión no cuenta como tramo.</div>' : '')
+      + (d.especial ? '<div class="dsp-especial" role="status"><i>' + dspEsc(d.especial.icono) + '</i><span><b>' + dspEsc(d.especial.titulo)
+        + '</b><small>' + dspEsc(d.especial.detalle) + '</small></span></div>' : '')
       + '<div class="dsp-antes-ruta"><div><b>' + dspEsc(t.origen) + '</b><small>' + dspEsc(t.origen_nombre || '') + '</small><em>sale ' + dspHora(t.std) + '</em></div>'
       + '<div class="dsp-antes-linea"><span>' + dspEsc(t.vuelo) + '</span><i></i><small>' + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</small></div>'
       + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'

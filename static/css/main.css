@@ -1567,3 +1567,11 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .avion-rep{ margin-top:10px; padding:9px 12px; border-radius:12px; font-size:12.5px; line-height:1.4; background:rgba(245,184,0,0.14); border:1px solid rgba(245,184,0,0.45); }
 .avion-rep b{ display:block; font-size:13.5px; color:var(--amber); } .avion-rep.grave{ background:rgba(239,68,68,0.16); border-color:rgba(239,68,68,0.5); }
 .avion-rep.grave b{ color:#fca5a5; }
+
+/* Vuelos especiales (especiales.py, 2026-12-22) */
+.dsp-especial{ display:flex; align-items:center; gap:12px; margin:0 0 12px; padding:9px 13px; border-radius:14px; background:rgba(251,191,36,0.13); border:1px solid rgba(251,191,36,0.4); }
+.dsp-especial i{ font-style:normal; font-size:24px; line-height:1; } .dsp-especial b{ display:block; font-size:14.5px; color:var(--amber); }
+.dsp-especial small{ font-size:12.5px; color:var(--text-dim); }
+.pax-especial{ margin-bottom:8px; font-weight:700; font-size:13px; color:var(--amber); }
+.pax-especial small{ margin-left:6px; font-weight:400; font-size:12.5px; color:var(--text-dim); }
+.pax-ocupado.grupo{ stroke:#fff; stroke-width:1.6; }

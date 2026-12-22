@@ -162,7 +162,7 @@ existe. Interruptor "El copiloto avisa" en Ajustes, prendido por defecto.
 - Tres para empezar: Navidad (del 16 de diciembre al 6 de enero), hinchas (al azar, 1 de cada 15 vuelos nacionales) y primer vuelo a un destino (sale del pasaporte).
 - Cambia la mezcla de pasajeros, la ocupación, los comentarios y un anuncio. Una etiqueta en Antes de salir lo avisa.
 - Pruebas clave: el mismo vuelo da siempre lo mismo aunque se reinicie la app; nunca en carga ni en `casual_hermano`.
-- Por confirmar al llegar: si el sim entrega la fecha. Hoy solo se lee la hora; si no se puede, se usa la fecha de la PC.
+- Confirmado: el sim entrega el día del año (`zulu_dia`). Sin ese dato no hay Navidad.
 
 # Etapa 5: El día se complica
 

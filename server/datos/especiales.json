@@ -1,0 +1,65 @@
+{
+  "_nota": "Vuelos especiales (server/especiales.py). ocupacion: rango cuando el sim no da el peso de la carga útil; mezcla: por cuánto se multiplica el peso de cada personalidad; grupo: parte de los pasajeros que va en el grupo; frases por momento del vuelo, sin campanas ni nombres reales. Los anuncios están en anuncios.json (especial_<clave>).",
+  "navidad": {
+    "icono": "🎄",
+    "titulo": "Vuelo de Navidad",
+    "detalle": "Avión lleno, con familias que van a pasar las fiestas.",
+    "ocupacion": [0.93, 1.0],
+    "humor": 5,
+    "mezcla": {"familia": 3, "turista": 2, "ejecutivo": 0.3},
+    "frases": {
+      "es": {
+        "tierra": ["Llevo la maleta llena de regalos, ojalá lleguen enteros.", "Allá me están esperando para la novena, capitán. ¡A tiempo, por favor!", "Todo el año esperando este vuelo para ver a mi familia."],
+        "crucero": ["Mis hijos ya preguntaron tres veces si vamos a ver a Papá Noel por la ventana.", "Traje buñuelos para todos los de la fila.", "¿Será que nos ponen villancicos? Yo canto."],
+        "llegada": ["¡Llegamos! Felices fiestas a todos.", "Ya huele a natilla. Gracias, capitán, y feliz Navidad.", "Mi mamá me está esperando en la salida con toda la familia."]
+      },
+      "en": {
+        "tierra": ["My bag is full of presents. I hope they make it in one piece.", "The whole family is waiting for me. On time today, please!"],
+        "crucero": ["The kids keep asking if we'll see Santa out the window.", "I'd sing a carol if somebody else starts."],
+        "llegada": ["We made it! Happy holidays, everyone.", "Home for the holidays. Thank you, captain."]
+      }
+    }
+  },
+  "hinchas": {
+    "icono": "⚽",
+    "titulo": "Vuelo de hinchas",
+    "detalle": "Una hinchada va a ver a su equipo de visitante. Habrá ruido.",
+    "ocupacion": [0.88, 1.0],
+    "humor": 3,
+    "mezcla": {"chistoso": 4, "impaciente": 1.5, "durmiente": 0.4, "ejecutivo": 0.4},
+    "grupo": 0.55,
+    "etiqueta": "Hincha",
+    "frases": {
+      "es": {
+        "tierra": ["¡Hoy ganamos de visitante! ¿Quién se sabe el cántico?", "Capitán, si llegamos antes del partido le regalo una camiseta.", "Venimos un montón, y todos con la misma camiseta."],
+        "crucero": ["¡Que salte el avión! Bueno, mejor no. ¡Pero que cante!", "Ya la azafata se aprendió el coro.", "Yo digo dos a cero. Bueno, uno a cero, pero ganamos."],
+        "llegada": ["¡Llegamos, muchachos! ¡Al estadio!", "¡Aplauso para el capitán, que hoy es de los nuestros!", "Si ganamos, de regreso queremos el mismo capitán."]
+      },
+      "en": {
+        "tierra": ["We're winning away today! Who knows the chant?", "Captain, get us there before kick-off and I'll give you a shirt."],
+        "crucero": ["The whole back half of the plane is singing.", "Two-nil, I'm telling you. Fine, one-nil, but we win."],
+        "llegada": ["We're here, lads! To the stadium!", "A round of applause for the captain, one of us today!"]
+      }
+    }
+  },
+  "primer_vuelo": {
+    "icono": "✨",
+    "titulo": "Tu primer vuelo a {destino}",
+    "detalle": "Nunca has aterrizado ahí. Si llegas, te ganas el sello.",
+    "ocupacion": [0.8, 0.97],
+    "humor": 3,
+    "mezcla": {"turista": 1.8, "fanatico": 3},
+    "frases": {
+      "es": {
+        "tierra": ["Dicen que es la primera vez del capitán en {destino}. ¡Vamos a estrenarlo juntos!", "Yo tampoco conozco {destino}, así que estamos iguales, capitán."],
+        "crucero": ["Voy en ventana para no perderme la llegada a {destino}.", "¿Alguien aquí ya conoce {destino}? Recomienden algo."],
+        "llegada": ["Primera vez en {destino}, y con buen capitán. ¡Bien!", "Foto de la pista para el recuerdo. ¡Llegamos a {destino}!"]
+      },
+      "en": {
+        "tierra": ["They say it's the captain's first time in {destino}. We'll discover it together!", "I've never been to {destino} either, so we're even, captain."],
+        "crucero": ["I got the window seat so I don't miss {destino}.", "Has anyone been to {destino} before? Any tips?"],
+        "llegada": ["First time in {destino}. Nicely done, captain!", "One picture of the runway to remember. We're in {destino}!"]
+      }
+    }
+  }
+}

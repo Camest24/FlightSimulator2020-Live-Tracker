@@ -1346,7 +1346,7 @@ def _despacho_respuesta(est=None, **extra):
     with lock:
         lat, lon, hora = state.get("lat"), state.get("lon"), state.get("local_time")
         plan_msfs = dict(state.get("fplan") or {})
-        avion = {k: state.get(k) for k in ("aircraft", "ac_icao", "ac_mtow_lb", "atc_airline")}
+        avion = {k: state.get(k) for k in ("aircraft", "ac_icao", "ac_mtow_lb", "atc_airline", "zulu_dia")}
         atc_id = state.get("atc_id")
     cerca = nearest_airport(lat, lon, max_nm=5.0) if lat is not None else None
     aerolineas = []
@@ -1373,6 +1373,7 @@ def _despacho_respuesta(est=None, **extra):
         "posicion_detectada": cerca["icao"] if cerca else None,
         "hora_sim": hora,
         "vuelo_libre": bool(est.get("vuelo_libre")),
+        "especial": cabina.vuelo_especial(avion, est),
         "ficha_avion": aviones.ficha(read_history(), avion["aircraft"], atc_id),
         # Plan cargado en MSFS que la app no adoptó sola (cancelado, vuelo libre...): la página
         # lo ofrece con un botón (/api/despacho/usar_plan_msfs)

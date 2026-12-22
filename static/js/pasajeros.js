@@ -128,7 +128,8 @@ function paxSvgCabina(c, p, elegido) {
     }
     const humor = Math.max(0, Math.min(100, humorG + car));
     const vip = !!(p && p.recurrentes && p.recurrentes[id]);
-    const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '') + (fuera[id] ? ' bajo' : '') + (vip ? ' vip' : '');
+    const cls = 'pax-ocupado' + (id === elegido ? ' sel' : '') + (id === reciente ? ' habla' : '') + (ultimo[id] ? ' dijo' : '') + (fuera[id] ? ' bajo' : '') + (vip ? ' vip' : '')
+      + (p && p.especial && (p.especial.asientos || []).includes(id) ? ' grupo' : '');
     return '<rect class="' + cls + '" data-asiento="' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" fill="' + paxColor(humor) + '"/>' + resp(x, y, w, h);
   }
   function servicios(lista, y) {
@@ -268,6 +269,7 @@ function paxHtmlAsientos(p, elegido) {
       if (mem.buenas) memPartes.push(mem.buenas + (mem.buenas === 1 ? ' reacción positiva' : ' reacciones positivas'));
     }
     const rec = p.recurrentes && p.recurrentes[elegido];
+    if (p.especial && (p.especial.asientos || []).includes(elegido)) memPartes.push(p.especial.etiqueta);
     if (rec && rec.ultimo_destino) memPartes.push('Voló contigo a ' + (rec.ultimo_destino_ciudad || rec.ultimo_destino));
     const hechosAs = (p.hechos_confirmados || []).filter(hc => hc && hc.asiento === elegido && hc.valor);
     hechosAs.forEach(hc => {
@@ -540,6 +542,8 @@ function paxHtmlVuelo(p) {
   if (p.escala_cumplida && p.ultima_escala_min != null) {
     h += '<div class="pax-escala-badge">⏱️ Escala cumplida · +' + Math.round(p.ultima_escala_min) + ' min</div>';
   }
+  if (p.especial) h += '<div class="pax-especial">' + paxEsc(p.especial.icono) + ' ' + paxEsc(p.especial.titulo)
+    + ((p.especial.asientos || []).length ? ' <small>' + p.especial.asientos.length + ' hinchas, con borde blanco</small>' : '') + '</div>';
   if (p.modo_relax_crucero) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
   }

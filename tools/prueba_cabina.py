@@ -33,7 +33,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, flight_store, flota, navdata, pasajeros, perfiles, permanencia  # noqa: E402
+from server import cabina, core, despacho, especiales, flight_store, flota, navdata, pasajeros, perfiles, permanencia  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -422,7 +422,7 @@ class AvionPrueba:
             "MAX_GROSS_WEIGHT": float(self.mtow), "AIRSPEED_MACH": round(self.gs / 660.0, 3),
             "SIMULATION_RATE": self.rate_efectivo(),
             "LOCAL_TIME": self.local % 86400, "ZULU_TIME": (self.local + 5 * 3600) % 86400,
-            "ABSOLUTE_TIME": self.abs,
+            "ABSOLUTE_TIME": self.abs, "ZULU_DAY_OF_YEAR": time.gmtime().tm_yday,
             "LIGHT_LANDING": 1 if (self.alt - suelo < 10000 and self.modo not in ("puerta", "rodar", "rodar_llegada")) else 0,
             "LIGHT_TAXI": 1 if self.modo in ("rodar", "rodar_llegada") else 0,
             "LIGHT_STROBE": 0 if self.en_tierra and self.gs < 30 else 1,
@@ -499,6 +499,10 @@ class AvionPrueba:
                 self.hablando_hasta = time.time() + 3.0 if valor else 0.0
             elif accion == "sync":
                 self.sync_anuncios = not self.sync_anuncios
+            elif accion == "especial":      # "" = el que toque de verdad
+                if valor and valor not in especiales.CATALOGO:
+                    return "Vuelo especial desconocido: %s" % valor
+                cabina._especial["forzado"] = valor or None
             elif accion == "evento_raro":
                 with cabina.lock_cabina:
                     pax = cabina._pasajeros
@@ -591,6 +595,8 @@ PANEL_JS = r"""
     + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+B('cinturones','Señal cinturones')+'</div>'
     + '<div class="prb-t">Eventos raros en cabina</div><div class="prb-g">'
     + B('evento_raro','Desmayo','desmayo')+B('evento_raro','Crisis de pánico','crisis_panico')+B('evento_raro','Conflictivo','pasajero_conflictivo')+B('evento_raro','Quitar aviso','limpiar')+B('simular_desembarque','Simular desembarque')+'</div>'
+    + '<div class="prb-t">Vuelo especial</div><div class="prb-g">'
+    + B('especial','🎄 Navidad','navidad')+B('especial','⚽ Hinchas','hinchas')+B('especial','✨ Primer vuelo','primer_vuelo')+B('especial','El que toque','')+'</div>'
     + '<div class="prb-t">Hora del sim</div><div class="prb-g">'+B('hora','−1 h',-1)+B('hora','+1 h',1)+'</div>'
     + '<div class="prb-t">Tutorial</div><div class="prb-g">'
     + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'

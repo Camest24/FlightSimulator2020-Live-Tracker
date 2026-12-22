@@ -20,7 +20,7 @@ import threading
 import time
 import unicodedata
 
-from server import core, crucero, despacho, flota, navdata, pasajeros
+from server import core, crucero, despacho, especiales, flota, navdata, pasajeros
 from server.fases import DetectorFases
 
 # Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
@@ -71,6 +71,10 @@ _estado_voz_flags = {
     "demora_comunicada": False, "desvio_comunicado": False,
 }
 _turnaround = {}
+
+
+# Vuelo especial del tramo ya calculado; `forzado` lo pone solo el avión de prueba
+_especial = {"clave": None, "valor": None, "forzado": None}
 
 
 def _turnaround_vacio():
@@ -805,6 +809,32 @@ def _reiniciar_cabina_si_toca(eventos, fase_antes, est_despacho, ctx_t=None):
             _pasajeros.reiniciar()
 
 
+def vuelo_especial(estado_sim, est_despacho, ctx=None):
+    """El vuelo especial del tramo actual (server/especiales.py), o None. Solo en viajes del
+    despacho: hace falta un tramo fijo para que dé siempre lo mismo. Se calcula una vez por
+    tramo: leer el historial cada segundo sería un desperdicio."""
+    if _especial["forzado"]:
+        return especiales.armar(_especial["forzado"], (ctx or contexto(estado_sim, est_despacho)).get("destino"))
+    if not despacho.viaje_activo(est_despacho or {}) or _pasajeros.perfil_vuelo == "casual_hermano":
+        return None
+    ctx = ctx or contexto(estado_sim, est_despacho)
+    if (ctx.get("estilo") == "carga" or despacho.avion_ajeno(est_despacho["viaje"], estado_sim)
+            or pasajeros.PLANOS.get(ctx.get("tipo") or "", {}).get("pasajeros") is False):
+        return None
+    semilla = "%s|%s|%s" % (est_despacho.get("dia"), despacho.clave_viaje(est_despacho), est_despacho.get("tramo", 0))
+    clave = (semilla, estado_sim.get("zulu_dia"), ctx.get("destino_icao"))
+    if _especial["clave"] != clave:
+        from server import flight_store, pasaporte, perfiles     # flight_store importa este módulo
+        datos = perfiles.cargar()
+        sellos = pasaporte.armar(flight_store.read_history(), perfiles.activo(datos)["id"], datos.get("primero"),
+                                 lambda icao: None)["sellos"]
+        a, b = (pasajeros._pais_de_icao(ctx.get(k)) for k in ("origen_icao", "destino_icao"))
+        _especial.update(clave=clave, valor=especiales.del_vuelo(
+            semilla, estado_sim.get("zulu_dia"), bool(a) and a == b, ctx.get("destino_icao"), ctx.get("destino"),
+            {s["icao"] for s in sellos}))
+    return _especial["valor"]
+
+
 def procesar(muestra, t, est_despacho=None):
     """Una vuelta: muestra de `state` -> detector -> anuncios nuevos. Devuelve la lista
     de anuncios agregados (para las pruebas)."""
@@ -859,6 +889,7 @@ def procesar(muestra, t, est_despacho=None):
         with lock_cabina:
             _resultado.update(resena=None, archivado=False)
     ctx = contexto(muestra, est_despacho)
+    ctx["especial"] = vuelo_especial(muestra, est_despacho, ctx)
     vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
     # Los comentarios quedan en _pasajeros.comentarios; la página los pide por /api/cabina.
     # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
@@ -874,6 +905,12 @@ def procesar(muestra, t, est_despacho=None):
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
+        _pasajeros.comentar_especial(_detector.fase)
+        # El del vuelo especial va pegado a la bienvenida o, si empezó en la pista, al de crucero
+        if (_pasajeros.especial and "anuncio" not in _pasajeros.especial_dichos
+                and ("embarque" in claves or "crucero" in claves)):
+            _pasajeros.especial_dichos.add("anuncio")
+            claves.append("especial_" + _pasajeros.especial["clave"])
     _traer_recurrentes(ctx, _detector.fase)
     if not claves and not vivos:
         return []
@@ -918,6 +955,7 @@ def cambiar_piloto():
     _turnaround.update(_turnaround_vacio())
     _tramo_volado.update(viaje=None, indice=None)
     _vuelo.update(renovada=False, reinicio_pendiente=False, restaurada=False, recargar=True)
+    _especial["clave"] = None        # cada piloto tiene sus destinos conocidos
     with lock_cabina:
         _pasajeros.reiniciar()
         _resultado.update(resena=None, archivado=False)
@@ -937,6 +975,7 @@ def reiniciar():
     manual.update(aerolinea=None, idioma=None)
     _msfs_auto.update(cand=None, hits=0, sin_plan=0)
     _vuelo["avion"] = None
+    _especial.update(clave=None, valor=None, forzado=None)
     _rotacion.clear()
     _ultimos_comandos_mono.clear()
     _ultimo_comando_voz.clear()

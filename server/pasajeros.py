@@ -27,7 +27,7 @@ import re
 import time
 import urllib.request
 
-from . import flota
+from . import especiales, flota
 
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
@@ -1728,6 +1728,10 @@ def _num(v, defecto=None):
         return defecto
 
 
+# Segundos de sim dentro de la fase antes del comentario del vuelo especial
+ESPERA_ESPECIAL = {"tierra": 40, "crucero": 240, "llegada": 15}
+
+
 class Pasajeros:
     def __init__(self):
         self.modo = "auto"
@@ -1744,6 +1748,7 @@ class Pasajeros:
         self.perfiles = {}               # {"14C": "nervioso"}
         self.edades = {}                 # {"14C": 34}
         self.generos = {}                # {"14C": "F" | "M"}
+        self.especial = None             # vuelo especial (especiales.armar): cambia la mezcla y los comentarios
         self.asientos = self._llenar()   # {"14C": carácter}
         self.nombres = {}                # {"14C": "María Gómez"}; se ponen al saber el idioma
         self.paises = {}                 # {"14C": "co"}: país de cada pasajero (bandera, frases)
@@ -1784,6 +1789,8 @@ class Pasajeros:
         # Se buscan una vez por embarque (cabina._traer_recurrentes); _bautizar lo vuelve a abrir
         self.recurrentes_buscados = True
         self.recurrentes_dichos = {}  # momento del vuelo -> asiento que ya habló
+        self.especial_grupo = []     # asientos del grupo (los hinchas)
+        self.especial_dichos = set()  # momentos ya comentados, y "anuncio"
         self.memoria_asientos = {}   # asiento -> {malas, buenas, ultimo_tono, ultima_clave}
         self.memoria_anuncios = []   # últimos MEMORIA_ANUNCIOS_MAX anuncios del piloto
         self.hechos_confirmados = [] # hechos estructurados del vuelo (estatus, roles, promesas, último emisor)
@@ -1835,11 +1842,12 @@ class Pasajeros:
     def _llenar(self, n=None):
         rng = self._rng
         todos = asientos_de(self.tipo)
-        n = (int(len(todos) * rng.uniform(*ocupacion_para(self.hora_salida))) if n is None
+        esp = especiales.CATALOGO[self.especial["clave"]] if self.especial else {}
+        n = (int(len(todos) * rng.uniform(*(esp.get("ocupacion") or ocupacion_para(self.hora_salida)))) if n is None
              else max(0, min(len(todos), n)))
         elegidos = sorted(rng.sample(todos, n), key=todos.index)
         claves = list(PERSONALIDADES)
-        pesos = [PERSONALIDADES[k]["peso"] for k in claves]
+        pesos = [PERSONALIDADES[k]["peso"] * esp.get("mezcla", {}).get(k, 1) for k in claves]
         self.perfiles = {}
         self.edades = {}
         self.generos = {}
@@ -1855,7 +1863,37 @@ class Pasajeros:
             elo, ehi = EDAD_RANGO.get(self.perfiles[a], (18, 75))
             self.edades[a] = drng.randint(elo, ehi)
             self.generos[a] = drng.choice(GENEROS)
+        self._armar_grupo(elegidos)
         return asientos
+
+    def _armar_grupo(self, ocupados):
+        """Quiénes van en el grupo del vuelo especial. RNG aparte: no altera al resto."""
+        parte = especiales.CATALOGO[self.especial["clave"]].get("grupo", 0) if self.especial else 0
+        ocupados = sorted(ocupados)
+        self.especial_grupo = sorted(random.Random(len(ocupados)).sample(ocupados, int(len(ocupados) * parte)))
+
+    def poner_especial(self, especial):
+        """Cambia el especial sin cambiar a la gente que ya subió (la escala la embarcó antes)."""
+        self.especial = especial
+        self.especial_dichos = set()
+        self._armar_grupo(self.asientos)
+        if especial:
+            self.humor = min(100, self.humor + especiales.CATALOGO[especial["clave"]].get("humor", 0))
+
+    def comentar_especial(self, fase):
+        """Un comentario al salir, otro en crucero y otro al llegar, un rato después de que empieza
+        la fase para no pisar el despegue, la reseña ni a los recurrentes."""
+        momento = {"rodaje_salida": "tierra", "crucero": "crucero", "rodaje_llegada": "llegada"}.get(fase)
+        if (not self.especial or not momento or momento in self.especial_dichos or not self.asientos
+                or self.estado_emergencia != "NORMAL" or self.t_sim - self.fase_desde < ESPERA_ESPECIAL[momento]
+                or (momento == "crucero" and self.modo_nocturno_silencio)):
+            return None
+        self.especial_dichos.add(momento)
+        textos = especiales.frases(self.especial, momento, self.idioma)
+        if not textos:
+            return None
+        asiento = self._rng.choice(self.especial_grupo) if self.especial_grupo else self._quien("bien")
+        return self.decir(self._rng.choice(textos), "bien", asiento, clave="especial")
 
     def reiniciar_para_ruta_nueva(self):
         """Limpia memoria corta, frases usadas, emergencias y nombres al cambiar a otra ruta real."""
@@ -3234,10 +3272,17 @@ class Pasajeros:
         tipo = cabina_para(ctx.get("tipo"), ctx.get("categoria"), ctx.get("mtow_lb"))
         hora = _num(ctx.get("hora_seg"))
         por_peso = int(_num(ctx.get("carga_util_lb"), 0) // LB_POR_PAX) or None
+        esp = None if self.sin_pasajeros or self.perfil_vuelo == "casual_hermano" else ctx.get("especial")
+        otro_especial = (esp or {}).get("clave") != (self.especial or {}).get("clave")
         if not self.en_el_aire and not self.toco and (
                 tipo != self.tipo or por_peso != self.por_peso
-                or (self.hora_salida is None and hora is not None)):
+                or (self.hora_salida is None and hora is not None)
+                # En la escala ya embarcaron los que dijo el manifiesto: a esos no se los cambia
+                or (otro_especial and fase == "puerta" and self.numero_tramo == 1)):
             self.tipo, self.hora_salida, self.por_peso = tipo, hora, por_peso
+            if otro_especial:
+                self.poner_especial(esp)
+                otro_especial = False
             self.asientos = self._llenar(por_peso)
             self.nombres = {}
             self.paises = {}
@@ -3263,6 +3308,8 @@ class Pasajeros:
             self._cola_desembarque = []
             self._desembarque_acum = 0.0
             self.vuelo_n += 1
+        if otro_especial and not self.en_el_aire and not self.toco:
+            self.poner_especial(esp)
         if not self.nombres and not self.sin_pasajeros:
             self._bautizar(region_de(ctx.get("slug"), ctx.get("aerolinea"),
                                      origen_icao=ctx.get("origen_icao"), destino_icao=ctx.get("destino_icao")),
@@ -3838,6 +3885,7 @@ class Pasajeros:
         sin arrastrar resentimiento de desvíos/aterrizajes duros previos."""
         n_total = max(0, int(total_manifiesto_siguiente or 0))
         n_conex = max(0, min(n_total, int(pasajeros_conexion or 0)))
+        self.especial = None         # el del tramo que terminó; el nuevo se pone al salir
         self.asientos = self._llenar(n=n_total)
         # Gente nueva, nombres nuevos: con los de antes, quien subía en la escala se llamaba
         # como el que acababa de bajarse de ese asiento (o no tenía nombre)
@@ -3953,6 +4001,7 @@ class Pasajeros:
                 "incidentes": list(self.incidentes[-10:]),
                 "servicio": dict(self.servicio),
                 "desvio": self.desvio,
+                "especial": (self.especial or {}).get("clave"),
                 "manifiesto_muestra": muestra_pax,
                 "fallecidos_nombres": fallecidos_nombres}
 
@@ -3991,6 +4040,7 @@ class Pasajeros:
                 "hitos_ruta": sorted(self._hitos_ruta_emitidos),
                 "desvio": self.desvio,
                 "recurrentes": self.recurrentes,
+                "especial": dict(self.especial, asientos=self.especial_grupo) if self.especial else None,
                 "hechos_confirmados": list(self.hechos_confirmados),
                 "ultimo_emisor": self._ultimo_emisor,
                 "parking_confirmado": self.parking_confirmado,

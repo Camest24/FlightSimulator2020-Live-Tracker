@@ -250,7 +250,7 @@ def simular(escenario="normal", rate_crucero=1.0, toque_fpm=-160.0, crucero_ft=2
             "ias": round(max(0.0, ias), 1), "vs": round(vs + rnd.gauss(0, 15 if not en_tierra else 0), 0),
             "mach": round(ias * (1 + alt / 1000 * 0.018) / 661.0, 3),
             "on_ground": en_tierra, "gear_pct": tren,
-            "local_time": 36000 + t_sim, "zulu_time": 36000 + t_sim + 5 * 3600, "zulu_dia": 351,
+            "local_time": 36000 + t_sim, "zulu_time": 36000 + t_sim + 5 * 3600, "zulu_dia": 200,
             "fuel_gal": round(fuel, 1), "fuel_flow_gph": flujo,
             "aircraft": "SIMULADO A320 (Fase 0)", "ac_icao": "A20N", "ac_mtow_lb": 174165,
             "eng_type": 1, "eng_count": 2,

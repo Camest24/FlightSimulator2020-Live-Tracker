@@ -19,7 +19,10 @@
     "capitan_vuelo": "capitan",
     "turbulencia": "capitan",
     "turbulencia_fin": "tripulacion",
-    "frontera": "capitan"
+    "frontera": "capitan",
+    "especial_navidad": "tripulacion",
+    "especial_hinchas": "tripulacion",
+    "especial_primer_vuelo": "capitan"
   },
   "campana": {
     "embarque": 1,
@@ -40,7 +43,10 @@
     "capitan_vuelo": 1,
     "turbulencia": 1,
     "turbulencia_fin": 1,
-    "frontera": 1
+    "frontera": 1,
+    "especial_navidad": 0,
+    "especial_hinchas": 0,
+    "especial_primer_vuelo": 0
   },
   "es": {
     "embarque": {
@@ -76,9 +82,15 @@
       ]
     },
     "bienvenida_aire": {
-      "completo": ["{saludo}, señoras y señores, les habla el capitán.[ En nombre de {aerolinea} y de toda la tripulación,] bienvenidos a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Disculpen la salida tan rápida: nos dieron pista apenas estuvimos listos.[ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo."],
-      "bajo_costo": ["Hola a todos, les habla el capitán.[ Bienvenidos a {aerolinea}][, vuelo {vuelo}][ rumbo a {destino}]. Salimos sin esperas, como nos gusta.[ Llegamos hacia las {llegada}.] ¡Gracias por volar con nosotros!"],
-      "*": ["{saludo}, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Despegamos apenas estuvimos listos, así que les saludo ahora.[ Estimamos llegar a las {llegada}, hora local.] Que tengan buen vuelo."]
+      "completo": [
+        "{saludo}, señoras y señores, les habla el capitán.[ En nombre de {aerolinea} y de toda la tripulación,] bienvenidos a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Disculpen la salida tan rápida: nos dieron pista apenas estuvimos listos.[ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo."
+      ],
+      "bajo_costo": [
+        "Hola a todos, les habla el capitán.[ Bienvenidos a {aerolinea}][, vuelo {vuelo}][ rumbo a {destino}]. Salimos sin esperas, como nos gusta.[ Llegamos hacia las {llegada}.] ¡Gracias por volar con nosotros!"
+      ],
+      "*": [
+        "{saludo}, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Despegamos apenas estuvimos listos, así que les saludo ahora.[ Estimamos llegar a las {llegada}, hora local.] Que tengan buen vuelo."
+      ]
     },
     "despegue": {
       "*": [
@@ -257,6 +269,21 @@
         "Señoras y señores, les habla el capitán. Acabamos de entrar al espacio aéreo de {pais}.",
         "Les informa el capitán: dejamos atrás la frontera y ya volamos sobre {pais}."
       ]
+    },
+    "especial_navidad": {
+      "*": [
+        "Y como es época de fiestas, toda la tripulación[ de {aerolinea}] les desea una feliz Navidad y un próspero año nuevo. Si llevan regalos en el equipaje de mano, guárdenlos bien para que lleguen enteros."
+      ]
+    },
+    "especial_hinchas": {
+      "*": [
+        "Vemos muchas camisetas a bordo. Bienvenida la hinchada[ que nos acompaña hoy a {destino}]. Pueden cantar todo lo que quieran, pero sentados y con el cinturón abrochado."
+      ]
+    },
+    "especial_primer_vuelo": {
+      "*": [
+        "Les habla el capitán. Hoy es un vuelo especial para mí: es la primera vez que voy[ a {destino}]. Gracias por acompañarme a conocerlo."
+      ]
     }
   },
   "en": {
@@ -271,9 +298,15 @@
       ]
     },
     "bienvenida_aire": {
-      "completo": ["Ladies and gentlemen, this is your captain speaking.[ On behalf of {aerolinea} and the whole crew,] welcome aboard[ flight {vuelo}][ to {destino}]. Sorry for the quick departure: we were cleared for take-off as soon as we were ready.[ We expect to arrive at {llegada} local time.] Sit back and enjoy the flight."],
-      "bajo_costo": ["Hi everyone, this is your captain.[ Welcome to {aerolinea}][, flight {vuelo}][ to {destino}]. No waiting today, just how we like it.[ We should be there around {llegada}.] Thanks for flying with us!"],
-      "*": ["Ladies and gentlemen, this is your captain. Welcome aboard[ flight {vuelo}][ to {destino}]. We took off as soon as we were ready, so I'm saying hello now.[ We expect to arrive at {llegada} local time.] Have a nice flight."]
+      "completo": [
+        "Ladies and gentlemen, this is your captain speaking.[ On behalf of {aerolinea} and the whole crew,] welcome aboard[ flight {vuelo}][ to {destino}]. Sorry for the quick departure: we were cleared for take-off as soon as we were ready.[ We expect to arrive at {llegada} local time.] Sit back and enjoy the flight."
+      ],
+      "bajo_costo": [
+        "Hi everyone, this is your captain.[ Welcome to {aerolinea}][, flight {vuelo}][ to {destino}]. No waiting today, just how we like it.[ We should be there around {llegada}.] Thanks for flying with us!"
+      ],
+      "*": [
+        "Ladies and gentlemen, this is your captain. Welcome aboard[ flight {vuelo}][ to {destino}]. We took off as soon as we were ready, so I'm saying hello now.[ We expect to arrive at {llegada} local time.] Have a nice flight."
+      ]
     },
     "despegue": {
       "*": [
@@ -354,6 +387,21 @@
     "frontera": {
       "*": [
         "Ladies and gentlemen, this is your captain. We have just entered the airspace of {pais}."
+      ]
+    },
+    "especial_navidad": {
+      "*": [
+        "And since it's the holiday season, the whole crew[ of {aerolinea}] wishes you a very merry Christmas and a happy new year. If you have presents in your hand luggage, please stow them carefully."
+      ]
+    },
+    "especial_hinchas": {
+      "*": [
+        "We can see a lot of team shirts on board. Welcome to all the fans[ travelling with us to {destino}]. Sing as much as you like, but seated and with your seat belt fastened."
+      ]
+    },
+    "especial_primer_vuelo": {
+      "*": [
+        "This is your captain. Today is a special flight for me: it's my first time flying[ to {destino}]. Thank you for coming along."
       ]
     }
   },
