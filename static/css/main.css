@@ -1348,3 +1348,31 @@
 .pax-vuelo-grid{ display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; align-items:start; }
 .pax-vuelo-grid > .aero-sec, .pax-vuelo-datos > .aero-sec{ margin-bottom:12px; }
 .pax-vuelo-grid .pax-visor{ max-height:calc(100vh - var(--dock-alto, 114px) - 330px); min-height:220px; }
+
+
+/* Ventanita del aeropuerto (aptPopupHTML en telemetry.js, 2026-12-21): foto ancha arriba,
+   elevación y pistas como números grandes, botones de ruta discretos de un solo color. Los
+   menús que reemplazan los botones (pistas, teletransporte) usan las mismas clases pp-btn-*
+   y toman este estilo. Solo dentro de .ap-pop: las otras ventanitas siguen igual. */
+.ap-pop .mapboxgl-popup-content{ padding:0; overflow:hidden; width:300px; }
+.ap-pop .ap-foto{ display:block; width:100%; height:120px; object-fit:cover; }
+.ap-cuerpo{ padding:12px 14px; }
+.ap-icao{ font:700 24px/1 'Archivo',sans-serif; letter-spacing:-.3px; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.ap-icao small{ font:500 12px 'Roboto',sans-serif; color:var(--text-dim); letter-spacing:0; }
+.ap-nombre{ font-size:13px; color:var(--text-dim); margin-top:4px; line-height:1.35; }
+.ap-datos{ display:grid; grid-template-columns:auto 1fr; gap:12px 16px; margin-top:12px; padding-top:12px; border-top:1px solid var(--row-border); }
+.ap-t{ font:700 10.5px 'Archivo',sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); margin-bottom:3px; }
+.ap-num{ font:700 22px/1.05 var(--mono); font-variant-numeric:tabular-nums; }
+.ap-num small{ font:500 12px 'Roboto',sans-serif; color:var(--text-dim); margin-left:3px; }
+.ap-sec{ font:500 12px var(--mono); color:var(--text-dim); margin-top:2px; }
+.ap-pistas{ display:flex; flex-direction:column; gap:5px; }
+.ap-pista{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.ap-pista b{ font:700 17px var(--mono); }
+.ap-pista span{ font:500 12px var(--mono); color:var(--text-dim); white-space:nowrap; }
+.ap-dist{ margin-top:10px; font-size:12px; color:var(--text-dim); }
+.ap-pop .pp-actions{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:12px; }
+.ap-pop .pp-actions button{ min-height:36px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08);
+  color:var(--text); font:600 12.5px 'Roboto',sans-serif; padding:6px 4px; line-height:1.2; }
+.ap-pop .pp-actions button.pp-btn-remove{ background:rgba(239,68,68,0.18); border-color:rgba(239,68,68,0.45); color:#fca5a5; }
+.ap-pop .pp-actions .ap-tp{ grid-column:1/-1; min-height:30px; background:none; border:none; color:var(--text-dim); font-weight:500; font-size:12px; }
+.ap-pop .pp-actions .pp-sub{ grid-column:1/-1; }

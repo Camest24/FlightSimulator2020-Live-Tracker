@@ -239,7 +239,7 @@ function mostrarOpciones(icao, lat, lon, opciones){
 window.genRoute=function(btn,lat,lon,icao){
   if(!cur){ showToast('Esperando posición del avión'); return; }
   if(btn){ btn.textContent='Buscando…'; btn.disabled=true; }
-  const restaurar=()=>{ if(btn){ btn.textContent='Generar ruta'; btn.disabled=false; } };
+  const restaurar=()=>{ if(btn){ btn.textContent='Generar'; btn.disabled=false; } };
   const q='lat='+cur.lat+'&lon='+cur.lng+'&dlat='+lat+'&dlon='+lon;
   // Primero probamos por aerovías reales; si no hay red o no encuentra, caemos al
   // encadenado de VOR, que siempre funciona.
@@ -287,7 +287,7 @@ window.planRoute=function(btn,lat,lon,icao){
   const active = routeTarget && routeTarget.icao===icao && routeTarget.pista;
   if(active){
     clearRoute();
-    if(btn){ btn.textContent='Ruta directa'; btn.classList.remove('pp-btn-remove'); }
+    if(btn){ btn.textContent='Directa'; btn.classList.remove('pp-btn-remove'); }
     return;
   }
   // Siempre se abre el menú: si las pistas no están cargadas, pistaMenu() las pide al

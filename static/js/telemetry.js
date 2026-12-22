@@ -457,14 +457,40 @@ function marcarPorVista(el,porVista){
   else { delete el.dataset.view; el.style.opacity=''; el.style.pointerEvents=''; }
 }
 function aptPinHTML(){ return '<svg width="20" height="25" viewBox="0 0 24 30"><path d="M12 0C6.5 0 2 4.4 2 9.9 2 17 12 30 12 30S22 17 22 9.9C22 4.4 17.5 0 12 0z" fill="#2f6df6" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="10" r="4" fill="#fff"/></svg>'; }
+// Ventanita del aeropuerto (rehecha el 2026-12-21, boceto aprobado por el usuario): lo que
+// se mira casi siempre es la elevación y las pistas, así que van como números grandes; los
+// botones de ruta quedan discretos y Teletransportarme como texto chico (casi no se usa).
+function aptMiles(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); }
+function aptEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function aptPais(cod){
+  if(!cod) return '';
+  const iso=String(cod).toLowerCase();
+  if(typeof PAX_BANDERAS!=='undefined' && PAX_BANDERAS[iso]) return PAX_BANDERAS[iso];
+  try{ return new Intl.DisplayNames(['es'],{type:'region'}).of(String(cod).toUpperCase())||cod; }catch(e){ return cod; }
+}
 function aptPopupHTML(a){
-  const rwtxt=(a.runways&&a.runways[0])?(' · Pista '+a.runways[0].name+' · '+a.runways[0].len_m+' m'):'';
+  // Foto aérea ancha (satélite Esri, sin API key): 600×240 px, con el alto en grados
+  // corregido por la latitud para que no salga estirada lejos del ecuador.
+  const d=0.03, dLat=d/2.5*Math.cos(a.lat*Math.PI/180);
+  const img='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox='+(a.lon-d)+','+(a.lat-dLat)+','+(a.lon+d)+','+(a.lat+dLat)+'&bboxSR=4326&size=600,240&format=jpg&f=image';
+  const lugar=[a.city, aptPais(a.pais)].filter(Boolean).map(aptEsc).join(' · ');
+  const elev=parseFloat(a.elev_ft);
+  const elevHtml=isFinite(elev)
+    ? '<div class="ap-num">'+aptMiles(Math.round(elev))+'<small>ft</small></div><div class="ap-sec">'+aptMiles(Math.round(elev*0.3048))+' m</div>'
+    : '<div class="ap-num">—</div>';
+  const pistas=a.runways||[];
+  const pistasHtml=pistas.length
+    ? pistas.map(r=>'<div class="ap-pista"><b>'+aptEsc(r.name)+'</b><span>'+(r.len_m?aptMiles(r.len_m)+' m':'')+'</span></div>').join('')
+    : '<div class="ap-sec">Sin datos</div>';
+  // Parado en el aeropuerto, "0 km · 0 NM" no aporta: la distancia solo desde 1 NM
   let dist='';
-  if(cur){ const nm=haversineNM(cur.lat,cur.lng,a.lat,a.lon); dist=' · '+fmtDist(nm); }
-  const d=0.02;   // foto aérea del aeropuerto (satélite Esri, sin API key)
-  const img='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox='+(a.lon-d)+','+(a.lat-d*0.62)+','+(a.lon+d)+','+(a.lat+d*0.62)+'&bboxSR=4326&size=300,186&format=jpg&f=image';
-  return '<img class="apt-photo" src="'+img+'" onerror="this.style.display=\'none\'" alt="">'
-    +'<b>'+a.icao+'</b> · '+a.name+'<br><span class="pp-sub">Elev '+(a.elev_ft||'?')+' ft'+rwtxt+dist+'</span><div class="pp-actions"></div>';
+  if(cur){ const nm=haversineNM(cur.lat,cur.lng,a.lat,a.lon); if(nm>=1) dist='<div class="ap-dist">A '+fmtDist(nm)+'</div>'; }
+  return '<img class="ap-foto" src="'+img+'" onerror="this.style.display=\'none\'" alt="">'
+    +'<div class="ap-cuerpo"><div class="ap-icao">'+aptEsc(a.icao)+(lugar?'<small>'+lugar+'</small>':'')+'</div>'
+    +'<div class="ap-nombre">'+aptEsc(a.name)+'</div>'
+    +'<div class="ap-datos"><div><div class="ap-t">Elevación</div>'+elevHtml+'</div>'
+    +'<div><div class="ap-t">'+(pistas.length>1?'Pistas':'Pista')+'</div><div class="ap-pistas">'+pistasHtml+'</div></div></div>'
+    +dist+'<div class="pp-actions"></div></div>';
 }
 function rebuildAptActions(a){   // rellena los botones al abrir el popup (evita estados pegados)
   const box=document.querySelector('.mapboxgl-popup-content .pp-actions'); if(!box) return;
@@ -473,17 +499,17 @@ function rebuildAptActions(a){   // rellena los botones al abrir el popup (evita
   // si contara como activo acá, el botón pasaría a "Quitar ruta" y ya no se podría abrir
   // el menú de pistas para corregirlo — quedaría pegado en el centro del aeropuerto.
   const act=routeTarget&&routeTarget.icao===a.icao&&routeTarget.pista;
-  box.innerHTML='<button class="pp-btn-route'+(act?' pp-btn-remove':'')+'" onclick="planRoute(this,'+a.lat+','+a.lon+",'"+a.icao+"')\">"+(act?'Quitar ruta':'Ruta directa')+"</button>"
-    +"<button class=\"pp-btn-gen\" onclick=\"genRoute(this,"+a.lat+","+a.lon+",'"+a.icao+"')\">Generar ruta</button>"
-    +"<button class=\"pp-btn-wp\" onclick=\"addNamedWp("+a.lat+","+a.lon+",'"+a.icao+"')\">＋ A la ruta</button>"
-    +"<button class=\"pp-btn-tp\" onclick=\"tpMenu(this,'"+a.icao+"')\">Teletransportarme</button>";
+  box.innerHTML='<button class="pp-btn-route'+(act?' pp-btn-remove':'')+'" onclick="planRoute(this,'+a.lat+','+a.lon+",'"+a.icao+"')\">"+(act?'Quitar ruta':'Directa')+"</button>"
+    +"<button class=\"pp-btn-gen\" onclick=\"genRoute(this,"+a.lat+","+a.lon+",'"+a.icao+"')\">Generar</button>"
+    +"<button class=\"pp-btn-wp\" onclick=\"addNamedWp("+a.lat+","+a.lon+",'"+a.icao+"')\">＋ Ruta</button>"
+    +"<button class=\"pp-btn-tp ap-tp\" onclick=\"tpMenu(this,'"+a.icao+"')\">✈ Teletransportarme</button>";
 }
 function aptMarker(a,byView){
   const el=document.createElement('div'); el.className='apt-pin'; el.innerHTML=aptPinHTML();
   // La opacidad se fija AL CREARLO. Si se dejaba para después, el marcador nacía opaco
   // y recién en el siguiente cuadro se atenuaba: eso era el parpadeo.
   if(byView){ el.dataset.view='1'; el.style.opacity=viewFadeAlpha(); }
-  const m=new mapboxgl.Marker({element:el,anchor:'bottom'}).setLngLat([a.lon,a.lat]).setPopup(popup(aptPopupHTML(a))).addTo(map);
+  const m=new mapboxgl.Marker({element:el,anchor:'bottom'}).setLngLat([a.lon,a.lat]).setPopup(new mapboxgl.Popup({offset:16,closeButton:false,maxWidth:'300px',className:'ap-pop'}).setHTML(aptPopupHTML(a))).addTo(map);
   // Al abrir se rearma el contenido: el marcador ahora vive mucho (se reutiliza) y la
   // distancia al avión que tenía de cuando se creó ya no sirve.
   m.getPopup().on('open',()=>{ m.getPopup().setHTML(aptPopupHTML(a)); rebuildAptActions(a); });
