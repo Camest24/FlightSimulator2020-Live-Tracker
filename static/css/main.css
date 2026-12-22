@@ -1330,3 +1330,10 @@
 #aero-modal .dsp-tipo-viaje{ min-height:0; padding:9px 12px; gap:2px; }
 #aero-modal .car-quien{ margin:6px 0 0; }
 #aero-modal .dsp-asignar{ margin-top:12px; }
+/* Pantallas bajas (ventana chica, iPad con teclado o barras): se esconden las ayudas de texto */
+@media (max-height: 720px){
+  #aero-modal{ padding-top:70px; padding-bottom:calc(var(--dock-alto, 114px) + 14px); }
+  #aero-modal .dsp-tipo-viaje small, #aero-modal .car-quien{ display:none; }
+  #aero-modal .aero-sec{ padding-top:10px; padding-bottom:12px; }
+  #aero-modal .aero-panel{ padding-top:10px; padding-bottom:10px; }
+}
