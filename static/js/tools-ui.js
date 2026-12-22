@@ -112,7 +112,6 @@ function selectSearchResult(a){
 }
 
 // ---- Panel de estado del avión ----
-function stOnOff(v,onTxt,offTxt){ return '<span class="st-val '+(v?'on':'off')+'">'+(v?onTxt:offTxt)+'</span>'; }
 // Devuelve la promesa para que quien llama pueda saber si el sim aceptó el evento.
 // El backend ahora responde {ok, error} de verdad, no un "ok" de mentira.
 window.cmd=function(ev){

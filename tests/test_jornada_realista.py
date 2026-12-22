@@ -3,6 +3,14 @@ import pytest
 
 from server import cabina, despacho, pasajeros
 
+_SLUG = {"AVA": "avianca", "ARE": "latam", "EFY": "clic", "NSE": "satena"}
+
+
+def _dia(modo, hora, avion, aero, origen, seed=None):
+    slug = _SLUG[aero]
+    flota = {slug: {"nombre": slug, "tipos": {avion: ["x"]}}}
+    return despacho.generar_viaje(slug, origen, flota, semilla=seed, hora_sim=hora, modo=modo)
+
 
 def test_vuelo_rapido_siempre_genera_un_solo_tramo():
     casos = [
@@ -14,11 +22,11 @@ def test_vuelo_rapido_siempre_genera_un_solo_tramo():
     ]
     for aero, avion, orig in casos:
         for seed in (1, 7, 42, 99):
-            res = despacho.planificar_jornada("vuelo_rapido", 8 * 3600, avion, aero, orig, seed=seed)
-            assert res["modo"] == "vuelo_rapido"
+            res = _dia("vuelo_rapido", 8 * 3600, avion, aero, orig, seed=seed)
+            assert res["modo_jornada"] == "vuelo_rapido"
             assert len(res["tramos"]) == 1
             assert res["fin_jornada"] is True
-            assert res["motivo_fin_jornada"] == "vuelo_unico"
+            assert res["resumen_jornada"]["motivo_fin_jornada"] == "vuelo_unico"
             rj = res["resumen_jornada"]
             assert rj["tramos_asignados"] == 1
             assert rj["horas_servicio_estimadas"] > 0
@@ -29,15 +37,15 @@ def test_vuelo_rapido_siempre_genera_un_solo_tramo():
 
 def test_dia_normal_varia_segun_clase_de_avion_y_semilla():
     reg_counts = [
-        len(despacho.planificar_jornada("dia_normal", 7 * 3600, "AT46", "NSE", "SKMD", seed=s)["tramos"])
+        len(_dia("dia_normal", 7 * 3600, "AT46", "NSE", "SKMD", seed=s)["tramos"])
         for s in range(1, 31)
     ]
     trc_counts = [
-        len(despacho.planificar_jornada("dia_normal", 7 * 3600, "A320", "AVA", "SKBO", seed=s)["tramos"])
+        len(_dia("dia_normal", 7 * 3600, "A320", "AVA", "SKBO", seed=s)["tramos"])
         for s in range(1, 31)
     ]
     wb_counts = [
-        len(despacho.planificar_jornada("dia_normal", 7 * 3600, "B788", "AVA", "SKBO", seed=s)["tramos"])
+        len(_dia("dia_normal", 7 * 3600, "B788", "AVA", "SKBO", seed=s)["tramos"])
         for s in range(1, 31)
     ]
 
@@ -56,18 +64,18 @@ def test_dia_normal_varia_segun_clase_de_avion_y_semilla():
     assert avg_reg >= avg_trc >= avg_wb
 
     # Inicio tarde reduce tramos en regional
-    tarde = despacho.planificar_jornada("dia_normal", 18 * 3600, "AT46", "NSE", "SKMD", seed=5)
+    tarde = _dia("dia_normal", 18 * 3600, "AT46", "NSE", "SKMD", seed=5)
     assert 1 <= len(tarde["tramos"]) <= 2
 
 
 def test_dia_normal_respeta_limite_servicio_y_reglas_paso1():
     # A320 en día normal nunca asigna SKNQ/SKUI ni SKBO-LEMD ni excede límite de servicio
     for seed in range(1, 25):
-        res = despacho.planificar_jornada("dia_normal", 9 * 3600, "A320", "AVA", "SKBO", seed=seed)
+        res = _dia("dia_normal", 9 * 3600, "A320", "AVA", "SKBO", seed=seed)
         rj = res["resumen_jornada"]
         assert rj["horas_servicio_estimadas"] <= rj["limite_servicio_horas"] + 0.01
         assert res["fin_jornada"] is True
-        assert res["motivo_fin_jornada"] in ("jornada_completa", "limite_servicio")
+        assert res["resumen_jornada"]["motivo_fin_jornada"] in ("jornada_completa", "limite_servicio")
         for t in res["tramos"]:
             assert t["destino"] not in ("SKNQ", "SKUI")
             assert {t["origen"], t["destino"]} != {"SKBO", "LEMD"}
@@ -76,7 +84,7 @@ def test_dia_normal_respeta_limite_servicio_y_reglas_paso1():
 
     # Widebody nunca recibe salto doméstico corto (< 350 NM)
     for seed in range(1, 15):
-        res_wb = despacho.planificar_jornada("dia_normal", 10 * 3600, "B788", "AVA", "SKBO", seed=seed)
+        res_wb = _dia("dia_normal", 10 * 3600, "B788", "AVA", "SKBO", seed=seed)
         for t in res_wb["tramos"]:
             ev = despacho.evaluar_asignacion_ruta("AVA", "B788", t["origen"], t["destino"])
             assert ev["compatible"] is True
@@ -84,7 +92,7 @@ def test_dia_normal_respeta_limite_servicio_y_reglas_paso1():
 
     # Modo inválido lanza DespachoError
     with pytest.raises(despacho.DespachoError):
-        despacho.planificar_jornada("maraton_99", 8 * 3600, "A320", "AVA", "SKBO", seed=1)
+        _dia("maraton_99", 8 * 3600, "A320", "AVA", "SKBO", seed=1)
 
 
 def test_integracion_jornada_en_generar_viaje_cabina_y_pasajeros():

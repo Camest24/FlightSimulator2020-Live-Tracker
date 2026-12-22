@@ -1725,8 +1725,8 @@ def test_fase6_e2e_crucero_largo_4x_hitos_relax_y_regresion(monkeypatch):
 
 def test_auditoria_forense_generalizacion_modulos_rama():
     """Regresión sobre módulos auditados en 7f54506..HEAD: resolver_region_modismo sin hardcode
-    por ICAO puntual, es_parking_real en server/fases.py y reputación en server/servicio.py."""
-    from server import fases, servicio
+    por ICAO puntual y reputación en server/servicio.py."""
+    from server import servicio
 
     # 1. resolver_region_modismo soporta pais_destino, metadatos reales de aeropuertos y glosario sin if SEQU
     assert pasajeros.resolver_region_modismo({"pais_destino": "PE"})["clave"] == "cono_sur_andinos"
@@ -1735,12 +1735,6 @@ def test_auditoria_forense_generalizacion_modulos_rama():
     assert pasajeros.resolver_region_modismo({"destino": "Quito"})["clave"] == "cono_sur_andinos"
     assert pasajeros.resolver_region_modismo({"destino": "Nuquí"})["clave"] == "colombia"
     assert pasajeros.resolver_region_modismo({}) is None
-
-    # 2. server/fases.py: es_parking_real opera solo por telemetría/geometría, nunca por ICAO
-    assert fases.es_parking_real({"on_ground": True, "gs": 0.0, "parking_brake": True, "lat": 10.0, "lon": -75.0}) is True
-    assert fases.es_parking_real({"on_ground": True, "gs": 0.0, "parking_brake": False, "lat": 10.0, "lon": -75.0}) is False
-    assert fases.es_parking_real({"on_ground": True, "gs": 0.0, "parking_brake": True, "en_pista": True}) is False
-    assert fases.es_parking_real({"on_ground": False, "gs": 0.0, "parking_brake": True}) is False
 
     # 3. server/servicio.py: reputación opera de forma agnóstica al aeropuerto/región
     rep = servicio._calcular_reputacion([

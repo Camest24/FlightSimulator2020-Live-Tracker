@@ -38,20 +38,19 @@
   @media (prefers-reduced-motion: reduce){ .odo .od-r{ transition:none; } }
 
   /* Los iconos responden al toque: crecen un pelo y se hunden al apretar */
-  .tool-btn svg, .btn-sq svg, .btn svg{ transition:transform .22s cubic-bezier(.3,1.4,.5,1); }
-  .tool-btn:hover svg, .btn-sq:hover svg{ transform:scale(1.14); }
-  .tool-btn:active svg, .btn-sq:active svg, .btn:active svg{ transform:scale(.9); }
+  .tool-btn svg, .btn svg{ transition:transform .22s cubic-bezier(.3,1.4,.5,1); }
+  .tool-btn:hover svg{ transform:scale(1.14); }
+  .tool-btn:active svg, .btn:active svg{ transform:scale(.9); }
   .tool-btn.disabled:hover svg{ transform:none; }
   /* Todo lo clicable se hunde rápido al apretar y vuelve despacio con un rebotito.
      La asimetría (0.06s al bajar, 0.4s al subir) es lo que lo hace sentir físico. */
-  .tool-btn, .btn, .btn-sq, .st-chip, .aj-sr button, .dk-mas,
-  .hist-del, .layer-opt, .opt-item, .sp-item, .rr-btn, .lp-btn{
+  .tool-btn, .btn, .aj-sr button, .dk-mas,
+  .hist-del, .opt-item, .sp-item, .lp-btn{
     transition:transform .4s cubic-bezier(.2,1.5,.4,1), background .18s, color .18s, box-shadow .18s;
     -webkit-tap-highlight-color:transparent; }
-  .tool-btn:active, .btn:active, .btn-sq:active, .st-chip:active,
+  .tool-btn:active, .btn:active,
   .aj-sr button:active, .dk-mas:active,
-  .hist-del:active, .layer-opt:active, .opt-item:active, .sp-item:active,
-  .rr-btn:active, .lp-btn:active{
+  .hist-del:active, .opt-item:active, .sp-item:active, .lp-btn:active{
     transform:scale(.93); transition-duration:.06s; }
   .tool-btn.disabled:active{ transform:none; }
   .pill .dot{ transition:background .3s; }
@@ -152,10 +151,9 @@
   .dsp-hub-bar{ display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:10px; }
   .dsp-plan-sugerido{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; padding:8px 10px; border-radius:12px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.34); color:#e0f2fe; font-size:12px; }
   .dsp-aviso-ajeno{ margin:8px 0; padding:8px 10px; border-radius:10px; background:rgba(245,184,0,0.14); border:1px solid rgba(245,184,0,0.45); color:#fef08a; font-size:12.5px; line-height:1.4; }
-  .dsp-tr-acceso{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(245,184,0,0.12); border:1px solid rgba(245,184,0,0.38); font-size:12.5px; }
+
   .dsp-tr-error{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.38); font-size:12.5px; color:#fecaca; }
-  .cab-detalles summary, .cab-detalles-voz summary{ cursor:pointer; font-weight:600; color:#7dd3fc; list-style:none; }
-  .cab-detalles-voz{ margin-top:10px; padding-top:8px; border-top:1px solid var(--row-border); }
+
   .pax-desembarque-resp{ margin-top:8px; }
   .bento-cache-aviso{ border-radius:10px; padding:7px 10px; background:rgba(245,184,0,0.14); border:1px solid rgba(245,184,0,0.45); color:#fde68a; font-size:12px; font-weight:600; }
   .dsp-par-estado{ margin-top:8px; padding:7px 10px; border-radius:10px; font-size:12px; font-weight:600; }
@@ -168,26 +166,10 @@
   /* Server arrancado con --debug: avión de mentira, ver app.py (_debug_telemetry_loop). */
   #debug-badge{ position:fixed; top:12px; left:12px; z-index:3000; background:#f59e0b; color:#1e293b; font:700 12px/1 system-ui,sans-serif; letter-spacing:.06em; padding:6px 12px; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.4); }
   #debug-badge.hidden{ display:none; }
-  /* Ícono en dos capas: el avión va suelto encima del cuadro y flota como en crucero.
-     El recorte del cuadro lo hace .w-icon, así el avión nunca se sale del borde. */
-  #waiting .w-icon{ position:relative; width:112px; height:112px; border-radius:26px;
-    overflow:hidden; filter:drop-shadow(0 16px 38px rgba(0,0,0,0.6)); }
-  #waiting .w-icon img{ position:absolute; inset:0; width:100%; height:100%; }
-  #waiting .w-icon-plane{ animation:volar 3.4s ease-in-out infinite; will-change:transform; }
-  /* Sube y baja 5 px mientras se ladea 2,5°: el ciclo cierra donde empieza, sin salto */
-  @keyframes volar{
-    0%   { transform:translateY(3px)  rotate(-1.2deg); }
-    25%  { transform:translateY(-2px) rotate(1.3deg); }
-    50%  { transform:translateY(-4px) rotate(0.4deg); }
-    75%  { transform:translateY(-1px) rotate(-1.6deg); }
-    100% { transform:translateY(3px)  rotate(-1.2deg); }
-  }
   @keyframes spin{ to{ transform:rotate(360deg); } }
   .w-spinner{ width:30px; height:30px; border-radius:50%; border:3px solid rgba(255,255,255,0.15);
     border-top-color:var(--amber); animation:spin .9s linear infinite; }
-  /* Cuando el sim ya respondió, la ruedita se cierra en verde y se queda quieta */
-  #waiting.listo .w-spinner{ border-color:#4ade80; animation:none; }
-  @media (prefers-reduced-motion: reduce){ .w-spinner, #waiting .w-icon-plane{ animation:none; } }
+  @media (prefers-reduced-motion: reduce){ .w-spinner{ animation:none; } }
 
   /* Panel del gráfico de velocidad/altitud */
   /* Flota encima del estante del dock, centrado (se abre manteniendo pulsada "Distancia") */
@@ -216,8 +198,6 @@
     cursor:pointer; border:none; }
   #gp-scroll:disabled{ opacity:.3; cursor:default; }
   #gp-rango{ font:600 9.5px/1 var(--mono); color:var(--text-dim); min-width:74px; text-align:right; }
-
-  /* Botón de editar (junto a la altitud) + modal de ajuste */
 
 
   /* Menú de rutas alternativas */
@@ -312,7 +292,7 @@
   #aero-modal{ position:absolute; inset:0; z-index:2100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); }
   #aero-modal.hidden{ display:none; }
   /* Panel del modo aerolínea: ver "PANEL DEL MODO AEROLÍNEA" al final del archivo */
-  .desp-card{ width:min(94vw,600px); max-height:86vh; }
+
   #desp-body{ overflow-y:auto; margin-right:-6px; padding-right:6px; }
   .dsp-viaje{ border-radius:16px; background:rgba(255,255,255,0.06); padding:12px 14px; margin-bottom:14px; }
   .dsp-quien{ font-size:13px; color:var(--text-dim); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -358,13 +338,12 @@
     background:rgba(255,255,255,0.08); border-radius:10px; padding:0 12px; height:36px; }
   .dsp-chip.on{ background:rgba(56,189,248,0.2); color:#7dd3fc; }
   .dsp-asignar{ width:100%; }
-  .dsp-hora{ font-size:11.5px; color:var(--text-dim); text-align:center; margin-top:8px; }
+
   .dsp-error{ background:rgba(239,68,68,0.16); color:#fecaca; border-radius:12px; padding:10px 12px; font-size:13.5px; margin-bottom:12px; }
   .dsp-vacio p{ font-size:14px; line-height:1.45; color:var(--text-dim); margin:4px 0 14px; }
   .dsp-vacio code{ font-family:var(--mono); font-size:12.5px; color:var(--text); }
   .dsp-vacio .dsp-btn{ width:100%; }
 
-  .dsp-oir{ flex:none; }
   /* Pasajeros (pasajeros.js) */
   #pax-punto{ position:absolute; top:7px; right:7px; width:9px; height:9px; border-radius:50%; background:transparent; }
   #pax-body{ overflow-y:auto; margin-right:-6px; padding-right:6px; }
@@ -376,8 +355,7 @@
   .pax-puntaje{ padding:8px 2px; }
   .pax-puntaje b{ font-family:var(--mono); }
   .pax-modos{ margin:6px 0 4px; }
-  .pax-com{ font-size:14px; padding:8px 12px; margin:6px 0; border-radius:12px; background:rgba(255,255,255,0.06); border-left:3px solid; }
-  .pax-bien{ border-color:#4ade80; } .pax-mal{ border-color:#fb923c; }
+
   .pax-vacio{ font-size:13px; color:var(--text-dim); padding:8px 2px; }
   .pax-resena{ border-radius:16px; background:rgba(251,191,36,0.1); padding:12px 14px; margin-bottom:10px; text-align:center; }
   .pax-est{ font-size:28px; letter-spacing:3px; color:var(--amber); }
@@ -431,21 +409,9 @@
   #status-modal{ position:absolute; inset:0; z-index:2100; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); }
   #status-modal.hidden{ display:none; }
   .st-card{ width:min(92vw,430px); border-radius:20px; padding:18px 20px 20px; color:var(--text); }
-  .st-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 2px; border-bottom:1px solid var(--row-border); }
-  .st-label{ color:var(--text-dim); font-size:14px; font-weight:500; }
+
   .st-val{ font-size:14px; font-weight:600; text-align:right; }
   .st-val.on{ color:#4ade80; } .st-val.off{ color:var(--text-dim); }
-  .st-chips{ display:flex; gap:8px; flex-wrap:wrap; width:100%; }
-  .st-chip{ flex:1; min-width:88px; text-align:center; font-family:inherit; font-size:13px; font-weight:600; padding:13px 10px;
-    border:none; border-radius:14px; background:rgba(255,255,255,0.08); color:var(--text-dim); cursor:pointer; transition:background .15s,color .15s; }
-  .st-chip:hover{ background:rgba(255,255,255,0.16); color:#fff; }
-  .st-chip.on{ background:var(--amber); color:#1a1204; box-shadow:0 6px 18px rgba(251,191,36,0.3); }
-  .st-chip.on:hover{ background:#fcc94a; color:#1a1204; }
-  .st-mid{ display:flex; align-items:center; gap:8px; }
-  .st-btn{ border:none; border-radius:8px; background:rgba(255,255,255,0.14); color:#fff; font-size:12px; font-weight:700; padding:6px 11px; cursor:pointer; }
-  .st-btn:hover{ background:rgba(255,255,255,0.24); }
-  .st-btn.st-green{ background:rgba(52,199,89,0.28); color:#7ee2a0; }
-  .st-btn.st-red{ background:rgba(239,68,68,0.22); color:#fca5a5; }
 
   /* Contador de bajada de tren (teleporte de despegue) */
   #gear-wait{ position:absolute; inset:0; z-index:2200; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.55); }
@@ -475,7 +441,7 @@
   .ap-kms button{ min-width:58px; min-height:40px; }
   .ap-otro{ display:flex; gap:6px; align-items:center; margin-top:8px; }
   .ap-otro input{ width:76px; }
-  .tm-row{ display:flex; gap:14px; justify-content:center; margin:14px 0 4px; }
+
   .tm-actions{ display:flex; gap:8px; justify-content:center; margin-top:14px; }
   .gw-card{ border-radius:20px; padding:26px 34px; text-align:center; color:var(--text); display:flex; flex-direction:column; align-items:center; gap:6px; }
   .gw-title{ font-size:15px; font-weight:600; margin-top:8px; }
@@ -489,10 +455,10 @@
   .lp-btn{ border:none; cursor:pointer; font-family:'Roboto',sans-serif; font-size:12.5px; font-weight:600;
     padding:8px 12px; border-radius:9px; color:#fff; background:#2f6df6; white-space:nowrap; transition:filter .15s; }
   .lp-btn:hover{ filter:brightness(1.14); }
-  .lp-btn.lp-wp{ background:#a855f7; }
+
   .lp-btn.lp-tp{ background:#f59e0b; }
   .lp-btn.lp-tp-go{ background:#f59e0b; }
-  .lp-btn.lp-cam{ background:#22d3ee; }
+
   .lp-btn.lp-x{ background:rgba(255,255,255,0.16); padding:8px 10px; }
   .lp-form{ display:flex; align-items:center; gap:6px; }
   .lp-lbl{ display:flex; flex-direction:column; gap:2px; font-family:'Roboto',sans-serif;
@@ -533,11 +499,6 @@
     display:flex; align-items:center; justify-content:center; gap:9px;
     box-shadow:inset 0 1px 0 rgba(255,255,255,0.28); transition:background .15s; }
   .btn:hover{ background:rgba(255,255,255,0.22); }
-  .btn-sq{ width:46px; height:46px; flex:none; border:none; cursor:pointer; border-radius:15px;
-    background:rgba(255,255,255,0.10); color:var(--text-dim);
-    display:flex; align-items:center; justify-content:center; transition:background .15s,color .15s; }
-  .btn-sq:hover{ background:rgba(255,255,255,0.20); color:#fff; }
-  .btn-sq.on{ background:var(--amber); color:#1a1204; box-shadow:0 6px 18px rgba(251,191,36,0.35); }
 
   .pg-brg{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:12px; }
   .pg-brg .pg-k{ color:var(--text-dim); font-weight:500; }
@@ -719,8 +680,6 @@
   /* Puntito celeste: "esto se toca". En el iPad no hay hover que lo avise. */
   .dk-punto{ display:inline-block; width:6px; height:6px; border-radius:50%; background:#7dd3fc; flex:none; }
 
-  .dk-llegada{ flex:0 0 auto; min-width:128px; display:flex; flex-direction:column; justify-content:center; gap:3px; }
-  .dk-eta{ font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:26px; font-weight:500; line-height:1.1; }
   #pg-eta-row.real .dk-k, #pg-eta-row.real .dk-v, #pg-eta-row.real .dk-s{ color:#fbbf24 !important; }
 
   /* La guía: grilla chica, etiqueta corta y valor (con su color) pegado al lado. Antes
@@ -816,16 +775,8 @@
     .dk-guia{ order:9; flex:1 1 100%; }
   }
 
-
   #legend{ position:absolute; bottom:20px; left:20px; z-index:1000; border-radius:18px; color:var(--text); }
   #legend h2{ font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--text-dim); margin:0 0 10px; font-weight:600; }
-  .leg-item{ display:flex; align-items:center; gap:10px; margin:7px 0; font-size:13px; font-weight:500; }
-  .leg-item .sw{ width:26px; height:5px; border-radius:3px; flex:none; }
-  #legend-toggle{ display:flex; align-items:center; gap:9px; padding:11px 13px; cursor:pointer; user-select:none; -webkit-user-select:none; }
-  #legend-toggle .grad{ width:20px; height:20px; border-radius:6px; flex:none; box-shadow:inset 0 0 0 1px rgba(255,255,255,0.2); background:linear-gradient(180deg,#ef4444,#fb923c,#facc15,#4ade80,#38bdf8,#2f6df6); }
-  #legend-toggle .lt-label{ font-size:13px; font-weight:600; }
-  #legend-body{ padding:2px 17px 15px; }
-  #legend.collapsed #legend-body{ display:none; }
 
   /* Barra de herramientas centrada arriba (antes iba a la derecha, encima del progreso).
      Mismo truco de pointer-events: el contenedor no se come los toques del mapa. */
@@ -873,17 +824,11 @@
   .aj-sr.hidden{ display:none; }
   .aj-sr button{ width:48px; height:42px; border:none; border-radius:12px; cursor:pointer; background:rgba(255,255,255,0.12);
     color:var(--text); font-family:inherit; font-size:20px; font-weight:500; }
-  .aj-sr-v{ display:flex; flex-direction:column; align-items:center; gap:2px; min-width:70px; font-size:10.5px; color:var(--text-dim); }
-  .aj-sr-v b{ font-family:var(--mono); font-size:18px; font-weight:500; color:var(--text); }
+
   #v-simrate.orange, #aj-sr-val.orange{ color:var(--orange); }
-  .layer-opt{ display:flex; align-items:center; gap:12px; padding:8px; border-radius:12px; cursor:pointer; transition:background .15s; }
-  .layer-opt:hover{ background:rgba(255,255,255,0.07); }
-  .layer-opt .thumb{ width:40px; height:32px; border-radius:8px; flex:none; background-size:cover; background-position:center; border:1px solid rgba(255,255,255,0.18); }
-  .layer-opt .name{ color:var(--text); font-size:14px; font-weight:500; flex:1; }
+
   .radio{ width:18px; height:18px; border-radius:50%; border:2px solid var(--text-dim); flex:none; position:relative; }
-  .layer-opt.sel .radio{ border-color:var(--accent); }
-  .layer-opt.sel .radio::after{ content:''; position:absolute; inset:3px; border-radius:50%; background:var(--accent); }
-  .divider{ height:1px; background:var(--row-border); margin:8px 6px; }
+
   .toggle-opt{ display:flex; align-items:center; gap:12px; padding:8px; }
   .toggle-opt .tico{ width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.08); flex:none; }
   .toggle-opt .name{ color:var(--text); font-size:14px; font-weight:500; flex:1; }
@@ -891,15 +836,10 @@
   .sw-toggle::after{ content:''; position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
   .sw-toggle.on{ background:#34c759; }
   .sw-toggle.on::after{ transform:translateX(18px); }
-  .radius-row{ display:flex; align-items:center; gap:8px; padding:4px 10px 8px 56px; }
-  .radius-row .rr-label{ color:var(--text-dim); font-size:13px; font-weight:500; flex:1; }
-  .radius-row .rr-btn{ width:26px; height:26px; border-radius:8px; border:none; cursor:pointer; background:rgba(255,255,255,0.12); color:#fff; font-size:16px; font-weight:600; display:flex; align-items:center; justify-content:center; }
-  .radius-row .rr-btn:hover{ background:rgba(255,255,255,0.2); }
-  .radius-row #rad-val{ font-size:12px; font-weight:600; min-width:96px; text-align:center; color:#fff; white-space:nowrap; }
 
   .acft-inner{ line-height:0; } .acft-inner svg{ display:block; }
   .plane-me svg{ filter:drop-shadow(0 2px 5px rgba(0,0,0,0.85)); }
-  .apt-label{ transform:translate(9px,-9px); background:rgba(15,23,42,0.72); color:#fff; font-size:11px; font-weight:600; letter-spacing:.3px; padding:2px 7px; border-radius:7px; border:1px solid rgba(255,255,255,0.22); white-space:nowrap; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:0 2px 8px rgba(0,0,0,0.4); cursor:pointer; }
+
   .vor-mk{ cursor:pointer; line-height:0; filter:drop-shadow(0 1px 3px rgba(0,0,0,0.6)); }
   .apt-pin{ cursor:pointer; width:40px; height:40px; display:flex; align-items:flex-end; justify-content:center; filter:drop-shadow(0 3px 4px rgba(0,0,0,0.55)); }
   /* Fundido de los que aparecen por zoom: sin esto entran y salen de golpe */
@@ -920,7 +860,6 @@
     font-family:'Roboto',sans-serif; font-size:13px; line-height:1.5; padding:11px 14px; }
   .mapboxgl-popup-tip{ display:none; }
   .mapboxgl-popup-content b{ font-size:14px; } .pp-sub{ color:var(--text-dim); }
-  .apt-photo{ width:100%; height:auto; border-radius:9px; display:block; margin-bottom:8px; }
 
   /* ==== Pantallas táctiles, iPad vertical y celular ====================================
      La app se usa sobre todo desde un iPad. Todo lo de acá abajo sale de mirarla en iPad
@@ -932,20 +871,18 @@
   @media (hover:none){
     .tool-btn:hover{ background:transparent; color:rgba(246,248,251,0.75); }
     .tool-btn.active:hover{ background:var(--amber); color:#1a1204; }
-    .tool-btn:hover svg, .btn-sq:hover svg{ transform:none; }
-    .btn-sq:hover{ background:rgba(255,255,255,0.10); color:var(--text-dim); }
-    .btn-sq.on:hover{ background:var(--amber); color:#1a1204; }
-    .pg-perfil:hover, .gp-span:hover{ background:rgba(255,255,255,0.06); color:var(--text-dim); }
-    .pg-perfil.on:hover{ background:rgba(125,211,252,0.18); color:#7dd3fc; }
+    .tool-btn:hover svg{ transform:none; }
+
+    .gp-span:hover{ background:rgba(255,255,255,0.06); color:var(--text-dim); }
+
     .gp-span.on:hover{ background:rgba(56,189,248,0.18); color:#7dd3fc; }
-    .st-chip:hover{ background:rgba(255,255,255,0.08); color:var(--text-dim); }
-    .st-chip.on:hover{ background:var(--amber); color:#1a1204; }
-    .pg-pulsable:hover, .layer-opt:hover, .opt-item:hover, .sp-item:hover{ background:transparent; }
+
+    .pg-pulsable:hover, .opt-item:hover, .sp-item:hover{ background:transparent; }
   }
   /* Doble toque sobre un botón hacía zoom a toda la página; "manipulation" lo saca sin
      tocar el pellizco del mapa (eso lo maneja MapLibre en su propio canvas). Y mantener
      pulsado un panel seleccionaba texto o abría el menú de iOS. */
-  button, .tool-btn, .btn-sq, .sw-toggle, .toggle-opt, .pg-perfil, .gp-span{ touch-action:manipulation; }
+  button, .tool-btn, .sw-toggle, .toggle-opt, .gp-span{ touch-action:manipulation; }
   #dock-pila{
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 
@@ -964,7 +901,7 @@
     .hero-v .n{ font-size:28px; }
     .pf-lugar b{ font-size:15px; } .pf-aterriza{ font-size:12px; }
     .dk-rumbo{ width:auto; } .dk-rosa{ width:46px; height:46px; } .dk-rumbo-txt{ display:none; }
-    .dk-llegada{ min-width:0; } .dk-eta{ font-size:20px; }
+
     #graph-panel{ height:180px; border-radius:20px; }
     #eta-toast{ top:66px; white-space:normal; max-width:calc(100vw - 16px); width:max-content;
       text-align:center; font-size:13.5px; }
@@ -1082,8 +1019,6 @@
 .pax-asiento-perfil{ font-size:12px; color:var(--amber); margin:2px 0 3px; }
 .pax-asiento-demo{ font-size:12px; color:var(--text-dim); margin:0 0 3px; }
 .pax-asiento-mem{ font-size:11.5px; color:#7dd3fc; margin:0 0 3px; }
-.pax-quien{ display:inline-block; font-size:11px; font-weight:700; background:rgba(255,255,255,0.12); border-radius:6px; padding:1px 6px; margin-right:8px; font-style:normal; }
-.pax-com[data-asiento]{ cursor:pointer; }
 
 /* Reputación por aerolínea (pestaña Carrera, Fase 5) */
 .car-rep{ display:grid; grid-template-columns:1fr 1.2fr auto; align-items:center; gap:10px; padding:7px 2px; border-bottom:1px solid var(--row-border); font-size:13.5px; }
@@ -1104,9 +1039,7 @@
 .pax-desembarque i{ display:block; height:6px; border-radius:3px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:6px; }
 .pax-desembarque em{ display:block; height:100%; border-radius:3px; background:#38bdf8; }
 .pax-desembarque.listo em{ background:#4ade80; }
-/* Micrófono del capitán (pestaña Anuncios) */
-.cab-voz-modo{ margin-bottom:10px; }
-.cab-voz-ctrl{ display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+
 .cab-voz-manual{ display:flex; gap:8px; align-items:center; }
 .cab-voz-manual input{ flex:1; min-width:0; background:rgba(255,255,255,0.06); border:1px solid var(--row-border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:13.5px; }
 .cab-voz-estado{ font-size:12.5px; color:var(--text-dim); margin-top:4px; }
@@ -1116,8 +1049,6 @@
 .pax-carga small{ color:var(--text-dim); font-size:12px; }
 .pax-carga b{ font-size:17px; }
 .pax-carga span{ color:var(--text-dim); font-size:13px; }
-
-
 
 /* ===========================================================================
    PANEL DEL MODO AEROLÍNEA (rehecho el 2026-12-17: ventana grande al centro)
@@ -1182,8 +1113,7 @@
 
 /* Anuncios: botones agrupados por momento del vuelo */
 .cab-oir{ display:flex; flex-direction:column; gap:12px; }
-.cab-grupo{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.cab-grupo small{ flex:0 0 100%; font-size:12px; color:var(--text-dim); }
+
 .cab-oir button{ border:none; border-radius:10px; height:38px; padding:0 13px; font:600 13px inherit; font-family:inherit; color:var(--text);
   background:rgba(255,255,255,0.08); cursor:pointer; touch-action:manipulation; }
 .cab-oir button::before{ content:'▶'; font-size:9px; margin-right:7px; opacity:.55; }
@@ -1207,7 +1137,7 @@
 #aero-modal .pax-carga{ background:none; padding:0; margin:0 0 10px; }
 #aero-modal .pax-puntaje{ padding:14px 16px; }
 .pax-mapa{ margin-top:0; }
-.pax-com{ margin:6px 0 0; }
+
 .pax-pines{ margin-top:14px; padding-top:14px; border-top:1px solid var(--row-border); }
 
 /* Hoja de servicio y carrera */
@@ -1373,7 +1303,6 @@
 .pax-vuelo-grid > .aero-sec, .pax-vuelo-datos > .aero-sec{ margin-bottom:12px; }
 .pax-vuelo-grid .pax-visor{ max-height:calc(100vh - var(--dock-alto, 114px) - 330px); min-height:220px; }
 
-
 /* Ventanita del aeropuerto (aptPopupHTML en telemetry.js, 2026-12-21): foto ancha arriba,
    elevación y pistas como números grandes, botones de ruta discretos de un solo color. Los
    menús que reemplazan los botones (pistas, teletransporte) usan las mismas clases pp-btn-*
@@ -1404,7 +1333,6 @@
 .ap-pop .pp-actions .ap-tp{ grid-column:1/-1; min-height:30px; background:none; border:none; color:var(--text-dim); font-weight:500; font-size:12px; }
 .ap-pop .pp-actions .pp-sub{ grid-column:1/-1; }
 
-
 /* METAR del modo aerolínea (metarHtml en despacho.js): el código en pedacitos tocables y
    debajo qué significa cada uno; el pedacito tocado y su explicación se resaltan juntos. */
 .metar-raw{ display:flex; flex-wrap:wrap; gap:5px; margin:2px 0 10px; }
@@ -1420,7 +1348,6 @@
 .metar-fila code{ font:700 12.5px var(--mono); color:#7dd3fc; }
 .metar-fila.on{ background:rgba(251,191,36,0.16); }
 .metar-fila.on code{ color:var(--amber); }
-
 
 /* Ventanitas chicas con el estilo nuevo (VOR, punto de ruta, cabecera de pista; 2026-12-21) */
 .ap-pop.ap-chica .mapboxgl-popup-content{ width:250px; }
@@ -1440,7 +1367,6 @@
   border:1px solid rgba(255,255,255,0.14); min-height:36px; border-radius:10px; }
 .lp-card .lp-btn.lp-x{ width:40px; padding:0; }
 .lp-card .lp-form{ flex-wrap:wrap; }
-
 
 /* Capas (2026-12-21): Grids con su explicación y el radio en opciones de un toque */
 #layers .toggle-opt .name small{ display:block; font-size:11.5px; color:var(--text-dim); font-weight:400; margin-top:1px; }
@@ -1464,7 +1390,6 @@
 .sp-chip{ font:600 12.5px 'Roboto',sans-serif; color:var(--text); padding:6px 11px; border-radius:999px; border:1px solid rgba(255,255,255,0.14);
   background:rgba(255,255,255,0.08); cursor:pointer; }
 
-
 /* Engranaje en tres grupos (2026-12-21). #ajustes deja de ser una fila de cuadrados. */
 /* Del mismo ancho que la barra de arriba y pegado a sus bordes: así se lee como una
    continuación de ella (lo pidió el usuario: angosto y corrido no quedaba estético). */
@@ -1484,10 +1409,10 @@
   padding:6px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08);
   color:var(--text); font:600 12.5px 'Roboto',sans-serif; box-shadow:none; flex-direction:row; cursor:pointer; touch-action:manipulation; }
 /* Los tres en una fila (dibujo del usuario, 2026-12-22): uno por renglón dejaba el menú muy alto */
-#ajustes .aj-sws{ display:flex; justify-content:space-between; gap:8px; }
+#ajustes .aj-sws{ display:flex; justify-content:space-between; gap:6px; }
 #toolbar[data-orient="v"] #ajustes .aj-sws{ flex-direction:column; gap:0; }
 #ajustes .aj-btn.aj-sw{ width:auto; justify-content:space-between; gap:6px; background:none; border:none;
-  border-radius:0; padding:9px 2px; font-weight:500; font-size:12.5px; white-space:nowrap; }
+  border-radius:0; padding:9px 0; font-weight:500; font-size:12px; white-space:nowrap; }
 #ajustes .aj-btn.aj-sw i{ width:36px; height:22px; border-radius:11px; background:rgba(120,130,145,0.5); position:relative; flex:none; transition:background .2s; }
 #ajustes .aj-btn.aj-sw i::after{ content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff;
   box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
@@ -1496,7 +1421,6 @@
 #ajustes .aj-btn.aj-rojo{ background:rgba(239,68,68,0.18); border-color:rgba(239,68,68,0.45); color:#fca5a5; }
 #ajustes .aj-btn.morado{ background:#a855f7; border-color:#a855f7; color:#fff; }
 #ajustes .aj-btn.confirmar{ background:#dc2626; border-color:#dc2626; color:#fff; }
-
 
 /* Historial (2026-12-21): Borrar solo al mantener pulsada la fila; aterrizaje en un chip */
 .hist-item .hist-del{ display:none; width:auto; height:32px; padding:0 12px; font:600 12.5px 'Roboto',sans-serif;

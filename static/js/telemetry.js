@@ -357,7 +357,6 @@ map.on('zoomend',e=>{
 })();
 
 
-function circlePoly(lng,lat,radiusNM){ const rad=radiusNM*1852, pts=[]; for(let i=0;i<=64;i++){ pts.push(dest(lat,lng,i/64*360,rad)); } return {type:'Feature',geometry:{type:'Polygon',coordinates:[pts]}}; }
 // Centros donde mostramos aeropuertos/VOR: el avión y, si hay ruta, el aeropuerto de llegada
 function navCenters(center){
   const out=[];

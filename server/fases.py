@@ -65,26 +65,6 @@ def _bool_opt(v):
     return _bool(v)
 
 
-def es_parking_real(muestra, en_pista_fn=None):
-    """Evalúa si la aeronave cumple condiciones instantáneas de parking en puerta/plataforma:
-    en tierra + velocidad cercana a 0 + fuera de pista + freno de parqueo activo (si se expone)."""
-    m = muestra or {}
-    if not _bool(m.get("on_ground")):
-        return False
-    gs = _num(m.get("gs"), 0.0)
-    if gs >= GS_QUIETO:
-        return False
-    pb = _bool_opt(m.get("parking_brake") if "parking_brake" in m else m.get("freno_parqueo"))
-    if pb is False:
-        return False
-    lat, lon = _num(m.get("lat")), _num(m.get("lon"))
-    if en_pista_fn and lat is not None and lon is not None and en_pista_fn(lat, lon):
-        return False
-    if _bool(m.get("en_pista")):
-        return False
-    return True
-
-
 def _dist_nm(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2

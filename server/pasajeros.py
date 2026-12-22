@@ -1179,20 +1179,6 @@ def frases_de_pais(pais, clave):
     return list(((PAISES.get(str(pais or "").upper()) or {}).get("frases") or {}).get(clave) or [])
 
 
-def frase_de_pais(pais, clave, idioma, rng):
-    """Una frase de un pasajero de ese país: la suya si la hay; si no, la del idioma del país
-    (o su `fallback_idioma`: Brasil cae al español); None si el país no se conoce."""
-    info = PAISES.get(str(pais or "").upper())
-    if not info:
-        return None
-    propias = frases_de_pais(pais, clave)
-    if propias:
-        return rng.choice(propias)
-    idi = info.get("idioma") if info.get("idioma") in FRASES else (info.get("fallback_idioma") or idioma)
-    lista = (FRASES.get(idi) or {}).get(clave) or (FRASES.get(idioma) or FRASES["es"]).get(clave)
-    return rng.choice(lista) if lista else None
-
-
 def _pais_al_azar(region, rng):
     """País de un pasajero de esa región de nombres.json, según los pesos de regiones_pais."""
     pesos = REGIONES_PAIS.get(region)

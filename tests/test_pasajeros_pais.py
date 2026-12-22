@@ -31,15 +31,6 @@ def test_internacional_mezcla_origen_y_destino():
     assert sum(v == "ar" for v in p.paises.values()) > 0.25 * n
 
 
-def test_frase_de_pais():
-    rng = random.Random(1)
-    assert px.frase_de_pais("ar", "turbulencia", "es", rng) in px.FRASES["paises"]["AR"]["frases"]["turbulencia"]
-    # Brasil sin esa clave: cae al español (fallback_idioma)
-    assert px.frase_de_pais("br", "caida", "es", rng) in px.FRASES["es"]["caida"]
-    assert px.frase_de_pais("xx", "turbulencia", "es", rng) is None
-    assert px.frase_de_pais(None, "turbulencia", "es", rng) is None
-
-
 def test_comentario_con_la_voz_de_su_pais():
     p = _cabina()
     for a in p.asientos:

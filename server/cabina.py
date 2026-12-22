@@ -1825,23 +1825,6 @@ def iniciar_servicio():
         return _pasajeros.iniciar_servicio(t=time.time(), fase=cabina.get("fase"))
 
 
-def contexto_stt(estado_sim=None):
-    """Copia rápida del contexto activo de ruta (ICAO/ciudad/coords) para normalizar STT sin bloquear."""
-    with lock_cabina:
-        ctx = dict(cabina.get("contexto") or {})
-    est = estado_sim or core.state
-    if est:
-        fp = est.get("fplan") or {}
-        if not ctx.get("origen_icao") and fp.get("from_icao"):
-            ctx["origen_icao"] = fp.get("from_icao")
-        if not ctx.get("destino_icao") and fp.get("to_icao"):
-            ctx["destino_icao"] = fp.get("to_icao")
-        if est.get("lat") is not None and est.get("lon") is not None:
-            ctx["lat"] = est.get("lat")
-            ctx["lon"] = est.get("lon")
-    return ctx
-
-
 def anuncio_voz(texto, modo="local", tipo_brief=None, tono_humor=None):
     """Anuncio del capitán por micrófono o texto (POST /api/anuncio_voz). Si modo=='ia',
     la consulta externa corre fuera de lock_cabina para no frenar el bucle de 1 Hz."""

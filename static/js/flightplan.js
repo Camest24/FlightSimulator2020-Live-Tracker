@@ -613,7 +613,6 @@ bindToggle(document.getElementById('tg-grids'),'grids',()=>updateGrids());
 // 2026-11-22. Nunca se usaba.)
 function setRadius(n){ aptRadius=Math.max(20,Math.min(200,n)); document.getElementById('rad-val').textContent=aptRadius+' NM · '+km(aptRadius)+' km';
   document.querySelectorAll('[data-rad]').forEach(b=>b.classList.toggle('on', +b.dataset.rad===aptRadius)); renderNav(aptCenter()); }
-function changeRadius(d){ setRadius(aptRadius+d); }
 document.querySelectorAll('[data-rad]').forEach(b=>{ b.onclick=()=>setRadius(+b.dataset.rad); });
 
 function txt(id,v){ const e=document.getElementById(id); if(e) e.textContent=v; }

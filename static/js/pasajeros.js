@@ -326,21 +326,6 @@ function paxEsc(s) {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function paxHtmlResena(r) {
-  if (!r) return '';
-  let h = '<div class="pax-resena"><div class="pax-est">' + paxEstrellas(r.estrellas) + '</div>'
-    + '<div class="pax-nota"><b>' + paxEsc(r.nota) + '</b><span>' + r.puntaje + ' puntos</span></div>'
-    + (r.texto ? '<p>' + paxEsc(r.texto) + '</p>' : '');
-  if (r.motivos && r.motivos.length) {
-    h += '<div class="pax-motivos">';
-    r.motivos.forEach(m => {
-      h += '<div><span>' + paxEsc(m.motivo) + '</span><b class="' + (m.puntos > 0 ? 'dsp-bien' : 'dsp-mal') + '">'
-        + (m.puntos > 0 ? '+' : '') + String(m.puntos).replace('.', ',') + '</b></div>';
-    });
-    h += '</div>';
-  }
-  return h + '</div>';
-}
 
 // Desembarque simple en puerta tras llegada normal (bloqueado si no hay parking confirmado)
 function paxHtmlDesembarque(d) {
@@ -637,7 +622,7 @@ function paxHtmlAjustes(p) {
     + 'Tócalos para leerlos.</span></div>'
     + '<button type="button" class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div>';
   // Las órdenes por voz ya funcionaban, pero nada decía cuáles eran (comandos_voz.txt)
-  h += '<div class="aero-sec-t">Órdenes con el micrófono</div><div class="pax-voz-ay">'
+  h += '<div class="aero-sec-t" style="margin-top:14px">Órdenes con el micrófono</div><div class="pax-voz-ay">'
     + PAX_ORDENES_VOZ.map(([f, q]) => '<div><b>«' + f + '»</b><span>' + q + '</span></div>').join('')
     + '</div><small class="pax-voz-nota">Lo demás que digas lo oyen los pasajeros como anuncio del capitán.</small>';
   return h;

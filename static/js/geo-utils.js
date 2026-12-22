@@ -14,7 +14,6 @@ function fmtDist(nm){ return nf(km(nm))+' km · '+Math.round(nm||0)+' NM'; }
 // Igual pero con los km resaltados, para las líneas donde el km es el dato principal
 function fmtDistB(nm){ return '<b>'+nf(km(nm))+' km</b> · '+Math.round(nm||0)+' NM'; }
 
-function planeSVG(fill,size,stroke){ return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" ${stroke?`stroke="${stroke}" stroke-width="0.6"`:''}><path d="M12 2c-.5 0-1 .5-1 1.5V9L3 14v2l8-2.5V19l-2 1.5V22l3-1 3 1v-1.5L13 19v-5.5L21 16v-2l-8-5V3.5C13 2.5 12.5 2 12 2z"/></svg>`; }
 // Silueta de A320 vista desde arriba (fuselaje + alas en flecha + 2 motores), apunta al norte
 function planeSilhouette(fill,size,stroke){ return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="${fill}" ${stroke?`stroke="${stroke}" stroke-width="0.8" stroke-linejoin="round"`:''}><path d="M24 4C22.6 4 21.6 5.4 21.6 7.5L21.6 20 5 30 5 33 21.6 27.5 21.6 37 16.5 41 16.5 44 24 42 31.5 44 31.5 41 26.4 37 26.4 27.5 43 33 43 30 26.4 20 26.4 7.5C26.4 5.4 25.4 4 24 4Z"/><ellipse cx="13.6" cy="25.4" rx="1.7" ry="3"/><ellipse cx="34.4" cy="25.4" rx="1.7" ry="3"/></svg>`; }
 // Jet pesado (4 motores)
@@ -85,7 +84,6 @@ function htmlDesdeAvion(lat,lon){
   const nm=haversineNM(cur.lat,cur.lng,lat,lon), brg=toMag(bearingTo(cur.lat,cur.lng,lat,lon));
   return '<div class="ap-datos"><div><div class="ap-t">Desde el avión</div><div class="ap-num">'+(nm<10?nm.toFixed(1).replace('.',','):Math.round(nm))+'<small>NM</small></div></div>'
     +'<div><div class="ap-t">Rumbo</div><div class="ap-num">'+String(Math.round(brg)%360).padStart(3,'0')+'°</div></div></div>'; }
-function acftEl(cls,svg,hdg){ const el=document.createElement('div'); el.innerHTML=`<div class="acft-inner ${cls}" style="transform:rotate(${hdg}deg)">${svg}</div>`; return el; }
 
 let followMode=true, meMarker=null, meInner=null;
 // Cámara de torre en el mapa 2D (ver flightplan.js/placeTower2D y telemetry.js/planeFrame):
