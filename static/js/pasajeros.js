@@ -35,8 +35,7 @@ function aeroQuitarPines() {
 
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
 let paxAsiento = null;         // asiento tocado en el mapa de la cabina
-let paxScroll = { left: 0, top: 0 };   // posición del visor táctil (no volver a la nariz al redibujar)
-let paxTocando = false;        // dedo sobre .pax-visor: pospone el refresco de 2,5 s
+let paxTocando = false;        // dedo sobre .pax-visor, o el avión todavía deslizando: pospone el refresco
 let paxPintarPendiente = false;
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
 
@@ -73,7 +72,7 @@ function paxZonas(p) {
 // usuario con fotos de referencia). La forma (alas, motores, salidas, cocinas) sale de
 // /api/cabina/plano (server/datos/cabinas.json, una por avión instalado); los asientos y su
 // humor, de /api/cabina. Reemplaza al mapa horizontal con zoom de pellizco, que se trababa en el
-// iPad: ahora el avión va a lo ancho del panel y se desliza hacia abajo.
+// iPad: el avión va a lo ancho del panel, y se mueve y se acerca con los gestos de paxVisor* (abajo).
 let paxPlano = null;        // último plano bueno: si falla la red se sigue dibujando este
 let paxPlanoDe = null;      // nombre de cabina (p.cabina) del plano ya pedido
 
@@ -248,7 +247,8 @@ function paxHtmlAsientos(p, elegido) {
   const fuera = {};
   ((p.desembarque && p.desembarque.asientos_fuera) || []).forEach(a => { fuera[a] = true; });
   const total = paxTotalZonas(paxZonas(p));
-  const h = '<div class="pax-visor">' + paxSvgCabina(paxPlanoPara(p), p, elegido) + '</div>';
+  const h = '<div class="pax-visor-marco"><div class="pax-visor">' + paxSvgCabina(paxPlanoPara(p), p, elegido) + '</div>'
+    + '<div class="plan-flota pax-zoom"><button type="button" data-pax-zoom="0.6" aria-label="Alejar">−</button><button type="button" data-pax-zoom="1.7" aria-label="Acercar">+</button></div></div>';
   const n = Object.keys(p.asientos).length;
   let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento.';
   if (elegido && p.asientos[elegido] != null) {
@@ -294,6 +294,192 @@ function paxHtmlAsientos(p, elegido) {
   }
   return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + '</div></div>';
 }
+// ---- Mover y acercar el avión (2026-12-22) ----
+// Antes lo movía el navegador: al soltar el dedo seguía deslizando, llegaban datos nuevos, se rehacía el
+// dibujo y el avión saltaba. Ahora la vista vive aquí, fuera del dibujo, así que rehacerlo no la mueve; y
+// mientras hay dedos o el avión desliza no se rehace nada.
+const PAX_ZOOM_MAX = 4, PAX_ANCHO = 420;
+let paxVista = { z: 1, x: 0, y: 0 };      // zoom, y esquina del avión en píxeles del visor
+let paxDe = null;                         // {dedos, toque, movio, ult, rastro} mientras hay dedos
+let paxCuadro = 0, paxMovioHasta = 0, paxToqueAntes = null;
+// La vista dentro de los bordes. m = {W, H: el visor; w, h: el avión a zoom 1}
+function paxVisorLimitar(v, m) {
+  const min = Math.min(1, m.H / m.h), z = Math.max(min, Math.min(PAX_ZOOM_MAX, v.z)), w = m.w * z, h = m.h * z;
+  const eje = (p, a, t) => (t <= a ? (a - t) / 2 : Math.max(a - t, Math.min(0, p)));
+  return { z: z, x: eje(v.x, m.W, w), y: eje(v.y, m.H, h) };
+}
+// Acerca dejando quieto el punto (px, py) que está bajo los dedos
+function paxVisorAcercar(v, m, k, px, py) {
+  const z = Math.max(Math.min(1, m.H / m.h), Math.min(PAX_ZOOM_MAX, v.z * k)), r = z / v.z;
+  return paxVisorLimitar({ z: z, x: px - (px - v.x) * r, y: py - (py - v.y) * r }, m);
+}
+function paxVisorEl() {
+  const modal = document.getElementById('aero-modal'), vs = modal && modal.querySelectorAll ? [...modal.querySelectorAll('.pax-visor')] : [];
+  return vs.find(v => v.clientWidth > 0) || null;
+}
+function paxVisorMedidas(el) {
+  const svg = el && el.querySelector('.pax-avion'), vb = svg && svg.viewBox && svg.viewBox.baseVal;
+  if (!vb || !vb.width || !el.clientWidth) return null;
+  const w = Math.min(el.clientWidth, PAX_ANCHO);
+  return { svg: svg, W: el.clientWidth, H: el.clientHeight, w: w, h: w * vb.height / vb.width };
+}
+// `quieto` rehace el dibujo a su tamaño real: moviéndose solo se estira la imagen (rápido pero borroso)
+function paxVisorAplicar(quieto) {
+  const el = paxVisorEl(), m = paxVisorMedidas(el);
+  if (!m) return null;
+  paxVista = paxVisorLimitar(paxVista, m);
+  const v = paxVista, s = m.svg;
+  if (quieto || !s.__z) { s.__z = v.z; s.style.width = (m.w * v.z).toFixed(1) + 'px'; }
+  s.style.transform = 'translate(' + v.x.toFixed(1) + 'px,' + v.y.toFixed(1) + 'px) scale(' + (v.z / s.__z).toFixed(4) + ')';
+  return m;
+}
+function paxVisorMontar(el) {
+  const m = paxVisorMedidas(el);
+  if (!m) return;
+  el.style.height = Math.round(m.h) + 'px';        // el CSS le pone el tope; un avión chiquito no deja hueco
+  paxVisorAplicar(true);
+}
+function paxVisorParar() { paxCuadro += 1; }
+function paxVisorQuieto() {
+  paxVisorAplicar(true);
+  paxTocando = false;
+  if (paxPintarPendiente) paxPintar(true); else paxPintarCabinaAntes();
+}
+// Lo lleva hasta donde diga paso(t en ms); termina cuando devuelve false
+function paxVisorAnimar(paso) {
+  const yo = ++paxCuadro;
+  let t0 = null, antes = null;
+  paxTocando = true;
+  requestAnimationFrame(function va(t) {
+    if (yo !== paxCuadro) return;
+    if (t0 == null) { t0 = t; antes = t - 16; }
+    const sigue = paso(t - t0, Math.min(50, t - antes));
+    antes = t;
+    if (!sigue || !paxVisorAplicar()) { paxVisorQuieto(); return; }
+    requestAnimationFrame(va);
+  });
+}
+function paxVisorSoltar(vx, vy) {
+  if (Math.hypot(vx, vy) < .06) { paxVisorQuieto(); return; }
+  paxVisorAnimar((t, dt) => {
+    const antes = paxVista, f = Math.exp(-dt / 325);
+    paxVista = Object.assign({}, antes, { x: antes.x + vx * dt, y: antes.y + vy * dt });
+    const m = paxVisorMedidas(paxVisorEl());
+    if (!m) return false;
+    paxVista = paxVisorLimitar(paxVista, m);
+    // En el borde se detiene ese eje
+    if (Math.abs(paxVista.x - antes.x) < .05) vx = 0;
+    if (Math.abs(paxVista.y - antes.y) < .05) vy = 0;
+    vx *= f; vy *= f;
+    return Math.hypot(vx, vy) > .02;
+  });
+}
+function paxVisorIr(k, px, py) {
+  const m = paxVisorMedidas(paxVisorEl());
+  if (!m) return;
+  const de = paxVista, a = paxVisorAcercar(de, m, k, px == null ? m.W / 2 : px, py == null ? m.H / 2 : py);
+  paxVisorAnimar(t => {
+    const p = Math.min(1, t / 220), s = 1 - Math.pow(1 - p, 3), z = de.z * Math.pow(a.z / de.z, s), q = a.z === de.z ? s : (z - de.z) / (a.z - de.z);
+    paxVista = { z: z, x: de.x + (a.x - de.x) * q, y: de.y + (a.y - de.y) * q };
+    return p < 1;
+  });
+}
+const paxMedirDedos = d => { const l = [...d.values()], a = l[0], b = l[1] || a; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: Math.hypot(a.x - b.x, a.y - b.y) }; };
+// Lo que sobra al llegar al borde mueve el panel de afuera: si no, sobre el avión no se podría bajar
+function paxVisorSobra(el, dy) {
+  for (let p = el.parentElement; p && dy; p = p.parentElement) {
+    if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) { p.scrollTop -= dy; return; }
+  }
+}
+function paxVisorBajar(e) {
+  const el = e.target.closest && e.target.closest('.pax-visor');
+  if (!el || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (e.isPrimary || !paxDe) paxDe = { dedos: new Map(), movio: false, rastro: [], x0: e.clientX, y0: e.clientY };
+  if (paxDe.dedos.size >= 2) return;
+  paxVisorParar();
+  paxTocando = true;
+  paxDe.dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (paxDe.dedos.size === 2) paxDe.movio = true;
+  paxDe.rastro = [];
+}
+function paxVisorMover(e) {
+  if (!paxDe || !paxDe.dedos.has(e.pointerId)) return;
+  if (e.pointerType === 'mouse' && e.buttons === 0) { paxVisorLevantar(e); return; }       // se soltó afuera
+  // Un dedo nunca está del todo quieto: hasta 8 px es un toque a un asiento
+  if (!paxDe.movio && Math.hypot(e.clientX - paxDe.x0, e.clientY - paxDe.y0) < 8) return;
+  if (!paxDe.movio) { paxDe.movio = true; paxDe.dedos.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }      // sin brinco al arrancar
+  const a = paxMedirDedos(paxDe.dedos);
+  paxDe.dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const b = paxMedirDedos(paxDe.dedos), el = paxVisorEl(), m = paxVisorMedidas(el);
+  if (!m) return;
+  const r = el.getBoundingClientRect(), quiere = { z: paxVista.z, x: paxVista.x + b.x - a.x, y: paxVista.y + b.y - a.y };
+  paxVista = a.l > 10 && b.l > 10 ? paxVisorAcercar(quiere, m, b.l / a.l, b.x - r.left, b.y - r.top) : paxVisorLimitar(quiere, m);
+  if (paxDe.dedos.size === 1) {
+    paxVisorSobra(el, m.h * paxVista.z > m.H ? quiere.y - paxVista.y : b.y - a.y);
+    paxDe.rastro.push([e.timeStamp, b.x, b.y]);
+    while (paxDe.rastro.length > 2 && e.timeStamp - paxDe.rastro[0][0] > 90) paxDe.rastro.shift();
+  }
+  if (!paxDe.cuadro) { const d = paxDe; d.cuadro = requestAnimationFrame(() => { d.cuadro = 0; if (paxTocando) paxVisorAplicar(); }); }
+}
+function paxVisorLevantar(e) {
+  if (!paxDe || !paxDe.dedos.delete(e.pointerId)) return;
+  if (paxDe.dedos.size) { paxDe.rastro = []; return; }           // quedó un dedo del pellizco: sigue arrastrando desde ahí
+  const d = paxDe, r = d.rastro, u = r[r.length - 1], p = r[0];
+  paxDe = null;
+  if (d.movio) {
+    paxMovioHasta = Date.now() + 350; paxToqueAntes = null;       // el clic que manda el navegador al soltar no es un toque
+    const dt = u && p ? u[0] - p[0] : 0, vivo = dt > 0 && e.timeStamp - u[0] < 60;
+    paxVisorSoltar(vivo ? (u[1] - p[1]) / dt : 0, vivo ? (u[2] - p[2]) / dt : 0);
+    return;
+  }
+  if (e.type === 'pointerup') {
+    const el = paxVisorEl(), q = paxToqueAntes, ya = Date.now();
+    if (el && q && ya - q.t < 320 && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 30) {
+      const c = el.getBoundingClientRect();
+      paxToqueAntes = null;
+      paxVisorIr(paxVista.z > 1.3 ? 1 / paxVista.z : 2.4, e.clientX - c.left, e.clientY - c.top);
+      return;
+    }
+    paxToqueAntes = { t: ya, x: e.clientX, y: e.clientY };
+  }
+  // El clic del asiento llega un instante después de soltar: si se rehace antes, el toque se pierde
+  const yo = ++paxCuadro;
+  setTimeout(() => { if (yo === paxCuadro && !paxDe) paxVisorQuieto(); }, 60);
+}
+(function paxVisorEnganchar() {
+  const modal = document.getElementById('aero-modal');
+  if (!modal) return;
+  modal.addEventListener('pointerdown', paxVisorBajar);
+  // En la ventana y no en el dibujo: si se rehace con el dedo puesto, el gesto sigue
+  window.addEventListener('pointermove', paxVisorMover);
+  window.addEventListener('pointerup', paxVisorLevantar);
+  window.addEventListener('pointercancel', paxVisorLevantar);
+  modal.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-pax-zoom]');
+    if (b) { e.stopPropagation(); paxVisorIr(+b.dataset.paxZoom); return; }
+    if (Date.now() < paxMovioHasta && e.target.closest && e.target.closest('.pax-visor')) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  modal.addEventListener('wheel', e => {
+    const el = e.target.closest && e.target.closest('.pax-visor'), m = paxVisorMedidas(el);
+    if (!m) return;
+    const c = el.getBoundingClientRect(), antes = paxVista;
+    paxVisorParar();
+    // Pellizco del trackpad (llega con ctrl) o Ctrl + rueda acerca; la rueda sola mueve
+    paxVista = e.ctrlKey ? paxVisorAcercar(antes, m, Math.exp(-e.deltaY * .01), e.clientX - c.left, e.clientY - c.top)
+      : paxVisorLimitar({ z: antes.z, x: antes.x - e.deltaX, y: antes.y - e.deltaY }, m);
+    if (!e.ctrlKey && paxVista.x === antes.x && paxVista.y === antes.y) return;       // en el borde baja el panel
+    e.preventDefault();
+    paxVisorAplicar(true);
+  }, { passive: false });
+  // Cada vez que se rehace el panel, el dibujo nuevo toma la vista antes de que se vea
+  const montar = () => modal.querySelectorAll('.pax-visor').forEach(el => {
+    if (el.__listo || !el.clientWidth) return;
+    el.__listo = true;
+    paxVisorMontar(el);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!paxTocando && el.clientWidth) paxVisorMontar(el); }).observe(el);
+  });
+  if (typeof MutationObserver === 'function') new MutationObserver(montar).observe(modal, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+})();
 // Mismos cortes que server/pasajeros.py (ESTADOS)
 function paxEstadoDe(h) {
   return h < 20 ? 'Furioso' : h < 40 ? 'Molesto' : h < 55 ? 'Inquieto' : h < 70 ? 'Tranquilo' : h < 85 ? 'Contento' : 'Encantado';
@@ -643,8 +829,7 @@ function paxPintar(forzar) {
   if (dspPestana === 'anuncios') paxPintarAjustes();
   const body = document.getElementById('pax-body');
   if (body && aeroAbierto() && dspPestana === 'pasajeros') {
-    // Mientras el usuario desliza o hace pinch en el iPad, posponemos el refresco de 2,5 s
-    // para no cortar el gesto táctil ni devolver el scroll a la nariz del avión.
+    // Con los dedos en el avión, o mientras desliza, el refresco espera
     if (paxTocando && !forzar) {
       paxPintarPendiente = true;
     } else {
@@ -654,18 +839,8 @@ function paxPintar(forzar) {
       // pintó encima de #pax-body mientras tanto).
       const html = paxHtml(paxDatos);
       if (!forzar && body.__paxHtml === html && body.firstElementChild && body.firstElementChild === body.__paxNodo) return paxPintarResto();
-      const visor = body.querySelector('.pax-visor');
-      if (visor) { paxScroll.left = visor.scrollLeft; paxScroll.top = visor.scrollTop; }
       body.innerHTML = html;
       body.__paxHtml = html; body.__paxNodo = body.firstElementChild;
-      const visor2 = body.querySelector('.pax-visor');
-      if (visor2 && (paxScroll.left || paxScroll.top)) {
-        // Restaurar en seco (sin scroll-behavior: smooth) para no animar desde 0
-        visor2.style.scrollBehavior = 'auto';
-        visor2.scrollLeft = paxScroll.left;
-        visor2.scrollTop = paxScroll.top;
-        visor2.style.scrollBehavior = '';
-      }
     }
   }
   paxPintarResto();
@@ -686,8 +861,6 @@ function paxPintarCabinaAntes() {
   if (!db || !paxDatos || paxTocando || !aeroAbierto() || dspPestana !== 'viaje') return;
   const sec = db.querySelector('.pax-cabina-sec');
   if (!sec) return;
-  const visor = sec.querySelector('.pax-visor');
-  if (visor) { paxScroll.left = visor.scrollLeft; paxScroll.top = visor.scrollTop; }
   const html = paxDatos.sin_pasajeros ? '' : paxHtmlCabinaSec(paxDatos);
   if (sec.__paxHtml === html) return;          // igual que la que ya está: no se toca
   const tmp = document.createElement('div');
@@ -695,13 +868,6 @@ function paxPintarCabinaAntes() {
   const nueva = tmp.firstElementChild;
   if (nueva) nueva.__paxHtml = html;
   if (nueva) sec.replaceWith(nueva); else sec.remove();
-  const visor2 = nueva && nueva.querySelector('.pax-visor');
-  if (visor2 && (paxScroll.left || paxScroll.top)) {
-    visor2.style.scrollBehavior = 'auto';
-    visor2.scrollLeft = paxScroll.left;
-    visor2.scrollTop = paxScroll.top;
-    visor2.style.scrollBehavior = '';
-  }
 }
 
 function paxProcesarDatos(p) {
@@ -750,6 +916,7 @@ function paxProcesarDatos(p) {
     paxResenaVista = '';
   }
   if (paxDatos && paxDatos.vuelo_n !== p.vuelo_n) paxAsiento = null;   // otro vuelo, otra gente
+  if (paxDatos && paxDatos.cabina !== p.cabina && !paxTocando) paxVista = { z: 1, x: 0, y: 0 };       // otro avión: desde la nariz
   if (p.perfil_vuelo && typeof bentoSincronizarPerfil === 'function'
       && typeof bentoEstado !== 'undefined' && bentoEstado && bentoEstado.perfil !== p.perfil_vuelo) {
     bentoSincronizarPerfil(p.perfil_vuelo, { sinRecargar: false });
@@ -869,34 +1036,9 @@ function paxDesviarAlterno(icao, motivo) {
   const body = document.getElementById('pax-body');
   if (!body) return;
   document.addEventListener('aero-pestana', e => { if (e.detail === 'pasajeros') { paxPintar(); paxPedir(); } });
-  body.addEventListener('scroll', e => {
-    if (e.target && e.target.classList && e.target.classList.contains('pax-visor')) {
-      paxScroll.left = e.target.scrollLeft;
-      paxScroll.top = e.target.scrollTop;
-    }
-  }, true);
-  body.addEventListener('touchstart', e => {
-    const visor = e.target.closest && e.target.closest('.pax-visor');
-    if (!visor) return;
-    paxTocando = true;
-  }, { passive: true });
-  const finToque = e => {
-    const n = e.touches ? e.touches.length : 0;
-    if (n === 0) {
-      const habiaPend = paxPintarPendiente;
-      paxTocando = false;
-      if (habiaPend) paxPintar(true);
-    }
-  };
-  body.addEventListener('touchend', finToque, { passive: true });
-  body.addEventListener('touchcancel', finToque, { passive: true });
-  // La cabina de "Antes de salir" está en #desp-body: mismos toques (pausar el refresco y
-  // tocar un asiento) que en #pax-body.
+  // La cabina de "Antes de salir" está en #desp-body: ahí también se toca un asiento
   const db = document.getElementById('desp-body');
   if (db) {
-    db.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('.pax-visor')) paxTocando = true; }, { passive: true });
-    db.addEventListener('touchend', finToque, { passive: true });
-    db.addEventListener('touchcancel', finToque, { passive: true });
     db.addEventListener('click', e => {
       const as = e.target.closest && e.target.closest('.pax-cabina-sec [data-asiento]');
       if (as) { paxAsiento = as.dataset.asiento === paxAsiento ? null : as.dataset.asiento; paxPintar(); }

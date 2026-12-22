@@ -116,14 +116,9 @@ test('edad y género visibles al tocar un asiento, con fallback seguro si faltan
 });
 
 
-test('conservación del scroll del mapa al redibujar (sin zoom de pellizco desde 2026-12-21)', () => {
-  // Al redibujar con paxPintar(): si hay dedo activo pospone; al forzar conserva scrollLeft/Top
+test('con un dedo en el avión, o mientras desliza, el refresco espera', () => {
   js(`
-    globalThis.__visor = { scrollLeft: 180, scrollTop: 24, style: {} };
-    globalThis.__body = {
-      innerHTML: '',
-      querySelector: sel => sel === '.pax-visor' ? globalThis.__visor : null
-    };
+    globalThis.__body = { innerHTML: '', querySelector: () => null };
     const origGet = document.getElementById;
     document.getElementById = id => id === 'pax-body' ? globalThis.__body : origGet.call(document, id);
     aeroAbierto = () => true;
@@ -135,12 +130,23 @@ test('conservación del scroll del mapa al redibujar (sin zoom de pellizco desde
     globalThis.__pospuesto = paxPintarPendiente && globalThis.__body.innerHTML === '';
     paxTocando = false;
     paxPintar(true);
-    globalThis.__scrollFinal = globalThis.__visor.scrollLeft;
+    globalThis.__pintado = globalThis.__body.innerHTML.length > 0 && !paxPintarPendiente;
     document.getElementById = origGet;
-    paxScroll = { left: 0, top: 0 };
   `);
   assert.equal(js('__pospuesto'), true);
-  assert.equal(js('__scrollFinal'), 180);
+  assert.equal(js('__pintado'), true);
+});
+
+test('acercar deja quieto lo que está bajo los dedos y nunca se sale de los bordes', () => {
+  js('globalThis.__m = { W: 400, H: 400, w: 400, h: 1200 }');
+  const v = JSON.parse(js('JSON.stringify(paxVisorAcercar({ z: 1, x: 0, y: -300 }, __m, 2, 100, 150))'));
+  assert.deepEqual(v, { z: 2, x: -100, y: -750 });          // el punto (100, 450) del avión sigue en (100, 150)
+  const lim = e => JSON.parse(js('JSON.stringify(paxVisorLimitar(' + e + ', __m))'));
+  assert.deepEqual(lim('{ z: 1, x: 90, y: 50 }'), { z: 1, x: 0, y: 0 });
+  assert.deepEqual(lim('{ z: 1, x: 0, y: -5000 }'), { z: 1, x: 0, y: -800 });
+  assert.equal(lim('{ z: 99, x: 0, y: 0 }').z, 4);
+  const todo = lim('{ z: 0.01, x: 0, y: 0 }');              // lo más lejos: el avión entero, centrado
+  assert.ok(Math.abs(todo.z - 1 / 3) < 1e-9 && Math.abs(todo.y) < 1e-9 && todo.x > 130);
 });
 
 test('desembarque simple en puerta: barra de progreso y asientos atenuados', () => {
