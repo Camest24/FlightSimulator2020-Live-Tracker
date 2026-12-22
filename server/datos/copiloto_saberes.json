@@ -1,0 +1,55 @@
+{
+  "_nota": "Respuestas fijas del copiloto (server/copiloto.py), escritas a mano porque la IA se inventaba los procedimientos. Se prueban en orden; patron se compara sin tildes y en minúsculas. Generales a propósito: lo de cada avión va en guias_avion.json. fases: qué toca hacer en cada fase del vuelo.",
+  "saberes": [
+    {"clave": "perdida", "patron": "(en|una|la) perdida|stall|perdida de sustentacion", "texto": "Quita el autopiloto y baja la nariz: eso es lo que saca al avión de la pérdida, aunque estemos bajos. Alas niveladas y potencia. Cuando vuelva la velocidad, sube con suavidad, sin jalar de golpe."},
+    {"clave": "falla_motor", "patron": "(se (me )?(apag|muer|dan|quem|incend)\\w*|fall\\w+|perd\\w+|sin|fuego en) (de )?(el |un |uno de los |los )?motor(es)?|motor (muerto|apagado|en fuego|quemado)", "texto": "Primero vuela el avión: alas niveladas, pedal del lado del motor que sí empuja y velocidad segura. Después miramos con calma cuál falló, antes de apagar nada, y buscamos un aeropuerto para aterrizar."},
+    {"clave": "despresurizacion", "patron": "despresuriz\\w+|sin presion", "texto": "Máscaras de oxígeno y bajamos rápido a 10.000 pies, o a lo mínimo que deje el terreno. Ahí ya se respira normal."},
+    {"clave": "turbulencia", "patron": "turbulencia", "texto": "Prende la señal de cinturones, deja el autopiloto puesto y baja un poco la velocidad. No persigas la altura con movimientos bruscos. Si sigue moviéndose, probamos en otro nivel."},
+    {"clave": "luces", "patron": "luces|luz (de )?(aterrizaje|taxi|navegacion|beacon|strobe)", "texto": "Los switches están en el panel de arriba. Beacon antes de prender motores, taxi para rodar, y strobe y landing al entrar a la pista. Las de aterrizaje se apagan al pasar 10.000 pies y se vuelven a prender bajando."},
+    {"clave": "tren_cuando", "patron": "(cuando|a que (altura|velocidad)|ya) .*\\btren", "texto": "Para aterrizar, tren abajo a unos 2.000 pies sobre la pista, ya alineados y con algo de flaps. Despegando, arriba apenas el avión suba de verdad."},
+    {"clave": "flaps_cuando", "patron": "(cuando|a que (altura|velocidad)|ya) .*\\bflaps?|con cuantos flaps", "texto": "Para despegar, antes de entrar a la pista. Para aterrizar, de a un punto mientras bajas la velocidad para la aproximación, y completos cuando ya estés alineado y con el tren abajo. Siempre por debajo de la velocidad máxima de cada posición."},
+    {"clave": "velocidad_final", "patron": "(velocidad|rapido|nudos) .*(aterriz\\w+|toco|tocar|final|aproxim\\w+)", "texto": "Depende de lo pesados que vayamos, por eso no te doy un número al ojo. El computador de vuelo la calcula en la página de aproximación: en Airbus sale como VAPP y en Boeing como VREF. Esa es la que llevamos en final."},
+    {"clave": "techo_avion", "patron": "(altura|altitud|techo|nivel) maxim[ao]|puedo (volar|subir|ir) mas alto|que tan alto (puede|puedo)", "texto": "Lo máximo depende del peso y lo calcula el computador de vuelo: en Airbus sale como REC MAX y en Boeing como MAX, en la página de crucero. Más arriba de eso no subas."},
+    {"clave": "frecuencia", "patron": "frecuencias?|atis", "texto": "Las frecuencias no las tengo. En el simulador salen en la ventana del ATC, con las de los aeropuertos cercanos."}
+  ],
+  "glosario": [
+    ["qnh|altimetro", "El QNH es la presión del aire del lugar. Se pone en el altímetro para que marque la altura correcta; arriba, en niveles de vuelo, todos usan la misma: 1013 hPa."],
+    ["tod|t/d|top of descent", "El T/D es el punto donde empezamos a bajar para llegar a la pista a la altura correcta, sin afanes."],
+    ["ils", "El ILS son dos señales de radio de la pista: una dice si vas centrado y la otra si vas a la altura correcta. El autopiloto las puede seguir casi hasta tocar."],
+    ["metar", "El METAR es el reporte del clima de un aeropuerto. Lo renuevan más o menos cada hora."],
+    ["vnav", "VNAV es cuando el avión maneja solo la altura siguiendo el plan de vuelo."],
+    ["lnav", "LNAV es cuando el avión sigue solo la ruta del plan, hacia los lados."],
+    ["fcu", "El FCU es el panel de arriba al centro en los Airbus: ahí se ponen velocidad, rumbo y altura."],
+    ["mcp", "El MCP es el panel de arriba al centro en los Boeing: ahí se ponen velocidad, rumbo y altura."],
+    ["mcdu|fmc|fms", "Es el computador de vuelo: la pantallita con teclado donde se cargan la ruta, los pesos y la llegada."],
+    ["apu", "El APU es un motorcito en la cola que da corriente y aire en tierra, con los motores apagados."],
+    ["toga", "TOGA es la potencia máxima, para despegar o irse al aire."],
+    ["v1", "V1 es la velocidad de decisión al despegar: antes de V1 puedes frenar; después, te vas."],
+    ["vr|v2|rotar|rotacion", "VR es la velocidad a la que levantas la nariz al despegar, y V2 la segura para subir si falla un motor."],
+    ["vref|vapp", "Es la velocidad para la aproximación final. La calcula el computador de vuelo según el peso."],
+    ["fl|nivel de vuelo", "Un nivel de vuelo es la altura en cientos de pies: FL350 son 35.000 pies."],
+    ["squawk|transponder", "El squawk es el código de cuatro números del transponder, para que el control te reconozca en el radar."],
+    ["mach", "Mach es la velocidad comparada con la del sonido. Arriba se usa en vez de los nudos."],
+    ["flaps?", "Los flaps agrandan el ala para volar más despacio sin caerse. Se usan al despegar y al aterrizar."],
+    ["spoilers?|aerofrenos?", "Los spoilers son placas sobre el ala que quitan sustentación y frenan. En pista ayudan a que los frenos agarren."],
+    ["ndb|vor", "Es una radioayuda en tierra: el avión la usa para saber hacia dónde queda y orientarse."],
+    ["go ?around|motor y al aire", "Es abandonar el aterrizaje y volver a subir para intentarlo otra vez. Es normal y siempre se puede."]
+  ],
+  "fases": {
+    "puerta": "Estamos en la puerta. Toca cargar la ruta y los pesos en el computador, y después prender motores. Si quieres te digo cómo.",
+    "rodaje_salida": "Vamos rodando. Flaps para despegar, spoilers y freno automático listos si el avión los tiene, y luces al entrar a la pista.",
+    "despegue": "Alas niveladas y a subir. Con ascenso positivo, tren arriba.",
+    "ascenso": "Seguimos subiendo. Tren arriba, flaps arriba según la velocidad, y autopiloto si ya vas estable. A 10.000 pies, luces de aterrizaje apagadas.",
+    "crucero": "En crucero hay poco que hacer: mira el combustible y el METAR del destino, y carga la llegada antes de empezar a bajar.",
+    "descenso": "Vamos bajando. Máximo 250 nudos por debajo de 10.000 pies, luces de aterrizaje prendidas, y deja lista la aproximación y el freno automático.",
+    "aproximacion": "Para aterrizar: alineados con la pista, flaps, tren abajo con las luces verdes, spoilers armados si el avión los arma y velocidad estable. Si algo no está listo, nos vamos al aire.",
+    "aterrizaje": "Ya tocamos: reversa, frenos y centrados en la pista.",
+    "rodaje_llegada": "Salimos de la pista: spoilers y flaps guardados, y luces de aterrizaje apagadas.",
+    "llegada": "Freno de parqueo puesto. Después, apagar motores y desembarcar."
+  },
+  "chistes": [
+    "¿Por qué los pilotos no se pierden nunca? Porque siempre dicen que era una ruta panorámica.",
+    "Un buen aterrizaje es del que sales caminando. Uno excelente es cuando el avión se puede volver a usar.",
+    "Mi mamá me dijo que volara bajito y despacio. Es el peor consejo que le han dado a un copiloto."
+  ]
+}

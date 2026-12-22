@@ -22,7 +22,8 @@
    "motores": "APU prendido con su aire (APU BLEED) y luz beacon. Palancas en IDLE, perilla ENG MODE a IGN/START y sube el ENG MASTER 2. Cuando se estabilice, el ENG MASTER 1. Al final, ENG MODE a NORM.",
    "apu": "En el panel de arriba, APU MASTER SW, espera unos segundos y START. Cuando salga AVAIL ya da corriente; para los motores prende también APU BLEED.",
    "al_aire": "Palancas a TOGA, sube un punto los flaps y, con ascenso positivo, tren arriba. Cuando parpadee LVR CLB, palancas a CL.",
-   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes."
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, baja los dos ENG MASTER a OFF. Después apaga la luz beacon."
   }
  },
  "airbus_a330": {
@@ -48,7 +49,8 @@
    "motores": "APU prendido con su aire (APU BLEED) y luz beacon. Palancas en IDLE, perilla ENG MODE a IGN/START y sube el ENG MASTER 2. Cuando se estabilice, el ENG MASTER 1. Al final, ENG MODE a NORM. Si es un A340, después siguen los otros dos.",
    "apu": "En el panel de arriba, APU MASTER SW, espera unos segundos y START. Cuando salga AVAIL ya da corriente; para los motores prende también APU BLEED.",
    "al_aire": "Palancas a TOGA, sube un punto los flaps y, con ascenso positivo, tren arriba. Cuando parpadee LVR CLB, palancas a CL.",
-   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes."
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, baja todos los ENG MASTER a OFF. Después apaga la luz beacon."
   }
  },
  "airbus_a350": {
@@ -71,7 +73,8 @@
    "motores": "APU prendido con su aire (APU BLEED) y luz beacon. Palancas en IDLE, perilla ENG MODE a IGN/START y sube el ENG MASTER 2. Cuando se estabilice, el ENG MASTER 1. Al final, ENG MODE a NORM. Si es un A380, después siguen los otros dos.",
    "apu": "En el panel de arriba, APU MASTER SW, espera unos segundos y START. Cuando salga AVAIL ya da corriente; para los motores prende también APU BLEED.",
    "al_aire": "Palancas a TOGA, sube un punto los flaps y, con ascenso positivo, tren arriba. Cuando parpadee LVR CLB, palancas a CL.",
-   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes."
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, baja todos los ENG MASTER a OFF. Después apaga la luz beacon."
   }
  },
  "boeing_737": {
@@ -95,7 +98,8 @@
    "autobrake": "Perilla AUTO BRAKE junto a la palanca del tren: RTO para despegar; 1, 2, 3 o MAX para aterrizar.",
    "motores": "APU prendido con APU BLEED, y PACKS apagados. Switch del motor 2 a GRD. Con N2 cerca del 25 %, sube su palanca de combustible a IDLE. Cuando se estabilice, repite con el motor 1 y vuelve a prender los PACKS.",
    "apu": "En el panel de arriba, switch APU a START y suéltalo. Cuando prenda la luz azul APU GEN OFF BUS, baja los dos switches APU GEN. Para los motores, prende APU BLEED.",
-   "al_aire": "Pulsa TO/GA, flaps 15 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad."
+   "al_aire": "Pulsa TO/GA, flaps 15 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, baja las dos palancas de combustible a CUTOFF. Después apaga la luz beacon."
   }
  },
  "boeing_787": {
@@ -118,7 +122,8 @@
    "autobrake": "Perilla AUTOBRAKE: RTO para despegar; 1 a 4 o MAX AUTO para aterrizar.",
    "motores": "APU prendido y luz beacon. Perilla START del motor a START y su FUEL CONTROL a RUN: lo demás lo hace solo. Repite con el otro. No usa aire del APU, arranca con electricidad.",
    "apu": "En el panel de arriba, perilla APU a START y suéltala: queda en ON. Espera a que diga que está funcionando.",
-   "al_aire": "Pulsa TO/GA, flaps 20 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad."
+   "al_aire": "Pulsa TO/GA, flaps 20 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, pasa los dos FUEL CONTROL a CUTOFF. Después apaga la luz beacon."
   }
  },
  "boeing_747": {
@@ -140,7 +145,8 @@
    "autobrake": "Perilla AUTOBRAKES: RTO para despegar; 1 a 4 o MAX AUTO para aterrizar.",
    "motores": "APU prendido con su aire y luz beacon. Pulsa el START del motor y pon su FUEL CONTROL en RUN. Cuando se estabilice, sigue con los demás.",
    "apu": "En el panel de arriba, perilla APU a START y suéltala: queda en ON. Cuando esté funcionando, conecta los generadores y su aire.",
-   "al_aire": "Pulsa TO/GA, flaps 20 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad."
+   "al_aire": "Pulsa TO/GA, flaps 20 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, pasa los cuatro FUEL CONTROL a CUTOFF. Después apaga la luz beacon."
   }
  },
  "atr": {
@@ -166,7 +172,8 @@
    "motores": "No tiene APU: el motor 2 puede dar corriente con la hélice frenada, eso es el modo hotel. Selector ENG START en A+B, pulsa START 2 y, al subir las vueltas, pasa su condition lever a FTR. Para soltar la hélice, prende AUX PUMP y quita el PROP BRAKE; después condition lever a AUTO y repite con el motor 1.",
    "apu": "El ATR no tiene APU. En tierra usa el modo hotel: el motor 2 prendido con el freno de hélice puesto, dando corriente y aire.",
    "al_aire": "Botón GA, palancas a la rampa y flaps un punto arriba. Con ascenso positivo, tren arriba.",
-   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma las luces verdes."
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma las luces verdes.",
+   "apagar": "Con el freno de parqueo puesto, lleva los condition lever a FTR, espera unos segundos y pásalos a FUEL SO. Después apaga la luz beacon."
   }
  },
  "embraer": {
@@ -190,7 +197,8 @@
    "motores": "APU prendido con su aire y luz beacon. Perilla START/STOP del motor a START y suéltala: queda en RUN. Cuando se estabilice, el otro.",
    "apu": "En el panel de arriba, perilla APU MASTER a ON y después a START. Suéltala y espera a que se estabilice.",
    "al_aire": "Botón TO/GA de las palancas, sube un punto los flaps y, con ascenso positivo, tren arriba.",
-   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma las tres luces verdes."
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma las tres luces verdes.",
+   "apagar": "Con el freno de parqueo puesto y corriente del APU o de tierra, gira las dos perillas START/STOP a STOP. Después apaga la luz beacon."
   }
  }
 }

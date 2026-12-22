@@ -2,6 +2,7 @@
 import io
 import json
 import re
+import urllib.error
 import urllib.request
 
 import pytest
@@ -21,7 +22,7 @@ VUELO = {"destino_icao": "SKBO", "destino_nombre": "Bogotá", "nm_restantes": 11
     ("a que altura me recomiendas ir", "altura"), ("léeme el METAR de esta zona", "metar_cerca"),
     ("¿Cómo está el clima en Bogotá?", "metar_destino"), ("¿cuándo empiezo a bajar?", "bajar"),
     ("¿Cómo vamos?", "como_vamos"), ("alcanza el combustible?", "combustible"),
-    ("qué velocidad llevo", "velocidad"), ("¿cómo está el avión?", "avion"), ("¿tiene reportes de mantenimiento?", "avion"), ("cuéntame un chiste", None), ("", None)])
+    ("qué velocidad llevo", "velocidad"), ("¿cómo está el avión?", "avion"), ("¿tiene reportes de mantenimiento?", "avion"), ("cuéntame un chiste", "chiste"), ("¿qué opinas de la vida?", None), ("", None)])
 def test_entender(frase, que):
     assert copiloto.entender(frase) == que
 
@@ -153,7 +154,7 @@ def test_ruta_metar_caido_y_pregunta_rara_sin_ia(cliente, volando, monkeypatch):
     monkeypatch.setattr(metar, "por_icao", lambda i: {"ok": False, "motivo": "Sin conexión con el servicio del METAR."})
     assert "Sin conexión" in _pregunta(cliente, "METAR del destino").get_json()["texto"]
     monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: (None, None))
-    assert _pregunta(cliente, "cuéntame un chiste").get_json()["texto"] == copiloto.NO_SE
+    assert _pregunta(cliente, "¿qué opinas de la vida?").get_json()["texto"] == copiloto.NO_SE
 
 
 @pytest.mark.parametrize("cuerpo", [{}, {"texto": "  "}, [], {"texto": None}])
@@ -229,8 +230,81 @@ def test_ruta_cabina_del_avion_cargado_y_avion_sin_guia(cliente, volando):
     assert "todavía no tengo la guía" in d["texto"] and "Botón" not in d["texto"]
 
 
-def test_la_ia_recibe_la_guia_del_avion(monkeypatch):
-    pedidos = _ia(monkeypatch, "Desde 400 pies.")
-    h = dict(VUELO, guia=copiloto.guia_avion("B738"))
-    assert copiloto.preguntar_ia("¿y desde cuándo?", h) == "Desde 400 pies."
-    assert "CMD A" in pedidos[0]["contents"][-1]["parts"][0]["text"]
+@pytest.mark.parametrize("dice", ["Prende el APU BLEED para la luz beacon.", "Activa el autopiloto y listo.",
+                                  "Jala la perilla SPD.", "Baja el tren.", "Verifica el FCU."])
+def test_la_ia_no_da_pasos_de_cabina(monkeypatch, dice):
+    _ia(monkeypatch, dice)
+    assert copiloto.preguntar_ia("¿y eso cómo es?", VUELO) == copiloto.NO_SE_CABINA
+
+
+def test_la_ia_prueba_otro_modelo_si_no_hay_cupo(monkeypatch):
+    llamadas = []
+
+    def abrir(req, timeout=None):
+        llamadas.append(json.loads(req.data)["model"])
+        if len(llamadas) == 1:
+            raise urllib.error.HTTPError(req.full_url, 429, "x", {}, None)
+        return io.BytesIO(json.dumps({"choices": [{"message": {"content": "Claro,\n\ncapi."}}]}).encode())
+    monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: ("groq", "k"))
+    monkeypatch.setattr(pasajeros, "_modelos_groq", lambda: ["a", "b"])
+    monkeypatch.setattr(urllib.request, "urlopen", abrir)
+    assert copiloto.preguntar_ia("¿algo?", VUELO) == "Claro, capi." and llamadas == ["a", "b"]
+
+
+# ---- Preguntas de verdad (2026-12-22) ----
+# Cómo pregunta el usuario, con errores y sin tildes. Cada una dio una respuesta mala alguna vez o es de
+# las de siempre: lo que falle aquí se nota volando. Sin IA: todas tienen que salir de los datos o las guías.
+PREGUNTAS = [
+    ("a q altura voy bien", "altura", "FL210"), ("estoy muy bajo?", "altura", "Vamos por"), ("que nivel de vuelo pongo", "altura", "FL210"),
+    ("cuando desciendo", "bajar", "72 km"), ("ya puedo bajar?", "bajar", "72 km"),
+    ("con que regimen bajo", "regimen", "1.600 pies por minuto"), ("cuanto me falta", "como_vamos", "Bogotá"),
+    ("voy bien?", "como_vamos", "Bogotá"), ("a que hora llegamos", "como_vamos", "24 minutos"),
+    ("como esta el clima en bogota", "metar_destino", "Bogotá"), ("COMO ESTA EL CLIMA EN BOGOTA", "metar_destino", "Bogotá"),
+    ("que pista uso para aterrizar", "pista", "la 31L"), ("me alcanza el conbustible", "combustible", "sobrados"),
+    ("a que velocidad aterrizo", "velocidad_final", "VAPP"), ("voy muy rapido?", "velocidad", "286"),
+    ("oye coimo activo el autopilot aqui", "autopiloto", "AP1"), ("como pongo el autopliloto", "autopiloto", "AP1"),
+    ("el autopiloto no prende", "autopiloto", "AP1"), ("como apago los motores", "apagar", "OFF"),
+    ("como prendo los motores", "motores", "IGN/START"), ("cuando bajo el tren", "tren_cuando", "2.000 pies"),
+    ("como bajo el tren", "tren", "Palanca del tren"), ("cuando pongo los flaps", "flaps_cuando", "alineado"),
+    ("como pongo los flaps", "flaps", "VFE NEXT"), ("como prendo las luces", "luces", "Beacon"),
+    ("como freno", "frenar", "reversa"), ("como salgo de una perdida", "perdida", "baja la nariz"),
+    ("que hago si se apaga un motor", "falla_motor", "vuela el avión"), ("se me apago un motor", "falla_motor", "vuela el avión"),
+    ("que hago si hay turbulencia", "turbulencia", "cinturones"), ("que significa QNH", "glosario", "presión"),
+    ("que es el tod", "glosario", "empezamos a bajar"), ("que es un ILS", "glosario", "señales de radio"),
+    ("que montaña es esa", "paisaje", "no sale en mis datos"), ("donde estamos", "donde", "Bogotá (SKBO)"), ("que aeropuerto tengo cerca", "donde", "sureste"),
+    ("a donde vamos", "destino", "Vamos para Bogotá"), ("que avion es este", "que_avion", "A320"),
+    ("cual es la altura maxima de este avion", "techo_avion", "REC MAX"), ("puedo volar mas alto", "techo_avion", "REC MAX"),
+    ("estoy listo para aterrizar?", "que_sigue", "tren abajo"), ("que hago ahora", "que_sigue", "tren abajo"),
+    ("frecuencia de la torre de bogota", "frecuencia", "ATC"), ("como te llamas", "quien", "copiloto"),
+    ("hola", "hola", "capi"), ("gracias", "gracias", "gusto"), ("como esta el avion", "avion", "nuevo"),
+]
+
+
+@pytest.mark.parametrize("frase,que,dice", PREGUNTAS)
+def test_preguntas_de_verdad(cliente, volando, monkeypatch, frase, que, dice):
+    monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: (None, None))
+    monkeypatch.setattr(metar, "por_icao", lambda i: METAR_OK if i == "SKBO" else pytest.fail(i))
+    monkeypatch.setattr(metar, "cercano", lambda la, lo: pytest.fail("no pidió el de aquí"))
+    monkeypatch.setitem(navdata.NAV, "ready", True)
+    navdata.NAV["airports"].insert(0, {"icao": "ESTA", "city": "Ängelholm", "type": "medium_airport", "lat": 56.3, "lon": 12.8})
+    navdata.NAV["airports"][1]["runways"] = [{"name": "13R/31L", "hdg": 129, "len_m": 3800}, {"name": "13L/31R", "hdg": 129, "len_m": 3700}]
+    appmod.state.update(ac_icao="A20N", aircraft="Airbus A320 Neo Avianca", gs=330, endurance_min=200)
+    monkeypatch.setitem(cabina.cabina, "fase", "aproximacion")
+    d = _pregunta(cliente, frase).get_json()
+    assert (d["intencion"], dice in d["texto"]) == (que, True), d
+
+
+def test_pista_por_viento():
+    ap = {"runways": [{"name": "18/36", "hdg": 180, "len_m": 2000}]}
+    assert copiloto.pista_por_viento(ap, {"raw": "SKRG 36010KT"}) == ("36", 10)
+    assert copiloto.pista_por_viento(ap, {"raw": "SKRG 17020G30KT"}) == ("18", 20)
+    assert copiloto.pista_por_viento(ap, {"raw": "SKRG VRB02KT"}) is None and copiloto.pista_por_viento(None, None) is None
+
+
+def test_los_saberes_estan_completos():
+    from server import fases
+    s = copiloto.saberes()
+    assert set(s["fases"]) == set(fases.FASES)
+    for x in s["saberes"] + [{"patron": p, "texto": d} for p, d in s["glosario"]]:
+        re.compile(x["patron"])
+        assert x["texto"].endswith(".") and len(x["texto"]) < 400

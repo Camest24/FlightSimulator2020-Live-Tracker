@@ -2194,23 +2194,41 @@ def api_copiloto():
     ap = next((a for a in NAV["airports"] if a["icao"] == por_icao), None) if por_icao else None
     h["destino_icao"] = por_icao or None
     h["destino_nombre"] = ((pasaporte.ciudad(ap) if ap else por_icao) or None)
+    # Lo escrito a mano va primero: "¿cuándo bajo el tren?" no pregunta por el descenso
+    sabe = copiloto.saber(texto)
+    if sabe:
+        return jsonify({"ok": True, "texto": sabe[1], "voz": copiloto.para_voz(sabe[1]), "raw": None,
+                        "fuente": "guia", "intencion": sabe[0]})
     # "¿Cómo activo...?" antes que los datos: "¿cómo cambio la altura?" pide el botón, no la altura
     tema = copiloto.tema_cabina(texto)
     if tema:
         return jsonify({"ok": True, **copiloto.responder_cabina(tema, h["guia"], h["avion"]),
                         "fuente": "guia", "intencion": tema})
     que = copiloto.entender(texto)
+    if not que and h["guia"] and copiloto.tema_suelto(texto):
+        tema = copiloto.tema_suelto(texto)
+        return jsonify({"ok": True, **copiloto.responder_cabina(tema, h["guia"], h["avion"]),
+                        "fuente": "guia", "intencion": tema})
+    if que in (None, "quien"):
+        h["copiloto"] = _copiloto_de_hoy()["nombre"]
+    if que in (None, "donde") and lat is not None:
+        a = nearest_airport(lat, lon, max_nm=150.0)
+        if a:
+            h["cerca"] = {"icao": a["icao"], "nombre": pasaporte.ciudad(a), "nm": _haversine_nm(lat, lon, a["lat"], a["lon"]),
+                          "hacia": copiloto.punto_cardinal(lat, lon, a["lat"], a["lon"])}
     if que in (None, "avion"):        # la IA también puede necesitarla
         h["ficha"] = _ficha_avion()
-    if que and que.startswith("metar"):
+    if que and (que.startswith("metar") or que == "pista"):
         # Fuera de los candados: sale a internet y puede tardar
         nombrado = copiloto.buscar_aeropuerto(texto, NAV["airports"])
         if nombrado:
             h["metar"], h["metar_nombre"] = metar.por_icao(nombrado["icao"]), pasaporte.ciudad(nombrado)
-        elif que == "metar_destino" and por_icao:
+        elif que in ("metar_destino", "pista") and por_icao:
             h["metar"], h["metar_nombre"] = metar.por_icao(por_icao), h["destino_nombre"]
-        else:
+        elif que != "pista":
             h["metar"] = metar.cercano(lat, lon)
+        if que == "pista":
+            h["pista"] = copiloto.pista_por_viento(nombrado or ap, h.get("metar"))
     if que:
         res, fuente = copiloto.responder(que, h), "datos"
     else:
