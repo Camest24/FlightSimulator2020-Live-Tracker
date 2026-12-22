@@ -1715,6 +1715,17 @@ def api_cabina():
     return jsonify(respuesta)
 
 
+@app.route("/api/cabina/plano")
+def api_cabina_plano():
+    """Cómo dibujar la cabina del avión cargado (server/datos/cabinas.json o una genérica de su
+    tamaño). La página lo pide solo cuando cambia de avión, no en cada vuelta."""
+    with lock:
+        icao, titulo, mtow = state.get("ac_icao"), state.get("aircraft"), state.get("ac_mtow_lb")
+    tipo = flota.normalizar_tipo(icao or "", titulo or "") or None
+    return jsonify({"tipo": tipo,
+                    "plano": pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)})
+
+
 @app.route("/api/cabina/modo", methods=["POST"])
 def api_cabina_modo():
     """Modo de los pasajeros: auto / chill / estandar / exigente (se guarda en data/cabina.json)."""

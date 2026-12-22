@@ -247,6 +247,29 @@ CABINAS.update({
 NOMBRE_CABINA = {"_avioneta": "Avioneta", "_ejecutivo": "Avión ejecutivo",
                  "_regional": "Regional", "_ancho": "Fuselaje ancho"}
 MTOW_AVIONETA_LB = 12500   # el límite de "avión liviano" de la FAA
+# Cabinas reales de los aviones que el usuario tiene instalados (49 al 2026-12-21, armadas por
+# Gemini a partir de los aircraft.cfg): forma del avión, zonas, salidas, cocinas y baños. Mandan
+# sobre las aproximadas de arriba; la página las dibuja con paxSvgCabina. Con `pasajeros` en
+# false (cazas, acrobáticos, planeadores, cargueros) el vuelo va sin pasajeros.
+with open(os.path.join(os.path.dirname(__file__), "datos", "cabinas.json"), encoding="utf-8") as _f:
+    PLANOS = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
+CABINAS.update({k: [(z["filas"], z["letras"], z["clase"]) for z in v["zonas"]]
+                for k, v in PLANOS.items() if v.get("pasajeros") and v.get("zonas")})
+# Genéricas, para dibujar un avión que no está en PLANOS: familia y forma según la cabina
+_FAMILIA_GENERICA = {"_avioneta": "avioneta", "_ejecutivo": "privado", "_regional": "regional",
+                     "_ancho": "widebody"}
+_FORMA_GENERICA = {
+    "avioneta": ({"ancho": 0.35, "nariz": "avioneta", "cola": "normal"},
+                 {"tipo": "alta", "desde_fila": 1, "hasta_fila": 1}, {"donde": "nariz", "n": 1, "helice": True}),
+    "privado": ({"ancho": 0.5, "nariz": "jet", "cola": "T"},
+                {"tipo": "baja", "desde_fila": 2, "hasta_fila": 3}, {"donde": "cola", "n": 2, "helice": False}),
+    "regional": ({"ancho": 0.75, "nariz": "jet", "cola": "normal"},
+                 {"tipo": "baja", "desde_fila": 7, "hasta_fila": 12}, {"donde": "ala", "n": 2, "helice": False}),
+    "narrowbody": ({"ancho": 1.0, "nariz": "jet", "cola": "normal"},
+                   {"tipo": "baja", "desde_fila": 10, "hasta_fila": 16}, {"donde": "ala", "n": 2, "helice": False}),
+    "widebody": ({"ancho": 1.45, "nariz": "jet", "cola": "normal"},
+                 {"tipo": "baja", "desde_fila": 10, "hasta_fila": 20}, {"donde": "ala", "n": 2, "helice": False}),
+}
 
 
 def cabina_para(tipo, categoria=None, mtow_lb=None):
@@ -257,6 +280,24 @@ def cabina_para(tipo, categoria=None, mtow_lb=None):
     if categoria == "privado":
         return "_avioneta" if 0 < (_num(mtow_lb, 0) or 0) <= MTOW_AVIONETA_LB else "_ejecutivo"
     return {"turbohelice": "_regional", "regional": "_regional", "widebody": "_ancho"}.get(categoria)
+
+
+def plano_para(tipo, categoria=None, mtow_lb=None):
+    """Lo que la página necesita para dibujar la cabina del avión: el plano real si está en
+    PLANOS; si no, uno genérico con las zonas de cabina_para (misma forma de datos, con
+    `generica` en true)."""
+    if tipo in PLANOS:
+        return dict(PLANOS[tipo], tipo=tipo, generica=False)
+    clave = cabina_para(tipo, categoria, mtow_lb) or CABINA_DEFECTO
+    familia = _FAMILIA_GENERICA.get(clave, "narrowbody")
+    fuselaje, alas, motores = _FORMA_GENERICA[familia]
+    nombre = NOMBRE_CABINA.get(clave) or flota.TIPOS.get(clave, {}).get("nombre") or clave
+    return {"tipo": tipo, "nombre": nombre, "familia": familia, "fuselaje": dict(fuselaje),
+            "alas": dict(alas), "motores": dict(motores),
+            "zonas": [{"clase": c, "filas": f, "letras": l} for f, l, c in CABINAS[clave]],
+            "salidas": ["proa", "popa"], "servicios": [], "pasajeros": True, "generica": True}
+
+
 # Pasajeros por peso: la carga útil del avión (total − vacío − combustible) dividida por lo
 # que pesa cada uno con su maleta (~104 kg, lo que usan el FBW A320 y la mayoría de las EFB).
 # Con menos de un pasajero de carga útil (avión sin cargar), se llena según la hora.
@@ -3023,7 +3064,8 @@ class Pasajeros:
         Devuelve los comentarios nuevos."""
         ctx = ctx or {}
         self.categoria = ctx.get("categoria") or self.categoria
-        self.sin_pasajeros = ctx.get("estilo") == "carga"
+        self.sin_pasajeros = (ctx.get("estilo") == "carga"
+                              or PLANOS.get(ctx.get("tipo") or "", {}).get("pasajeros") is False)
         self.carga = ctx.get("carga") if self.sin_pasajeros else None   # manifiesto del despacho
         self.idioma = ctx.get("idioma") or "es"
         # La cabina se arma con el tipo del avión y la hora de salida, mientras no haya
@@ -3766,6 +3808,7 @@ class Pasajeros:
                 "letras": self._zonas()[-1][1].replace("_", ""),
                 "zonas": [{"filas": f, "letras": l, "clase": c} for f, l, c in self._zonas()],
                 "cabina": (NOMBRE_CABINA.get(self.tipo)
+                           or PLANOS.get(self.tipo or "", {}).get("nombre")
                            or flota.TIPOS.get(self.tipo or CABINA_DEFECTO, {}).get("nombre", "A320")),
                 "evento_raro": self.evento_raro,
                 "requiere_desvio": bool(self.evento_raro and self.evento_raro["requiere_desvio"]),

@@ -273,7 +273,8 @@ def test_pasajeros_con_nombre_segun_el_idioma():
 def test_cabina_por_tipo_hora_y_peso():
     # Cada tipo de la flota tiene su cabina
     assert [t for t in flota.TIPOS if t not in pasajeros.CABINAS] == []
-    assert len(pasajeros.asientos_de("AT76")) == 72 and len(pasajeros.asientos_de("B77W")) == 10 * 4 + 38 * 10
+    # B77W: la cabina real de server/datos/cabinas.json (2026-12-21), no la aproximada de antes
+    assert len(pasajeros.asientos_de("AT76")) == 72 and len(pasajeros.asientos_de("B77W")) == 402
     p = pasajeros.Pasajeros()
     p.reiniciar(semilla=1)
     p.paso({"lat": None}, 0.0, "embarque", ctx={"tipo": "AT76", "hora_seg": 3 * 3600})
