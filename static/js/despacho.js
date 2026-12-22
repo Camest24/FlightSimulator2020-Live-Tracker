@@ -2869,14 +2869,14 @@ function metarDestino() {
   if (v && v.tramos && i < v.tramos.length) return v.tramos[i].destino;
   return (typeof routeTarget !== 'undefined' && routeTarget && routeTarget.icao) || null;
 }
-function metarHtmlTarjeta(clave, titulo, r) {
+function metarHtmlTarjeta(clave, titulo, r, boton) {
   let h = '<div class="aero-sec metar-sec"><div class="aero-sec-t">' + titulo;
   if (r && r.ok) {
-    const extra = [r.nombre, r.dist_nm != null ? 'a ' + r.dist_nm + ' NM' : null,
+    const extra = [r.nombre, r.dist_nm != null ? (r.dist_nm < 1 ? 'aquí mismo' : 'a ' + r.dist_nm + ' NM') : null,
       r.hace_min != null ? (r.hace_min < 1 ? 'recién' : 'hace ' + dspDuracion(r.hace_min)) : null].filter(Boolean);
     h += '<em>' + dspEsc(extra.join(' · ')) + '</em>';
   }
-  h += '</div>';
+  h += (boton || '') + '</div>';
   if (!r) return h + '<div class="pax-vacio">Buscando…</div></div>';
   if (!r.ok) return h + '<div class="pax-vacio">' + dspEsc(r.motivo || 'Sin datos') + '</div></div>';
   h += '<div class="metar-raw">' + r.partes.map((p, i) => '<button type="button" class="metar-tok' + (p.d ? '' : ' sin')
@@ -2887,10 +2887,11 @@ function metarHtmlTarjeta(clave, titulo, r) {
 }
 function metarHtml() {
   const d = metarDatos;
-  return metarHtmlTarjeta('cerca', 'Aeropuerto más cercano', d.cerca)
+  // Actualizar va en la cabecera de la primera tarjeta: al final quedaba cortado abajo
+  const act = ' <button type="button" class="dsp-chip metar-act" data-metar-actualizar="1">↻ Actualizar</button>';
+  return metarHtmlTarjeta('cerca', 'Aeropuerto más cercano', d.cerca, act)
     + (d.destIcao ? metarHtmlTarjeta('destino', 'Destino · ' + dspEsc(d.destIcao), d.destino)
-      : '<div class="aero-sec metar-sec"><div class="aero-sec-t">Destino</div><div class="pax-vacio">Sin destino: pide un viaje o traza una ruta.</div></div>')
-    + '<div class="dsp-acciones"><button type="button" class="dsp-chip" data-metar-actualizar="1">Actualizar</button></div>';
+      : '<div class="aero-sec metar-sec"><div class="aero-sec-t">Destino</div><div class="pax-vacio">Sin destino: pide un viaje o traza una ruta.</div></div>');
 }
 function metarPintar() {
   const el = document.getElementById('aero-p-metar');
