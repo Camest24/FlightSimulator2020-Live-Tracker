@@ -521,7 +521,7 @@ function paxHtmlCabinaSec(p) {
 
 function paxHtmlVuelo(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
-  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro);
+  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + (typeof planHtmlVuelo === 'function' ? planHtmlVuelo() : '');
   if (p.tramo_encadenado > 0 || (p.numero_tramo && p.numero_tramo >= 2)) {
     const numT = p.numero_tramo || (p.tramo_encadenado + 1);
     const fatPct = p.nivel_fatiga != null ? Math.round(Math.max(0, Math.min(1, p.nivel_fatiga)) * 100) : null;

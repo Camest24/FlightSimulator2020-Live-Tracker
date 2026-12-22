@@ -120,3 +120,55 @@ test('dice qué quedó cargado en el avión y cuánto falta', () => {
   assert.ok(!/faltan/.test(ver({}, Object.assign({}, s, { on_ground: false }))));
   assert.equal(app.js("planHtmlCarga({ origen: 'A', destino: 'B', plan: { firmado: true, par: 'A-B' } })"), '');
 });
+
+// Origen y destino en el ecuador, a 180 NM; pistas este-oeste (09/27)
+const APS = "planAps = { salida: { lat: 0, lon: 0, elev_ft: '0', runways: [{ name: '09/27', hdg: 90, len_m: 3000, center: [0, 0] }] }, llegada: { lat: 0, lon: 3, elev_ft: '0', runways: [{ name: '09/27', hdg: 90, len_m: 3000, center: [0, 3] }] } };";
+function conPlan(app, plan) {
+  const d = D({ numero: 1, firmado: true });
+  d.estado.viaje.tramos = [Object.assign({}, T, { origen_lat: 0, origen_lon: 0, plan })];
+  app.ctx.__d = d;
+  app.js(APS + "dspDatos = __d; planD = { clave: '0|AV2248|SKRG-MMUN', datos: { tipo: 'A20N', pista_m: 1900 }, plan: { pista_salida: '09', pista_llegada: '09' } }; planClima = {}; planEditados = {}; planRutas = []; planRutaId = null; planPonerOpcion({ id: 'app0', tit: 'App', txt: '', wps: [{ name: 'MED', lat: 0.1, lon: 1.5 }, { name: 'PEGADO', lat: 0, lon: 2.95 }] })");
+}
+const ids = (app, x) => JSON.parse(app.js('JSON.stringify(planCalcular(' + (x || '') + ').puntos.map(p => p.id))'));
+
+test('cada pista tiene su ruta, con final de 20 y 10 km, y sin avión cargado', () => {
+  const app = cargarApp();
+  conPlan(app);
+  app.js('cur = null; routeTarget = null');
+  assert.deepEqual(ids(app), ['SALIDA 09', 'MED', 'FINAL 09 · 20 km', 'FINAL 09 · 10 km'], 'el punto pegado al aeropuerto sobra');
+  assert.deepEqual(ids(app, "{ llegada: '27' }"), ['SALIDA 09', 'MED', 'BASE 27', 'FINAL 27 · 20 km', 'FINAL 27 · 10 km']);
+  const c = JSON.parse(app.js("JSON.stringify(planCalcular({ llegada: '27' }))"));
+  const f = c.puntos.find(p => /20 km/.test(p.id));
+  assert.ok(Math.abs(f.falta * 1.852 - 20) < .3 && f.ft === 3000, 'a 3 por 1 sobre la pista: ' + f.falta + ' ' + f.ft);
+  assert.ok(c.puntos.every(p => !p.mal));
+  const h = app.js('planHtmlPistas()');
+  assert.match(h, /Alineas a 20 km, a 3\.000 ft/); assert.match(h, /Das la vuelta y alineas/); assert.match(h, /plan-llegada/);
+  assert.match(app.js('planHtmlAlturas()'), /FINAL 09/);
+});
+
+test('en un salto corto solo cabe la final de 10 km', () => {
+  const app = cargarApp();
+  conPlan(app);
+  app.js('planAps.llegada.lon = 0.5; planAps.llegada.runways[0].center = [0, 0.5]; planRutas[0].wps = []');
+  assert.deepEqual(ids(app), ['FINAL 09 · 10 km']);
+});
+
+test('la ruta firmada pasa al mapa una vez en la puerta, y en vuelo solo cambia la aproximación', async () => {
+  const app = cargarApp();
+  const pt = (id, lon, lat) => ({ id, lat: lat || 0, lon, ft: 5000, kt: 250 });
+  const plan = { firmado: true, par: 'SKRG-MMUN', pista_llegada: '09', crucero: 20000, puntos: [pt('SALIDA 09', .1), pt('MED', 1.5, .1), pt('FINAL 09 · 20 km', 2.8), pt('FINAL 09 · 10 km', 2.9)] };
+  conPlan(app, plan);
+  app.js("planD.plan = dspDatos.estado.viaje.tramos[0].plan; cur = { lat: 0, lng: 0 }; planVigilar.ultima = null; localStorage.removeItem('planEnMapa'); lastState = { connected: true, sin_posicion: true, on_ground: true }");
+  assert.equal(await app.js('planVigilar()'), false, 'en el menú no');
+  app.js('lastState.sin_posicion = false');
+  assert.equal(await app.js('planVigilar()'), true);
+  const mapa = () => JSON.parse(app.js('JSON.stringify([routeTarget.icao, routeTarget.pista, cruceroManual, routeWaypoints.map(w => w.name)])'));
+  assert.deepEqual(mapa(), ['MMUN', '09', 20000, plan.puntos.map(p => p.id)]);
+  assert.equal(await app.js('planVigilar()'), false, 'una sola vez');
+  // Ya pasaste la salida y cambias a la 27
+  app.js('routeWaypoints.shift(); cur = { lat: 0, lng: .5 }; lastState.on_ground = false');
+  app.ctx.__p = Object.assign({}, plan, { pista_llegada: '27', puntos: [pt('SALIDA 09', .1), pt('MED', 1.5, .1), pt('BASE 27', 3.2, .08), pt('FINAL 27 · 20 km', 3.2)] });
+  await app.js('planAlMapa(__p, planTramo(), true)');
+  assert.deepEqual(mapa(), ['MMUN', '27', 20000, ['MED', 'BASE 27', 'FINAL 27 · 20 km']]);
+  assert.match(app.js('planHtmlVuelo()'), /pista <b>09<\/b>.*Cambiar pista/);
+});

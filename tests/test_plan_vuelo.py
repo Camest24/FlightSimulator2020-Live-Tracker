@@ -187,3 +187,15 @@ def test_planear_no_cambia_el_simulador_ni_el_estado(cliente):
     k = cliente.get("/api/despacho/plan").get_json()["clave"]
     cliente.post("/api/despacho/plan", json={"clave": k, "respuesta": True})
     assert core.state == antes
+
+
+def test_cambiar_de_pista_no_quita_la_firma():
+    """En pleno vuelo el viento cambia: otra pista trae otros puntos, pero el peso es el mismo."""
+    est = _est()
+    d = _datos(est)
+    f = plan_vuelo.guardar(est, {"respuesta": True, "pistas": {"salida": "01", "llegada": "12R"}, "crucero": 34000, "firmar": True}, d)
+    pt = [{"id": "FINAL 30L · 20 km", "lat": 21.1, "lon": -86.7, "ft": 3000, "kt": 200, "alt": 4000}]
+    p = plan_vuelo.tramo_actual(plan_vuelo.guardar(f, {"pistas": {"llegada": "30L"}, "puntos": pt, "cambio_pista": True}, d))["plan"]
+    assert p["firmado"] and p["pista_llegada"] == "30L" and p["puntos"][0]["id"] == "FINAL 30L · 20 km" and p["puntos"][0]["alt"] == 4000
+    p = plan_vuelo.tramo_actual(plan_vuelo.guardar(f, {"crucero": 30000, "cambio_pista": True}, d))["plan"]
+    assert "firmado" not in p

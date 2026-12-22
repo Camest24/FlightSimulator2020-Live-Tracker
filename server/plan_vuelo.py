@@ -254,8 +254,10 @@ def _limpiar_puntos(puntos):
     out = []
     for p in puntos if isinstance(puntos, list) else ():
         try:
-            q = {"id": str(p.get("id") or "")[:12], "lat": round(float(p["lat"]), 5), "lon": round(float(p["lon"]), 5),
+            q = {"id": str(p.get("id") or "")[:24], "lat": round(float(p["lat"]), 5), "lon": round(float(p["lon"]), 5),
                  "ft": int(p["ft"]), "kt": int(p["kt"]), "tuyo": bool(p.get("tuyo"))}
+            if p.get("alt"):             # la altura que traía la ruta del juego o de simBrief
+                q["alt"] = int(p["alt"])
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             raise PlanError("Un punto de la ruta llegó mal.")
         if not (abs(q["lat"]) <= 90 and abs(q["lon"]) <= 180 and 0 <= q["ft"] <= 60000 and 40 <= q["kt"] <= 600):
@@ -279,7 +281,7 @@ def firmar_papel(est):
 def guardar(est, cambios, d):
     """Mezcla lo que mandó la página en el plan del tramo. `cambios`: valores, pistas, puntos,
     crucero, respuesta (llenar las casillas), firmar. Cambiar algo de un plan firmado le quita
-    la firma. PlanError si algo no se puede."""
+    la firma, menos otra pista (`cambio_pista`): el peso es el mismo y puede pasar en pleno vuelo. PlanError si algo no se puede."""
     est = copy.deepcopy(est)
     t = tramo_actual(est)
     if t is None:
@@ -304,7 +306,8 @@ def guardar(est, cambios, d):
         if c is None or not 1000 <= c <= 60000:
             raise PlanError("Esa altura de crucero no puede ser.")
         p["crucero"] = c
-    if p != antes:
+    igual = ("valores", "crucero") if cambios.get("cambio_pista") else ()
+    if p != antes and not (igual and all(p.get(k) == antes.get(k) for k in igual)):
         p.pop("firmado", None)
     if cambios.get("firmar"):
         faltan = [] if revisar(d, p.get("valores"))["todo_bien"] else ["el peso"]

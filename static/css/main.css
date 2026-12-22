@@ -1618,6 +1618,9 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-op{ flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; } .plan-op b{ font-size:14.5px; }
 .plan-svg{ display:block; width:100%; } .plan-svg polyline{ fill:none; stroke:#7dd3fc; stroke-width:3; stroke-linejoin:round; } .plan-svg polyline.mal{ stroke:#f87171; }
 .plan-svg circle{ fill:var(--amber); } .plan-svg circle.tod{ fill:#7dd3fc; } .plan-svg circle.mal{ fill:#f87171; }
+.plan-llegada polyline{ stroke:rgba(255,255,255,.22); stroke-width:2; stroke-dasharray:5 5; } .plan-llegada .on polyline{ stroke:#7dd3fc; stroke-width:3; stroke-dasharray:none; }
+.plan-col{ display:flex; flex-direction:column; gap:12px; min-width:0; } .plan-col>.aero-sec{ margin:0; }
+.plan-llegada line{ stroke:#fff; stroke-width:5; stroke-linecap:round; }
 .plan-svg text{ font:600 12px var(--mono); fill:var(--text); } .plan-svg text.km{ fill:var(--text-dim); }
 .plan-pt{ display:grid; grid-template-columns:1fr 216px 192px; gap:12px; align-items:center; padding:5px 0; border-top:1px solid rgba(255,255,255,.08); } .plan-pt:first-child{ border-top:0; }
 .plan-pt > span:first-child{ display:flex; flex-wrap:wrap; align-items:center; gap:1px 8px; min-width:0; font-size:14.5px; } .plan-pt small{ font-size:12px; color:var(--text-dim); }
