@@ -17,6 +17,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 ```
 
 - Pruebas: `tests/` (pytest, con un SimConnect falso en `tests/simfalso.py`) y `tests_js/` (node:test, con un navegador de mentira en `tests_js/entorno.js`). No necesitan MSFS ni internet y nunca tocan `data/` (ver `tests/LEEME.md`). Correr las dos después de cada cambio. `tests/test_protecciones.py` cuida lo que no se puede romper (botón 3D, contrato con la demo, orden de los scripts, que cada `fetch` del JS tenga su ruta). Si una prueba describe algo que todavía no se arregla, va con `xfail(strict=True)` (hoy no queda ninguna).
+- Con el modo de prueba, `https://localhost:5001/ipad` muestra la app en un marco de 1180×820 (o 1180×760, Safari): el usuario la mira así desde el Simple Browser de VS Code, que no comparte localStorage con Chrome (el tutorial de prueba arranca de nuevo y cancela el viaje).
 - No hay linter ni paso de build (`python -m pyflakes app.py server/ tools/` da limpio). Para ver un cambio en pantalla: arrancar en `--debug` o con la demo y abrir http://localhost:5001.
 - Cambios en `static/` o `templates/` se ven recargando el navegador. Cambios en Python requieren reiniciar el server (la demo se reinicia sola).
 - Diagnóstico en vivo: `/api/live_airways_status`.
