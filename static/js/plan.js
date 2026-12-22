@@ -32,6 +32,7 @@ const planCargadoDe = t => (t && t.plan && t.plan.firmado && t.plan.par === t.or
 function planTxtCargado(c) {
   const comb = planN(c.comb_kg) + ' kg de combustible', carga = planN(c.carga_kg) + ' kg de carga';
   if (c.comb === 'bien' && c.carga === 'bien') return 'Tu avión ya tiene ' + comb + ' y ' + carga + '.';
+  if (c.comb === 'sin_cdu') return 'No veo la pantalla del CDU del PMDG: ponle corriente al avión y toca «Cargar el avión ya», o escribe tú ' + comb + ' y ' + carga + '.';
   const mal = [];
   if (c.comb !== 'bien') mal.push(c.comb === 'no_cabe' ? comb + ' no caben en este avión.' : 'Este avión no me deja poner el combustible: pon tú ' + comb + '.');
   if (c.carga !== 'bien') mal.push((c.carga === 'balance' ? 'La carga quedaba mal repartida y la quité' : 'Este avión no me deja poner la carga') + ': pon tú ' + carga + '.');

@@ -1630,7 +1630,11 @@ def _cargar_plan(est, p, dormir=time.sleep):
     try:
         clave = plan_vuelo.clave(est)
         _vigia_carga.update(nuevo=False, hecho=(clave, p["comb_kg"], p["carga_kg"]))
-        r = cargar_avion.cargar(_Mando(), p, dormir)
+        mando = _Mando()
+        try:
+            r = cargar_avion.cargar(mando, p, dormir, _estado_carga())
+        finally:
+            mando.cerrar()
         despacho.mutar(lambda e: (cargar_avion.anotar(e, clave, r), None))
     finally:
         _cargando.release()
@@ -1658,8 +1662,16 @@ def _revisar_carga(dormir=time.sleep):
     if p is None or cargar_avion.por_que_no(est, s, solo=True):
         return
     hecho = v["hecho"] == (plan_vuelo.clave(est), p["comb_kg"], p["carga_kg"]) or cargar_avion.ya_cargado(est, p)
-    if (hecho and not v["nuevo"]) or not cargar_avion.en_el_avion(_Mando()):
+    if hecho and not v["nuevo"]:
         return
+    mando = _Mando()
+    try:
+        # Mirar el CDU del PMDG abre otra conexión: cada 10 s alcanza
+        if not cargar_avion.en_el_avion(mando) or (cargar_avion.es_pmdg(s) and v["quieto"] % 5) \
+                or not cargar_avion.listo(mando, s):
+            return
+    finally:
+        mando.cerrar()
     _cargar_plan(est, p, dormir)
 
 
@@ -2341,17 +2353,24 @@ class _Mando:
             with sim_lock:
                 if not nombre.startswith("L:") and nombre != "CAMERA STATE":
                     return sim_aq.get(nombre)
-                # Variables internas del avión: la librería no las trae en su lista, el sim sí las acepta
-                if nombre not in _lvars or _lvars[nombre].sm is not sim_aq.sm:     # se reconectó
-                    _lvars[nombre] = Request((nombre.encode(), b"number"), sim_aq.sm, _time=50)
-                return _lvars[nombre].value
+                return self._interna(nombre).value
         except Exception:
             return None
+
+    @staticmethod
+    def _interna(nombre):
+        """Variables internas del avión: la librería no las trae en su lista, el sim sí las acepta."""
+        if nombre not in _lvars or _lvars[nombre].sm is not sim_aq.sm:     # se reconectó
+            _lvars[nombre] = Request((nombre.encode(), b"number"), sim_aq.sm, _time=50, _settable=True)
+        return _lvars[nombre]
 
     def escribir(self, nombre, valor):
         """Que no falle no quiere decir que el avión lo aceptó: hay que volver a leer."""
         try:
             with sim_lock:
+                if nombre.startswith("L:"):
+                    self._interna(nombre).value = float(valor)
+                    return True
                 return bool(sim_aq.set(nombre, valor))
         except Exception:
             return False
@@ -2365,17 +2384,24 @@ class _Mando:
         except Exception:
             return False
 
-    def pmdg(self):
+    def _con_lector(self, que):
         try:
             if self._lector is None:
                 self._lector = pmdg.Lector().__enter__()
-            return self._lector.leer()
+            return que(self._lector)
         except Exception:
             return None
+
+    def pmdg(self):
+        return self._con_lector(lambda x: x.leer())
+
+    def cdu(self):
+        return self._con_lector(lambda x: x.leer_cdu())
 
     def cerrar(self):
         if self._lector is not None:
             self._lector.__exit__()
+            self._lector = None
 
 
 _lvars = {}

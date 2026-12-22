@@ -8,7 +8,7 @@ combustible que lo ignoran o lo pisan. Si no quedó, se devuelve lo que había.
 """
 import time
 
-from . import despacho, flota, plan_vuelo
+from . import cargar_propios, despacho, flota, plan_vuelo
 
 LB_KG = 2.20462
 LB_GAL = 6.7                 # Jet A-1, si el avión no dice el suyo
@@ -30,11 +30,11 @@ def _num(x):
 
 
 def pedido(est, d):
-    """{comb_kg, carga_kg} del plan firmado del tramo que toca, o None."""
+    """{comb_kg, carga_kg, pax, zfw_kg} del plan firmado del tramo que toca, o None."""
     p = plan_vuelo.del_tramo(plan_vuelo.tramo_actual(est))
     if not d or not p.get("firmado") or not (p.get("valores") or {}).get("tot"):
         return None
-    return {"comb_kg": p["valores"]["tot"], "carga_kg": d["carga_kg"]}
+    return {"comb_kg": p["valores"]["tot"], "carga_kg": d["carga_kg"], "pax": d.get("pax"), "zfw_kg": p["valores"].get("zfw") or d["vacio_kg"] + d["carga_kg"]}
 
 
 def por_que_no(est, s, solo=False):
@@ -139,8 +139,24 @@ def _carga(mando, kg, dormir):
     return quedo
 
 
-def cargar(mando, p, dormir=time.sleep):
+def es_pmdg(s):
+    return "PMDG" in str((s or {}).get("aircraft") or "").upper()
+
+
+def listo(mando, s):
+    """El PMDG se carga por su computador, que en frío está apagado: se espera a que tenga corriente."""
+    return not es_pmdg(s) or cargar_propios.pmdg_listo(mando)
+
+
+def cargar(mando, p, dormir=time.sleep, s=None):
     """Pone el pedido en el avión y dice qué quedó de verdad. Tarda unos 10 segundos."""
+    if es_pmdg(s):
+        comb, carga = cargar_propios.pmdg(mando, p, dormir)
+        return dict(p, comb=comb, carga=carga, t=int(time.time()))
+    plano = cargar_propios.plano_fbw(mando, (s or {}).get("ac_icao"))
+    if plano:
+        comb, carga = cargar_propios.fbw(mando, p, plano, dormir)
+        return dict(p, comb=comb, carga=carga, t=int(time.time()))
     # El combustible antes: el balance se mira con el avión completo
     comb = _combustible(mando, p["comb_kg"], dormir)
     return dict(p, comb=comb, carga=_carga(mando, p["carga_kg"], dormir), t=int(time.time()))

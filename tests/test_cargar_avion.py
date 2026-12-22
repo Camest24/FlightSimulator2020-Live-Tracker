@@ -92,7 +92,7 @@ def vuelo(monkeypatch):
     conectar_sin_bucle(monkeypatch, sim)
     monkeypatch.setattr(appmod, "_vigia_carga", {"nuevo": False, "quieto": 0, "hecho": None})
     hechas = []
-    monkeypatch.setattr(ca, "cargar", lambda m, p, dormir: hechas.append(p) or dict(p, comb="bien", carga="bien", t=1))
+    monkeypatch.setattr(ca, "cargar", lambda m, p, dormir, s=None: hechas.append(p) or dict(p, comb="bien", carga="bien", t=1))
     appmod.state.update(A320)
     despacho.guardar(_firmado())
     return sim, hechas

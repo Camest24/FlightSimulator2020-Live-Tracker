@@ -88,12 +88,17 @@ class _SMFalso:
 
 class _RequestFalso:
     """Request de una variable interna del avión (L:...)."""
-    def __init__(self, deff, sm, _time=0):
+    def __init__(self, deff, sm, _time=0, _settable=False):
         self.nombre, self.sm = deff[0].decode(), sm
 
     @property
     def value(self):
         return self.sm.sim.leer(self.nombre)
+
+    @value.setter
+    def value(self, v):
+        self.sm.sim.escritos.append((self.nombre, v))
+        self.sm.sim.v[self.nombre] = v
 
 
 class _ReqFalso:
