@@ -1,0 +1,54 @@
+{
+ "aerolinea": "wingo",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "SKBO": {
+   "SKRG": 3,
+   "SKCG": 3,
+   "SKSM": 3,
+   "SKCL": 2,
+   "SKBQ": 2,
+   "SKBG": 2,
+   "SKAR": 1,
+   "MPMG": 3,
+   "MROC": 2,
+   "MMUN": 3,
+   "MDSD": 2,
+   "MDPC": 3,
+   "MUHA": 2,
+   "TNCA": 2,
+   "TNCC": 2,
+   "SEQM": 2,
+   "SEGU": 2,
+   "SPJC": 2,
+   "SVMI": 2,
+   "MMMX": 1
+  },
+  "MPMG": {
+   "SKBO": 3,
+   "SKRG": 3,
+   "SKCL": 2,
+   "SKCG": 2,
+   "SKBQ": 2,
+   "MROC": 2,
+   "MUHA": 2,
+   "MDSD": 2,
+   "MDPC": 2,
+   "MPDA": 2
+  },
+  "SKRG": {
+   "SKBO": 3,
+   "SKCG": 3,
+   "SKSM": 2,
+   "SKBQ": 2,
+   "MPMG": 3,
+   "MMUN": 2,
+   "MDPC": 2,
+   "MDSD": 2,
+   "TNCA": 2,
+   "TNCC": 1,
+   "MROC": 2,
+   "SVMI": 1
+  }
+ }
+}

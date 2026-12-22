@@ -1,0 +1,46 @@
+{
+ "aerolinea": "boliviana_de_aviacion",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "SLVR": {
+   "SLLP": 3,
+   "SLCB": 3,
+   "SLAL": 2,
+   "SLTJ": 2,
+   "SLTR": 2,
+   "SLCO": 2,
+   "SLOR": 1,
+   "SLUY": 1,
+   "SAEZ": 3,
+   "SBGR": 3,
+   "SPJC": 2,
+   "SCEL": 2,
+   "SGAS": 2,
+   "KMIA": 3,
+   "LEMD": 3,
+   "MUHA": 1,
+   "SVMI": 1
+  },
+  "SLLP": {
+   "SLVR": 3,
+   "SLCB": 3,
+   "SLAL": 2,
+   "SLTJ": 2,
+   "SLTR": 2,
+   "SLCO": 2,
+   "SLUY": 2,
+   "SPJC": 2,
+   "SCEL": 2
+  },
+  "SLCB": {
+   "SLVR": 3,
+   "SLLP": 3,
+   "SLAL": 2,
+   "SLTJ": 2,
+   "SLTR": 2,
+   "SLCO": 1,
+   "SAEZ": 2,
+   "SBGR": 2
+  }
+ }
+}
