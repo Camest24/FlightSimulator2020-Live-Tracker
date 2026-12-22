@@ -926,52 +926,32 @@ function cabHtmlBriefFeedback(brief) {
     + '<div class="cab-brief-lista">' + items + '</div></div>';
 }
 
+// Voz de la cabina (2026-12-21, lo pidió el usuario): nada que configurar. Solo Silenciar; el
+// tono, la intensidad y el idioma quedan en lo normal, y el tipo de anuncio del capitán (brief de
+// salida o de aproximación) sale de la fase (cabBriefAuto). Hablar es el botón de afuera
+// (#aero-mic-btn); el texto queda solo de respaldo si el navegador no puede usar el micrófono.
 function cabHtmlVoz(soporta, escuchando, estado, modo, lang) {
-  const m = modo === 'ia' ? 'ia' : 'local';
-  const l = lang === 'en' ? 'en' : 'es';
-  let h = '<div class="aero-sec-t">Micrófono del capitán</div>';
-  // Paso 6: acciones principales arriba (Hablar a cabina + Silenciar) para alcance inmediato en iPad
-  h += '<div class="cab-voz-ctrl cab-voz-primarios">';
-  // El micrófono vive solo en el botón de afuera (#aero-mic-btn): el usuario no lo quiere
-  // dentro del panel (2026-12-21)
-  h += '<button type="button" id="cab-mute-btn" class="dsp-btn dsp-sec' + (cabMute ? ' on' : '')
+  let h = '<div class="cab-voz-fila"><div><b>Voz de la cabina</b><span>Automática: responde a lo que dices con el micrófono de arriba.</span></div>'
+    + '<button type="button" id="cab-mute-btn" class="dsp-chip' + (cabMute ? ' on' : '')
     + '" aria-pressed="' + (cabMute ? 'true' : 'false') + '" data-cab-mute="1">'
-    + (cabMute ? '🔇 Silenciado' : '🔊 Silenciar todo') + '</button>';
-  if (soporta && estado) h += '<span class="cab-voz-estado">' + dspEsc(estado) + '</span>';
-  h += '</div>';
+    + (cabMute ? '🔇 Silenciado' : '🔊 Silenciar todo') + '</button></div>';
+  if (estado) h += '<div class="cab-voz-estado">' + dspEsc(estado) + '</div>';
   if (!soporta) {
-    h += '<div class="dsp-nota">Este navegador no soporta voz; escribe tu anuncio manualmente:</div>';
+    h += '<div class="dsp-nota">Este navegador no soporta voz; escribe tu anuncio manualmente:</div>'
+      + '<div class="cab-voz-manual"><input id="cab-voz-txt" type="text" maxlength="240" '
+      + 'placeholder="Ej: Señores pasajeros, ligera turbulencia, abrochen cinturones…">'
+      + '<button type="button" class="dsp-btn" data-cab-enviar="1">Anunciar</button></div>';
   }
-  h += '<div class="cab-voz-manual"><input id="cab-voz-txt" type="text" maxlength="240" '
-    + 'placeholder="Ej: Señores pasajeros, ligera turbulencia, abrochen cinturones…">'
-    + '<button type="button" class="dsp-btn" data-cab-enviar="1">Anunciar</button></div>';
-  if (!soporta && estado) h += '<div class="cab-voz-estado">' + dspEsc(estado) + '</div>';
-  h += '<details class="cab-detalles-voz"><summary>Ajustes de voz/IA</summary>'
-    + '<div class="dsp-tiempo cab-voz-modo"><span>Idioma voz</span><div class="seg">'
-    + '<button type="button" class="dsp-chip' + (l === 'es' ? ' on' : '') + '" data-cab-voz-lang="es">ES</button>'
-    + '<button type="button" class="dsp-chip' + (l === 'en' ? ' on' : '') + '" data-cab-voz-lang="en">EN</button>'
-    + '</div></div>'
-    + '<div class="dsp-tiempo cab-voz-modo"><span>Reacción</span><div class="seg">'
-    + '<button type="button" class="dsp-chip' + (m === 'local' ? ' on' : '') + '" data-cab-voz-modo="local">Local</button>'
-    + '<button type="button" class="dsp-chip' + (m === 'ia' ? ' on' : '') + '" data-cab-voz-modo="ia">IA (fallback local)</button>'
-    + '</div></div>'
-    + '<div class="dsp-tiempo cab-voz-modo"><span>Intensidad</span><div class="seg">'
-    + '<button type="button" class="dsp-chip' + (cabIntensidad === 'suave' ? ' on' : '') + '" data-cab-int="suave">Suave</button>'
-    + '<button type="button" class="dsp-chip' + (cabIntensidad === 'realista' ? ' on' : '') + '" data-cab-int="realista">Realista</button>'
-    + '<button type="button" class="dsp-chip' + (cabIntensidad === 'dramatico' ? ' on' : '') + '" data-cab-int="dramatico">Dramático</button>'
-    + '</div></div>'
-    + '<div class="dsp-tiempo cab-voz-modo"><span>Tono</span><div class="seg">'
-    + '<button type="button" class="dsp-chip' + (cabTonoHumor === 'familiar' ? ' on' : '') + '" data-cab-tono="familiar">Familiar</button>'
-    + '<button type="button" class="dsp-chip' + (cabTonoHumor === 'broma_cabina' ? ' on' : '') + '" data-cab-tono="broma_cabina">Broma</button>'
-    + '<button type="button" class="dsp-chip' + (cabTonoHumor === 'crudo_controlado' ? ' on' : '') + '" data-cab-tono="crudo_controlado">Crudo</button>'
-    + '</div></div>'
-    + '<div class="dsp-tiempo cab-voz-modo"><span>Tipo PA</span><div class="seg">'
-    + '<button type="button" class="dsp-chip' + (!cabBriefTipo ? ' on' : '') + '" data-cab-brief="">Normal</button>'
-    + '<button type="button" class="dsp-chip' + (cabBriefTipo === 'salida' ? ' on' : '') + '" data-cab-brief="salida">Brief salida</button>'
-    + '<button type="button" class="dsp-chip' + (cabBriefTipo === 'aproximacion' ? ' on' : '') + '" data-cab-brief="aproximacion">Brief aprox</button>'
-    + '</div></div></details>';
   h += cabHtmlBriefFeedback(cabUltimoBrief);
   return h;
+}
+
+// Tipo de anuncio del capitán según la fase: en tierra antes de salir, brief de salida; bajando, de aproximación
+function cabBriefAuto() {
+  const f = typeof cabFaseActual !== 'undefined' ? cabFaseActual : null;
+  if (f === null || f === 'puerta' || f === 'rodaje_salida') return 'salida';
+  if (f === 'descenso' || f === 'aproximacion') return 'aproximacion';
+  return null;
 }
 
 let cabUltimoComandoVoz = null;
@@ -1234,7 +1214,7 @@ function cabEnviarVoz(texto, modo, tipoBrief) {
   if (!limpio) return Promise.resolve(null);
   cabCancelarReaccionPendiente();
   const m = (modo || cabVozModo) === 'ia' ? 'ia' : 'local';
-  const tb = tipoBrief !== undefined ? tipoBrief : cabBriefTipo;
+  const tb = tipoBrief !== undefined ? tipoBrief : (cabBriefTipo || cabBriefAuto());
   const payload = tb
     ? { texto: limpio, modo: m, tipo_brief: tb, tono_humor: cabTonoHumor }
     : { texto: limpio, modo: m, tono_humor: cabTonoHumor };

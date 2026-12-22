@@ -48,7 +48,9 @@ function dspCambiarVueloLibre(activo) {
 
 try {
   const mGuardado = localStorage.getItem('dsp-modo');
-  if (mGuardado === 'vuelo_rapido' || mGuardado === 'dia_normal') dspModo = mGuardado;
+  // 2026-12-21: sin selector de Jornada (el usuario nunca usa el vuelo rápido): siempre día normal,
+  // que ya trae días cortos de 1-2 tramos. El chárter pide su vuelo rápido aparte.
+  void mGuardado;
   dspMinutos = localStorage.getItem('dsp-minutos') || '';
   dspAerolinea = localStorage.getItem('dsp-aerolinea');
   dspAlcance = localStorage.getItem('dsp-alcance') || '';
@@ -263,12 +265,8 @@ function dspHtmlForm(d, tipoViaje) {
       ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
       : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
   }
-  // Jornada y Vuelos lado a lado (2026-12-21): una fila menos para que el panel entre sin bajar
-  h += '<div class="dsp-tiempos"><div class="dsp-tiempo"><span>Jornada</span><div class="seg">';
-  [['vuelo_rapido', 'Vuelo rápido'], ['dia_normal', 'Día normal']].forEach(([v, txt]) => {
-    h += '<button type="button" class="dsp-chip' + (dspModo === v ? ' on' : '') + '" data-acc="modo" data-modo="' + v + '">' + txt + '</button>';
-  });
-  h += '</div></div><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
+  // Sin selector de Jornada (2026-12-21): siempre día normal, que ya varía (corto, típico, pesado...)
+  h += '<div class="dsp-tiempos"><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
   [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
     h += '<button type="button" class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
   });

@@ -92,8 +92,8 @@ test('Fase 2: dspHtmlHoja renderiza reputación acumulada, rango y desglose por 
 
 test('Paso 2: formulario solo expone Vuelo rápido y Día normal y tarjeta muestra resumen de jornada', () => {
   const hForm = js(`dspHtmlForm({ estado: {}, flota: { aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] } })`);
-  assert.ok(hForm.includes('data-acc="modo" data-modo="vuelo_rapido">Vuelo rápido</button>'));
-  assert.ok(hForm.includes('data-acc="modo" data-modo="dia_normal">Día normal</button>'));
+  // 2026-12-21: sin selector de Jornada (siempre día normal)
+  assert.ok(!hForm.includes('data-acc="modo"') && !hForm.includes('Vuelo rápido'));
   assert.ok(!hForm.includes('data-acc="min"'));
 
   app.ctx.__vd = {
@@ -1898,4 +1898,9 @@ test('2026-12-21: el turnaround solo sale entre tramos (no antes del primero ni 
   assert.ok(js(`dspHtmlTurnaroundEnViaje({ tramo: 1, viaje: { tramos: ${tramos} } })`).includes('Turnaround y despacho'));
   assert.equal(js(`dspHtmlTurnaroundEnViaje({ tramo: 2, viaje: { tramos: ${tramos} } })`), '');
   js('cabTurnaroundEstado = null;');
+});
+
+test('2026-12-21: el país del pasajero se lee escrito, no solo en la bandera', () => {
+  assert.ok(js(`paxBandera('ar', true)`).includes('<span class="pax-pais">Argentina</span>'));
+  assert.ok(!js(`paxBandera('ar')`).includes('pax-pais'));
 });

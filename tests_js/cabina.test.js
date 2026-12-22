@@ -46,11 +46,15 @@ test('micrófono del capitán: HTML con soporte de voz y fallback manual sin voz
   assert.ok(sinVoz.includes('no soporta voz'));
 
   // 2026-12-21: el micrófono del capitán solo es el botón de afuera (#aero-mic-btn), no en el panel
+  // y la voz no tiene ajustes (automática): ni texto, ni idioma, ni modo, ni tono, ni intensidad, ni tipo de brief
   const conVoz = js(`cabHtmlVoz(true, false, '')`);
-  assert.ok(!conVoz.includes('data-cab-mic') && !conVoz.includes('cab-mic-btn') && conVoz.includes('cab-voz-txt'));
-  assert.ok(conVoz.includes('class="dsp-chip on" data-cab-voz-lang="es"') && conVoz.includes('data-cab-voz-lang="en"'));
-  assert.ok(conVoz.includes('class="dsp-chip on" data-cab-voz-modo="local"') && conVoz.includes('data-cab-voz-modo="ia"'));
-  assert.ok(js(`cabHtmlVoz(true, false, '', 'ia')`).includes('class="dsp-chip on" data-cab-voz-modo="ia"'));
+  assert.ok(!conVoz.includes('data-cab-mic') && !conVoz.includes('cab-mic-btn') && !conVoz.includes('cab-voz-txt'));
+  ['data-cab-voz-lang', 'data-cab-voz-modo', 'data-cab-int', 'data-cab-tono', 'data-cab-brief', '<details'].forEach(x => assert.ok(!conVoz.includes(x), x));
+  assert.ok(conVoz.includes('id="cab-mute-btn"') && conVoz.includes('Voz de la cabina'));
+  js(`cabFaseActual = 'rodaje_salida'`); assert.equal(js('cabBriefAuto()'), 'salida');
+  js(`cabFaseActual = 'descenso'`); assert.equal(js('cabBriefAuto()'), 'aproximacion');
+  js(`cabFaseActual = 'crucero'`); assert.equal(js('cabBriefAuto()'), null);
+  js(`cabFaseActual = null`);
   assert.ok(!js(`cabHtmlVoz(true, true, 'Escuchando…')`).includes('Detener micrófono'));
 
   // CAB_RADIO sigue intacto
@@ -448,10 +452,8 @@ test('Fase 4: TTS multi-pasajero diferenciado, selector de intensidad, cue limit
     cabIntensidad = 'dramatico';
     cabMute = false;
     const htmlVoz = cabHtmlVoz(true, false, '', 'local', 'es');
-    globalThis.__tieneControles = htmlVoz.includes('data-cab-int="suave"')
-      && htmlVoz.includes('data-cab-int="realista"')
-      && htmlVoz.includes('data-cab-int="dramatico"')
-      && htmlVoz.includes('id="cab-mute-btn"');
+    // 2026-12-21: la intensidad ya no se elige (queda la guardada o realista); el panic mute sigue
+    globalThis.__tieneControles = !htmlVoz.includes('data-cab-int=') && htmlVoz.includes('id="cab-mute-btn"');
 
     // Cue en modo suave no suena (gain 0); en modo realista suena con compresor limitador; mute lo bloquea
     let oscStart = 0, compCreado = 0;
@@ -529,7 +531,7 @@ test('Fase 4: feedback compacto de brief (✅/⚠️) y envío de tipo_brief sin
   assert.ok(html.includes('Brief salida: 75/100'));
   assert.ok(html.includes('✅ saludo') && html.includes('⚠️ clima'));
   const voz = js(`cabHtmlVoz(true, false, '', 'ia', 'es')`);
-  assert.ok(voz.includes('data-cab-brief="salida"') && voz.includes('data-cab-brief="aproximacion"'));
+  assert.ok(!voz.includes('data-cab-brief='));   // el tipo de brief sale de la fase (cabBriefAuto)
 });
 
 test('Fase 6: modo nocturno reduce volumen TTS de pasajeros (0.65x) y lo restaura al salir', () => {
@@ -666,7 +668,7 @@ test('Fase 1: cabAplicarReaccionVoz respeta target_pasajero y cabEnviarVoz no mu
 
 test('Fase 2: selector de tono en UI, envío en cabEnviarVoz y no-mutación ante error de red', async () => {
   const html = js('cabHtmlVoz(true, false, "", "ia", "es")');
-  assert.ok(html.includes('data-cab-tono="familiar"') && html.includes('data-cab-tono="broma_cabina"') && html.includes('data-cab-tono="crudo_controlado"'));
+  assert.ok(!html.includes('data-cab-tono='));   // 2026-12-21: sin selector; el tono sigue viajando en cabEnviarVoz
 
   // Cambio exitoso actualiza cabTonoHumor
   js(`{
@@ -839,10 +841,7 @@ test('Paso 6: Anuncios reorganizado (<details>, sin desembarque/turnaround) y tu
 
   // En cabHtmlVoz: Hablar + Silenciar arriba, Ajustes de voz/IA colapsado en <details>, sin desembarque ni turnaround
   const hVoz = js('cabHtmlVoz(true, false, "", "local", "es")');
-  const iPanic = hVoz.indexOf('id="cab-mute-btn"');
-  const iDetVoz = hVoz.indexOf('<details class="cab-detalles-voz">');
-  assert.ok(!hVoz.includes('id="cab-mic-btn"') && iPanic > 0 && iDetVoz > iPanic, 'Silenciar antes de Ajustes de voz/IA');
-  assert.ok(hVoz.includes('<summary>Ajustes de voz/IA</summary>'));
+  assert.ok(!hVoz.includes('id="cab-mic-btn"') && hVoz.includes('id="cab-mute-btn"') && !hVoz.includes('Ajustes de voz/IA'));
   assert.ok(!hVoz.includes('data-cab-desembarcar="1"'), 'Desembarcar ahora no debe duplicarse en Anuncios');
   assert.ok(!hVoz.includes('cab-turnaround'), 'Turnaround no debe duplicarse en Anuncios');
 

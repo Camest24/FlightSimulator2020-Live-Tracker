@@ -277,7 +277,7 @@ function paxHtmlAsientos(p, elegido) {
     const memTxt = memPartes.join(' · ');
     const vipBadge = rec ? '<span class="pax-vip-badge">VIP · Recurrente</span>' : '';
     const cab = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>')
-      + paxBandera(p.paises && p.paises[elegido]) + vipBadge;
+      + paxBandera(p.paises && p.paises[elegido], true) + vipBadge;
     const det = paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
       + (ultimo[elegido] ? ' · «' + paxEsc(ultimo[elegido].texto) + '»' : ' · no ha dicho nada');
     if (etiq || demo || memTxt) {
@@ -304,10 +304,12 @@ const PAX_BANDERAS = { co: 'Colombia', ar: 'Argentina', mx: 'México', es: 'Espa
   ve: 'Venezuela', ec: 'Ecuador', us: 'Estados Unidos', br: 'Brasil', fr: 'Francia', it: 'Italia',
   de: 'Alemania', nl: 'Países Bajos', ie: 'Irlanda', be: 'Bélgica', at: 'Austria', pl: 'Polonia',
   jp: 'Japón', pt: 'Portugal', gb: 'Reino Unido', ca: 'Canadá', pa: 'Panamá' };
-function paxBandera(pais) {
+// conNombre: el país escrito al lado (en el iPad no hay "pasar el mouse" para ver el title)
+function paxBandera(pais, conNombre) {
   const iso = String(pais || '').toLowerCase();
   if (!PAX_BANDERAS[iso]) return '';
-  return '<img class="pax-bandera" src="/static/img/banderas/' + iso + '.svg" alt="' + PAX_BANDERAS[iso] + '" title="' + PAX_BANDERAS[iso] + '">';
+  return '<img class="pax-bandera" src="/static/img/banderas/' + iso + '.svg" alt="' + PAX_BANDERAS[iso] + '" title="' + PAX_BANDERAS[iso] + '">'
+    + (conNombre ? '<span class="pax-pais">' + PAX_BANDERAS[iso] + '</span>' : '');
 }
 function paxCorto(nombre) {
   if (!nombre) return '';
@@ -617,7 +619,8 @@ function paxProcesarDatos(p) {
     p.comentarios.forEach(c => {
       const quien = c.responde_a
         ? ((c.asiento || 'Pasajero') + ' → ' + c.responde_a)
-        : (c.nombre ? paxCorto(c.nombre) + ' · ' + c.asiento : c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros');
+        : (c.nombre ? paxCorto(c.nombre) + ' · ' + c.asiento : c.asiento ? 'Pasajero del ' + c.asiento : 'Pasajeros')
+          + (!c.responde_a && c.pais && PAX_BANDERAS[String(c.pais).toLowerCase()] ? ' · ' + PAX_BANDERAS[String(c.pais).toLowerCase()] : '');
       const clave = String(c.clave || '');
       const esEsp = clave.indexOf('esp_') === 0;
       const esEmerg = clave.indexOf('emerg_') === 0;
