@@ -53,7 +53,7 @@ test('la altura del juego se usa si es más baja que la calculada, y un vuelo co
   const c = alturas(app, { wps });
   assert.equal(c.puntos[2].ft, 11000); assert.ok(c.puntos[2].fuente); assert.equal(c.puntos[3].ft, 7000);
   const corto = { origen: { lat: 2, lon: 0, elev: 0 }, wps: [{ name: 'A', lat: 1, lon: 0 }] };
-  assert.equal(alturas(app, corto).crucero, 15000);
+  assert.equal(alturas(app, corto).crucero, 13000);
   assert.equal(alturas(app, Object.assign({ fijo: true, crucero: 20000 }, corto)).crucero, 20000);
   assert.deepEqual(alturas(app, { wps: [] }).puntos, []);
 });
@@ -145,7 +145,7 @@ test('cada pista tiene su ruta, con final de 20 y 10 km, y sin avión cargado', 
   assert.match(h, /Alineas a 20 km, a 3\.000 ft/); assert.match(app.js("planTxtPista('llegada', '27')"), /Das la vuelta y alineas/);
   assert.match(h, /data-plan-mapa/); assert.match(h, /data-plan-ruta="usar:app0"/, 'el mapa y las rutas están en el mismo paso');
   assert.match(app.js('planMapaRoto = true; planHtmlPistas()'), /plan-llegada/, 'sin WebGL queda el dibujo');
-  assert.match(app.js('planHtmlAlturas()'), /FINAL 09/);
+  assert.match(app.js('planHtmlAlturas()'), /Final 20 km/);
 });
 
 // Aerovía W1 de A a C pasando por B, y D suelto más al norte por la W2
@@ -217,6 +217,43 @@ test('las rutas se buscan para las pistas elegidas y otra pista las busca de nue
   assert.ok(lon(app.js('__urls[1]'))[1] > 3); assert.equal(app.js('planRutaElegida().tit'), 'Por aerovías W9', 'la que elegiste se queda');
   app.js("planD.plan.firmado = true; planD.plan.pista_llegada = '09'; planBuscarRutas(planD.clave)");
   assert.equal(app.js('__urls.length'), 2, 'firmado, la aerovía no cambia sola');
+});
+
+test('el perfil va de pista a pista y un punto arrastrado cambia de altura', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(RED + R3 + 'planPaso = 3;');
+  const n = JSON.parse(app.js('JSON.stringify(planNodos(planCalcular()))'));
+  assert.equal(n.nodos[0][0], 0); assert.ok(Math.abs(n.nodos[n.nodos.length - 1][0] - app.js('planCalcular().total')) < .01);
+  assert.ok(n.nodos.every((q, i) => !i || q[0] >= n.nodos[i - 1][0] - .01), 'nunca vuelve atrás: ' + JSON.stringify(n.nodos));
+  const svg = app.js('planPerfilSvg(planCalcular(), 800, 360)');
+  assert.ok(!/NaN|undefined/.test(svg)); assert.equal((svg.match(/data-pf=/g) || []).length, app.js('planCalcular().puntos.length'));
+  for (const v of ['sube', 'baja']) assert.ok(!/NaN/.test(app.js(`planPerfilVista = '${v}'; planPerfilSvg(planCalcular(), 800, 360)`)));
+  const h = app.js('planHtmlAlturas()');
+  assert.match(h, /id="plan-perfil"/); assert.equal((h.match(/<input/g) || []).length, 1, 'solo el que tocaste muestra controles');
+  // Arrastrar: el punto sigue al dedo y se guarda redondeado a 500
+  app.js("__h = { clientWidth: 800, clientHeight: 360, innerHTML: '' }; planPerfilVista = 'todo'; planPintar = () => {}; planMostrarFila = () => {}; __guardo = 0; planGuardarLuego = () => { __guardo++; }; document = { getElementById: () => __h }");
+  app.js("__p = planCalcular().puntos.find(p => p.id === 'C'); __k = planClavePunto(__p); __e = planPerfilEscala(planCalcular(), 800, 360)");
+  app.js("planPerfilTocar({ target: { closest: () => ({ dataset: { pf: __k } }) }, clientY: __e.y(__p.ft) }); planPerfilMover({ clientY: __e.y(4000) }); planPerfilSoltar()");
+  assert.equal(app.js("planCalcular().puntos.find(p => p.id === 'C').ft"), 4000); assert.equal(app.js('__guardo'), 1); assert.equal(app.js('planPunto'), app.js('__k'));
+  app.js("planPerfilTocar({ target: { closest: () => ({ dataset: { pf: __k } }) }, clientY: 100 }); planPerfilSoltar()");
+  assert.equal(app.js('__guardo'), 1, 'un toque solo elige');
+  app.js("planEditados = {}; planPonerPunto(planCalcular(), planClavePunto(planCalcular().puntos[1]), 'ft', 40000)");
+  assert.equal(app.js('planCalcular().puntos[1].mal'), 'muy empinado', 'ni un cohete');
+});
+
+test('con la ruta hecha en el plan, el botón la usa y no vuelve a preguntar', async () => {
+  const app = cargarApp();
+  const p = { par: 'SKRG-MMUN', pista_salida: '09', pista_llegada: '09', puntos: [{ id: 'A', lat: 0, lon: .8, ft: 9000, kt: 250 }, { id: 'C', lat: 0, lon: 2, ft: 9000, kt: 250 }] };
+  conPlan(app, p);
+  app.js("cur = { lat: 0, lng: 0 }; lastState = { connected: true, on_ground: true }; dspDatos.estado.viaje.tramos[0].destino_lat = 0; dspDatos.estado.viaje.tramos[0].destino_lon = 3; __gen = 0; genRoute = () => { __gen++; }; __puesto = null; planAlMapa = q => { __puesto = q.puntos.map(x => x.id).join(' '); routeTarget = { lat: 0, lon: 3, icao: 'MMUN' }; return Promise.resolve(true); }; unfollow = () => {}; encuadrar = () => { __vista = true; }");
+  assert.match(app.js('dspHtml(dspDatos)'), /Ver mi ruta en el mapa/);
+  assert.equal(await app.js('planVerRuta(planTramo())'), true);
+  assert.equal(app.js('__puesto'), 'A C'); assert.equal(app.js('__vista'), true);
+  app.js("__puesto = null; routeTarget = null; cur = { lat: 0, lng: 1 }; lastState.on_ground = false");
+  await app.js('planVerRuta(planTramo())'); assert.equal(app.js('__puesto'), 'C', 'volando, lo que ya pasaste no vuelve');
+  app.js("__puesto = null"); await app.js('planVerRuta(planTramo())'); assert.equal(app.js('__puesto'), null, 'si ya está puesta solo la muestra');
+  assert.equal(app.js('__gen'), 0);
+  app.js("dspDatos.estado.viaje.tramos[0].plan = null"); assert.match(app.js('dspHtml(dspDatos)'), /Trazar ruta a MMUN/);
 });
 
 test('en un salto corto solo cabe la final de 10 km', () => {

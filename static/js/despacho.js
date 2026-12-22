@@ -198,7 +198,7 @@ function dspHtmlViajeDia(est, avionAjeno) {
   } else {
     const t = v.tramos[actual];
     h += '<div class="dsp-acciones">'
-      + '<button type="button" class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
+      + '<button type="button" class="dsp-btn dsp-prim" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
       + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
       + '</div>'
@@ -371,7 +371,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + (t.carga ? '<div class="dsp-nota">📦 ' + dspEsc(t.carga.nombre) + ' · ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t</div>' : '')
       + planHtmlCarga(t)
       + (planCargadoDe(t) || (t.plan && t.plan.firmado && routeTarget) ? pilHtml() : '')
-      + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
+      + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
       + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button></div>'
       + '</div>';
@@ -815,6 +815,8 @@ function dspAccion(btn) {
       bentoEstado.visible = false;
       bentoPintar();
     }
+    // Si ya la hiciste en el plan, esa es la ruta: no se pregunta otra vez
+    if (planConRuta(t)) { planVerRuta(t); return; }
     // Misma ruta que "Generar ruta" desde el popup de un aeropuerto: por aerovías si se
     // puede, si no por radioayudas. Sale desde donde está el avión ahora.
     genRoute(null, t.destino_lat, t.destino_lon, t.destino);

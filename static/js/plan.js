@@ -141,8 +141,9 @@ function planAlturas(r) {
   let d = 0, prev = r.origen;
   ps.forEach(p => { d += haversineNM(prev.lat, prev.lon, p.lat, p.lon); p.nm = d; prev = p; });
   const total = d + haversineNM(prev.lat, prev.lon, r.destino.lat, r.destino.lon);
-  // En un tramo corto no da para subir a la altura típica del avión y volver a bajar
-  const cabe = Math.max(3000, Math.floor((total * 130 + Math.max(r.origen.elev, r.destino.elev)) / 1000) * 1000);
+  // En un tramo corto no da para subir a la altura típica del avión y volver a bajar. Con 136 pies por
+  // milla sería pura punta (250 subiendo, 300 bajando); con 110 queda un rato nivelado, como en la vida real
+  const cabe = Math.max(3000, Math.floor((total * 110 + Math.max(r.origen.elev, r.destino.elev)) / 1000) * 1000);
   const crucero = r.fijo ? r.crucero : Math.min(r.crucero, cabe);
   const redondo = ft => ft >= 10000 ? Math.floor(ft / 1000) * 1000 : Math.floor(ft / 500) * 500;
   let n = 0;
@@ -172,6 +173,13 @@ function planAlturas(r) {
   });
   // El último tramo hasta la pista, si queda más empinado que un ILS normal
   if (baja.length && !a.mal && (a.ft - r.destino.elev) / Math.max(.1, a.falta) > 390) a.mal = 'muy alto para la pista';
+  // Y subiendo: la app cuenta 250 pies por milla; a más de 600 no sube ningún avión de aerolínea cargado
+  let s = { nm: 0, ft: r.origen.elev };
+  ps.filter(p => p.falta >= tod && baja.indexOf(p) < 0).forEach(p => {
+    if (p.tuyo && (p.ft - s.ft) / Math.max(.1, p.nm - s.nm) > 600) p.mal = 'muy empinado';
+    s = p;
+  });
+  if (s.tuyo && !s.mal && (crucero - s.ft) / Math.max(.1, total - tod - s.nm) > 600) s.mal = 'muy bajo para alcanzar el crucero';
   return { puntos: ps, crucero: crucero, total: total, tod: tod, baja: baja };
 }
 // ---- La ruta, y lo que cambia con cada pista ----
@@ -255,24 +263,96 @@ function planSvgPistas(ops, sel) {
   }).join('');
   return '<svg class="plan-svg plan-llegada" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + ops.filter(o => o.n !== sel).map(o => linea(o.n)).join('') + linea(sel) + pista + '</svg>';
 }
-function planSvg(c) {
-  const W = 690, H = 140, ini = Math.max(c.tod * 1.12, 10), elev = +(planAps.llegada && planAps.llegada.elev_ft) || 0;
-  const x = nm => 24 + (ini - nm) / ini * (W - 60), y = ft => H - 22 - Math.max(0, ft - elev) / Math.max(1000, c.crucero - elev) * (H - 48);
-  const nodos = [[ini, c.crucero], [c.tod, c.crucero], ...c.baja.map(p => [p.falta, p.ft]), [0, elev]];
-  let s = '<polyline points="' + nodos.map(q => x(q[0]).toFixed(1) + ',' + y(q[1]).toFixed(1)).join(' ') + '" class="' + (c.baja.some(p => p.mal) ? 'mal' : '') + '"/>'
-    + '<circle cx="' + x(c.tod).toFixed(1) + '" cy="' + y(c.crucero).toFixed(1) + '" r="5" class="tod"/><text x="' + x(c.tod).toFixed(1) + '" y="' + (y(c.crucero) - 10).toFixed(1) + '">Empieza a bajar · ' + planN(km(c.tod)) + ' km</text>';
-  // Con muchos puntos juntos los números se pisan: se escribe solo el que cabe
-  let ult = x(c.tod) - 40;
-  c.baja.forEach(p => {
-    const px = x(p.falta), cabe = px - ult > 58;
-    s += '<circle cx="' + px.toFixed(1) + '" cy="' + y(p.ft).toFixed(1) + '" r="5.5" class="' + (p.mal ? 'mal' : '') + '"/>';
-    if (cabe && px < W - 30) {
-      ult = px;
-      s += '<text x="' + (px + 6).toFixed(1) + '" y="' + (y(p.ft) - 9).toFixed(1) + '">' + planN(p.ft) + '</text><text class="km" text-anchor="middle" x="' + px.toFixed(1) + '" y="' + (H - 4) + '">' + planN(km(p.falta)) + ' km</text>';
+// ---- El perfil: el vuelo de lado, con cada punto a su altura ----
+let planPerfilVista = 'todo', planPunto = 'crucero', planArrastre = null;
+// Por dónde pasa el avión, de pista a pista: [millas voladas, altura]
+function planNodos(c) {
+  const eS = +(planAps.salida && planAps.salida.elev_ft) || 0, eL = +(planAps.llegada && planAps.llegada.elev_ft) || 0;
+  const sube = c.puntos.filter(p => p.falta >= c.tod && p.ft < c.crucero && c.baja.indexOf(p) < 0).map(p => [c.total - p.falta, p.ft]);
+  const u = sube[sube.length - 1] || [0, eS], sig = c.puntos.find(p => p.ft >= c.crucero), td = c.total - c.tod;
+  const tc = Math.min(u[0] + Math.max(0, c.crucero - u[1]) / 250, sig ? c.total - sig.falta : td, td);
+  return { nodos: [[0, eS]].concat(sube, [[Math.max(u[0], tc), c.crucero], [td, c.crucero]], c.baja.map(p => [c.total - p.falta, p.ft]), [[c.total, eL]]), tc: tc, td: td, eS: eS, eL: eL };
+}
+const planCorto = id => { const m = /^FINAL .* · (.*)$/.exec(id); return m ? 'Final ' + m[1] : /^(SALIDA|BASE) /.test(id) ? id[0] + id.slice(1).replace(/ .*/, '').toLowerCase() : id; };
+function planPerfilEscala(c, W, H) {
+  const n = planNodos(c), piso = Math.min(n.eS, n.eL), alto = Math.max(c.crucero, ...c.puntos.map(p => p.ft));
+  // Subida y Bajada acercan ese pedazo: en un vuelo largo los puntos de la llegada quedarían uno encima de otro
+  const [a, b] = planPerfilVista === 'sube' ? [0, Math.max(n.tc * 1.15, 15)] : planPerfilVista === 'baja' ? [Math.min(n.td - c.tod * .1, c.total - 15), c.total] : [0, c.total];
+  const x0 = 34, x1 = W - 34, y0 = 92, y1 = H - 58;
+  return { n: n, a: a, b: b, y0: y0, y1: y1, x: nm => x0 + (nm - a) / Math.max(1, b - a) * (x1 - x0), y: ft => y1 - (ft - piso) / Math.max(1000, alto - piso) * (y1 - y0), ft: y => piso + (y1 - y) / (y1 - y0) * Math.max(1000, alto - piso) };
+}
+function planPerfilSvg(c, W, H) {
+  const e = planPerfilEscala(c, W, H), f = v => v.toFixed(1), n = e.n, t = planTramo(), pts = n.nodos.map(q => f(e.x(q[0])) + ',' + f(e.y(q[1]))).join(' ');
+  let s = '<defs><linearGradient id="pf-cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9a7fb" stop-opacity=".34"/><stop offset="1" stop-color="#c9a7fb" stop-opacity=".02"/></linearGradient></defs>';
+  const cajas = [[0, 105, H - 38, H], [W - 105, W, H - 38, H]], cabe = b => cajas.every(q => b[0] > q[1] || b[1] < q[0] || b[2] > q[3] || b[3] < q[2]);
+  if (c.crucero > 12000) {
+    // El letrero va donde el perfil pasa más alto, lejos de los puntos
+    const y = e.y(10000), g = { sube: ['end', W - 12, W - 200, W], todo: ['middle', W / 2, W / 2 - 95, W / 2 + 95], baja: ['start', 12, 0, 200] }[planPerfilVista];
+    cajas.push([g[2], g[3], y - 18, y]);
+    s += '<line class="pf-guia" x1="0" x2="' + W + '" y1="' + f(y) + '" y2="' + f(y) + '"/><text class="pf-guia-t" x="' + f(g[1]) + '" y="' + f(y - 6) + '" text-anchor="' + g[0] + '">Bajo 10.000 ft, máximo 250 kt</text>';
+  }
+  s += '<polygon class="pf-area" points="' + f(e.x(0)) + ',' + f(e.y1 + 12) + ' ' + pts + ' ' + f(e.x(c.total)) + ',' + f(e.y1 + 12) + '"/><polyline class="pf-linea" points="' + pts + '"/>';
+  c.puntos.forEach((p, i) => {                 // el tramo que queda mal, en rojo
+    if (!p.mal) return;
+    const nm = c.total - p.falta, k = n.nodos.findIndex(q => q[0] === nm && q[1] === p.ft), otro = /^muy (alto|bajo) para/.test(p.mal) ? n.nodos[k + 1] : n.nodos[k - 1];
+    if (otro) s += '<line class="pf-mal" x1="' + f(e.x(otro[0])) + '" y1="' + f(e.y(otro[1])) + '" x2="' + f(e.x(nm)) + '" y2="' + f(e.y(p.ft)) + '"/>';
+  });
+  // Los nombres que no caben no se escriben (están en la lista); el que tocaste, siempre
+  const xt = e.x(n.td), tdTxt = 'Empieza a bajar · a ' + planN(km(c.tod)) + ' km', mitad = tdTxt.length * 3.5, xT = Math.max(mitad + 10, Math.min(W - mitad - 10, xt));
+  if (planPerfilVista !== 'sube') {
+    cajas.push([xT - mitad, xT + mitad, e.y(c.crucero) - 40, e.y(c.crucero) - 12]);
+    s += '<line class="pf-td" x1="' + f(xt) + '" x2="' + f(xt) + '" y1="' + f(e.y(c.crucero) - 12) + '" y2="' + f(e.y1 + 12) + '"/><text class="pf-td-t" text-anchor="middle" x="' + f(xT) + '" y="' + f(e.y(c.crucero) - 22) + '">' + tdTxt + '</text>';
+  }
+  const lista = c.puntos.map(p => ({ p: p, k: planClavePunto(p), x: e.x(c.total - p.falta), y: e.y(p.ft) })).filter(q => q.x > 8 && q.x < W - 8);
+  const orden = lista.filter(q => q.k === planPunto).concat(lista.filter(q => q.k !== planPunto));
+  const letras = {};
+  orden.forEach(q => {
+    const nom = planCorto(q.p.id), m = Math.max(nom.length * 3.5, planN(q.p.ft).length * 4.6) + 5, x = Math.max(m + 4, Math.min(W - m - 4, q.x));
+    // Encima del punto o, si ahí ya hay algo, debajo
+    const tapa = lista.map(z => [z.x - 10, z.x + 10, z.y - 10, z.y + 10]);
+    for (const arriba of [true, false]) {
+      const y = arriba ? q.y - 36 : q.y + 28, b = [x - m, x + m, y - 13, y + 17];
+      if ((cabe(b) && tapa.every(z => b[0] > z[1] || b[1] < z[0] || b[2] > z[3] || b[3] < z[2]) && b[2] > 52 && b[3] < H - 4) || (q.k === planPunto && !arriba)) { cajas.push(b); letras[q.k] = '<text class="pf-ft" text-anchor="middle" x="' + f(x) + '" y="' + f(y) + '">' + planN(q.p.ft) + '</text><text class="pf-nom" text-anchor="middle" x="' + f(x) + '" y="' + f(y + 13) + '">' + dspEsc(nom) + '</text>'; break; }
     }
   });
-  return '<svg class="plan-svg" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + s + '</svg>';
+  lista.forEach(q => {
+    s += '<g class="pf-p' + (PLAN_DE_PISTA.test(q.p.id) ? ' de-pista' : '') + (q.k === planPunto ? ' on' : '') + (q.p.mal ? ' mal' : '') + '" data-pf="' + q.k + '"><circle class="pf-dedo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="22"/><circle class="pf-aro" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="' + (q.k === planPunto ? 11 : 8) + '"/><circle class="pf-ojo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="3"/>' + (letras[q.k] || '') + '</g>';
+  });
+  const pie = (x, a, txt, sub) => '<text class="pf-nom" text-anchor="' + a + '" x="' + f(x) + '" y="' + (H - 25) + '">' + dspEsc(txt) + '</text><text class="pf-km" text-anchor="' + a + '" x="' + f(x) + '" y="' + (H - 10) + '">' + sub + '</text>';
+  if (planPerfilVista !== 'baja') s += pie(12, 'start', t.origen + ' ' + (planPistaElegida('salida') || ''), planN(n.eS) + ' ft');
+  if (planPerfilVista !== 'sube') s += pie(W - 12, 'end', t.destino + ' ' + (planPistaElegida('llegada') || ''), planN(n.eL) + ' ft');
+  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + s + '</svg>';
 }
+// Se dibuja a la medida real del hueco: estirado, las letras saldrían deformes
+function planPerfilPintar() {
+  const h = document.getElementById('plan-perfil'), c = h && planCalcular();
+  if (c) h.innerHTML = planPerfilSvg(c, +h.clientWidth || 800, +h.clientHeight || 360);
+}
+function planPerfilTocar(e) {
+  const g = e.target.closest && e.target.closest('[data-pf]');
+  if (!g || planArrastre) return;
+  const h = document.getElementById('plan-perfil');
+  planArrastre = { k: g.dataset.pf, y: e.clientY, movio: false };
+  if (h.setPointerCapture) h.setPointerCapture(e.pointerId);
+  planPunto = planArrastre.k; planPerfilPintar();
+}
+function planPerfilMover(e) {
+  const a = planArrastre, h = document.getElementById('plan-perfil');
+  if (!a || !h || (!a.movio && Math.abs(e.clientY - a.y) < 5)) return;
+  // La escala del comienzo: si cambiara mientras arrastras, el punto se te escaparía del dedo
+  const c = planCalcular();
+  if (!a.movio) { a.movio = true; a.e = planPerfilEscala(c, +h.clientWidth || 800, +h.clientHeight || 360); a.dy = a.e.y(c.puntos.find(p => planClavePunto(p) === a.k).ft) - a.y; }
+  const ft = Math.max(500, Math.min(c.crucero, Math.round(a.e.ft(e.clientY + a.dy) / 500) * 500));
+  if (planPonerPunto(c, a.k, 'ft', ft)) planPerfilPintar();
+}
+function planPerfilSoltar() {
+  const a = planArrastre;
+  if (!a) return;
+  planArrastre = null;
+  planPintar(); planMostrarFila();
+  if (a.movio) planGuardarLuego(true);
+}
+function planMostrarFila() { const f = document.querySelector('#aero-p-plan .plan-fila.on'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' }); }
 
 // ---- Los pasos ----
 function planHtmlClima() {
@@ -382,14 +462,17 @@ function planHtmlAlturas() {
   if (!c) return '<div class="pax-vacio">Buscando los aeropuertos…</div>';
   const ctl = (k, campo, paso, v, u) => '<span class="plan-ctl"><button type="button" data-plan-mas="' + k + '|' + campo + '|' + (-paso) + '" aria-label="Menos">−</button><input inputmode="numeric" autocomplete="off" maxlength="6" data-plan-pt="' + k + '|' + campo
     + '" value="' + planN(v) + '"><em>' + u + '</em><button type="button" data-plan-mas="' + k + '|' + campo + '|' + paso + '" aria-label="Más">+</button></span>';
-  return '<div class="aero-sec"><div class="aero-sec-t">Bajada a ' + dspEsc(planTramo().destino_nombre || planTramo().destino) + '<em><button type="button" class="dsp-chip" data-plan-ruta="cambiar">Cambiar ruta</button></em></div>' + planSvg(c) + '<p class="plan-nota">' + dspEsc(planRutaElegida().tit) + '. Las alturas no miran las montañas: compáralas con el terreno.</p></div>'
-    + '<div class="aero-sec plan-pts"><div class="plan-pt"><span><b>Crucero</b></span>' + ctl('crucero', 'ft', 1000, c.crucero, 'ft') + '<span></span></div>'
-    + (c.puntos.length ? c.puntos.map(p => {
+  const fila = (k, nom, sub, mal, der, ctls) => '<div class="plan-fila' + (k === planPunto ? ' on' : '') + '"><button type="button" data-plan-pto="' + k + '"><span><b>' + dspEsc(nom) + '</b><small class="' + (mal ? 'dsp-mal' : '') + '">' + dspEsc(sub) + '</small></span><span class="plan-der">' + der + '</span></button>' + (k === planPunto ? ctls : '') + '</div>';
+  const chip = v => '<button type="button" class="' + (planPerfilVista === v[0] ? 'on' : '') + '" data-plan-perfil="' + v[0] + '">' + v[1] + '</button>', malo = c.puntos.find(p => p.mal);
+  return '<div class="plan-editor plan-alturas"><div class="plan-marco"><div id="plan-perfil"></div><div class="plan-flota plan-vistas">' + [['sube', 'Subida'], ['todo', 'Toda'], ['baja', 'Bajada']].map(chip).join('') + '</div>'
+    + (c.puntos.some(p => p.tuyo) ? '<div class="plan-flota plan-atras"><button type="button" data-plan="auto">Todo en auto</button></div>' : '') + '</div>'
+    + '<div class="plan-lateral"><div class="plan-rollo">' + fila('crucero', 'Crucero', 'Toda la ruta', false, planN(c.crucero) + ' ft', ctl('crucero', 'ft', 1000, c.crucero, 'ft'))
+    + c.puntos.map(p => {
       const k = planClavePunto(p);
-      return '<div class="plan-pt"><span><b>' + dspEsc(p.id) + '</b><small class="' + (p.mal ? 'dsp-mal' : '') + '">' + (p.mal || 'a ' + planN(km(p.falta)) + ' km de la pista') + '</small>'
-        + (p.tuyo ? '<button type="button" class="plan-tuyo" data-plan-auto="' + k + '" title="Volver a lo sugerido">TUYO ↺</button>' : '<i>' + (p.fuente ? 'DE LA RUTA' : 'AUTO') + '</i>') + '</span>'
-        + ctl(k, 'ft', 500, p.ft, 'ft') + ctl(k, 'kt', 10, p.kt, 'kt') + '</div>';
-    }).join('') : '<p class="plan-nota">La ruta va directa, sin puntos.</p>') + '</div>';
+      return fila(k, planCorto(p.id), p.mal || 'a ' + planN(km(p.falta)) + ' km de la pista', p.mal, planN(p.ft) + ' ft<small>' + p.kt + ' kt' + (p.tuyo ? ' · tuyo' : '') + '</small>',
+        ctl(k, 'ft', 500, p.ft, 'ft') + ctl(k, 'kt', 10, p.kt, 'kt') + (p.tuyo ? '<button type="button" class="plan-tuyo" data-plan-auto="' + k + '">Volver a lo sugerido</button>' : ''));
+    }).join('') + '</div><p class="plan-nota">' + (malo ? '<b class="dsp-mal">' + dspEsc(planCorto(malo.id)) + ': ' + malo.mal + '.</b> Arrástralo hasta que se quite el rojo.' : 'Arrastra un punto para subirlo o bajarlo. El perfil no muestra las montañas.')
+    + '</p><button type="button" class="dsp-btn dsp-prim" data-plan-paso="4">Sigue: Firmar</button></div></div>';
 }
 function planHtmlFirmar() {
   const v = dspDatos.estado.viaje, t = planTramo(), p = planD.plan || {}, c = planCalcular(), d = planD.datos;
@@ -411,6 +494,7 @@ function planHtmlFirmar() {
     + (fir ? '<b class="dsp-bien">Plan firmado.</b> ' + (cargado ? planTxtCargado(cargado) : 'Cuando el avión esté en la puerta le pongo ' + planN(p.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga, y la ruta pasa al mapa.')
       : falta.length ? 'Te falta ' + falta.join(' y ') + '.' : c ? 'Todo listo para firmar.' : 'Puedes firmar sin ruta, pero el plan queda sin alturas.') + '</p>';
 }
+function planEsAncho() { return planPaso === 2 || (planPaso === 3 && !!planCalcular()); }
 function planHtml() {
   const t = planTramo();
   if (!t) return '<div class="aero-vacio">' + AERO_ICONO_AVION + '<b>Sin vuelo asignado</b><p>Pide un viaje y aquí lo preparas.</p></div>';
@@ -421,14 +505,14 @@ function planHtml() {
   const sig = '<button type="button" class="dsp-btn dsp-prim" data-plan-paso="' + (planPaso + 1) + '">Sigue: ' + PLAN_PASOS[planPaso + 1] + '</button>';
   const btn = (acc, txt, prim) => '<button type="button" class="dsp-btn ' + (prim ? 'dsp-prim' : 'dsp-sec') + '" data-plan="' + acc + '"' + (planOcupado ? ' disabled' : '') + '>' + txt + '</button>';
   const pie = planPaso === 1 ? '<span id="plan-pie">' + planPiePeso() + '</span>'
-    : planPaso === 3 ? (Object.keys(planEditados).length && planRutaLista() ? btn('auto', 'Todo en auto') : '') + sig
-      : planPaso === 4 ? (fir ? btn('cargar', planOcupado ? 'Cargando…' : 'Cargar el avión ya') + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="momento">Listo</button>' : btn('firmar', 'Firmar el plan', true)) : sig;
-  // En Pistas el nombre del vuelo va en la fila de los pasos y el botón en la columna: ese alto es para el mapa
-  return (planPaso === 2 ? '' : '<div class="plan-cab"><b>' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen_nombre || t.origen) + ' → ' + dspEsc(t.destino_nombre || t.destino) + '</b><small>Sale ' + dspHora(t.std) + '</small></div>')
-    + '<div class="plan-pasos">' + (planPaso === 2 ? '<b>' + dspEsc(t.vuelo) + '<small>' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</small></b>' : '') + PLAN_PASOS.map((p, i) => '<button type="button" class="' + (i === planPaso ? 'on' : listo[i] ? 'ya' : '') + '" data-plan-paso="' + i + '">' + (listo[i] && i !== planPaso ? '✓ ' : '') + p + '</button>').join('') + '</div>'
+    : planPaso === 4 ? (fir ? btn('cargar', planOcupado ? 'Cargando…' : 'Cargar el avión ya') + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="momento">Listo</button>' : btn('firmar', 'Firmar el plan', true)) : sig;
+  // En Pistas y Alturas el nombre del vuelo va en la fila de los pasos y el botón en la columna: ese alto es para el dibujo
+  const ancho = planEsAncho();
+  return (ancho ? '' : '<div class="plan-cab"><b>' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen_nombre || t.origen) + ' → ' + dspEsc(t.destino_nombre || t.destino) + '</b><small>Sale ' + dspHora(t.std) + '</small></div>')
+    + '<div class="plan-pasos">' + (ancho ? '<b>' + dspEsc(t.vuelo) + '<small>' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</small></b>' : '') + PLAN_PASOS.map((p, i) => '<button type="button" class="' + (i === planPaso ? 'on' : listo[i] ? 'ya' : '') + '" data-plan-paso="' + i + '">' + (listo[i] && i !== planPaso ? '✓ ' : '') + p + '</button>').join('') + '</div>'
     + (planError ? '<div class="dsp-error">' + dspEsc(planError) + '</div>' : '')
     + [planHtmlClima, planHtmlPeso, planHtmlPistas, planHtmlAlturas, planHtmlFirmar][planPaso]()
-    + (planPaso === 2 ? '' : '<div class="dsp-acciones">' + (planPaso ? '<button type="button" class="dsp-btn dsp-sec" data-plan-paso="' + (planPaso - 1) + '">Atrás</button>' : '') + pie + '</div>');
+    + (ancho ? '' : '<div class="dsp-acciones">' + (planPaso ? '<button type="button" class="dsp-btn dsp-sec" data-plan-paso="' + (planPaso - 1) + '">Atrás</button>' : '') + pie + '</div>');
 }
 // En la Llegada: lo que calculaste contra lo que gastó el avión
 function planHtmlContra(est) {
@@ -444,10 +528,13 @@ function planPintar() {
   const el = document.getElementById('aero-p-plan');
   if (!el || dspPestana !== 'plan') return;
   // Al repintar se pierden el cursor y el desplazamiento: quedan donde estaban
-  const y = el.scrollTop;
+  const y = el.scrollTop, rollo = () => el.querySelector('.plan-rollo'), y2 = (rollo() || {}).scrollTop;
   el.innerHTML = planHtml();
   planMapaPoner(el);
+  document.getElementById('aero-modal').classList.toggle('plan-ancho', !!(planD && planD.datos && planEsAncho()));
+  planPerfilPintar();
   el.scrollTop = y;
+  if (rollo() && y2) rollo().scrollTop = y2;
 }
 const planTxtPuntos = ids => !ids.length ? 'Directa, sin puntos' : ids.length > 7 ? ids.slice(0, 3).join(' → ') + ' … ' + ids.slice(-2).join(' → ') + ' · ' + ids.length + ' puntos' : ids.join(' → ');
 function planRecibir(d) {
@@ -456,7 +543,7 @@ function planRecibir(d) {
   if (d.plan && d.plan.valores) planValores = Object.fromEntries(Object.entries(d.plan.valores).filter(e => e[1] != null).map(e => [e[0], planN(e[1])]));
   else if (otro) planValores = {};
   if (otro) {
-    planEditados = {}; planClima = {}; planAps = {}; planPaso = 0; planRutas = []; planRutaId = null; planRed = null; planAtras = []; planMapaNota = '';
+    planEditados = {}; planClima = {}; planAps = {}; planPaso = 0; planRutas = []; planRutaId = null; planRed = null; planAtras = []; planMapaNota = ''; planPunto = 'crucero';
     // Si moviste a mano la salida o la llegada, sus puntos vuelven tal cual; si no, los pone la pista
     const ptos = (d.plan && d.plan.puntos) || [], aMano = ptos.some(p => p.mio), par = aMano ? d.plan.pista_salida + '|' + d.plan.pista_llegada : null;
     const mios = ptos.filter(p => p.mio || !PLAN_DE_PISTA.test(p.id));
@@ -571,7 +658,6 @@ function planMapaPoner(el) {
   if (!planMapaSirve()) return;
   const hueco = el.querySelector('[data-plan-mapa]');
   if (!hueco) { if (planMapa) planMapaQuitar(); return; }
-  document.getElementById('aero-modal').classList.add('plan-ancho');
   if (planMapa) { hueco.appendChild(planMapaEl); planMapa.resize(); planMapaDibujar(); return; }
   planMapaEl = document.createElement('div');
   planMapaEl.className = 'plan-mapa-gl';
@@ -818,6 +904,26 @@ function planAlMapa(plan, t, soloLlegada) {
   if (planAps.llegada && planAps.llegada.runways && planD && planD.plan && planD.clave.indexOf(plan.par) >= 0) return Promise.resolve(poner(planAps.llegada));
   return fetch('/api/airport?icao=' + encodeURIComponent(icao)).then(r => (r.ok ? r.json() : null)).then(poner).catch(() => false);
 }
+// La ruta que ya hiciste en el plan de este tramo, si la hay
+function planConRuta(t) { const p = t && t.plan; return p && p.puntos && p.pista_llegada && p.par === t.origen + '-' + t.destino ? p : null; }
+// «Ver mi ruta»: la del plan, sin volver a preguntar cuál. Volando, lo que ya pasaste no vuelve.
+function planVerRuta(t) {
+  const p = planConRuta(t);
+  if (!p || !cur) { aeroAviso('Plan de vuelo', 'Tu ruta sale en el mapa cuando sepa dónde está el avión.', 6000); return Promise.resolve(false); }
+  const aire = lastState && lastState.on_ground === false, lejos = q => haversineNM(q.lat, q.lon, t.destino_lat, t.destino_lon);
+  const plan = aire ? Object.assign({}, p, { puntos: p.puntos.filter(q => lejos(q) < lejos({ lat: cur.lat, lon: cur.lng })) }) : p;
+  const puesta = aire && routeTarget && routeTarget.icao === t.destino;
+  return (puesta ? Promise.resolve(true) : planAlMapa(plan, t)).then(ok => {
+    if (!ok) { aeroAviso('Plan de vuelo', 'No pude poner tu ruta en el mapa. Intenta otra vez.', 6000); return false; }
+    const b = new mapboxgl.LngLatBounds([cur.lng, cur.lat], [cur.lng, cur.lat]);
+    routeWaypoints.concat([routeTarget]).forEach(q => b.extend([q.lon, q.lat]));
+    // Un rato para verla entera; después el mapa vuelve a seguir al avión, si lo estaba siguiendo
+    const seguia = followMode && autoRecentrar;
+    unfollow(); encuadrar(b);
+    if (seguia) { autoRecentrar = false; setTimeout(() => { if (!autoRecentrar) { autoRecentrar = true; follow(); } }, 12000); }
+    return true;
+  });
+}
 // Cada 5 s, sin pedir nada: firmado y con el avión en su puerta, la ruta pasa al mapa una sola vez. Si
 // después la cambias en el mapa, se queda la tuya.
 let planMapaOcupado = false, planVientoVisto = null;
@@ -964,19 +1070,21 @@ function planElegirPista(cual, n) {
     return lastState && lastState.on_ground === false && cual === 'llegada' ? planAlMapa(planD.plan, planTramo(), true) : ok;
   });
 }
+function planPonerPunto(c, k, campo, v) {
+  const p = c.puntos.find(x => planClavePunto(x) === k);
+  if (!p) return false;
+  const e = { ft: p.ft, kt: p.kt };
+  e[campo] = campo === 'ft' ? Math.max(0, Math.min(60000, Math.round(v / 100) * 100)) : Math.max(40, Math.min(600, Math.round(v)));
+  if (e.ft === p.ftAuto && e.kt === p.ktAuto) delete planEditados[k]; else planEditados[k] = e;
+  return true;
+}
 function planCambiarPunto(k, campo, v) {
   if (!isFinite(v)) { planPintar(); return; }
   const c = planCalcular();
   if (!c) return;
   if (k === 'crucero') planD.plan = Object.assign({}, planD.plan, { crucero: Math.max(3000, Math.min(60000, Math.round(v / 500) * 500)) });
-  else {
-    const p = c.puntos.find(x => planClavePunto(x) === k);
-    if (!p) return;
-    const e = { ft: p.ft, kt: p.kt };
-    e[campo] = campo === 'ft' ? Math.max(0, Math.min(60000, Math.round(v / 100) * 100)) : Math.max(40, Math.min(600, Math.round(v)));
-    if (e.ft === p.ftAuto && e.kt === p.ktAuto) delete planEditados[k]; else planEditados[k] = e;
-  }
-  planPintar(); planGuardarLuego();
+  else if (!planPonerPunto(c, k, campo, v)) return;
+  planPintar(); planGuardarLuego(true);
 }
 // Varios toques seguidos en + son un solo guardado
 let planTimer = null;
@@ -984,7 +1092,9 @@ function planGuardarLuego(callado) {
   clearTimeout(planTimer);
   planTimer = setTimeout(function va() {
     if (planOcupado) { planTimer = setTimeout(va, 400); return; }
-    planEnviar(planPuntosGuardar(), callado);
+    const fir = !!(planD && planD.plan && planD.plan.firmado);
+    // Guardar puede quitar la firma, y eso sí hay que mostrarlo
+    planEnviar(planPuntosGuardar(), callado).then(ok => { if (ok && callado && fir && !planD.plan.firmado && !planArrastre) planPintar(); });
   }, 700);
 }
 function planTraerRuta(acc) {
@@ -1043,7 +1153,7 @@ function planAccion(acc) {
   document.addEventListener('aero-pestana', e => { if (e.detail === 'plan') planPedir(); else planMapaQuitar(); });
   document.addEventListener('aero-cerrar', planMapaQuitar);
   modal.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('[data-plan],[data-plan-paso],[data-plan-pista],[data-plan-ruta],[data-plan-vista],[data-plan-mas],[data-plan-auto]');
+    const b = e.target.closest && e.target.closest('[data-plan],[data-plan-paso],[data-plan-pista],[data-plan-ruta],[data-plan-vista],[data-plan-perfil],[data-plan-pto],[data-plan-mas],[data-plan-auto]');
     const plan = document.getElementById('aero-p-plan');
     if (!b) {
       const tok = e.target.closest && e.target.closest('#aero-p-plan [data-metar-tok]');
@@ -1062,6 +1172,8 @@ function planAccion(acc) {
       const [cual, n] = s.planPista.split('|');
       planElegirPista(cual, n);
     } else if (s.planVista) { planMapaVista = s.planVista; planMapaEncuadre = ''; planPintar(); }
+    else if (s.planPerfil) { planPerfilVista = s.planPerfil; planPintar(); }
+    else if (s.planPto) { planPunto = s.planPto; planPintar(); planMostrarFila(); }
     else if (s.planRuta) planTraerRuta(s.planRuta);
     else if (s.planAuto) { delete planEditados[s.planAuto]; planPintar(); planGuardarLuego(); }
     else if (s.planMas) {
@@ -1070,6 +1182,11 @@ function planAccion(acc) {
       if (p) planCambiarPunto(k, campo, p[campo] + +paso);
     }
   });
+  modal.addEventListener('pointerdown', planPerfilTocar);
+  modal.addEventListener('pointermove', planPerfilMover);
+  modal.addEventListener('pointerup', planPerfilSoltar);
+  modal.addEventListener('pointercancel', planPerfilSoltar);
+  window.addEventListener('resize', planPerfilPintar);
   modal.addEventListener('input', e => {
     const k = e.target.dataset && e.target.dataset.planVal;
     if (!k) return;
