@@ -1,0 +1,53 @@
+{
+ "aerolinea": "southwest",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "KDAL": {
+   "KHOU": 3,
+   "KAUS": 3,
+   "KSAT": 3,
+   "KDEN": 3,
+   "KLAS": 3,
+   "KPHX": 3,
+   "KMDW": 3,
+   "KATL": 3,
+   "KBNA": 3,
+   "KSTL": 2,
+   "KMCI": 2,
+   "KMSY": 2,
+   "KMCO": 3,
+   "KTPA": 2,
+   "KFLL": 2,
+   "KBWI": 3,
+   "KLAX": 3,
+   "KSAN": 2,
+   "KOAK": 2,
+   "KSJC": 2,
+   "KSMF": 2,
+   "KSEA": 2,
+   "KSLC": 2,
+   "KELP": 2
+  },
+  "KMDW": {
+   "KDAL": 3,
+   "KDEN": 3,
+   "KLAS": 3,
+   "KPHX": 3,
+   "KATL": 3,
+   "KBWI": 3,
+   "KBNA": 3,
+   "KMCO": 3,
+   "KTPA": 2,
+   "KFLL": 2,
+   "KSTL": 2,
+   "KMCI": 2,
+   "KMSP": 2,
+   "KDTW": 2,
+   "KBOS": 2,
+   "KLGA": 2,
+   "KDCA": 2,
+   "KLAX": 2,
+   "MMUN": 2
+  }
+ }
+}
