@@ -1,0 +1,46 @@
+{
+ "aerolinea": "clic",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general de las rutas (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal. Clic es la regional colombiana que antes se llamaba EasyFly (ATR); en Medellín opera desde el Olaya Herrera (SKMD).",
+ "bases": {
+  "SKBO": {
+   "SKBG": 2,
+   "SKEJ": 2,
+   "SKYP": 2,
+   "SKUC": 1,
+   "SKNV": 2,
+   "SKIB": 1,
+   "SKFL": 1,
+   "SKPP": 1,
+   "SKMZ": 1,
+   "SKAR": 1,
+   "SKCC": 1,
+   "SKMD": 2
+  },
+  "SKMD": {
+   "SKUI": 3,
+   "SKLC": 2,
+   "SKMR": 2,
+   "SKBS": 1,
+   "SKEJ": 2,
+   "SKBG": 2,
+   "SKCG": 1,
+   "SKPE": 1,
+   "SKCC": 1,
+   "SKCZ": 1,
+   "SKBQ": 1
+  },
+  "SKCL": {
+   "SKCO": 2,
+   "SKPS": 2,
+   "SKAS": 1,
+   "SKIP": 1,
+   "SKPP": 1
+  },
+  "SKBQ": {
+   "SKBG": 1,
+   "SKVP": 2,
+   "SKRH": 1,
+   "SKMR": 1
+  }
+ }
+}

@@ -132,5 +132,70 @@
     "nombre": "British Airways", "codigo": "BA", "pais": "GB", "idioma": "en", "estilo": "completo",
     "apodos": ["british", "british airways", "speedbird", "baw"],
     "titulo": ["british airways"]
+  },
+  "aeromexico": {
+    "nombre": "Aeroméxico", "codigo": "AM", "pais": "MX", "idioma": "es", "estilo": "completo",
+    "apodos": ["aeromexico"],
+    "titulo": ["aeromexico"]
+  },
+  "volaris": {
+    "nombre": "Volaris", "codigo": "Y4", "pais": "MX", "idioma": "es", "estilo": "bajo_costo",
+    "apodos": ["volaris"],
+    "titulo": ["volaris"]
+  },
+  "conviasa": {
+    "nombre": "Conviasa", "codigo": "V0", "pais": "VE", "idioma": "es", "estilo": "completo",
+    "apodos": ["conviasa"],
+    "titulo": ["conviasa"]
+  },
+  "boliviana_de_aviacion": {
+    "nombre": "Boliviana de Aviación", "codigo": "OB", "pais": "BO", "idioma": "es", "estilo": "completo",
+    "apodos": ["boliviana de aviacion", "boliviana", "boa"],
+    "titulo": ["boliviana"]
+  },
+  "azul": {
+    "nombre": "Azul", "codigo": "AD", "pais": "BR", "idioma": "pt", "estilo": "completo",
+    "apodos": ["azul linhas aereas", "azul brazilian airlines"],
+    "titulo": ["azul linhas", "azul brazilian", "azul airlines"]
+  },
+  "air_canada": {
+    "nombre": "Air Canada", "codigo": "AC", "pais": "CA", "idioma": "en", "estilo": "completo",
+    "apodos": ["air canada"],
+    "titulo": ["air canada"]
+  },
+  "alaska": {
+    "nombre": "Alaska Airlines", "codigo": "AS", "pais": "US", "idioma": "en", "estilo": "completo",
+    "apodos": ["alaska", "alaska airlines"],
+    "titulo": ["alaska airlines"]
+  },
+  "southwest": {
+    "nombre": "Southwest", "codigo": "WN", "pais": "US", "idioma": "en", "estilo": "bajo_costo",
+    "apodos": ["southwest"],
+    "titulo": ["southwest"]
+  },
+  "klm": {
+    "nombre": "KLM", "codigo": "KL", "pais": "NL", "idioma": "en", "estilo": "completo",
+    "apodos": ["klm", "klm royal dutch airlines"],
+    "titulo": ["klm"]
+  },
+  "turkish_airlines": {
+    "nombre": "Turkish Airlines", "codigo": "TK", "pais": "TR", "idioma": "en", "estilo": "completo",
+    "apodos": ["turkish", "turkish airlines", "thy"],
+    "titulo": ["turkish"]
+  },
+  "emirates": {
+    "nombre": "Emirates", "codigo": "EK", "pais": "AE", "idioma": "en", "estilo": "completo",
+    "apodos": ["emirates"],
+    "titulo": ["emirates"]
+  },
+  "qatar_airlines": {
+    "nombre": "Qatar Airways", "codigo": "QR", "pais": "QA", "idioma": "en", "estilo": "completo",
+    "apodos": ["qatari", "qatar", "qatar airways"],
+    "titulo": ["qatar"]
+  },
+  "air_greenland": {
+    "nombre": "Air Greenland", "codigo": "GL", "pais": "GL", "idioma": "en", "estilo": "regional",
+    "apodos": ["greenland", "air greenland"],
+    "titulo": ["air greenland"]
   }
 }

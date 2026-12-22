@@ -1,0 +1,26 @@
+{
+ "aerolinea": "air_greenland",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general de las rutas (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal. Kangerlussuaq era el hub con Copenhague; desde fines de 2024 Nuuk tiene pista larga y vuelos directos a Copenhague. Narsarsuaq queda fuera (en los datos figura como helipuerto).",
+ "bases": {
+  "BGSF": {
+   "EKCH": 3,
+   "BGGH": 3,
+   "BGJN": 2,
+   "BGSS": 2,
+   "BGAA": 2,
+   "BGUK": 1,
+   "BGUQ": 1,
+   "BGQQ": 1,
+   "BGMQ": 1
+  },
+  "BGGH": {
+   "EKCH": 3,
+   "BGJN": 2,
+   "BGSS": 1,
+   "BGPT": 1,
+   "BGMQ": 1,
+   "BGKK": 1,
+   "BIKF": 2
+  }
+ }
+}

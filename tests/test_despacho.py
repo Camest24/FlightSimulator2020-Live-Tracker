@@ -22,7 +22,7 @@ JetSMART | A320neo | FBW A320NX JetSMART CC-AWX
 Satena | ATR 72-600 | ATR72-600 SATENA
 Satena | ATR 42-600 | ATR-42-600_SATENA
 Satena | Embraer 170 | Virtualcol E170 Satena
-Copa Airlines | 737-800 | PMDG 737-800 Copa
+ACES | 737-800 | PMDG 737-800 ACES Colombia
 """
 
 
@@ -226,10 +226,10 @@ def test_mensajes_de_error(mi_flota):
 
 
 def test_aerolinea_sin_red_usa_respaldo(mi_flota):
-    # Copa no tiene red cargada: vuela a aeropuertos de la misma región ICAO.
+    # ACES no tiene red cargada (Copa sí desde 2026-12-21): vuela a aeropuertos de la misma región ICAO.
     def respaldo(icao):
         return {"SKBO": 2, "SKCG": 2, "SKSP": 1}
-    v = despacho.generar_viaje("copa", "SKRG", mi_flota, 5, respaldo=respaldo)
+    v = despacho.generar_viaje("aces", "SKRG", mi_flota, 5, respaldo=respaldo)
     assert v["sin_red"] and v["tramos"]
     nav = [{"icao": "SKBO", "type": "large_airport"}, {"icao": "SKMD", "type": "medium_airport"},
            {"icao": "SKZZ", "type": "small_airport"}, {"icao": "KMIA", "type": "large_airport"}]
@@ -345,7 +345,7 @@ def test_api_asignar_y_cancelar(cliente):
     r = cliente.get("/api/despacho").get_json()
     slugs = [a["slug"] for a in r["flota"]["aerolineas"]]
     assert slugs[:4] == ["avianca", "jetsmart", "latam", "satena"]  # con red, primero
-    assert "copa" in slugs
+    assert "aces" in slugs
     r = cliente.post("/api/despacho/asignar",
                      json={"aerolinea": "satena", "posicion": "skbo", "minutos": "180"}).get_json()
     assert r["ok"], r
