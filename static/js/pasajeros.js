@@ -592,9 +592,15 @@ function paxPintar(forzar) {
       paxPintarPendiente = true;
     } else {
       paxPintarPendiente = false;
+      // Cada 2,5 s llegan datos nuevos, pero casi siempre la cabina sale igual: rehacer el
+      // SVG de 180 asientos igual costaba y cortaba el toque. Solo si cambió algo (o si otro
+      // pintó encima de #pax-body mientras tanto).
+      const html = paxHtml(paxDatos);
+      if (!forzar && body.__paxHtml === html && body.firstElementChild && body.firstElementChild === body.__paxNodo) return paxPintarResto();
       const visor = body.querySelector('.pax-visor');
       if (visor) { paxScroll.left = visor.scrollLeft; paxScroll.top = visor.scrollTop; }
-      body.innerHTML = paxHtml(paxDatos);
+      body.innerHTML = html;
+      body.__paxHtml = html; body.__paxNodo = body.firstElementChild;
       const visor2 = body.querySelector('.pax-visor');
       if (visor2 && (paxScroll.left || paxScroll.top)) {
         // Restaurar en seco (sin scroll-behavior: smooth) para no animar desde 0
@@ -605,6 +611,10 @@ function paxPintar(forzar) {
       }
     }
   }
+  paxPintarResto();
+}
+// Lo que se actualiza siempre, se haya rehecho o no la cabina del panel
+function paxPintarResto() {
   paxPintarCabinaAntes();
   const punto = document.getElementById('pax-punto');
   if (punto && paxDatos) {
@@ -621,9 +631,12 @@ function paxPintarCabinaAntes() {
   if (!sec) return;
   const visor = sec.querySelector('.pax-visor');
   if (visor) { paxScroll.left = visor.scrollLeft; paxScroll.top = visor.scrollTop; }
+  const html = paxDatos.sin_pasajeros ? '' : paxHtmlCabinaSec(paxDatos);
+  if (sec.__paxHtml === html) return;          // igual que la que ya está: no se toca
   const tmp = document.createElement('div');
-  tmp.innerHTML = paxDatos.sin_pasajeros ? '' : paxHtmlCabinaSec(paxDatos);
+  tmp.innerHTML = html;
   const nueva = tmp.firstElementChild;
+  if (nueva) nueva.__paxHtml = html;
   if (nueva) sec.replaceWith(nueva); else sec.remove();
   const visor2 = nueva && nueva.querySelector('.pax-visor');
   if (visor2 && (paxScroll.left || paxScroll.top)) {

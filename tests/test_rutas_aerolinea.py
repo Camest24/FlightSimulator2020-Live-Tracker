@@ -64,7 +64,8 @@ def test_rutas_aerolinea_vacia_invalida_y_sin_rutas_en_catalogo():
     assert r404.status_code == 404 and r404.get_json()["ok"] is False
 
     # Aerolínea válida en flota.AEROLINEAS pero sin rutas en catálogo local -> 200 estado vacío controlado (nunca 500)
-    r_vacia = client.get("/api/despacho/rutas_aerolinea?aerolinea=lufthansa")
+    # (era lufthansa, pero ya tiene red desde 6dd78c5; aces es histórica y no tiene)
+    r_vacia = client.get("/api/despacho/rutas_aerolinea?aerolinea=aces")
     assert r_vacia.status_code == 200
     dv = r_vacia.get_json()
     assert dv["ok"] is True and dv["sin_rutas"] is True and dv["rutas"] == [] and dv["aeropuertos"] == []

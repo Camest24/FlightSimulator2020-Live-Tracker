@@ -77,9 +77,8 @@ function updatePlaneIcon(s){
 function popup(html){ return new mapboxgl.Popup({offset:16,closeButton:false}).setHTML(html); }
 // Ventanitas con el estilo nuevo (el de la del aeropuerto, 2026-12-21): .ap-pop + .ap-chica
 function popupChico(html){ return new mapboxgl.Popup({offset:16,closeButton:false,maxWidth:'260px',className:'ap-pop ap-chica'}).setHTML(html); }
-// "6,203° N · 75,512° O" (coma decimal, como el resto de la app en español)
-function fmtCoord(lat,lon){ const f=v=>Math.abs(v).toFixed(3).replace('.',',');
-  return f(lat)+'° '+(lat>=0?'N':'S')+' · '+f(lon)+'° '+(lon>=0?'E':'O'); }
+// fmtCoord vive en flight-progress.js. Hubo una segunda acá y nunca corría: con los scripts
+// clásicos la última declarada (flight-progress carga después) pisa a la otra sin avisar.
 // Distancia y rumbo magnético desde el avión hasta un punto, como dos datos grandes
 function htmlDesdeAvion(lat,lon){
   if(typeof cur==='undefined'||!cur) return '';

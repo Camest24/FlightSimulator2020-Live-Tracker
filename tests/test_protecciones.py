@@ -122,3 +122,22 @@ def test_los_scripts_del_modo_no_usan_los_avisos_del_mapa():
         codigo = re.sub(r"//[^\n]*", "", _leer("static/js/" + js))
         assert "showToast(" not in codigo, js
     assert "f.cabina" not in _leer("static/js/tools-ui.js")      # el resumen del vuelo, como antes
+
+
+def test_ningun_nombre_global_se_declara_en_dos_scripts():
+    # Los 11 scripts comparten el scope global: una función con el mismo nombre en dos
+    # archivos pisa a la otra sin ningún error (pasó con fmtCoord, revisión del 2026-12-21),
+    # y un let/const repetido rompe la carga del segundo script entero.
+    carpeta = os.path.join(RAIZ, "static", "js")
+    visto = {}
+    repetidos = []
+    for nombre in sorted(os.listdir(carpeta)):
+        if not nombre.endswith(".js"):
+            continue
+        for m in re.finditer(r"^(?:async\s+)?(?:function\s+([A-Za-z_$][\w$]*)|(?:let|const|var)\s+([A-Za-z_$][\w$]*))",
+                             _leer("static/js/" + nombre), re.M):
+            n = m.group(1) or m.group(2)
+            if n in visto and visto[n] != nombre:
+                repetidos.append("%s (%s y %s)" % (n, visto[n], nombre))
+            visto.setdefault(n, nombre)
+    assert repetidos == []
