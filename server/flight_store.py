@@ -327,6 +327,7 @@ def _gastado(inicial, final):
 
 
 def archive_flight_to_history():
+    from server import aviones
     with lock:
         if not route:
             return False
@@ -375,6 +376,7 @@ def archive_flight_to_history():
         "takeoff_sim_local": (state.get("despegue") or {}).get("sim_local"),
         # Para las estadísticas del historial ("avión más usado"). Antes no se guardaba.
         "avion": state.get("aircraft"),
+        "matricula": aviones.matricula(state.get("aircraft"), state.get("atc_id")),
     }
     # La traza va antes que la entrada: si falla (disco lleno...), el vuelo se guarda igual,
     # solo que sin el botón para verlo en el mapa.

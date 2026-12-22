@@ -54,6 +54,9 @@ def entender(texto):
         if re.search(r"\b(zona|aqui|aca|cerca|cercano|alrededor|donde (estoy|estamos|vamos))\b", t):
             return "metar_cerca"
         return "metar_destino"
+    if re.search(r"\b(mantenimiento|matricula|reportes?|como (esta|anda|viene) (el|este) avion|historia del avion|"
+                 r"horas tiene)\b", t):
+        return "avion"
     if re.search(r"\b(combustible|gasolina|fuel|autonomia|tanque)\b", t):
         return "combustible"
     if re.search(r"\b(bajar|bajo|bajamos|descender|descenso|desciendo|descendemos|top of descent|tod)\b", t):
@@ -167,9 +170,9 @@ def para_voz(texto):
     """El mismo texto como se dice: "FL210" leído de corrido suena a "efe ele doscientos diez"."""
     t = re.sub(r"\bFL(\d)(\d)(\d)\b", r"nivel \1 \2 \3", texto)
     t = re.sub(r"(?<=\d)\.(?=\d{3}\b)", "", t)      # 14.200 -> 14200: algunas voces leen "punto"
-    for corto, largo in (("km", "kilómetros"), ("ft", "pies"), ("min", "minutos"), ("h", "horas"),
+    for corto, largo in (("ft/min", "pies por minuto"), ("km", "kilómetros"), ("ft", "pies"), ("min", "minutos"), ("h", "horas"),
                          ("m", "metros"), ("hPa", "hectopascales"), ("inHg", "pulgadas"), ("°C", "grados")):
-        t = re.sub(r"(?<=\d) " + corto + r"(?!\w)", " " + largo, t)
+        t = re.sub(r"(?<=\d) " + corto + r"(?![\w/])", " " + largo, t)
     return re.sub(r"\b1 horas\b", "1 hora", t)
 
 
@@ -311,7 +314,25 @@ def _metar(h):
     return t
 
 
-RESPUESTAS = {"altura": _altura, "bajar": _bajar, "como_vamos": _como_vamos, "combustible": _combustible,
+def _avion(h):
+    f = h.get("ficha")
+    if not f:
+        return "Todavía no veo qué avión tenemos cargado."
+    quien = "El %s" % f["matricula"] if f.get("matricula") else "Este avión"
+    if not f["vuelos"]:
+        return quien + " es nuevo para nosotros: no tiene vuelos guardados."
+    m = f["minutos"]
+    t = "%s lleva %s con nosotros en %s." % (
+        quien, _miles(m / 60) + " h" if m >= 120 else _min(m), "1 vuelo" if f["vuelos"] == 1 else "%d vuelos" % f["vuelos"])
+    r = f.get("reporte")
+    if not r:
+        return t + " No tiene reportes pendientes."
+    return "%s Tiene un reporte: %s Fue por un toque de %s ft/min%s. Se cierra con %s." % (
+        t, r["texto"], _miles(abs(r["fpm"])), " en %s" % r["donde"] if r.get("donde") else "",
+        "un aterrizaje suave más" if r["faltan"] == 1 else "%d aterrizajes suaves" % r["faltan"])
+
+
+RESPUESTAS = {"avion": _avion, "altura": _altura, "bajar": _bajar, "como_vamos": _como_vamos, "combustible": _combustible,
               "velocidad": _velocidad, "metar_destino": _metar, "metar_cerca": _metar}
 
 
@@ -322,7 +343,7 @@ def responder(intencion, hechos):
 
 
 NO_SE = ("Esa no te la sé con los datos que tengo. Pregúntame por la altura, el METAR, cuándo bajar, "
-         "la velocidad, el combustible o cómo vamos.")
+         "la velocidad, el combustible, cómo está el avión o cómo vamos.")
 
 
 # ----------------------------------------------------------------------------

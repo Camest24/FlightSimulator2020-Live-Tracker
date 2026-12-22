@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, copiloto, despacho, flight_store, flota, metar, pasajeros, pasaporte, perfiles, permanencia, servicio
+from server import aviones, cabina, carrera, copiloto, despacho, flight_store, flota, metar, pasajeros, pasaporte, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -734,6 +734,9 @@ def telemetry_loop():
                 state["eng_count"] = int(eng_count) if eng_count is not None else None
                 # Las lecturas sin esperar dan None la primera vuelta: no se pisa lo que había.
                 if titulo:
+                    # Otro avión: la matrícula del anterior no puede quedar pegada si este no da
+                    if titulo != state.get("aircraft"):
+                        state["atc_id"] = None
                     state["aircraft"] = titulo
                 if atc_airline:
                     state["atc_airline"] = atc_airline
@@ -1344,6 +1347,7 @@ def _despacho_respuesta(est=None, **extra):
         lat, lon, hora = state.get("lat"), state.get("lon"), state.get("local_time")
         plan_msfs = dict(state.get("fplan") or {})
         avion = {k: state.get(k) for k in ("aircraft", "ac_icao", "ac_mtow_lb", "atc_airline")}
+        atc_id = state.get("atc_id")
     cerca = nearest_airport(lat, lon, max_nm=5.0) if lat is not None else None
     aerolineas = []
     for slug, d in resumen.items():
@@ -1369,6 +1373,7 @@ def _despacho_respuesta(est=None, **extra):
         "posicion_detectada": cerca["icao"] if cerca else None,
         "hora_sim": hora,
         "vuelo_libre": bool(est.get("vuelo_libre")),
+        "ficha_avion": aviones.ficha(read_history(), avion["aircraft"], atc_id),
         # Plan cargado en MSFS que la app no adoptó sola (cancelado, vuelo libre...): la página
         # lo ofrece con un botón (/api/despacho/usar_plan_msfs)
         "plan_msfs_sugerido": despacho.plan_sugerido(est, plan_msfs),
@@ -1731,6 +1736,18 @@ def api_servicio():
     p = perfiles.activo(datos)
     return jsonify(dict(servicio.hoja(read_history(), perfil=p["id"], primero=datos.get("primero")),
                         piloto=p["nombre"]))
+
+
+def _ficha_avion():
+    with lock:
+        titulo, atc_id = state.get("aircraft"), state.get("atc_id")
+    return aviones.ficha(read_history(), titulo, atc_id)
+
+
+@app.route("/api/avion")
+def api_avion():
+    """Historia del avión cargado (server/aviones.py): matrícula, horas y mantenimiento."""
+    return jsonify({"ok": True, "ficha": _ficha_avion()})
 
 
 @app.route("/api/pasaporte")
@@ -2161,6 +2178,8 @@ def api_copiloto():
         return jsonify({"ok": True, **copiloto.responder_cabina(tema, h["guia"], h["avion"]),
                         "fuente": "guia", "intencion": tema})
     que = copiloto.entender(texto)
+    if que in (None, "avion"):        # la IA también puede necesitarla
+        h["ficha"] = _ficha_avion()
     if que and que.startswith("metar"):
         # Fuera de los candados: sale a internet y puede tardar
         nombrado = copiloto.buscar_aeropuerto(texto, NAV["airports"])

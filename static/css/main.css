@@ -1557,3 +1557,13 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .pas-nuevo .pas-sello{ flex:none; width:150px; background:#e7dcc3; }
 .pas-nuevo > span b{ display:block; font-size:15px; margin-bottom:2px; }
 @media (max-width:700px){ .pas-dos{ grid-template-columns:1fr; } .pas-hoja{ height:auto; } .pas-num{ grid-template-columns:1fr 1fr; } }
+
+/* El avión con historia (avion.js, 2026-12-22) */
+.avion-mat{ font:700 13px var(--mono) !important; color:var(--text); background:rgba(255,255,255,0.10); border-radius:7px; padding:2px 8px; }
+.avion-nom{ display:block; font-size:14.5px; overflow-wrap:anywhere; }
+.avion-num{ display:flex; flex-wrap:wrap; gap:6px 26px; margin-top:8px; }
+.avion-num b{ display:block; font-size:16px; } .avion-num span, .avion-nota{ font-size:12.5px; color:var(--text-dim); }
+.avion-nota{ margin:8px 0 0; } .avion-ok{ color:var(--green); }
+.avion-rep{ margin-top:10px; padding:9px 12px; border-radius:12px; font-size:12.5px; line-height:1.4; background:rgba(245,184,0,0.14); border:1px solid rgba(245,184,0,0.45); }
+.avion-rep b{ display:block; font-size:13.5px; color:var(--amber); } .avion-rep.grave{ background:rgba(239,68,68,0.16); border-color:rgba(239,68,68,0.5); }
+.avion-rep.grave b{ color:#fca5a5; }

@@ -694,7 +694,9 @@ function avisarGuardado(s){
   const primera=ultimoGuardado===null && (Date.now()/1000 - t) > 120;      // ya estaba guardado al abrir
   ultimoGuardado=t;
   if(primera) return;
-  if(typeof pasRevisar==='function') pasRevisar();     // ¿ganó un sello? (pasaporte.js)
+  // ¿Ganó un sello? ¿Dejó el avión con reporte? (pasaporte.js, avion.js) Uno después del otro:
+  // los dos salen en el mismo globito
+  if(typeof pasRevisar==='function') pasRevisar().then(()=>setTimeout(avionRevisar, pasNuevo ? 8500 : 0));
   fetch('/api/history').then(r=>r.json()).then(list=>{
     const f=(list||[]).reduce((a,b)=>(!a||b.id>a.id)?b:a, null);
     // Un vuelo del modo aerolínea ya tiene su reseña en la Llegada del panel: el resumen

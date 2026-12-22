@@ -357,7 +357,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
         + '<span class="dsp-t-sub">' + (hecho ? dspPuntualidad(x) : dspHora(x.std) + ' → ' + dspHora(x.sta) + ' · ' + dspDuracion(x.bloque_min)) + '</span></span>'
         + '<button type="button" class="dsp-chip dsp-ver-ruta" data-ver-ruta="' + i + '">Ver ruta</button></div>';
     });
-    return h + '</div></div>' + dspHtmlCabinaAntes() + dspHtmlTurnaroundEnViaje(d && d.estado);
+    return h + '</div></div>' + avionHtml(d.ficha_avion) + dspHtmlCabinaAntes() + dspHtmlTurnaroundEnViaje(d && d.estado);
   }
   h += '<div class="aero-sec"><div class="aero-sec-t">¿Qué vuelas hoy?</div><div class="dsp-tipos-viaje">';
   DSP_TIPOS_VIAJE.forEach(([k, txt, sub]) => {
@@ -367,9 +367,9 @@ function dspHtmlAntes(d, avionAjeno, error) {
   h += '</div></div>';
   if (dspTipoViaje === 'libre') {
     return h + '<div class="aero-sec"><p class="dsp-nota">Vuela lo que quieras: sin viaje, sin aerolínea y sin que el plan de MSFS arme nada solo.</p>'
-      + (d.vuelo_libre ? '' : '<button type="button" class="dsp-btn dsp-prim" data-acc="entrar-vuelo-libre">Volar libre</button>') + '</div>';
+      + (d.vuelo_libre ? '' : '<button type="button" class="dsp-btn dsp-prim" data-acc="entrar-vuelo-libre">Volar libre</button>') + '</div>' + avionHtml(d.ficha_avion);
   }
-  return h + dspHtmlForm(d, dspTipoViaje);
+  return h + dspHtmlForm(d, dspTipoViaje) + avionHtml(d.ficha_avion);
 }
 
 // "Ver ruta" de un tramo: la línea en el mapa (capa aero-tramo, aparte de la ruta del usuario).

@@ -21,7 +21,7 @@ VUELO = {"destino_icao": "SKBO", "destino_nombre": "Bogotá", "nm_restantes": 11
     ("a que altura me recomiendas ir", "altura"), ("léeme el METAR de esta zona", "metar_cerca"),
     ("¿Cómo está el clima en Bogotá?", "metar_destino"), ("¿cuándo empiezo a bajar?", "bajar"),
     ("¿Cómo vamos?", "como_vamos"), ("alcanza el combustible?", "combustible"),
-    ("qué velocidad llevo", "velocidad"), ("cuéntame un chiste", None), ("", None)])
+    ("qué velocidad llevo", "velocidad"), ("¿cómo está el avión?", "avion"), ("¿tiene reportes de mantenimiento?", "avion"), ("cuéntame un chiste", None), ("", None)])
 def test_entender(frase, que):
     assert copiloto.entender(frase) == que
 
@@ -34,7 +34,7 @@ def test_nivel_recomendado(techo, rumbo, fuente, sale):
     assert copiloto.nivel_recomendado(techo, rumbo, fuente) == sale
 
 
-@pytest.mark.parametrize("que", ["altura", "bajar", "como_vamos", "combustible", "velocidad", "metar_destino"])
+@pytest.mark.parametrize("que", ["avion", "altura", "bajar", "como_vamos", "combustible", "velocidad", "metar_destino"])
 def test_sin_datos_no_inventa_ningun_numero(que):
     r = copiloto.responder(que, {})
     assert r["texto"] and not re.search(r"\d", r["texto"])
