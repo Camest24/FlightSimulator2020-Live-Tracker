@@ -91,6 +91,8 @@ test('no habla encima de la tripulación y la deja seguir después', () => {
 test('las preguntas rápidas cambian con el momento', () => {
   const { js } = cargarApp();
   js(EN_RUTA);
+  assert.match(js('copRapidas()[0]'), /autopiloto/);   // subiendo
+  js('lastState.vs = 0');
   assert.match(js('copRapidas()[0]'), /bajar/);
   js('lastState.vs = -1500');
   assert.match(js('copRapidas()[0]'), /velocidad/);

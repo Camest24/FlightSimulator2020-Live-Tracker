@@ -188,3 +188,49 @@ def test_el_vuelo_guarda_con_quien_se_volo(perfil, guarda):
     finally:
         cabina._pasajeros.perfil_vuelo = "carrera"
     assert bool(flight_store.read_history()[-1].get("copiloto")) is guarda
+
+
+# ---- Guía de cabina por avión ----
+@pytest.mark.parametrize("frase,tema", [
+    ("oye cómo activo el autopilot aquí", "autopiloto"), ("¿dónde está el piloto automático?", "autopiloto"),
+    ("cómo armo los spoilers", "spoilers"), ("cómo bajo los flaps", "flaps"), ("cómo bajo el tren", "tren"),
+    ("cómo enciendo los motores", "motores"), ("cómo prendo el APU", "apu"), ("cómo preparo el ILS", "ils"),
+    ("cómo cambio la altura", "altitud"), ("cómo pongo el freno automático", "autobrake"),
+    ("cómo hago motor y al aire", "al_aire"), ("cómo funciona el autothrottle", "empuje"),
+    ("¿a qué altura voy?", None), ("¿cómo vamos de altura?", None), ("¿cómo está el combustible?", None),
+    ("¿qué velocidad llevo?", None), ("¿cómo está el clima?", None), ("cuándo empiezo a bajar", None)])
+def test_tema_de_cabina(frase, tema):
+    assert copiloto.tema_cabina(frase) == tema
+
+
+def test_todas_las_guias_tienen_todos_los_temas():
+    with open(copiloto.GUIAS_FILE, encoding="utf-8") as f:
+        guias = {k: g for k, g in json.load(f).items() if k != "_nota"}
+    tipos = [t for g in guias.values() for t in g["tipos"]]
+    assert len(tipos) == len(set(tipos))
+    for k, g in guias.items():
+        assert set(g["temas"]) == {t for t, _ in copiloto.TEMAS}, k
+        assert all(20 < len(x) < 420 for x in g["temas"].values()), k
+
+
+@pytest.mark.parametrize("icao,titulo,dice", [
+    ("A20N", "", "AP1"), ("B738", "", "CMD A"), (None, "PMDG 737-800 WINGO (HP-1715CMP)", "CMD A"),
+    ("AT46", "", "Botón AP"), (None, "Boeing 787-10 Aeromexico Quetzalcoatl", "A/P")])
+def test_cada_avion_con_sus_botones(icao, titulo, dice):
+    assert dice in copiloto.responder_cabina("autopiloto", copiloto.guia_avion(icao, titulo))["texto"]
+
+
+def test_ruta_cabina_del_avion_cargado_y_avion_sin_guia(cliente, volando):
+    appmod.state.update(ac_icao="B738", aircraft="PMDG 737-800")
+    d = _pregunta(cliente, "oye cómo activo el autopilot aquí").get_json()
+    assert d["fuente"] == "guia" and "CMD A" in d["texto"]
+    appmod.state.update(ac_icao="DR40", aircraft="DR400 Asobo")
+    d = _pregunta(cliente, "cómo activo el autopiloto").get_json()
+    assert "todavía no tengo la guía" in d["texto"] and "Botón" not in d["texto"]
+
+
+def test_la_ia_recibe_la_guia_del_avion(monkeypatch):
+    pedidos = _ia(monkeypatch, "Desde 400 pies.")
+    h = dict(VUELO, guia=copiloto.guia_avion("B738"))
+    assert copiloto.preguntar_ia("¿y desde cuándo?", h) == "Desde 400 pies."
+    assert "CMD A" in pedidos[0]["contents"][-1]["parts"][0]["text"]

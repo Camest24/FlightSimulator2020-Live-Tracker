@@ -1,0 +1,196 @@
+{
+ "_nota": "Guías cortas de cabina para el copiloto (server/copiloto.py). Escritas a mano: son lo único de lo que puede sacar botones, para que la IA no los invente. Las cifras solo van si se confirmaron en más de una fuente (2026-12-22). Un avión nuevo: agregar la familia con sus tipos ICAO y los mismos temas.",
+ "airbus_a320": {
+  "nombre": "A320",
+  "tipos": [
+   "A20N",
+   "A320",
+   "A319",
+   "A321",
+   "A21N"
+  ],
+  "temas": {
+   "autopiloto": "Botón AP1 en el FCU, el panel de arriba al centro, desde 100 pies después de despegar. Se prende en verde y en la pantalla de vuelo sale AP1. Para quitarlo, el botón rojo del sidestick.",
+   "empuje": "En el despegue, palancas a FLX o TOGA. Cuando parpadee LVR CLB, pásalas a la muesca CL y ahí el A/THR queda controlando la velocidad solo. Si se apagó, botón A/THR en el FCU.",
+   "altitud": "Gira la perilla ALT del FCU hasta la altura que quieras. Si la empujas, sube o baja siguiendo el plan; si la jalas, va directo sin mirar el plan.",
+   "velocidad": "Jala la perilla SPD del FCU y gírala a la velocidad que quieras. Si la empujas, el avión vuelve a manejarla solo.",
+   "rumbo": "Jala la perilla HDG del FCU y gírala al rumbo. Para volver a seguir la ruta, empújala y debe salir NAV.",
+   "ils": "Carga la llegada y el ILS en el MCDU. Antes de interceptar, prende el botón LS y activa la fase de aproximación. Ya en rumbo de interceptación, botón APPR: LOC y G/S salen en azul y pasan a verde al capturar. Con APPR puesto puedes prender también el AP2.",
+   "flaps": "Palanca de flaps, una posición a la vez. No la muevas si vas por encima de la marca ámbar VFE NEXT de la cinta de velocidad. Máximas: 230 nudos en 1, 200 en 2, 185 en 3 y 177 en FULL.",
+   "spoilers": "Para armarlos, jala hacia arriba la palanca SPEED BRAKE estando guardada. Se abren solos al tocar pista. Para frenar en el aire, empújala abajo y muévela hacia atrás.",
+   "autobrake": "Botones AUTO BRK junto a la palanca del tren: MAX para despegar, LO o MED para aterrizar.",
+   "motores": "APU prendido con su aire (APU BLEED) y luz beacon. Palancas en IDLE, perilla ENG MODE a IGN/START y sube el ENG MASTER 2. Cuando se estabilice, el ENG MASTER 1. Al final, ENG MODE a NORM.",
+   "apu": "En el panel de arriba, APU MASTER SW, espera unos segundos y START. Cuando salga AVAIL ya da corriente; para los motores prende también APU BLEED.",
+   "al_aire": "Palancas a TOGA, sube un punto los flaps y, con ascenso positivo, tren arriba. Cuando parpadee LVR CLB, palancas a CL.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes."
+  }
+ },
+ "airbus_a330": {
+  "nombre": "A330/A340",
+  "tipos": [
+   "A332",
+   "A333",
+   "A338",
+   "A339",
+   "A343",
+   "A346"
+  ],
+  "temas": {
+   "autopiloto": "Botón AP1 en el FCU, el panel de arriba al centro, cuando ya vayas subiendo estable. Se prende en verde y en la pantalla de vuelo sale AP1. Para quitarlo, el botón rojo del sidestick.",
+   "empuje": "En el despegue, palancas a FLX o TOGA. Cuando parpadee LVR CLB, pásalas a la muesca CL y ahí el A/THR queda controlando la velocidad solo. Si se apagó, botón A/THR en el FCU.",
+   "altitud": "Gira la perilla ALT del FCU hasta la altura que quieras. Si la empujas, sube o baja siguiendo el plan; si la jalas, va directo sin mirar el plan.",
+   "velocidad": "Jala la perilla SPD del FCU y gírala a la velocidad que quieras. Si la empujas, el avión vuelve a manejarla solo.",
+   "rumbo": "Jala la perilla HDG del FCU y gírala al rumbo. Para volver a seguir la ruta, empújala y debe salir NAV.",
+   "ils": "Carga la llegada y el ILS en el MCDU. Antes de interceptar, prende el botón LS y activa la fase de aproximación. Ya en rumbo de interceptación, botón APPR: LOC y G/S salen en azul y pasan a verde al capturar. Con APPR puesto puedes prender también el AP2.",
+   "flaps": "Palanca de flaps, una posición a la vez. No la muevas si vas por encima de la marca ámbar VFE NEXT de la cinta de velocidad.",
+   "spoilers": "Para armarlos, jala hacia arriba la palanca SPEED BRAKE estando guardada. Se abren solos al tocar pista. Para frenar en el aire, empújala abajo y muévela hacia atrás.",
+   "autobrake": "Botones AUTO BRK junto a la palanca del tren: MAX para despegar, LO o MED para aterrizar.",
+   "motores": "APU prendido con su aire (APU BLEED) y luz beacon. Palancas en IDLE, perilla ENG MODE a IGN/START y sube el ENG MASTER 2. Cuando se estabilice, el ENG MASTER 1. Al final, ENG MODE a NORM. Si es un A340, después siguen los otros dos.",
+   "apu": "En el panel de arriba, APU MASTER SW, espera unos segundos y START. Cuando salga AVAIL ya da corriente; para los motores prende también APU BLEED.",
+   "al_aire": "Palancas a TOGA, sube un punto los flaps y, con ascenso positivo, tren arriba. Cuando parpadee LVR CLB, palancas a CL.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes."
+  }
+ },
+ "airbus_a350": {
+  "nombre": "A350/A380",
+  "tipos": [
+   "A359",
+   "A35K",
+   "A388"
+  ],
+  "temas": {
+   "autopiloto": "Botón AP1 en el FCU, el panel de arriba al centro, cuando ya vayas subiendo estable. Se prende en verde y en la pantalla de vuelo sale AP1. Para quitarlo, el botón rojo del sidestick.",
+   "empuje": "En el despegue, palancas a FLX o TOGA. Cuando parpadee LVR CLB, pásalas a la muesca CL y ahí el A/THR queda controlando la velocidad solo. Si se apagó, botón A/THR en el FCU.",
+   "altitud": "Gira la perilla ALT del FCU hasta la altura que quieras. Si la empujas, sube o baja siguiendo el plan; si la jalas, va directo sin mirar el plan.",
+   "velocidad": "Jala la perilla SPD del FCU y gírala a la velocidad que quieras. Si la empujas, el avión vuelve a manejarla solo.",
+   "rumbo": "Jala la perilla HDG del FCU y gírala al rumbo. Para volver a seguir la ruta, empújala y debe salir NAV.",
+   "ils": "Carga la llegada y el ILS en el MCDU. Antes de interceptar, prende el botón LS y activa la fase de aproximación. Ya en rumbo de interceptación, botón APPR: LOC y G/S salen en azul y pasan a verde al capturar. Con APPR puesto puedes prender también el AP2.",
+   "flaps": "Palanca de flaps, una posición a la vez. No la muevas si vas por encima de la marca ámbar VFE NEXT de la cinta de velocidad.",
+   "spoilers": "Para armarlos, jala hacia arriba la palanca SPEED BRAKE estando guardada. Se abren solos al tocar pista. Para frenar en el aire, empújala abajo y muévela hacia atrás.",
+   "autobrake": "Es una perilla de AUTO BRK, no botones. Para aterrizar escoges cuánto quieres frenar; para despegar se arma el RTO.",
+   "motores": "APU prendido con su aire (APU BLEED) y luz beacon. Palancas en IDLE, perilla ENG MODE a IGN/START y sube el ENG MASTER 2. Cuando se estabilice, el ENG MASTER 1. Al final, ENG MODE a NORM. Si es un A380, después siguen los otros dos.",
+   "apu": "En el panel de arriba, APU MASTER SW, espera unos segundos y START. Cuando salga AVAIL ya da corriente; para los motores prende también APU BLEED.",
+   "al_aire": "Palancas a TOGA, sube un punto los flaps y, con ascenso positivo, tren arriba. Cuando parpadee LVR CLB, palancas a CL.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento y con flaps, y confirma las tres luces verdes."
+  }
+ },
+ "boeing_737": {
+  "nombre": "737 de PMDG",
+  "tipos": [
+   "B737",
+   "B738",
+   "B736",
+   "B739"
+  ],
+  "temas": {
+   "altitud": "Pon la altura en la ventana ALTITUDE del MCP. Después VNAV para seguir el plan, LVL CHG para ir directo, o V/S con la rueda para elegir cuántos pies por minuto.",
+   "flaps": "Palanca de flaps, una posición a la vez, mirando las marcas de la cinta de velocidad: baja la siguiente cuando estés cerca de su marca.",
+   "spoilers": "Para armarlos, lleva la palanca a ARMED y mira que prenda la luz verde SPEED BRAKE ARMED. En el aire, muévela hacia atrás, sin pasar de FLIGHT DETENT.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma que quede abajo y en verde.",
+   "autopiloto": "Botón CMD A en el MCP, el panel de arriba al centro, desde 400 pies después de despegar y con el Flight Director prendido. Para quitarlo, el botón del timón o la barra DISENGAGE.",
+   "empuje": "Prende el switch A/T ARM en el MCP. En el despegue, estabiliza los motores y pulsa TO/GA. Después controla la velocidad solo, con VNAV, LVL CHG o SPEED.",
+   "velocidad": "Con LVL CHG o SPEED, gira la perilla de velocidad del MCP. Si vas en VNAV, pulsa primero SPD INTV para que se abra la ventana.",
+   "rumbo": "Gira la perilla HEADING del MCP y pulsa HDG SEL. Para volver a la ruta, LNAV.",
+   "ils": "Pon la frecuencia del ILS en NAV 1 y NAV 2, y el curso de la pista en los dos COURSE. Ya en rumbo de interceptación, botón APP. Cuando quede armado puedes prender también CMD B, para aterrizaje automático.",
+   "autobrake": "Perilla AUTO BRAKE junto a la palanca del tren: RTO para despegar; 1, 2, 3 o MAX para aterrizar.",
+   "motores": "APU prendido con APU BLEED, y PACKS apagados. Switch del motor 2 a GRD. Con N2 cerca del 25 %, sube su palanca de combustible a IDLE. Cuando se estabilice, repite con el motor 1 y vuelve a prender los PACKS.",
+   "apu": "En el panel de arriba, switch APU a START y suéltalo. Cuando prenda la luz azul APU GEN OFF BUS, baja los dos switches APU GEN. Para los motores, prende APU BLEED.",
+   "al_aire": "Pulsa TO/GA, flaps 15 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad."
+  }
+ },
+ "boeing_787": {
+  "nombre": "787",
+  "tipos": [
+   "B788",
+   "B789",
+   "B78X"
+  ],
+  "temas": {
+   "altitud": "Pon la altura en la ventana ALTITUDE del MCP. Después VNAV para seguir el plan, FLCH para ir directo, o la rueda V/S para elegir cuántos pies por minuto.",
+   "flaps": "Palanca de flaps, una posición a la vez, mirando las marcas de la cinta de velocidad: baja la siguiente cuando estés cerca de su marca.",
+   "spoilers": "Para armarlos, lleva la palanca SPEEDBRAKE a ARMED. Se abren solos al tocar pista. En el aire, muévela hacia atrás para frenar.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma que quede abajo y en verde.",
+   "autopiloto": "Botón A/P del MCP, el panel de arriba al centro, desde 200 pies después de despegar. Para quitarlo, el botón del timón o la barra DISENGAGE.",
+   "empuje": "Prende los dos A/T ARM en el MCP. En el despegue, estabiliza los motores y pulsa TO/GA. Después controla la velocidad solo.",
+   "velocidad": "Pulsa la perilla de velocidad del MCP para abrir la ventana y gírala. Pulsándola otra vez, en VNAV, vuelve a la del plan.",
+   "rumbo": "Gira la perilla HDG del MCP y púlsala para que lo siga. Para volver a la ruta, LNAV.",
+   "ils": "Carga la llegada y el ILS en el FMC, en DEP/ARR: la frecuencia se pone sola. Ya en rumbo de interceptación, botón APP, y espera a que capture LOC y G/S.",
+   "autobrake": "Perilla AUTOBRAKE: RTO para despegar; 1 a 4 o MAX AUTO para aterrizar.",
+   "motores": "APU prendido y luz beacon. Perilla START del motor a START y su FUEL CONTROL a RUN: lo demás lo hace solo. Repite con el otro. No usa aire del APU, arranca con electricidad.",
+   "apu": "En el panel de arriba, perilla APU a START y suéltala: queda en ON. Espera a que diga que está funcionando.",
+   "al_aire": "Pulsa TO/GA, flaps 20 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad."
+  }
+ },
+ "boeing_747": {
+  "nombre": "747-8",
+  "tipos": [
+   "B748",
+   "B744"
+  ],
+  "temas": {
+   "altitud": "Pon la altura en la ventana ALTITUDE del MCP. Después VNAV para seguir el plan, FLCH para ir directo, o la rueda V/S para elegir cuántos pies por minuto.",
+   "flaps": "Palanca de flaps, una posición a la vez, mirando las marcas de la cinta de velocidad: baja la siguiente cuando estés cerca de su marca.",
+   "spoilers": "Para armarlos, lleva la palanca SPEEDBRAKE a ARMED. Se abren solos al tocar pista. En el aire, muévela hacia atrás para frenar.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma que quede abajo y en verde.",
+   "autopiloto": "Botón CMD del MCP, el panel de arriba al centro, cuando ya vayas subiendo estable. Para quitarlo, el botón del timón o la barra DISENGAGE.",
+   "empuje": "Prende el switch A/T ARM en el MCP. En el despegue, estabiliza los motores y pulsa TO/GA. Después controla la velocidad solo.",
+   "velocidad": "Pulsa la perilla de velocidad del MCP para abrir la ventana y gírala. Pulsándola otra vez, en VNAV, vuelve a la del plan.",
+   "rumbo": "Gira la perilla HDG del MCP y pulsa HDG SEL. Para volver a la ruta, LNAV.",
+   "ils": "Carga la llegada y el ILS en el FMC, en DEP/ARR: la frecuencia se pone sola. Ya en rumbo de interceptación, botón APP, y espera a que capture LOC y G/S.",
+   "autobrake": "Perilla AUTOBRAKES: RTO para despegar; 1 a 4 o MAX AUTO para aterrizar.",
+   "motores": "APU prendido con su aire y luz beacon. Pulsa el START del motor y pon su FUEL CONTROL en RUN. Cuando se estabilice, sigue con los demás.",
+   "apu": "En el panel de arriba, perilla APU a START y suéltala: queda en ON. Cuando esté funcionando, conecta los generadores y su aire.",
+   "al_aire": "Pulsa TO/GA, flaps 20 y, con ascenso positivo, tren arriba. Después retraes flaps según las marcas de velocidad."
+  }
+ },
+ "atr": {
+  "nombre": "ATR",
+  "tipos": [
+   "AT46",
+   "AT45",
+   "AT76",
+   "AT75",
+   "AT72",
+   "AT43"
+  ],
+  "temas": {
+   "autopiloto": "Botón AP en el panel de arriba al centro, cuando ya vayas subiendo estable y compensado. Para quitarlo, el botón rojo del timón.",
+   "empuje": "No tiene acelerador automático: la velocidad la manejas tú con las palancas de potencia. Déjalas en la muesca y usa la perilla PWR MGT: TO para despegar, CLB para subir y CRZ en crucero.",
+   "altitud": "Pon la altura con la perilla ALT. Para subir usa el botón IAS, que mantiene la velocidad; para bajar, VS con la rueda.",
+   "velocidad": "Subiendo, botón IAS y ajustas la velocidad con su perilla. En crucero y bajando la controlas con las palancas de potencia, porque no hay acelerador automático.",
+   "rumbo": "Gira la perilla HDG y pulsa HDG. Para volver a seguir la ruta, botón NAV.",
+   "ils": "Carga la aproximación en el FMS y revisa que quede puesta la frecuencia del ILS. Ya en rumbo de interceptación, botón APP. Cuida la velocidad con la potencia, que aquí nadie la cuida por ti.",
+   "flaps": "Palanca de flaps, una posición a la vez y por debajo de la velocidad máxima de cada una, que sale marcada en la cinta. Para despegar normalmente van en 15.",
+   "spoilers": "No tiene freno aerodinámico que puedas usar: sus spoilers solo ayudan a girar. Para frenar en el aire, reduce potencia y baja flaps o tren cuando la velocidad lo permita.",
+   "autobrake": "No tiene freno automático. Al tocar pista, palancas a ground idle, reversa si hace falta, y frenas tú.",
+   "motores": "No tiene APU: el motor 2 puede dar corriente con la hélice frenada, eso es el modo hotel. Selector ENG START en A+B, pulsa START 2 y, al subir las vueltas, pasa su condition lever a FTR. Para soltar la hélice, prende AUX PUMP y quita el PROP BRAKE; después condition lever a AUTO y repite con el motor 1.",
+   "apu": "El ATR no tiene APU. En tierra usa el modo hotel: el motor 2 prendido con el freno de hélice puesto, dando corriente y aire.",
+   "al_aire": "Botón GA, palancas a la rampa y flaps un punto arriba. Con ascenso positivo, tren arriba.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma las luces verdes."
+  }
+ },
+ "embraer": {
+  "nombre": "Embraer",
+  "tipos": [
+   "E170",
+   "E175",
+   "E190",
+   "E195"
+  ],
+  "temas": {
+   "autopiloto": "Botón AP en el panel de arriba al centro, cuando ya vayas subiendo estable. Para quitarlo, el botón rojo del timón.",
+   "empuje": "Botón A/T en el panel de arriba al centro. Ojo, prender el autopiloto no lo prende: son aparte.",
+   "altitud": "Pon la altura con la perilla ALT SEL. Después VNAV para seguir el plan, FLCH para ir directo, o VS para elegir cuántos pies por minuto.",
+   "velocidad": "Gira la perilla de velocidad del panel de arriba al centro. Su selector cambia entre la del plan (FMS) y la tuya (MAN).",
+   "rumbo": "Gira la perilla HDG SEL y pulsa HDG. Para volver a la ruta, NAV.",
+   "ils": "Carga la aproximación en el FMS y revisa que quede puesta la frecuencia del ILS. Ya en rumbo de interceptación, botón APP, y espera a que capture LOC y GS.",
+   "flaps": "Palanca de flaps, una posición a la vez y por debajo de la velocidad máxima de cada una. Van de 1 a 5 y FULL.",
+   "spoilers": "No hay que armarlos: al tocar pista se abren solos. En el aire, mueve hacia atrás la palanca SPEED BRAKE.",
+   "autobrake": "Perilla AUTOBRAKE: RTO para despegar; LOW, MED o HI para aterrizar.",
+   "motores": "APU prendido con su aire y luz beacon. Perilla START/STOP del motor a START y suéltala: queda en RUN. Cuando se estabilice, el otro.",
+   "apu": "En el panel de arriba, perilla APU MASTER a ON y después a START. Suéltala y espera a que se estabilice.",
+   "al_aire": "Botón TO/GA de las palancas, sube un punto los flaps y, con ascenso positivo, tren arriba.",
+   "tren": "Palanca del tren arriba apenas haya ascenso positivo. Para bajarlo, espera a estar lento, y confirma las tres luces verdes."
+  }
+ }
+}

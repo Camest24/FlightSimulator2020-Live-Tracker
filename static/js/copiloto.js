@@ -49,10 +49,12 @@ function copGuia() {
 function copRapidas() {
   const s = lastState || {}, hay = !!(routeTarget && routeTarget.icao && routeTarget.icao !== 'PUNTO');
   if (s.on_ground !== false) {
-    return hay ? ['¿A qué altura me recomiendas ir?', 'METAR de esta zona', 'METAR del destino'] : ['METAR de esta zona', '¿Cómo está el combustible?'];
+    return hay ? ['¿A qué altura me recomiendas ir?', '¿Cómo enciendo los motores?', 'METAR de esta zona', 'METAR del destino']
+      : ['¿Cómo enciendo los motores?', 'METAR de esta zona', '¿Cómo está el combustible?'];
   }
-  if (!hay) return ['METAR de esta zona', '¿Cómo está el combustible?'];
-  if (s.vs != null && s.vs < -500) return ['¿Qué velocidad llevo?', 'METAR del destino', '¿Cómo vamos?'];
+  if (!hay) return ['¿Cómo activo el autopiloto?', 'METAR de esta zona', '¿Cómo está el combustible?'];
+  if (s.vs != null && s.vs < -500) return ['¿Qué velocidad llevo?', '¿Cómo preparo el ILS?', 'METAR del destino', '¿Cómo vamos?'];
+  if (s.vs != null && s.vs > 500) return ['¿Cómo activo el autopiloto?', '¿A qué altura me recomiendas ir?', '¿Cuándo empiezo a bajar?', '¿Cómo vamos?', 'METAR del destino'];
   return ['¿Cuándo empiezo a bajar?', '¿Cómo vamos?', 'METAR del destino', '¿A qué altura me recomiendas ir?', '¿Cómo está el combustible?'];
 }
 

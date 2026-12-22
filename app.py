@@ -2137,11 +2137,18 @@ def api_copiloto():
     with lock:
         h.update({k: state.get(k) for k in ("alt", "ias", "gs", "vs", "on_ground", "fuel_gal", "endurance_min")})
         h["avion"], lat, lon = state.get("aircraft"), state.get("lat"), state.get("lon")
+        tipo = state.get("ac_icao")
+    h["guia"] = copiloto.guia_avion(tipo, h["avion"])
     h["fase"] = cabina.cabina.get("fase")
     por_icao = str(guia.get("destino") or "").strip().upper()
     ap = next((a for a in NAV["airports"] if a["icao"] == por_icao), None) if por_icao else None
     h["destino_icao"] = por_icao or None
     h["destino_nombre"] = ((ap or {}).get("city") or (ap or {}).get("name") or por_icao or None)
+    # "¿Cómo activo...?" antes que los datos: "¿cómo cambio la altura?" pide el botón, no la altura
+    tema = copiloto.tema_cabina(texto)
+    if tema:
+        return jsonify({"ok": True, **copiloto.responder_cabina(tema, h["guia"], h["avion"]),
+                        "fuente": "guia", "intencion": tema})
     que = copiloto.entender(texto)
     if que and que.startswith("metar"):
         # Fuera de los candados: sale a internet y puede tardar
