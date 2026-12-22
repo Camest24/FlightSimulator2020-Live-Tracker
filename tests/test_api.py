@@ -218,6 +218,23 @@ def test_genroute_awy_da_hasta_4_opciones_ordenadas_de_la_mas_corta(cliente, dat
         assert len(o["waypoints"]) <= 28 or o["airways"]
 
 
+def test_aerovias_para_el_mapa_del_plan(cliente, datos_temporales):
+    url = "/api/aerovias?lat=0.2&lon=-77.8&dlat=5.8&dlon=-72.2"
+    assert cliente.get(url).get_json() == {"ok": False, "reason": "sin_aerovias"}
+    assert cliente.get("/api/aerovias?lat=x").get_json()["reason"] == "bad_params"
+    from test_navdata import _grilla_aerovias
+    _grilla_aerovias(datos_temporales)
+    navdata.load_airways()
+    d = cliente.get(url).get_json()
+    n = len(d["puntos"])
+    assert d["ok"] and n > 5 and d["tramos"]
+    assert all(0 <= a < b < n and via for a, b, via in d["tramos"])
+    assert len({tuple(x) for x in d["tramos"]}) == len(d["tramos"])
+    # Con tope quedan los más cercanos a la línea directa, y ningún tramo a un punto que no está
+    r = navdata.aerovias_entre(0.2, -77.8, 5.8, -72.2, tope=5)
+    assert len(r["puntos"]) == 5 and all(b < 5 for _a, b, _v in r["tramos"])
+
+
 def test_msfs_plan_sin_archivo(cliente, monkeypatch, tmp_path):
     from server import msfs_plan
     monkeypatch.setattr(msfs_plan, "PLN_PATHS", [(str(tmp_path), "nada.PLN")])

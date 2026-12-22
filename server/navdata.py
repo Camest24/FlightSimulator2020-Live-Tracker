@@ -316,6 +316,30 @@ def route_by_airways(lat1, lon1, lat2, lon2, penal=None, entrada_nm=80.0):
     return cadena
 
 
+def aerovias_entre(lat1, lon1, lat2, lon2, tope=1200):
+    """La red de aerovías alrededor de un vuelo, para dibujarla y elegir puntos tocándolos.
+    Solo los puntos por los que pasar no alarga demasiado (una elipse entre los dos aeropuertos):
+    la red mundial son 30.000 y el iPad no la mueve. Si aun así son muchos, quedan los más cercanos
+    a la línea directa."""
+    if not AWY["ready"]:
+        return None
+    limite = _haversine_nm(lat1, lon1, lat2, lon2) * 1.15 + 60
+    cerca = []
+    for k, (_id, la, lo) in AWY["pos"].items():
+        d = _haversine_nm(lat1, lon1, la, lo)
+        if d <= limite:
+            d += _haversine_nm(la, lo, lat2, lon2)
+            if d <= limite:
+                cerca.append((d, k))
+    cerca.sort()
+    num = {k: i for i, (_d, k) in enumerate(cerca[:tope])}
+    # El grafo guarda cada tramo en los dos sentidos y a veces repetido
+    tramos = {(min(i, num[nk]), max(i, num[nk]), via)
+              for k, i in num.items() for nk, _d, via in AWY["graph"].get(k, ()) if nk in num}
+    puntos = [[AWY["pos"][k][0], round(AWY["pos"][k][1], 5), round(AWY["pos"][k][2], 5)] for k in num]
+    return {"puntos": puntos, "tramos": sorted(tramos)}
+
+
 def load_waypoints():
     """Descarga (una vez) las intersecciones y las indexa por identificador."""
     path = os.path.join(DATA_DIR, "waypoints.csv")

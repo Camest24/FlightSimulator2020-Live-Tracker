@@ -142,8 +142,59 @@ test('cada pista tiene su ruta, con final de 20 y 10 km, y sin avión cargado', 
   assert.ok(Math.abs(f.falta * 1.852 - 20) < .3 && f.ft === 3000, 'a 3 por 1 sobre la pista: ' + f.falta + ' ' + f.ft);
   assert.ok(c.puntos.every(p => !p.mal));
   const h = app.js('planHtmlPistas()');
-  assert.match(h, /Alineas a 20 km, a 3\.000 ft/); assert.match(h, /Das la vuelta y alineas/); assert.match(h, /plan-llegada/);
+  assert.match(h, /Alineas a 20 km, a 3\.000 ft/); assert.match(h, /Das la vuelta y alineas/); assert.match(h, /data-plan-mapa="ver"/); assert.match(h, /data-plan-ruta="cambiar"/);
+  assert.match(app.js('planMapaRoto = true; planHtmlPistas()'), /plan-llegada/, 'sin WebGL queda el dibujo');
   assert.match(app.js('planHtmlAlturas()'), /FINAL 09/);
+});
+
+// Aerovía W1 de A a C pasando por B, y D suelto más al norte por la W2
+const RED = "planRed = { clave: '0|AV2248|SKRG-MMUN', puntos: [['A', 0, 0.8], ['B', 0, 1.4], ['C', 0, 2], ['D', 0.6, 1.4]], tramos: [[0, 1, 'W1'], [1, 2, 'W1'], [0, 3, 'W2']] };";
+const R3 = "planRutas = []; planPonerOpcion({ id: 'app0', tit: 'App', txt: '', wps: [{ name: 'A', lat: 0, lon: .8 }, { name: 'C', lat: 0, lon: 2 }] }, true); planCambiarRuta = true; planPaso = 2;";
+
+test('la ruta se cambia en el mapa punto por punto y se puede deshacer', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(RED + R3);
+  const wps = () => app.js("planRutaElegida().wps.map(w => w.name || '?').join(' ')");
+  assert.equal(app.js('planTextoRuta()'), 'A W1 C', 'la aerovía une A con C aunque no se nombre B');
+  assert.ok(app.js("planSumarPunto({ name: 'D', lat: .6, lon: 1.4 })"));
+  assert.equal(wps(), 'A D C'); assert.equal(app.js('planRutaId'), 'mia');
+  assert.equal(app.js('planTextoRuta()'), 'A W2 D DCT C');
+  assert.equal(app.js("planSumarPunto({ name: 'D', lat: .6, lon: 1.4 })"), false, 'el que ya está no se repite');
+  app.js('planQuitarPunto(planRutaElegida().wps[0])'); assert.equal(wps(), 'D C');
+  app.js('planDeshacer()'); assert.equal(wps(), 'A D C');
+  app.js('planDeshacer()'); assert.equal(wps(), 'A C');
+  assert.equal(app.js('planRutaId'), 'app0'); assert.ok(!app.js("planRutas.some(r => r.id === 'mia')"));
+  assert.equal(app.js("planSumarPunto({ name: 'PEGADO', lat: 0, lon: 2.95 })"), false);
+  assert.equal(wps(), 'A C'); assert.match(app.js('planMapaNota'), /pegado al aeropuerto/);
+});
+
+test('un pin arrastrado cae en el punto de aerovía cercano, y lejos de todos queda suelto', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(RED + R3);
+  app.js('planMapa = { project: q => (Array.isArray(q) ? { x: q[0] * 100, y: -q[1] * 100 } : { x: q.lng * 100, y: -q.lat * 100 }), resize() {}, remove() {}, getSource: () => ({ setData() {} }), fitBounds() {} }');
+  app.js('planMoverPunto(planRutaElegida().wps[1], { lng: 1.45, lat: .5 })');
+  assert.equal(app.js('planRutaElegida().wps[1].name'), 'D');
+  app.js('planMoverPunto(planRutaElegida().wps[1], { lng: 1.4, lat: -1 })');
+  assert.equal(app.js('planRutaElegida().wps[1].name'), ''); assert.match(app.js('planMapaNota'), /suelto/);
+  app.js('planMoverPunto(planRutaElegida().wps[1], { lng: .8, lat: .01 })');
+  assert.equal(app.js('planRutaElegida().wps.length'), 1, 'soltado encima de otro, sobra');
+});
+
+test('las rutas se buscan para las pistas elegidas y otra pista las busca de nuevo', async () => {
+  const app = cargarApp();
+  conPlan(app); app.js("planRutas = []; planRutaId = null; planD.plan.firmado = false");
+  app.js("__urls = []; fetch = u => { __urls.push(String(u)); return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, options: [{ waypoints: [{ id: 'ATRAS', lat: 0, lon: -1 }], airways: ['W9'] }, { waypoints: [{ id: 'B', lat: 0, lon: 1.4 }], airways: ['W1'] }] }) }); }");
+  await app.js('planBuscarRutas(planD.clave)');
+  assert.equal(app.js('planRutaElegida().tit'), 'Por aerovías W1', 'la que obliga a devolverse no es la mejor');
+  assert.ok(app.js('planRutaElegida().mejor'));
+  const lon = u => [+/[&?]lon=([^&]+)/.exec(u)[1], +/dlon=([^&]+)/.exec(u)[1]];
+  const a = lon(app.js('__urls[0]')); assert.ok(a[0] > .1 && a[1] < 3, 'de la salida 09 a su final: ' + a);
+  app.js('planBuscarRutas(planD.clave)'); assert.equal(app.js('__urls.length'), 1, 'la misma pista no se pide dos veces');
+  app.js("planRutaId = 'app1'; planD.plan.pista_llegada = '27'");
+  await app.js('planBuscarRutas(planD.clave)');
+  assert.ok(lon(app.js('__urls[1]'))[1] > 3); assert.equal(app.js('planRutaElegida().tit'), 'Por aerovías W9', 'la que elegiste se queda');
+  app.js("planD.plan.firmado = true; planD.plan.pista_llegada = '09'; planBuscarRutas(planD.clave)");
+  assert.equal(app.js('__urls.length'), 2, 'firmado, la aerovía no cambia sola');
 });
 
 test('en un salto corto solo cabe la final de 10 km', () => {

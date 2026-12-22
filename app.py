@@ -55,7 +55,7 @@ except Exception:
 from server.core import DATA_DIR, state, route, MAX_ROUTE_POINTS, lock, sim_lock
 from server.geo import _haversine_nm, _flat_distance
 from server.msfs_plan import read_msfs_plan
-from server.navdata import NAV, AWY, load_navdata, route_by_airways
+from server.navdata import NAV, AWY, load_navdata, route_by_airways, aerovias_entre
 from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _comprimir
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
@@ -1222,6 +1222,17 @@ def api_simbrief():
         return jsonify({"ok": False, "motivo": str(e)}), 400
     simbrief.guardar(usuario, plan)
     return jsonify({"ok": True, "plan": plan})
+
+
+@app.route("/api/aerovias")
+def api_aerovias():
+    """Las aerovías entre dos aeropuertos, para el mapa donde se cambia la ruta del plan."""
+    try:
+        lat, lon, dlat, dlon = (float(request.args.get(k)) for k in ("lat", "lon", "dlat", "dlon"))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "reason": "bad_params"})
+    red = aerovias_entre(lat, lon, dlat, dlon)
+    return jsonify(dict(red, ok=True) if red else {"ok": False, "reason": "sin_aerovias"})
 
 
 @app.route("/api/genroute_awy")
