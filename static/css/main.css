@@ -1540,7 +1540,7 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .pas-num b{ display:block; font-size:21px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pas-num span, .pas-vacio{ font-size:12.5px; color:var(--text-dim); }
 .pas-dos{ display:grid; grid-template-columns:minmax(0,310px) minmax(0,1fr); gap:14px; }
-#pas-globo{ display:block; width:min(100%,264px); margin:0 auto; aspect-ratio:1; touch-action:none; cursor:grab; }
+#pas-globo{ display:block; width:min(100%,310px); margin:0 auto; aspect-ratio:1; touch-action:none; cursor:grab; }
 .pas-paises{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 /* height 0 + min-height 100%: la hoja mide lo que el globo y sus países, con pocos sellos o con muchos */
 .pas-hoja{ height:0; min-height:100%; box-sizing:border-box; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:16px; padding:14px;

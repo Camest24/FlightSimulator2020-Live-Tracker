@@ -54,3 +54,50 @@ test('sello nuevo: avisa y sale en la Llegada; si falla no cambia nada', async (
   await app.js('pasRevisar()');
   assert.equal(app.js('pasDatos.sellos.length'), 1);
 });
+
+const CUADRO = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d], [a, b]];
+function conMundo() {
+  const app = cargarApp();
+  app.ctx.__d = datos(SELLO, Object.assign({}, SELLO, { icao: 'SKSP', ciudad: 'San Andrés', lat: 12.6, lon: -81.7 }));
+  app.ctx.__a = [CUADRO(-79, -4, -67, 12)]; app.ctx.__b = [CUADRO(-66, -30, -40, 4)];
+  app.js("pasDatos = __d; pasMundo = [{iso:'CO', anillos:__a, cajas:__a.map(pasCaja)}, {iso:'BR', anillos:__b, cajas:__b.map(pasCaja)}]; pasGiro = {lon:-72, lat:4, z:1}");
+  app.js('var elegido = []; pasElegir = i => { elegido.push(i); pasFiltro = i; }');
+  return app;
+}
+
+test('desproyectar deshace la proyección, también acercado', () => {
+  const { js } = cargarApp();
+  [[-74, 4], [-100, 40], [-20, -35]].forEach(([lon, lat]) => {
+    const r = js(`(() => { const g = {lon:-60, lat:10}, q = pasProyectar(${lon}, ${lat}, g); return pasDesproyectar(q[0], q[1], g); })()`);
+    assert.ok(Math.abs(r[0] - lon) < 1e-6 && Math.abs(r[1] - lat) < 1e-6);
+  });
+  assert.equal(js('pasDesproyectar(1.2, 0, {lon:0, lat:0})'), null);
+});
+
+test('tocar un país visitado lo elige; otro país o el mar lo sueltan', () => {
+  const app = conMundo();
+  app.js('pasToque(0, 0, 150)');
+  assert.equal(app.js('elegido.join()'), 'CO');
+  app.js('var q = pasProyectar(-50, -10, pasGiro); pasToque(q[0] * 150, q[1] * 150, 150)');
+  assert.equal(app.js('elegido.length === 2 && elegido[1] === null'), true);
+  app.js('pasToque(0, -140, 150)');               // sin nada elegido no hace nada
+  assert.equal(app.js('elegido.length'), 2);
+  // La isla no está en el contorno: vale tocar cerca de su aeropuerto
+  app.js('q = pasProyectar(-81.7, 12.6, pasGiro); pasToque(q[0] * 150 + 6, q[1] * 150, 150)');
+  assert.equal(app.js('elegido[2]'), 'CO');
+});
+
+test('el encuadre deja todos los aeropuertos dentro, también cruzando el meridiano 180', () => {
+  const app = conMundo();
+  const dentro = "(() => { const e = pasEncuadre('CO'); return pasDatos.sellos.every(s => { const q = pasProyectar(s.lon, s.lat, e); return q[2] && Math.hypot(q[0], q[1]) * e.z < 0.95; }) && e.z; })()";
+  assert.ok(app.js(dentro) > 2);
+  app.js('pasDatos.sellos[0].lon = 179; pasDatos.sellos[1].lon = -178');
+  assert.ok(app.js(dentro) > 2);
+  assert.equal(app.js("pasEncuadre('FR')"), null);
+});
+
+test('el zoom tiene tope por los dos lados', () => {
+  const app = conMundo();
+  app.js('pasMover(0, 0, 100)'); assert.equal(app.js('pasGiro.z'), app.js('PAS_ZOOM_MAX'));
+  app.js('pasMover(0, 0, 0.0001)'); assert.equal(app.js('pasGiro.z'), 1);
+});

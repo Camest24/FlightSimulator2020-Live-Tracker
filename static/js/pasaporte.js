@@ -1,15 +1,22 @@
 // Pasaporte del piloto (icono del modo aerolínea, #aero-p-pasaporte): sellos de los aeropuertos
-// donde aterrizó y los países en un globo que se gira con el dedo. Datos de /api/pasaporte.
+// donde aterrizó y los países en un globo: un dedo lo gira, dos lo acercan y un toque en un país
+// visitado muestra sus ciudades. Datos de /api/pasaporte.
 //
 // El globo se dibuja a mano en un canvas y no con otro mapa de Mapbox: un segundo mapa WebGL
 // abierto a la vez que el principal pesa demasiado en el iPad. El contorno de los países
-// (Natural Earth, 110m) se baja una sola vez y solo al abrir el pasaporte.
+// (Natural Earth, 110m) se baja una sola vez y solo al abrir el pasaporte; el detallado (50m), la
+// primera vez que se acerca, porque de cerca el otro se ve de palo y no trae las islas chicas.
 const PAS_MUNDO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json';
+const PAS_DETALLE_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json';
+const PAS_ZOOM_MAX = 14;
 let pasDatos = null;
 let pasError = '';
 let pasFiltro = null;        // país elegido (ISO de dos letras) o null = todos
-let pasMundo = null;         // [{iso, anillos:[[[lon,lat]...]]}]
-let pasGiro = { lon: -72, lat: 12 };
+let pasMundo = null;         // [{iso, anillos:[[[lon,lat]...]], cajas}]
+let pasDetalle = null;       // lo mismo, del mapa detallado
+let pasPidiendo = false;
+let pasGiro = { lon: -72, lat: 12, z: 1 };
+let pasCuadro = 0;
 let pasAnim = 0;
 let pasNuevo = null;         // sello recién ganado, para la Llegada
 const PAS_TINTAS = ['#1d4e89', '#1b6e45', '#8a2b3a', '#5b3a8c', '#8a5a12', '#1f6f78', '#7a2f66'];
@@ -55,10 +62,21 @@ function pasLeerMundo(topo) {
     idx.forEach(i => { const a = i < 0 ? arcos[~i].slice().reverse() : arcos[i]; r = r.concat(r.length ? a.slice(1) : a); });
     return r;
   };
-  return topo.objects.countries.geometries.map(g => ({
-    iso: PAS_ISO[String(g.id).padStart(3, '0')] || null,
-    anillos: (g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : []).reduce((t, pol) => t.concat(pol.map(anillo)), []),
-  }));
+  return topo.objects.countries.geometries.map(g => {
+    const anillos = (g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : []).reduce((t, pol) => t.concat(pol.map(anillo)), []);
+    return { iso: PAS_ISO[String(g.id).padStart(3, '0')] || null, anillos, cajas: anillos.map(pasCaja) };
+  });
+}
+// Centro de un anillo y cuántos grados abarca desde ahí: para saltarse lo que no se ve de cerca
+function pasCaja(an) {
+  let a = 180, b = -180, c = 90, d = -90;
+  an.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); });
+  const lon = (a + b) / 2, lat = (c + d) / 2;
+  return { lon, lat, radio: an.reduce((m, p) => Math.max(m, pasGrados(lon, lat, p[0], p[1])), 0) };
+}
+function pasGrados(lon1, lat1, lon2, lat2) {
+  const k = Math.PI / 180, s = Math.sin((lat2 - lat1) * k / 2), t = Math.sin((lon2 - lon1) * k / 2);
+  return 2 * Math.asin(Math.min(1, Math.sqrt(s * s + Math.cos(lat1 * k) * Math.cos(lat2 * k) * t * t))) / k;
 }
 
 // Proyección de globo: [x, y, visible] en radios desde el centro
@@ -68,12 +86,88 @@ function pasProyectar(lon, lat, giro) {
   return [Math.cos(f) * Math.sin(l), -(Math.cos(f0) * Math.sin(f) - Math.sin(f0) * Math.cos(f) * Math.cos(l)), cosc >= 0];
 }
 
+// Al revés: de un punto del globo (en radios) a [lon, lat], o null si cae fuera
+function pasDesproyectar(x, y, giro) {
+  const ro = Math.hypot(x, y), k = Math.PI / 180, f0 = giro.lat * k;
+  if (ro > 1) return null;
+  if (ro < 1e-9) return [giro.lon, giro.lat];
+  const c = Math.asin(ro), lat = Math.asin(Math.cos(c) * Math.sin(f0) - y * Math.sin(c) * Math.cos(f0) / ro);
+  const lon = giro.lon + Math.atan2(x * Math.sin(c), ro * Math.cos(f0) * Math.cos(c) + y * Math.sin(f0) * Math.sin(c)) / k;
+  return [((lon + 540) % 360 + 360) % 360 - 180, lat / k];
+}
+function pasDentro(lon, lat, anillos) {
+  let d = false;
+  anillos.forEach(an => {
+    for (let i = 0, j = an.length - 1; i < an.length; j = i++) {
+      const a = an[i], b = an[j];
+      if ((a[1] > lat) !== (b[1] > lat) && lon < (b[0] - a[0]) * (lat - a[1]) / (b[1] - a[1]) + a[0]) d = !d;
+    }
+  });
+  return d;
+}
+// País tocado (x, y en píxeles desde el centro). Primero los aeropuertos: a una isla chica no
+// se le atina con el dedo
+function pasTocado(x, y, R) {
+  const e = R * pasGiro.z;
+  let mejor = null, dist = 18;
+  pasDatos.sellos.forEach(s => {
+    if (s.lat == null || s.lon == null || !s.pais) return;
+    const q = pasProyectar(s.lon, s.lat, pasGiro), d = Math.hypot(q[0] * e - x, q[1] * e - y);
+    if (q[2] && d < dist) { dist = d; mejor = s.pais; }
+  });
+  if (mejor) return mejor;
+  const ll = pasDesproyectar(x / e, y / e, pasGiro);
+  const p = ll && (pasDetalle || pasMundo || []).find(m => pasDentro(ll[0], ll[1], m.anillos));
+  return p ? p.iso : null;
+}
+// Hacia dónde girar y cuánto acercar para que quepan los aeropuertos de un país
+function pasEncuadre(iso) {
+  const s = pasDatos.sellos.filter(x => x.pais === iso && x.lat != null && x.lon != null);
+  if (!s.length) return null;
+  // Las longitudes, relativas a la primera: un país puede cruzar el meridiano 180
+  const lon = s.map(x => s[0].lon + ((x.lon - s[0].lon + 540) % 360) - 180), lat = s.map(x => x.lat);
+  const c = { lon: (Math.min(...lon) + Math.max(...lon)) / 2, lat: (Math.min(...lat) + Math.max(...lat)) / 2 };
+  const lejos = Math.max(7, ...s.map(x => pasGrados(c.lon, c.lat, x.lon, x.lat)));
+  c.z = Math.max(1, Math.min(6, 0.72 / Math.sin(Math.min(90, lejos) * Math.PI / 180)));
+  return c;
+}
+function pasPedirDetalle() {
+  if (pasDetalle || pasPidiendo) return;
+  pasPidiendo = true;
+  // Si falla se queda el mapa sencillo, y se vuelve a intentar la próxima vez que se acerque
+  fetch(PAS_DETALLE_URL).then(r => r.json()).then(t => { pasDetalle = pasLeerMundo(t); pasDibujar(); }).catch(() => {}).then(() => { pasPidiendo = false; });
+}
+// Nombres de las ciudades: con un país elegido, los suyos; de cerca, todos. El que no cabe se
+// salta y aparece al acercar más.
+function pasNombres(g, puntos, R) {
+  const puestos = [];
+  g.font = '600 11.5px Roboto, sans-serif'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  puntos.forEach(p => {
+    const w = g.measureText(p.t).width;
+    const lugar = [[p.x + 7, p.y], [p.x - 7 - w, p.y], [p.x - w / 2, p.y - 13], [p.x - w / 2, p.y + 13]].find(([x, y]) =>
+      [[x, y - 6], [x + w, y - 6], [x, y + 6], [x + w, y + 6]].every(q => Math.hypot(q[0], q[1]) < R - 2)
+      && !puestos.some(o => x < o.x + o.w + 3 && x + w + 3 > o.x && Math.abs(y - o.y) < 13)
+      && !puntos.some(o => o !== p && o.x > x - 4 && o.x < x + w + 4 && Math.abs(o.y - y) < 9));
+    if (!lugar) return;
+    puestos.push({ x: lugar[0], y: lugar[1], w });
+    g.lineWidth = 3; g.strokeStyle = 'rgba(8,20,34,0.85)'; g.strokeText(p.t, lugar[0], lugar[1]);
+    g.fillStyle = '#fff'; g.fillText(p.t, lugar[0], lugar[1]);
+  });
+}
+// Varios movimientos del dedo caen en el mismo cuadro: se dibuja una sola vez
+function pasPedirCuadro() {
+  if (pasCuadro) return;
+  pasCuadro = requestAnimationFrame(() => { pasCuadro = 0; pasDibujar(); });
+}
+
 function pasDibujar() {
   const c = document.getElementById('pas-globo');
   if (!c || !c.getContext || !pasDatos) return;
   const lado = c.clientWidth || 320, dpr = Math.min(2, window.devicePixelRatio || 1);
   if (c.width !== Math.round(lado * dpr)) { c.width = c.height = Math.round(lado * dpr); }
-  const g = c.getContext('2d'), R = lado / 2 - 4;
+  const g = c.getContext('2d'), R = lado / 2 - 4, E = R * pasGiro.z;   // R: la ventana redonda; E: el globo acercado
+  if (pasGiro.z > 2) pasPedirDetalle();
+  const veo = Math.asin(Math.min(1, 1 / pasGiro.z)) * 180 / Math.PI;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, lado, lado);
   g.translate(lado / 2, lado / 2);
@@ -81,17 +175,19 @@ function pasDibujar() {
   g.save(); g.clip();
   const visto = {};
   pasDatos.sellos.forEach(s => { if (s.pais) visto[s.pais] = true; });
-  (pasMundo || []).forEach(p => {
+  ((pasGiro.z > 2 && pasDetalle) || pasMundo || []).forEach(p => {
     g.beginPath();
     let algo = false;
-    p.anillos.forEach(an => {
+    p.anillos.forEach((an, n) => {
+      const k = p.cajas[n];
+      if (pasGrados(pasGiro.lon, pasGiro.lat, k.lon, k.lat) > veo + k.radio) return;
       const q = an.map(pt => pasProyectar(pt[0], pt[1], pasGiro));
       if (!q.some(x => x[2])) return;
       algo = true;
       q.forEach((x, i) => {
         // Lo que queda detrás del globo se pega al borde, para que el relleno no lo cruce
         const m = x[2] ? 1 : 1 / (Math.hypot(x[0], x[1]) || 1);
-        if (i) g.lineTo(x[0] * m * R, x[1] * m * R); else g.moveTo(x[0] * m * R, x[1] * m * R);
+        if (i) g.lineTo(x[0] * m * E, x[1] * m * E); else g.moveTo(x[0] * m * E, x[1] * m * E);
       });
       g.closePath();
     });
@@ -102,22 +198,27 @@ function pasDibujar() {
   });
   g.restore();
   g.beginPath(); g.arc(0, 0, R, 0, 7); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();
+  const nombres = [];
   pasDatos.sellos.forEach(s => {
     if (s.lat == null || s.lon == null) return;
-    const q = pasProyectar(s.lon, s.lat, pasGiro);
-    if (!q[2]) return;
-    g.beginPath(); g.arc(q[0] * R, q[1] * R, 3.4, 0, 7);
+    const q = pasProyectar(s.lon, s.lat, pasGiro), x = q[0] * E, y = q[1] * E, suyo = !pasFiltro || s.pais === pasFiltro;
+    if (!q[2] || Math.hypot(x, y) > R) return;
+    g.globalAlpha = suyo ? 1 : 0.45;
+    g.beginPath(); g.arc(x, y, 3.4, 0, 7);
     g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#1a1204'; g.stroke();
+    if (pasFiltro ? suyo : pasGiro.z >= 3) nombres.push({ x, y, t: s.ciudad });
   });
+  g.globalAlpha = 1;
+  pasNombres(g, nombres, R);
 }
 
-// Gira hasta un punto por el lado corto
-function pasIrA(lon, lat) {
+// Gira hasta un punto por el lado corto y acerca o aleja
+function pasIrA(lon, lat, z) {
   const a = Object.assign({}, pasGiro), dl = ((lon - a.lon + 540) % 360) - 180, t0 = performance.now(), id = ++pasAnim;
   const paso = () => {
     if (id !== pasAnim) return;
     const k = Math.min(1, (performance.now() - t0) / 600), e = 1 - Math.pow(1 - k, 3);
-    pasGiro = { lon: a.lon + dl * e, lat: a.lat + (lat - a.lat) * e };
+    pasGiro = { lon: a.lon + dl * e, lat: a.lat + (lat - a.lat) * e, z: a.z * Math.pow(z / a.z, e) };
     pasDibujar();
     if (k < 1) requestAnimationFrame(paso);
   };
@@ -147,7 +248,7 @@ function pasHtml(d, error) {
   const pl = (n, uno, mas) => (n === 1 ? uno : mas);
   return '<div class="pas-num">' + cifra(d.sellos.length, pl(d.sellos.length, 'aeropuerto', 'aeropuertos')) + cifra(d.paises, pl(d.paises, 'país', 'países'))
     + cifra(d.continentes, pl(d.continentes, 'continente', 'continentes')) + cifra(d.sellos[0].ciudad, 'último sello') + '</div>'
-    + '<div class="pas-dos"><div><canvas id="pas-globo" role="img" aria-label="Globo con los países donde aterrizaste"></canvas>'
+    + '<div class="pas-dos"><div><canvas id="pas-globo" role="img" aria-label="Globo con los países donde aterrizaste. Un toque en un país muestra sus ciudades"></canvas>'
     + '<div class="pas-paises" id="pas-paises">' + pasHtmlPaises(d) + '</div></div><div class="pas-hoja" id="pas-hoja">' + pasHtmlHoja(d) + '</div></div>';
 }
 function pasPintar() {
@@ -186,6 +287,28 @@ function pasHtmlNuevo() {
     + dspEsc(pasNuevo.pais_nuevo ? 'Primera vez que aterrizas en ' + pasPais(s.pais) + '.' : 'Primera vez que aterrizas en ' + s.ciudad + '.') + '</span></button>';
 }
 
+// Elegir un país (en el globo o en las fichas); el mismo otra vez, o null, vuelve al mundo
+function pasElegir(iso) {
+  pasFiltro = iso && pasFiltro !== iso ? iso : null;
+  document.getElementById('pas-paises').innerHTML = pasHtmlPaises(pasDatos);
+  const h = document.getElementById('pas-hoja');
+  h.innerHTML = pasHtmlHoja(pasDatos);
+  h.scrollTop = 0;
+  const e = pasFiltro ? pasEncuadre(pasFiltro) : { lon: pasGiro.lon, lat: pasGiro.lat, z: 1 };
+  if (e) pasIrA(e.lon, e.lat, e.z); else pasDibujar();
+}
+// Un toque en el globo: país visitado lo elige; mar o país sin visitar suelta el elegido
+function pasToque(x, y, R) {
+  const iso = Math.hypot(x, y) <= R ? pasTocado(x, y, R) : null;
+  if (iso && pasDatos.sellos.some(s => s.pais === iso)) pasElegir(iso);
+  else if (pasFiltro) pasElegir(null);
+}
+function pasMover(dx, dy, escala) {
+  const z = Math.max(1, Math.min(PAS_ZOOM_MAX, pasGiro.z * escala));
+  pasGiro = { lon: pasGiro.lon - dx * 0.4 / z, lat: Math.max(-80, Math.min(80, pasGiro.lat + dy * 0.4 / z)), z };
+  pasPedirCuadro();
+}
+
 (function pasEnganchar() {
   const el = document.getElementById('aero-p-pasaporte');
   if (!el) return;
@@ -195,28 +318,48 @@ function pasHtmlNuevo() {
   el.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-pas-pais]');
     if (!b || !pasDatos) return;
-    pasFiltro = pasFiltro === b.dataset.pasPais ? null : b.dataset.pasPais;
-    document.getElementById('pas-paises').innerHTML = pasHtmlPaises(pasDatos);
-    const h = document.getElementById('pas-hoja');
-    h.innerHTML = pasHtmlHoja(pasDatos);
-    h.scrollTop = 0;
-    const s = pasFiltro && pasDatos.sellos.find(x => x.pais === pasFiltro && x.lat != null);
-    if (s) pasIrA(s.lon, s.lat); else pasDibujar();
+    pasElegir(b.dataset.pasPais);
   });
-  let dedo = null;
+  const dedos = new Map();
+  let toque = null;          // el dedo que bajó, mientras no se mueva ni llegue otro
+  // Centro de los dedos y separación, para girar y acercar a la vez
+  const medir = () => {
+    const d = [...dedos.values()], a = d[0], b = d[1] || a;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
   el.addEventListener('pointerdown', e => {
     if (e.target.id !== 'pas-globo') return;
+    // Si el panel se repintó con un dedo puesto, ese dedo nunca se soltó: primer dedo, cuenta nueva
+    if (e.isPrimary) dedos.clear();
+    if (dedos.size >= 2) return;
     pasAnim += 1;
-    dedo = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    toque = dedos.size === 1 ? { x: e.clientX, y: e.clientY } : null;
     try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
   });
   el.addEventListener('pointermove', e => {
-    if (!dedo || e.pointerId !== dedo.id) return;
-    pasGiro = { lon: pasGiro.lon - (e.clientX - dedo.x) * 0.4, lat: Math.max(-80, Math.min(80, pasGiro.lat + (e.clientY - dedo.y) * 0.4)) };
-    dedo.x = e.clientX; dedo.y = e.clientY;
-    requestAnimationFrame(pasDibujar);
+    if (!dedos.has(e.pointerId)) return;
+    if (toque && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) < 8) return;   // el dedo siempre tiembla un poco
+    toque = null;
+    const a = medir();
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const b = medir();
+    pasMover(b.x - a.x, b.y - a.y, a.l > 10 && b.l > 10 ? b.l / a.l : 1);
   });
-  const soltar = () => { dedo = null; };
+  const soltar = e => {
+    if (!dedos.delete(e.pointerId)) return;
+    if (toque && e.type === 'pointerup' && pasDatos) {
+      const r = e.target.getBoundingClientRect();
+      pasToque(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, r.width / 2 - 4);
+    }
+    toque = null;
+  };
   el.addEventListener('pointerup', soltar);
   el.addEventListener('pointercancel', soltar);
+  el.addEventListener('wheel', e => {
+    if (e.target.id !== 'pas-globo') return;
+    e.preventDefault();
+    pasAnim += 1;
+    pasMover(0, 0, Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
 })();
