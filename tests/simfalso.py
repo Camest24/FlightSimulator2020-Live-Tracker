@@ -9,6 +9,7 @@ Cómo funciona:
   - El bucle es infinito: para cortarlo, el sleep falso lanza `Basta`, que hereda de
     BaseException para que el `except Exception` del bucle no la atrape.
 """
+import ctypes
 import math
 
 import app as appmod
@@ -42,6 +43,7 @@ class SimFalso:
         self.fallar = False          # True: cada lectura lanza una excepción (sim caído)
         self.escritos = []           # (variable, valor) que la app intentó escribir
         self.eventos = []            # eventos que la app disparó
+        self.al_evento = None        # f(evento, valor): para un avión que obedece al copiloto
         self.conexiones = 0          # cuántas veces se creó SimConnect()
 
     def leer(self, nombre):
@@ -71,6 +73,27 @@ class _SMFalso:
 
     def request_data(self, req):
         pass
+
+    # Órdenes del copiloto (_Mando en app.py): cualquier evento por nombre, con su valor
+    def map_to_sim_event(self, nombre):
+        return nombre.decode()
+
+    def send_event(self, ev, dato=None):
+        valor = 0 if dato is None else ctypes.c_long(dato.value).value
+        self.sim.eventos.append((ev, valor))
+        if self.sim.al_evento:
+            self.sim.al_evento(ev, valor)
+        return True
+
+
+class _RequestFalso:
+    """Request de una variable interna del avión (L:...)."""
+    def __init__(self, deff, sm, _time=0):
+        self.nombre, self.sm = deff[0].decode(), sm
+
+    @property
+    def value(self):
+        return self.sm.sim.leer(self.nombre)
 
 
 class _ReqFalso:
@@ -130,6 +153,7 @@ class _EventoFalso:
 
 class _EventosFalsos:
     def __init__(self, sm):
+        self.sm = sm
         self.sim = sm.sim
 
     def find(self, nombre):
@@ -145,6 +169,7 @@ def instalar(monkeypatch, sim):
     monkeypatch.setattr(appmod, "SimConnect", _crear_sm, raising=False)
     monkeypatch.setattr(appmod, "AircraftRequests", _AQFalso, raising=False)
     monkeypatch.setattr(appmod, "AircraftEvents", _EventosFalsos, raising=False)
+    monkeypatch.setattr(appmod, "Request", _RequestFalso, raising=False)
 
 
 def conectar_sin_bucle(monkeypatch, sim):

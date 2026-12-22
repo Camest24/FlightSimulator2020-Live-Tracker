@@ -99,3 +99,15 @@ test('las preguntas rápidas cambian con el momento', () => {
   js('lastState.on_ground = true');
   assert.match(js('copRapidas()[0]'), /altura/);
 });
+
+test('"¿Lo hago?" muestra Sí y No solo mientras es el último mensaje', async () => {
+  const app = cargarApp();
+  const cuerpos = [];
+  app.setFetch((u, o) => { if (o) cuerpos.push(JSON.parse(o.body));
+    return resp({ ok: true, texto: '¿Lo hago?', voz: '¿Lo hago?', confirmar: true }); });
+  await app.js("copPreguntar('quita el piloto')");
+  assert.ok(app.js('copHtmlCharla()').includes('data-cop-p="Sí"'));
+  app.js("copSumar({de:'copiloto', texto:'Capi, ya toca bajar.'})");
+  assert.ok(!app.js('copHtmlCharla()').includes('data-cop-p'));
+  assert.equal(cuerpos[0].control, true);
+});

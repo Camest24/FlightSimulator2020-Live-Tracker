@@ -8,6 +8,7 @@ Puerto: 5001  (http://localhost:5001)
 
 from flask import Flask, render_template, jsonify, request
 import collections
+import ctypes
 import threading
 import time
 import os
@@ -20,7 +21,7 @@ import sys
 # SimConnect solo existe en Windows con MSFS. Envolvemos el import para que el servidor
 # igual arranque (mostrando "esperando conexión") si la librería no está disponible.
 try:
-    from SimConnect import SimConnect, AircraftRequests, AircraftEvents
+    from SimConnect import SimConnect, AircraftRequests, AircraftEvents, Request
     SIMCONNECT_AVAILABLE = True
 except Exception:
     SIMCONNECT_AVAILABLE = False
@@ -58,7 +59,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, copiloto, despacho, flight_store, flota, imprevistos, metar, pasajeros, pasaporte, perfiles, permanencia, servicio
+from server import aviones, cabina, carrera, control, copiloto, despacho, flight_store, flota, imprevistos, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2170,6 +2171,111 @@ def _copiloto_de_hoy():
     return copiloto.de_hoy(pid, time.strftime("%Y-%m-%d"), read_history())
 
 
+class _Mando:
+    """Lo que server/control.py necesita del simulador. Vive aquí porque sim_aq y sim_events se
+    reasignan al reconectar (ver la cabecera de server/core.py)."""
+
+    def __init__(self):
+        self._lector = None
+
+    def leer(self, nombre):
+        try:
+            with sim_lock:
+                if not nombre.startswith("L:"):
+                    return sim_aq.get(nombre)
+                # Variables internas del avión: la librería no las trae en su lista, el sim sí las acepta
+                if nombre not in _lvars or _lvars[nombre].sm is not sim_aq.sm:     # se reconectó
+                    _lvars[nombre] = Request((nombre.encode(), b"number"), sim_aq.sm, _time=50)
+                return _lvars[nombre].value
+        except Exception:
+            return None
+
+    def enviar(self, nombre, valor=0):
+        try:
+            with sim_lock:
+                ev = sim_events.sm.map_to_sim_event(nombre.encode())
+                # Los negativos (bajar a 1500) viajan como entero de 32 bits sin signo
+                return ev is not None and bool(sim_events.sm.send_event(ev, ctypes.c_ulong(int(valor) & 0xFFFFFFFF)))
+        except Exception:
+            return False
+
+    def pmdg(self):
+        try:
+            if self._lector is None:
+                self._lector = pmdg.Lector().__enter__()
+            return self._lector.leer()
+        except Exception:
+            return None
+
+    def cerrar(self):
+        if self._lector is not None:
+            self._lector.__exit__()
+
+
+_lvars = {}
+_control_lock = threading.Lock()     # una orden a la vez: dos a medias dejarían el panel mezclado
+
+
+def _suelo_cerca(lat, lon, nm=40.0):
+    """Lo más alto que se conoce alrededor (elevación de aeropuertos): no hay datos de montañas."""
+    altos = []
+    for a in NAV["airports"]:
+        if abs(a["lat"] - lat) < 1 and _haversine_nm(lat, lon, a["lat"], a["lon"]) <= nm:
+            try:
+                altos.append(float(a["elev_ft"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+    return max(altos, default=None)
+
+
+def _orden_al_avion(texto, permitido=True):
+    """Si el piloto le dio una orden al avión, la hace y devuelve la respuesta. None = era una pregunta."""
+    with lock:
+        h = {k: state.get(k) for k in ("alt", "agl", "ias", "vs", "on_ground")}
+        h.update(avion=state.get("aircraft"), tipo=state.get("ac_icao"))
+        lat, lon, hdg, magvar = state.get("lat"), state.get("lon"), state.get("heading"), state.get("magvar")
+    if hdg is not None:
+        h["rumbo_avion"] = (hdg - (magvar or 0)) % 360      # el panel va en magnético
+    dicho = control.responder_pendiente(texto)
+    if dicho is False:
+        return {"texto": control.NADA}
+    if dicho == "tarde":
+        return {"texto": "Pasó mucho rato desde que te pregunté. Dame la orden otra vez."}
+    if dicho:
+        ordenes, confirmado = dicho, True
+    else:
+        r = control.entender(texto, h)
+        if not r:
+            return None
+        if r["que"] != "ordenes":
+            return {"texto": r["texto"]}
+        ordenes, confirmado = r["ordenes"], False
+    if not permitido:
+        return {"texto": "Tengo las manos quietas: prende «El copiloto maneja el avión» en Ajustes y te hago caso."}
+    if sim_aq is None or sim_events is None or h["alt"] is None:
+        return {"texto": "No tengo conexión con el simulador, así que no puedo mover nada."}
+    if lat is not None:
+        h["suelo_ft"] = _suelo_cerca(lat, lon)
+    no, duda = control.revisar(ordenes, h)
+    if no:
+        return {"texto": no}
+    if duda and not confirmado:
+        control.guardar_pendiente(ordenes)
+        return {"texto": duda, "confirmar": True}
+    if not _control_lock.acquire(blocking=False):
+        return {"texto": "Todavía estoy con la orden anterior. Dame un segundo."}
+    mando = _Mando()
+    try:
+        res = control.ejecutar(ordenes, h, mando)
+    finally:
+        mando.cerrar()
+        _control_lock.release()
+    guia = copiloto.guia_avion(h["tipo"], h["avion"])
+    if res["fallo"] and guia:
+        res["texto"] += " Hazlo tú así: " + guia["temas"][res["fallo"][0]]
+    return {"texto": res["texto"], "hecho": res["ok"]}
+
+
 @app.route("/api/copiloto", methods=["GET", "POST"])
 def api_copiloto():
     """GET: quién es el copiloto hoy. POST: una pregunta; la página manda en `guia` lo que ya
@@ -2181,6 +2287,10 @@ def api_copiloto():
     texto = str(d.get("texto") or "").strip()[:400]
     if not texto:
         return jsonify({"ok": False, "motivo": "Pregúntame algo primero."}), 400
+    orden = _orden_al_avion(texto, d.get("control") is not False)
+    if orden:
+        return jsonify({"ok": True, "raw": None, "fuente": "control", "intencion": "orden",
+                        "voz": copiloto.para_voz(orden["texto"]), **orden})
     guia = d.get("guia") if isinstance(d.get("guia"), dict) else {}
     h = {k: guia.get(k) for k in ("techo_ft", "fuente_techo", "recortado", "tod_nm", "tod_min", "tod_dest_nm",
                                   "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt")}

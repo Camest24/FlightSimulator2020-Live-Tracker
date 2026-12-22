@@ -16,6 +16,8 @@ const COP_MAX_CHARLA = 30;
 let copAvisa = (() => { try { return localStorage.getItem('copiloto.avisa') !== '0'; } catch (e) { return true; } })();
 let copVozOn = (() => { try { return localStorage.getItem('copiloto.voz') !== '0'; } catch (e) { return true; } })();
 
+let copManeja = (() => { try { return localStorage.getItem('copiloto.maneja') !== '0'; } catch (e) { return true; } })();
+
 const COP_ICONO_MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
   + 'stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 
@@ -64,9 +66,13 @@ function copSubtitulo(q) {
 }
 
 function copHtmlCharla() {
-  if (!copCharla.length && !copEsperando) return '<div class="cop-m el">Aquí estoy, capi. ¿Qué necesitas?</div>';
-  return copCharla.map(m => '<div class="cop-m ' + (m.de === 'tu' ? 'yo' : 'el') + '">'
-    + (m.raw ? '<code>' + dspEsc(m.raw) + '</code>' : '') + dspEsc(m.texto) + '</div>').join('')
+  if (!copCharla.length && !copEsperando) return '<div class="cop-m el">Aquí estoy, capi. Pregúntame algo o dame una orden, como «sube a 12.000 pies».</div>';
+  // Los botones de "¿Lo hago?" solo en el último mensaje: contestar uno viejo movería el avión por algo ya pasado
+  return copCharla.map((m, i) => '<div class="cop-m ' + (m.de === 'tu' ? 'yo' : 'el') + '">'
+    + (m.raw ? '<code>' + dspEsc(m.raw) + '</code>' : '') + dspEsc(m.texto)
+    + (m.confirmar && i === copCharla.length - 1 && !copEsperando
+      ? '<div class="cop-conf"><button type="button" data-cop-p="No">No</button><button type="button" class="si" data-cop-p="Sí">Sí, hazlo</button></div>' : '')
+    + '</div>').join('')
     + (copEsperando ? '<div class="cop-m el cop-pensando" aria-label="Pensando"><i></i><i></i><i></i></div>' : '');
 }
 
@@ -151,12 +157,12 @@ function copPreguntar(texto) {
     return null;
   };
   return fetch('/api/copiloto', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ texto: t, guia: copGuia(), charla: antes }) })
+    body: JSON.stringify({ texto: t, guia: copGuia(), charla: antes, control: copManeja }) })
     .then(r => r.json().catch(() => null).then(d => (r.ok && d && d.ok) ? d : { ok: false, motivo: d && d.motivo }))
     .then(d => {
       if (!d.ok) return fallo(d.motivo || 'El copiloto no pudo contestar. Intenta otra vez.');
       copEsperando = false;
-      copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null });
+      copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null, confirmar: !!d.confirmar });
       copPintar();
       copDecir(d.voz || d.texto);
       return d;
@@ -217,6 +223,7 @@ function copHtmlAjustes() {
     + acc + '" aria-label="' + tit + '"><i></i></button></div>';
   return '<div class="aero-sec-t">Copiloto</div>'
     + sw('avisa', copAvisa, 'El copiloto avisa', 'Te dice cuándo falta poco para bajar y cuándo ya toca.')
+    + sw('maneja', copManeja, 'El copiloto maneja el avión', 'Hace caso a órdenes como «activa el piloto automático» o «rumbo 270».')
     + sw('voz', copVozOn, 'Contesta en voz alta', 'Si lo apagas, solo escribe la respuesta.');
 }
 
@@ -244,9 +251,9 @@ function copHtmlAjustes() {
     aj.addEventListener('click', e => {
       const s = e.target.closest && e.target.closest('[data-cop-sw]');
       if (!s) return;
-      if (s.dataset.copSw === 'avisa') copAvisa = !copAvisa; else copVozOn = !copVozOn;
+      if (s.dataset.copSw === 'avisa') copAvisa = !copAvisa; else if (s.dataset.copSw === 'maneja') copManeja = !copManeja; else copVozOn = !copVozOn;
       if (!copVozOn) copCallar();
-      try { localStorage.setItem('copiloto.avisa', copAvisa ? '1' : '0'); localStorage.setItem('copiloto.voz', copVozOn ? '1' : '0'); } catch (err) {}
+      try { localStorage.setItem('copiloto.maneja', copManeja ? '1' : '0'); localStorage.setItem('copiloto.avisa', copAvisa ? '1' : '0'); localStorage.setItem('copiloto.voz', copVozOn ? '1' : '0'); } catch (err) {}
       aj.innerHTML = copHtmlAjustes();
     });
   }

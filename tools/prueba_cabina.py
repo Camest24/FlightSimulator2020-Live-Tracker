@@ -158,6 +158,10 @@ class AvionPrueba:
         self.fuel = 6000.0
         self.camino = []              # puntos (lat, lon) del rodaje en tierra
         self.pista_dep = self.pista_arr = None   # cabeceras (lat, lon, rumbo, largo_nm)
+        # Piloto automático de mentira, para las órdenes del copiloto (server/control.py)
+        self.ap = {"on": False, "alt": 10000.0, "hdg": 0.0, "vel": 250.0, "vs": 0.0, "flc": False, "vs_on": False, "hdg_on": False}
+        self.obedece = True           # apagado: como un avión que bloquea el control
+        self.sim.al_evento = self.orden
         self.hablando_hasta = 0.0     # la página avisa que suena un anuncio: va a 1x
         self.sync_anuncios = True
         self.colocar(buscar_aeropuerto("SKRG") or {"icao": "SKRG", "lat": 6.1645, "lon": -75.4231, "elev": 7025.0})
@@ -219,12 +223,48 @@ class AvionPrueba:
             return None
         return dist_nm(self.lat, self.lon, self.destino["lat"], self.destino["lon"])
 
+    # -- piloto automático: los eventos estándar del simulador --
+    def orden(self, ev, valor):
+        if not self.obedece:
+            return
+        a = self.ap
+        if ev == "AUTOPILOT_ON":
+            a["on"] = True
+        elif ev == "AUTOPILOT_OFF":
+            a.update(on=False, flc=False, vs_on=False, hdg_on=False)
+        elif ev == "FLIGHT_LEVEL_CHANGE":
+            a.update(flc=not a["flc"], vs_on=False)
+        elif ev == "AP_VS_HOLD":
+            a.update(vs_on=not a["vs_on"], flc=False)
+        elif ev == "AP_PANEL_HEADING_ON":
+            a["hdg_on"] = True
+        elif ev in ("AP_ALT_VAR_SET_ENGLISH", "HEADING_BUG_SET", "AP_SPD_VAR_SET", "AP_VS_VAR_SET_ENGLISH"):
+            a[{"AP_A": "alt", "HEAD": "hdg", "AP_S": "vel", "AP_V": "vs"}[ev[:4]]] = float(valor)
+
+    def seguir_ap(self, dt, hdg0, vs0):
+        a = self.ap
+        if not a["on"] or self.en_tierra or self.modo not in ("subir", "crucero", "descender"):
+            return
+        if a["hdg_on"]:
+            dif = (a["hdg"] - hdg0 + 540) % 360 - 180
+            self.hdg = (hdg0 + max(-3 * dt, min(3 * dt, dif))) % 360
+            self.bank = max(-25, min(25, dif)) if abs(dif) > 2 else 0.0
+        if a["flc"] or a["vs_on"]:
+            falta = a["alt"] - self.alt
+            if abs(falta) < 40:
+                self.alt, self.vs = a["alt"], 0.0
+            else:
+                obj = a["vs"] if a["vs_on"] else math.copysign(1800.0, falta)
+                obj = math.copysign(min(abs(obj), abs(falta) * 3 + 200), obj)      # frena al llegar
+                self.vs = obj if abs(obj - vs0) <= 300 * dt else vs0 + math.copysign(300 * dt, obj - vs0)
+
     def poner_modo(self, modo):
         self.modo, self.t_modo = modo, 0.0
 
     # -- un paso de dt segundos de sim --
     def paso(self, dt):
         self.t_modo += dt
+        hdg0, vs0 = self.hdg, self.vs
         suelo = self.suelo()
         agl = self.alt - suelo
         dd = self.dist_destino()
@@ -364,6 +404,8 @@ class AvionPrueba:
                 self.poner_modo("puerta")
                 self.auto = False
 
+        self.seguir_ap(dt, hdg0, vs0)
+
         # Eventos encima
         t_abs = self.abs
         if t_abs < self.turb_hasta and not self.en_tierra:
@@ -427,6 +469,10 @@ class AvionPrueba:
             "LIGHT_TAXI": 1 if self.modo in ("rodar", "rodar_llegada") else 0,
             "LIGHT_STROBE": 0 if self.en_tierra and self.gs < 30 else 1,
             "FUEL_TOTAL_QUANTITY": self.fuel,
+            "AUTOPILOT_MASTER": int(self.ap["on"]), "AUTOPILOT_ALTITUDE_LOCK_VAR": self.ap["alt"],
+            "AUTOPILOT_HEADING_LOCK_DIR": self.ap["hdg"], "AUTOPILOT_AIRSPEED_HOLD_VAR": self.ap["vel"],
+            "AUTOPILOT_VERTICAL_HOLD_VAR": self.ap["vs"], "AUTOPILOT_FLIGHT_LEVEL_CHANGE": int(self.ap["flc"]),
+            "AUTOPILOT_VERTICAL_HOLD": int(self.ap["vs_on"]),
         })
         if self.cinturones is None:
             v.pop("CABIN_SEATBELTS_ALERT_SWITCH", None)
@@ -495,6 +541,8 @@ class AvionPrueba:
                 self.v300 = not self.v300
             elif accion == "cinturones":     # sin señal -> prendida -> apagada -> prendida...
                 self.cinturones = True if not self.cinturones else False
+            elif accion == "obedece":        # el avión bloquea al copiloto, o vuelve a hacerle caso
+                self.obedece = not self.obedece
             elif accion == "hablando":      # la página: suena un anuncio (se renueva cada 1 s)
                 self.hablando_hasta = time.time() + 3.0 if valor else 0.0
             elif accion == "sync":
@@ -559,7 +607,7 @@ class AvionPrueba:
                     "vs": round(self.vs), "rate": self.rate, "pausado": self.pausado, "auto": self.auto,
                     "toque": self.toque, "hora": "%d:%02d" % (int(self.local // 3600) % 24, int(self.local % 3600 // 60)),
                     "destino": self.destino and self.destino["icao"], "dist": round(dd) if dd is not None else None,
-                    "rodaje_rapido": self.rodaje_rapido, "v300": self.v300, "cinturones": self.cinturones,
+                    "rodaje_rapido": self.rodaje_rapido, "v300": self.v300, "cinturones": self.cinturones, "obedece": self.obedece,
                     "sync": self.sync_anuncios, "rate_ef": self.rate_efectivo(),
                     "fase_cabina": cabina.cabina.get("fase")}
 
@@ -603,7 +651,7 @@ PANEL_JS = r"""
     + B('colocar','Puerta en origen')+B('paso','Rodar','rodar')+B('paso','Despegar','despegar')
     + B('paso','Descender','descender')+B('paso','Aterrizar','aterrizar')+B('paso','Parar','puerta')+'</div>'
     + '<div class="prb-t">Eventos</div><div class="prb-g">'
-    + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+B('cinturones','Señal cinturones')+'</div>'
+    + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+B('cinturones','Señal cinturones')+B('obedece','Bloquear al copiloto')+'</div>'
     + '<div class="prb-t">Eventos raros en cabina</div><div class="prb-g">'
     + B('evento_raro','Desmayo','desmayo')+B('evento_raro','Crisis de pánico','crisis_panico')+B('evento_raro','Conflictivo','pasajero_conflictivo')+B('evento_raro','Quitar aviso','limpiar')+B('simular_desembarque','Simular desembarque')+'</div>'
     + '<div class="prb-t">Vuelo especial</div><div class="prb-g">'
@@ -639,6 +687,7 @@ PANEL_JS = r"""
       document.querySelector('#prb [data-a=rodaje_rapido]').classList.toggle('on', s.rodaje_rapido);
       document.querySelector('#prb [data-a=v300]').classList.toggle('on', s.v300);
       document.querySelector('#prb [data-a=cinturones]').classList.toggle('on', !!s.cinturones);
+      document.querySelector('#prb [data-a=obedece]').classList.toggle('on', s.obedece === false);
       document.querySelector('#prb [data-a=sync]').classList.toggle('on', s.sync);
     }).catch(() => {});
   }
@@ -945,6 +994,9 @@ def main():
     appmod.SimConnect = _crear_sm
     appmod.AircraftRequests = simfalso._AQFalso
     appmod.AircraftEvents = simfalso._EventosFalsos
+    appmod.Request = simfalso._RequestFalso
+    # El avión de prueba solo entiende los eventos estándar, aunque la librea diga PMDG o A320
+    appmod.control.familia = lambda *_a: (appmod.control.Estandar, None)
 
     avion = AvionPrueba(sim)
     est = despacho.cargar()

@@ -1514,6 +1514,9 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .cop-m{ flex:none; max-width:88%; padding:9px 13px; border-radius:16px; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
 .cop-m.yo{ align-self:flex-end; background:var(--amber); color:#1a1204; border-bottom-right-radius:5px; }
 .cop-m.el{ align-self:flex-start; background:rgba(255,255,255,0.14); border-bottom-left-radius:5px; }
+.cop-conf{ display:flex; gap:8px; margin-top:9px; }
+.cop-conf button{ flex:1; min-height:44px; padding:0 14px; border-radius:12px; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.10); color:inherit; font-family:inherit; font-size:14px; font-weight:600; }
+.cop-conf .si{ background:var(--amber); border-color:transparent; color:#1a1204; }
 .cop-m code{ display:block; font:600 12px/1.5 var(--mono); color:#bfe3ff; margin-bottom:5px; }
 .cop-pensando{ display:flex; gap:5px; padding:14px; }
 .cop-pensando i{ width:7px; height:7px; border-radius:50%; background:currentColor; animation:copPensar 1s infinite alternate; }
