@@ -643,6 +643,8 @@ def destinos_respaldo(icao, nav_airports):
     pref = (icao or "")[:2].upper()
     out = {}
     for a in nav_airports or ():
+        if a.get("comercial") is False:      # Palanquero (La Dorada) es una base militar
+            continue
         if a["icao"][:2].upper() == pref and a["icao"].upper() != icao and len(a["icao"]) == 4:
             if a.get("type") == "large_airport":
                 out[a["icao"]] = 2

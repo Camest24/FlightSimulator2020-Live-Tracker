@@ -1606,6 +1606,8 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-cas{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:52px; border-top:1px solid rgba(255,255,255,.08); font-size:14.5px; }
 .plan-cas small{ display:block; font-size:12px; line-height:1.25; color:var(--text-dim); }
 .plan-cas input{ flex:none; width:104px; height:40px; border-radius:11px; border:1.5px solid rgba(255,255,255,.22); background:rgba(0,0,0,.28); color:#fff; font:600 16px var(--mono); text-align:right; padding:0 10px; }
+.plan-cas output{ flex:none; width:104px; font:600 16px var(--mono); text-align:right; padding:0 11px; }
+.plan-cas.mal output{ color:#f87171; }
 .plan-cas.bien input{ border-color:#4ade80; } .plan-cas.bien small{ color:#4ade80; }
 .plan-cas.mal input{ border-color:#f87171; } .plan-cas.mal small{ color:#fca5a5; }
 .plan-nota{ font-size:13.5px; line-height:1.45; color:var(--text-dim); margin:8px 0 10px; }

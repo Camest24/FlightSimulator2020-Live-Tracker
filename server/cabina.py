@@ -1714,7 +1714,8 @@ def resumen_pasajeros(desde=0, estado_sim=None):
         est = estado_sim or core.state
         if necesita_alt and est.get("lat") is not None and est.get("lon") is not None:
             r["alternos"] = alternos_cercanos(est.get("lat"), est.get("lon"), est.get("gs"),
-                                              excluir_icao=(cabina.get("contexto") or {}).get("destino_icao"))
+                                              excluir_icao=(cabina.get("contexto") or {}).get("destino_icao"),
+                                              pista_m=pista_minima(est))
         else:
             r["alternos"] = []
         return r
@@ -1728,7 +1729,13 @@ def _rumbo_deg(lat1, lon1, lat2, lon2):
     return round((math.degrees(math.atan2(y, x)) + 360.0) % 360.0) % 360
 
 
-def alternos_cercanos(lat, lon, gs_kt=None, excluir_icao=None, limite=3):
+def pista_minima(estado_sim):
+    """Metros de pista que pide el avión cargado; 0 si no se reconoce."""
+    tipo = flota.normalizar_tipo(estado_sim.get("ac_icao") or "", estado_sim.get("aircraft") or "")
+    return (flota.TIPOS.get(tipo) or {}).get("pista_m", 0)
+
+
+def alternos_cercanos(lat, lon, gs_kt=None, excluir_icao=None, limite=3, pista_m=0):
     """Devuelve los 2-3 aeropuertos alternos reales más cercanos desde navdata con
     distancia_nm, rumbo_deg y eta_min (protegido contra NaN/inf/gs<=0 y polos/antimeridiano)."""
     try:
@@ -1751,7 +1758,10 @@ def alternos_cercanos(lat, lon, gs_kt=None, excluir_icao=None, limite=3):
     for radio in (120.0, 350.0, 99999.0):
         cand = []
         for a in aps:
-            if a.get("type") not in ("large_airport", "medium_airport"):
+            if a.get("type") not in ("large_airport", "medium_airport") or a.get("comercial") is False:
+                continue
+            largo = max([r.get("len_m") or 0 for r in a.get("runways") or ()] or [0])
+            if largo and largo < pista_m:        # sin el dato de la pista no se descarta
                 continue
             icao = (a.get("icao") or "").strip().upper()
             if not icao or icao == excl:

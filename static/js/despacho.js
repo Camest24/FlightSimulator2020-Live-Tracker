@@ -369,6 +369,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + '<div class="dsp-antes-linea"><span>' + dspEsc(t.vuelo) + '</span><i></i><small>' + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</small></div>'
       + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'
       + (t.carga ? '<div class="dsp-nota">📦 ' + dspEsc(t.carga.nombre) + ' · ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t</div>' : '')
+      + planHtmlCarga(t)
       + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
       + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button></div>'
@@ -554,6 +555,7 @@ function dspPedir(url, cuerpo, btn) {
       dspDatos = d; dspPintar(null);
       dspAvisarImprevisto(d);
       if (typeof copRevisarQuien === 'function') copRevisarQuien(d.copiloto);
+      if (typeof planRevisarCarga === 'function') planRevisarCarga();
       const pil = document.getElementById('aero-piloto');
       if (pil && d.perfil) pil.innerHTML = aeroHtmlPiloto(d.perfil);
       // El botón de la esquina en ámbar mientras hay un viaje asignado

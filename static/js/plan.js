@@ -2,10 +2,12 @@
 // design/plan-de-vuelo.html). Cinco pasos: Clima, Peso, Pistas, Alturas y Firmar. Las cuentas de
 // peso las hace el usuario, que quiere aprender, y server/plan_vuelo.py dice cuáles están bien.
 // Las alturas salen de la ruta que ya está en el mapa: una por punto, y cada una se puede cambiar.
-// Todavía es solo información: nada de aquí mueve el avión ni impide volar sin plan.
+// Firmado, el servidor pone el combustible y la carga en el avión (server/cargar_avion.py). Nada de
+// aquí mueve el avión ni impide volar sin plan.
 const PLAN_PASOS = ['Clima', 'Peso', 'Pistas', 'Alturas', 'Firmar'];
 const PLAN_COMBUSTIBLE = [['viaje', 'Viaje'], ['impr', 'Imprevistos'], ['alt', 'Ir al alterno'], ['res', 'Reserva final'], ['tot', 'Total']];
 const PLAN_PESOS = [['zfw', 'Sin combustible'], ['tow', 'Al despegar'], ['ldw', 'Al aterrizar']];
+const PLAN_SUMAS = ['impr', 'tot', 'tow', 'ldw'];      // las hace la app: dependen de las otras cuatro
 const PLAN_COLOR = { avianca: '#e4002b', latam: '#1b0088', jetsmart: '#c8102e', satena: '#0a3d91' };
 let planD = null;            // última respuesta de /api/despacho/plan
 let planPaso = 0;
@@ -19,6 +21,38 @@ const planClavePunto = w => (+w.lat).toFixed(3) + ',' + (+w.lon).toFixed(3);
 function planTramo() {
   const est = dspDatos && dspDatos.estado, v = est && est.viaje;
   return (v && v.tramos && v.tramos[est.tramo || 0]) || null;
+}
+
+// ---- El plan puesto en el avión ----
+const planCargadoDe = t => (t && t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino && t.plan.cargado) || null;
+function planTxtCargado(c) {
+  const comb = planN(c.comb_kg) + ' kg de combustible', carga = planN(c.carga_kg) + ' kg de carga';
+  if (c.comb === 'bien' && c.carga === 'bien') return 'Tu avión ya tiene ' + comb + ' y ' + carga + '.';
+  const mal = [];
+  if (c.comb !== 'bien') mal.push(c.comb === 'no_cabe' ? comb + ' no caben en este avión.' : 'Este avión no me deja poner el combustible: pon tú ' + comb + '.');
+  if (c.carga !== 'bien') mal.push((c.carga === 'balance' ? 'La carga quedaba mal repartida y la quité' : 'Este avión no me deja poner la carga') + ': pon tú ' + carga + '.');
+  return (c.comb === 'bien' ? 'Puse ' + comb + '. ' : c.carga === 'bien' ? 'Puse ' + carga + '. ' : '') + mal.join(' ');
+}
+// En la puerta: qué puso la app y, si el avión tiene otra cosa, cuánto falta o sobra
+function planHtmlCarga(t) {
+  const c = planCargadoDe(t);
+  if (!c) return '';
+  const s = typeof lastState !== 'undefined' && lastState, hay = s && s.connected && !s.sin_posicion && s.on_ground && s.fuel_gal != null ? s.fuel_gal * 3.04 : null;
+  const dif = hay == null ? 0 : hay - c.comb_kg;
+  // Con margen: el rodaje también gasta
+  if (Math.abs(dif) > Math.max(300, c.comb_kg * .06)) {
+    return '<div class="dsp-aviso-ajeno" role="status">Tu plan dice ' + planN(c.comb_kg) + ' kg de combustible y el avión tiene ' + planN(hay) + ': te ' + (dif < 0 ? 'faltan ' : 'sobran ') + planN(Math.abs(dif)) + '.</div>';
+  }
+  return '<p class="plan-nota">' + planTxtCargado(c) + '</p>';
+}
+let planCargaVista;          // undefined hasta la primera respuesta: al abrir la app no se avisa lo viejo
+function planRevisarCarga() {
+  const c = planCargadoDe(planTramo()), t = c ? c.t : null;
+  if (planCargaVista !== undefined && c && t !== planCargaVista) {
+    aeroAviso('Carga del avión', planTxtCargado(c), 9000);
+    if (planD && planPaso === 4) planPintar();
+  }
+  planCargaVista = t;
 }
 
 // ---- El papel ----
@@ -180,9 +214,10 @@ function planCasilla(k) {
 }
 function planTxtPeso() {
   const d = planD.datos, r = planD.revision;
-  if (r && r.todo_bien) return '<b class="dsp-bien">Todo está bien.</b> En MSFS pon ' + planN(planD.plan.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga.';
-  const e = r ? Object.values(r.casillas).map(c => c.estado) : [], faltan = r ? e.filter(x => x === 'falta').length : 8, mal = e.filter(x => x !== 'falta' && x !== 'bien').length;
-  return faltan === 8 ? 'Haz tú las cuentas, de arriba abajo. Al salir de cada casilla te digo si es mucho o poco.'
+  if (r && r.todo_bien) return '<b class="dsp-bien">Todo está bien.</b> Son ' + planN(planD.plan.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga. Al firmar, la app se los pone al avión.';
+  const e = r ? Object.entries(r.casillas) : [], mal = e.filter(x => x[1].estado !== 'falta' && x[1].estado !== 'bien').length;
+  const faltan = r ? e.filter(x => x[1].estado === 'falta' && PLAN_SUMAS.indexOf(x[0]) < 0).length : 4;
+  return faltan === 4 ? 'Calcula tú las cuatro casillas. Ninguna cambia a otra, y la app suma el resto.'
     : (mal ? 'Corrige ' + (mal === 1 ? 'la roja' : 'las ' + mal + ' rojas') + '. ' : '') + (faltan ? 'Te ' + (faltan === 1 ? 'falta una' : 'faltan ' + faltan) + '.' : '');
 }
 function planPiePeso() {
@@ -199,7 +234,8 @@ function planRevisarSuave() {
     const el = document.getElementById('aero-p-plan');
     if (!ok || planPaso !== 1 || dspPestana !== 'plan') { planPintar(); return ok; }
     el.querySelectorAll('.plan-cas').forEach(c => {
-      const i = c.querySelector('input'), k = i.dataset.planVal, r = planCasilla(k);
+      const i = c.querySelector('[data-plan-val],[data-plan-suma]'), k = i.dataset.planVal || i.dataset.planSuma, r = planCasilla(k);
+      if (i.dataset.planSuma) i.textContent = planSuma(k);
       // La que estás escribiendo ahora no se juzga hasta que salgas
       if (i === document.activeElement) return;
       c.classList.toggle('bien', r.c === 'bien'); c.classList.toggle('mal', r.c === 'mal');
@@ -210,10 +246,15 @@ function planRevisarSuave() {
     return ok;
   });
 }
+function planSuma(k) {
+  const v = planD.plan && planD.plan.valores;
+  return planD.revision && v && v[k] != null ? planN(v[k]) : '—';
+}
 function planHtmlPeso() {
   const d = planD.datos;
   const casilla = ([k, nom]) => {
     const r = planCasilla(k);
+    if (PLAN_SUMAS.indexOf(k) >= 0) return '<div class="plan-cas plan-suma ' + r.c + '"><span>' + nom + '<small>' + dspEsc(r.txt) + '</small></span><output data-plan-suma="' + k + '">' + planSuma(k) + '</output></div>';
     return '<label class="plan-cas ' + r.c + '"><span>' + nom + '<small>' + dspEsc(r.txt) + '</small></span><input inputmode="numeric" autocomplete="off" maxlength="9" placeholder="kg" data-plan-val="' + k
       + '" value="' + dspEsc(planValores[k] == null ? '' : planValores[k]) + '"></label>';
   };
@@ -271,6 +312,7 @@ function planHtmlAlturas() {
 function planHtmlFirmar() {
   const v = dspDatos.estado.viaje, t = planTramo(), p = planD.plan || {}, c = planCalcular(), d = planD.datos;
   const bien = planD.revision && planD.revision.todo_bien, fir = !!p.firmado;
+  const cargado = planCargadoDe(Object.assign({}, t, { plan: p })) || (fir ? planCargadoDe(t) : null);
   const piloto = String((dspDatos.perfil && dspDatos.perfil.nombre) || '').trim().split(/\s+/)[0];
   const tab = (tits, vals) => '<table><tr>' + tits.map(x => '<th>' + x + '</th>').join('') + '</tr><tr>' + vals.map(x => '<td>' + x + '</td>').join('') + '</tr></table>';
   let h = tab(['Combustible', d.pax != null ? 'Pasajeros' : 'Carga', 'Pistas', 'Crucero', 'Alterno'],
@@ -284,7 +326,7 @@ function planHtmlFirmar() {
   h += '<div class="plan-firma">' + planFirma(fir ? piloto : '', 'Capitán') + planFirma(fir ? String(planD.copiloto || '').split(' ')[0] : '', 'Copiloto') + '</div>';
   const falta = [bien ? null : 'el peso', planPistaElegida('salida') && planPistaElegida('llegada') ? null : 'las pistas'].filter(Boolean);
   return planHtmlHoja(v, 'Plan de vuelo', t.vuelo + ' · ' + t.origen + ' → ' + t.destino, h) + '<p class="plan-nota">'
-    + (fir ? '<b class="dsp-bien">Plan firmado.</b> En MSFS pon ' + planN(p.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga.'
+    + (fir ? '<b class="dsp-bien">Plan firmado.</b> ' + (cargado ? planTxtCargado(cargado) : 'Cuando el avión esté en la puerta le pongo ' + planN(p.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga.')
       : falta.length ? 'Te falta ' + falta.join(' y ') + '.' : c ? 'Todo listo para firmar.' : 'Puedes firmar sin ruta, pero el plan queda sin alturas.') + '</p>';
 }
 function planHtml() {
@@ -298,7 +340,7 @@ function planHtml() {
   const btn = (acc, txt, prim) => '<button type="button" class="dsp-btn ' + (prim ? 'dsp-prim' : 'dsp-sec') + '" data-plan="' + acc + '"' + (planOcupado ? ' disabled' : '') + '>' + txt + '</button>';
   const pie = planPaso === 1 ? '<span id="plan-pie">' + planPiePeso() + '</span>'
     : planPaso === 3 ? (Object.keys(planEditados).length && planRutaLista() ? btn('auto', 'Todo en auto') : '') + sig
-      : planPaso === 4 ? (fir ? '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="momento">Listo</button>' : btn('firmar', 'Firmar el plan', true)) : sig;
+      : planPaso === 4 ? (fir ? btn('cargar', planOcupado ? 'Cargando…' : 'Cargar el avión ya') + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="momento">Listo</button>' : btn('firmar', 'Firmar el plan', true)) : sig;
   return '<div class="plan-cab"><b>' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen_nombre || t.origen) + ' → ' + dspEsc(t.destino_nombre || t.destino) + '</b><small>Sale ' + dspHora(t.std) + '</small></div>'
     + '<div class="plan-pasos">' + PLAN_PASOS.map((p, i) => '<button type="button" class="' + (i === planPaso ? 'on' : listo[i] ? 'ya' : '') + '" data-plan-paso="' + i + '">' + (listo[i] && i !== planPaso ? '✓ ' : '') + p + '</button>').join('') + '</div>'
     + (planError ? '<div class="dsp-error">' + dspEsc(planError) + '</div>' : '')
@@ -335,10 +377,11 @@ function planRecibir(d) {
   return otro;
 }
 // Guarda en el servidor. Si falla, no se da nada por hecho: queda el aviso y lo escrito.
-function planEnviar(cambios, callado) {
+function planEnviar(cambios, callado, cargar) {
   if (planOcupado) return Promise.resolve(false);
   planOcupado = true;
-  return fetch('/api/despacho/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ clave: planD && planD.clave }, cambios)) })
+  if (cargar) planPintar();            // tarda unos 10 s: el botón lo dice
+  return fetch(cargar ? '/api/despacho/cargar' : '/api/despacho/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ clave: planD && planD.clave }, cambios)) })
     .then(r => r.json().catch(() => null).then(d => {
       planOcupado = false;
       if (!r.ok || !d || !d.ok) { planError = (d && d.motivo) || 'No se pudo guardar.'; planPintar(); return false; }
@@ -428,6 +471,7 @@ function planAccion(acc) {
     });
   }
   if (acc === 'revisar') return planEnviar({ valores: planValores });
+  if (acc === 'cargar') return planEnviar({}, false, true).then(ok => { if (ok) dspPedir('/api/despacho'); return ok; });
   if (acc === 'respuesta') return planEnviar({ respuesta: true });
   if (acc === 'auto') { planEditados = {}; planPintar(); planGuardarLuego(); return Promise.resolve(true); }
   if (acc === 'firmar') {

@@ -72,7 +72,7 @@ test('recomienda la pista con viento de frente que alcanza de largo', () => {
 
 test('la casilla vacía explica y la llena dice qué tal va', () => {
   const app = cargarApp();
-  app.js("planD = { ayudas: { viaje: 'Cómo se saca', impr: '5 %' }, datos: { carga_kg: 1 }, revision: { todo_bien: false, casillas: { viaje: { estado: 'alto', texto: 'Muchísimo' }, impr: { estado: 'falta', texto: '-' } } } }");
+  app.js("planD = { ayudas: { viaje: 'Cómo se saca', impr: '5 %' }, datos: { carga_kg: 1 }, revision: { todo_bien: false, casillas: { viaje: { estado: 'alto', texto: 'Muchísimo' }, alt: { estado: 'falta', texto: '-' } } } }");
   assert.equal(app.js("planCasilla('viaje').c + planCasilla('viaje').txt"), 'malMuchísimo');
   assert.equal(app.js("planCasilla('impr').c + planCasilla('impr').txt"), '5 %');
   assert.equal(app.js('planTxtPeso()'), 'Corrige la roja. Te falta una.');
@@ -98,4 +98,25 @@ test('la Llegada compara el combustible solo si había plan', () => {
   assert.match(app.js('planHtmlContra(__e)'), /48 kg menos/);
   assert.equal(app.js('planHtmlContra({ tramo: 1, viaje: { tramos: [{}] } })'), '');
   assert.equal(app.js('planHtmlContra({})'), '');
+});
+
+test('las sumas no se escriben: las muestra la app', () => {
+  const app = cargarApp();
+  app.js("planD = { plan: { valores: { viaje: 5000, impr: 250 } }, ayudas: {}, datos: { nm: 1, kg_nm: 1, kg_h: 1, subida_kg: 1, rodaje_kg: 1, vacio_kg: 1, carga_kg: 1, tipo_nombre: 'A' }, revision: { todo_bien: false, casillas: { viaje: { estado: 'bien', texto: 'Bien' }, impr: { estado: 'bien', texto: 'Bien' }, tot: { estado: 'falta', texto: '-' } } } }; planValores = {}");
+  const h = app.js('planHtmlPeso()');
+  assert.equal((h.match(/<input/g) || []).length, 4);
+  assert.match(h, /data-plan-suma="impr">250</); assert.match(h, /data-plan-suma="tot">—</);
+});
+
+test('dice qué quedó cargado en el avión y cuánto falta', () => {
+  const app = cargarApp();
+  const t = c => Object.assign({}, T, { plan: { firmado: true, par: 'SKRG-MMUN', cargado: Object.assign({ comb_kg: 7000, carga_kg: 15000, comb: 'bien', carga: 'bien', t: 1 }, c) } });
+  const ver = (c, s) => { app.ctx.__t = t(c); app.ctx.__s = s || null; return app.js('lastState = __s; planHtmlCarga(__t)'); };
+  assert.match(ver({}), /ya tiene 7\.000 kg de combustible y 15\.000 kg de carga/);
+  assert.match(ver({ comb: 'no' }), /Puse 15\.000 kg de carga\. Este avión no me deja poner el combustible: pon tú 7\.000/);
+  assert.match(ver({ carga: 'balance' }), /mal repartida/);
+  const s = { connected: true, on_ground: true, fuel_gal: 5000 / 3.04 };
+  assert.match(ver({}, s), /el avión tiene 5\.000: te faltan 2\.000/);
+  assert.ok(!/faltan/.test(ver({}, Object.assign({}, s, { on_ground: false }))));
+  assert.equal(app.js("planHtmlCarga({ origen: 'A', destino: 'B', plan: { firmado: true, par: 'A-B' } })"), '');
 });

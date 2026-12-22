@@ -60,7 +60,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, plan_vuelo, pmdg, servicio, simbrief, voz
+from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, plan_vuelo, pmdg, servicio, simbrief, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1594,6 +1594,10 @@ def api_despacho_plan():
             despacho.mutar(cambiar)
         except plan_vuelo.PlanError as e:
             error = e
+    return _plan_respuesta(error)
+
+
+def _plan_respuesta(error=None):
     with despacho.lock_despacho:
         est = despacho.cargar()
     t, d = plan_vuelo.tramo_actual(est), _plan_datos(est)
@@ -1605,6 +1609,85 @@ def api_despacho_plan():
     if error is not None:
         return jsonify(dict(out, motivo=str(error))), error.codigo
     return jsonify(out)
+
+
+# ---- El plan firmado, puesto en el avión (server/cargar_avion.py) ----
+_cargando = threading.Lock()         # dos cargas a la vez se pisarían los tanques
+# nuevo: se vio el menú o la pantalla de carga, así que el avión viene con lo que trae el juego
+_vigia_carga = {"nuevo": False, "quieto": 0, "hecho": None}
+
+
+def _estado_carga():
+    with lock:
+        return {k: state.get(k) for k in ("connected", "sin_posicion", "lat", "lon", "on_ground", "gs", "aircraft",
+                                          "ac_icao", "ac_mtow_lb", "atc_airline")}
+
+
+def _cargar_plan(est, p, dormir=time.sleep):
+    """Lo pone en el avión y lo anota en el tramo. PlanError si ya se está cargando."""
+    if not _cargando.acquire(blocking=False):
+        raise plan_vuelo.PlanError("Ya estoy cargando el avión.", 409)
+    try:
+        clave = plan_vuelo.clave(est)
+        _vigia_carga.update(nuevo=False, hecho=(clave, p["comb_kg"], p["carga_kg"]))
+        r = cargar_avion.cargar(_Mando(), p, dormir)
+        despacho.mutar(lambda e: (cargar_avion.anotar(e, clave, r), None))
+    finally:
+        _cargando.release()
+
+
+def _revisar_carga(dormir=time.sleep):
+    """Una pasada: carga el avión solo, una vez por vuelo, cuando ya está quieto en la puerta. Si
+    después cambias algo a mano en el juego, no se vuelve a tocar."""
+    s, v = _estado_carga(), _vigia_carga
+    if s["sin_posicion"]:
+        v.update(nuevo=True, quieto=0)
+        return
+    if sim_aq is None or not s["connected"] or not s["on_ground"] or (s["gs"] or 0) > 1:
+        v["quieto"] = 0
+        return
+    v["quieto"] += 1
+    # Unos segundos quieto: recién aparecido, el juego todavía está poniendo sus propios pesos
+    if v["quieto"] < 3 or cabina._pasajeros.perfil_vuelo == "casual_hermano":
+        return
+    with despacho.lock_despacho:
+        est = despacho.cargar()
+    if not plan_vuelo.del_tramo(plan_vuelo.tramo_actual(est)).get("firmado"):
+        return
+    p = cargar_avion.pedido(est, _plan_datos(est))
+    if p is None or cargar_avion.por_que_no(est, s, solo=True):
+        return
+    hecho = v["hecho"] == (plan_vuelo.clave(est), p["comb_kg"], p["carga_kg"]) or cargar_avion.ya_cargado(est, p)
+    if (hecho and not v["nuevo"]) or not cargar_avion.en_el_avion(_Mando()):
+        return
+    _cargar_plan(est, p, dormir)
+
+
+def _vigilar_carga():
+    while True:
+        time.sleep(2)
+        try:
+            _revisar_carga()
+        except Exception as e:
+            print("Carga del avión:", e)
+
+
+@app.route("/api/despacho/cargar", methods=["POST"])
+def api_despacho_cargar():
+    """Pone ya mismo en el avión el combustible y la carga del plan firmado. Tarda unos 10 s."""
+    with despacho.lock_despacho:
+        est = despacho.cargar()
+    p = cargar_avion.pedido(est, _plan_datos(est))
+    try:
+        if p is None:
+            raise plan_vuelo.PlanError("Primero firma el plan.", 409)
+        motivo = "Primero abre el vuelo en MSFS." if sim_aq is None else cargar_avion.por_que_no(est, _estado_carga())
+        if motivo:
+            raise plan_vuelo.PlanError(motivo, 409)
+        _cargar_plan(est, p)
+    except plan_vuelo.PlanError as e:
+        return _plan_respuesta(e)
+    return _plan_respuesta()
 
 
 @app.route("/api/despacho/cancelar", methods=["POST"])
@@ -1956,7 +2039,8 @@ def api_cabina_alternos():
     with lock:
         est = dict(state)
     alts = cabina.alternos_cercanos(est.get("lat"), est.get("lon"), est.get("gs"), limite=4,
-                                    excluir_icao=(cabina.cabina.get("contexto") or {}).get("destino_icao"))
+                                    excluir_icao=(cabina.cabina.get("contexto") or {}).get("destino_icao"),
+                                    pista_m=cabina.pista_minima(est))
     return jsonify({"ok": True, "alternos": alts})
 
 
@@ -2255,7 +2339,7 @@ class _Mando:
     def leer(self, nombre):
         try:
             with sim_lock:
-                if not nombre.startswith("L:"):
+                if not nombre.startswith("L:") and nombre != "CAMERA STATE":
                     return sim_aq.get(nombre)
                 # Variables internas del avión: la librería no las trae en su lista, el sim sí las acepta
                 if nombre not in _lvars or _lvars[nombre].sm is not sim_aq.sm:     # se reconectó
@@ -2263,6 +2347,14 @@ class _Mando:
                 return _lvars[nombre].value
         except Exception:
             return None
+
+    def escribir(self, nombre, valor):
+        """Que no falle no quiere decir que el avión lo aceptó: hay que volver a leer."""
+        try:
+            with sim_lock:
+                return bool(sim_aq.set(nombre, valor))
+        except Exception:
+            return False
 
     def enviar(self, nombre, valor=0):
         try:
@@ -2696,6 +2788,7 @@ if __name__ == "__main__":
         threading.Thread(target=live_airways.run, args=(AWY, _pos_actual, DATA_DIR), daemon=True).start()
     if not DEBUG_MODE:
         threading.Thread(target=_cerrar_con_msfs, daemon=True).start()
+        threading.Thread(target=_vigilar_carga, daemon=True).start()
 
     # host="0.0.0.0" => accesible desde el celular/iPad en la misma red (no solo localhost)
     # threaded=True: sin esto, Werkzeug atiende un request HTTP a la vez, en serie — con

@@ -128,6 +128,8 @@ def load_navdata():
                         "elev_ft": a.get("elevation_ft") or "",
                         "type": a.get("type"),
                         "pais": a.get("iso_country") or "",   # avisos de frontera (server/crucero.py)
+                        # False: sin vuelos de aerolínea (bases militares, pistas privadas)
+                        "comercial": a.get("scheduled_service") == "yes",
                         "continente": a.get("continent") or "",   # pasaporte (server/pasaporte.py)
                         "runways": runways.get(ident, []),
                     })

@@ -53,10 +53,37 @@ def test_dice_que_esta_mal_y_no_arrastra_el_error():
     d = _datos(_est())
     r = plan_vuelo.respuesta(d)
     malo = plan_vuelo.revisar(d, dict(r, impr=900, zfw=70000, res=None))["casillas"]
-    assert malo["impr"]["estado"] == "alto" and "5 %" in malo["impr"]["texto"]
     assert malo["zfw"]["estado"] == "excede" and "64.300" in malo["zfw"]["texto"]
     assert malo["res"]["estado"] == "falta" and "30 minutos" in malo["res"]["texto"]
-    assert malo["viaje"]["estado"] == malo["alt"]["estado"] == malo["tot"]["estado"] == "bien"
+    assert malo["viaje"]["estado"] == malo["alt"]["estado"] == malo["impr"]["estado"] == "bien"
+    assert malo["tot"]["estado"] == malo["tow"]["estado"] == "falta"        # esperan a la reserva
+
+
+def test_corregir_una_casilla_no_dana_las_otras():
+    """Lo que pasaba: cambiabas el alterno y se ponían rojas otras que ya estaban bien."""
+    d = _datos(_est())
+    r = plan_vuelo.respuesta(d)
+    tuyas = {k: r[k] for k in ("viaje", "alt", "res", "zfw")}
+    for k in tuyas:
+        mal = plan_vuelo.revisar(d, dict(tuyas, **{k: tuyas[k] * 3}))["casillas"]
+        assert [q for q in tuyas if mal[q]["estado"] != "bien"] == [k]
+        assert all(mal[q]["estado"] in ("bien", "falta") for q in plan_vuelo.SUMAS)
+    x = plan_vuelo.revisar(d, dict(tuyas, viaje=int(r["viaje"] * 1.02)))
+    v = x["valores"]
+    assert x["todo_bien"] and v["tot"] == pytest.approx(v["viaje"] + v["impr"] + v["alt"] + v["res"] + d["rodaje_kg"], abs=1)
+
+
+def test_el_alterno_no_es_una_base_militar():
+    """Cancún-Medellín daba La Dorada: la base de Palanquero, con pista larga y sin aerolíneas."""
+    pq = {"icao": "SKPQ", "name": "German Olano Air Base", "city": "La Dorada", "lat": 5.48361, "lon": -74.6574,
+          "type": "medium_airport", "runways": [{"len_m": 3044}], "comercial": False}
+    assert "SKPQ" not in {a["icao"] for a in plan_vuelo.candidatos_alterno([pq])}
+    assert "SKPQ" in {a["icao"] for a in plan_vuelo.candidatos_alterno([dict(pq, comercial=True)])}
+    assert "SKPQ" not in despacho.destinos_respaldo("SKRG", [pq])
+    c = plan_vuelo.candidatos_alterno([pq])
+    assert plan_vuelo.alterno(AP("SKRG"), "MMUN", "A20N", c, internacional=True)["icao"] == "SKBO"
+    assert plan_vuelo.alterno(AP("SKRG"), "SKCG", "A20N", c)["icao"] == "SKPE"
+    assert _datos(_est(origen="MMUN", destino="SKRG"))["alterno"]["icao"] == "SKBO"
 
 
 def test_dice_si_es_mucho_o_poco_y_explica_las_vacias():

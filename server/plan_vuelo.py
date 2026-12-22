@@ -3,8 +3,8 @@
 respuesta solo se da si la pide.
 
 Vive dentro del tramo, en data/despacho.json (`tramo["plan"]`): si el tramo cambia de aeropuertos
-(un imprevisto, otro viaje) el plan viejo deja de valer solo (`par`). Nada de esto impide volar
-ni le pide algo al simulador.
+(un imprevisto, otro viaje) el plan viejo deja de valer solo (`par`). Nada de esto impide volar ni
+toca el simulador: poner el combustible y la carga en el avión es de server/cargar_avion.py.
 
 Las funciones son puras: reciben el estado y devuelven uno nuevo; guarda quien llama.
 """
@@ -42,6 +42,11 @@ PESOS = {
 CASILLAS = (("viaje", "Viaje"), ("impr", "Imprevistos"), ("alt", "Ir al alterno"), ("res", "Reserva final"),
             ("tot", "Total"), ("zfw", "Sin combustible"), ("tow", "Al despegar"), ("ldw", "Al aterrizar"))
 COMBUSTIBLE = ("viaje", "impr", "alt", "res", "tot")
+# Las que calcula la app, con lo que necesita cada una. Antes se escribían las ocho: corregir el viaje
+# dañaba imprevistos, total y los dos pesos, y el usuario veía rojo lo que ya había dejado bien. Las
+# cuatro que llena él no dependen de ninguna otra, así que una casilla buena se queda buena.
+SUMAS = {"impr": ("viaje",), "tot": ("viaje", "alt", "res"), "tow": ("viaje", "alt", "res", "zfw"),
+         "ldw": ("viaje", "alt", "res", "zfw")}
 
 
 class PlanError(Exception):
@@ -77,9 +82,10 @@ def clave(est):
     return "%s|%s|%s" % (est.get("tramo", 0), t.get("vuelo"), par(t)) if t else None
 
 
-def alterno(destino, origen, tipo, candidatos):
+def alterno(destino, origen, tipo, candidatos, internacional=False):
     """El aeropuerto más cercano al destino donde ese avión puede aterrizar, a 20 NM o más (más
-    cerca comparte el mal tiempo). None si no hay ninguno a 500 NM."""
+    cerca comparte el mal tiempo). En un vuelo internacional, primero uno grande a 300 NM o menos:
+    hay aduana y migración para los pasajeros. None si no hay ninguno a 500 NM."""
     pista = flota.TIPOS[tipo]["pista_m"]
     mejor = None
     for a in candidatos:
@@ -88,17 +94,21 @@ def alterno(destino, origen, tipo, candidatos):
         if a.get("tipo") not in ("large_airport", "medium_airport"):
             continue
         d = despacho.distancia_nm(destino, a)
-        if 20 <= d <= 500 and (mejor is None or d < mejor[0]):
-            mejor = (d, a)
+        orden = (not (internacional and a["tipo"] == "large_airport" and d <= 300), d)
+        if 20 <= d <= 500 and (mejor is None or orden < mejor[0]):
+            mejor = (orden, a)
     return {"icao": mejor[1]["icao"], "nombre": mejor[1].get("ciudad") or mejor[1].get("nombre") or mejor[1]["icao"],
-            "nm": max(1, round(mejor[0]))} if mejor else None
+            "nm": max(1, round(mejor[0][1]))} if mejor else None
 
 
 def candidatos_alterno(nav_airports=()):
-    """Los aeropuertos de las redes y, si la base completa ya cargó, los demás."""
+    """Los aeropuertos de las redes y, si la base completa ya cargó, los demás con vuelos de
+    aerolínea: a un Cancún-Medellín le salía de alterno La Dorada, que es la base militar de
+    Palanquero (pista larga, pero ninguna aerolínea la usa)."""
     vistos = {i: dict(a, icao=i) for i, a in despacho.AEROPUERTOS.items()}
     for x in nav_airports or ():
-        if x.get("type") in ("large_airport", "medium_airport") and x["icao"] not in vistos:
+        if x.get("type") in ("large_airport", "medium_airport") and x.get("comercial") is not False \
+                and x["icao"] not in vistos:
             vistos[x["icao"]] = {"icao": x["icao"], "nombre": x["name"], "ciudad": x.get("city") or "", "lat": x["lat"],
                                  "lon": x["lon"], "tipo": x["type"],
                                  "pista_max_m": max([r.get("len_m", 0) for r in x.get("runways", [])] or [0])}
@@ -119,10 +129,11 @@ def datos(est, buscar_ap, candidatos):
     if not nm or dest is None:
         return None
     paso = 50 if kg_h >= 1000 else 10
+    pais_o, pais_d = (buscar_ap(t["origen"]) or {}).get("pais"), dest.get("pais")
     d = {"tipo": tipo, "tipo_nombre": flota.TIPOS[tipo]["nombre"], "pista_m": flota.TIPOS[tipo]["pista_m"],
          "nm": nm, "kg_nm": kg_nm, "kg_h": kg_h, "subida_kg": max(paso, _redondo(kg_h * .1, paso)),
          "rodaje_kg": max(paso, _redondo(kg_h * .1, paso)), "vacio_kg": vacio, "mzfw": mzfw, "mtow": mtow, "mlw": mlw,
-         "alterno": alterno(dest, t["origen"], tipo, candidatos)}
+         "alterno": alterno(dest, t["origen"], tipo, candidatos, bool(pais_o and pais_d and pais_o != pais_d))}
     # La carga que cabe: en un viaje al límite del alcance, un despachador deja asientos vacíos o
     # carga en tierra. Si no, la respuesta buena se pasaría del máximo y no habría cómo firmar.
     comb = _bien(d, {}, 0)
@@ -203,16 +214,21 @@ def _entero(x):
 
 
 def revisar(d, valores):
-    """Revisa las cuentas. {clave: {estado: falta|bien|alto|bajo|excede, texto}} y "todo_bien"."""
+    """Revisa las cuentas. {clave: {estado: falta|bien|alto|bajo|excede, texto}}, "todo_bien" y
+    "valores" (los tuyos y las sumas de la app, que esperan a que estén bien los que usan)."""
     v = {k: _entero((valores or {}).get(k)) for k, _ in CASILLAS}
     maximos = {"zfw": d["mzfw"], "tow": d["mtow"], "ldw": d["mlw"]}
     buenos, out = {}, {}
     for k, _ in CASILLAS:
         bien = _bien(d, buenos, d["carga_kg"])[k]
+        if k in SUMAS:
+            v[k] = bien if all(q in buenos for q in SUMAS[k]) else None
         x, f = v[k], _formula(d, k)
         margen = max(20, bien * (.03 if k in COMBUSTIBLE else .005))
         if x is None:
             out[k] = {"estado": "falta", "texto": ayudas(d)[k]}
+        elif k in SUMAS and k in maximos and x > maximos[k]:
+            out[k] = {"estado": "excede", "texto": "Pasa del máximo, %s kg. Ajusta un poco tus números hacia abajo." % _miles(maximos[k])}
         elif k in maximos and x > maximos[k]:
             out[k] = {"estado": "excede", "texto": "%s. El máximo es %s kg. %s." % (_cuanto(x, bien, True) if x > bien else "No cabe", _miles(maximos[k]), f)}
         elif abs(x - bien) <= margen:
@@ -220,7 +236,7 @@ def revisar(d, valores):
             buenos[k] = x
         else:
             out[k] = {"estado": "alto" if x > bien else "bajo", "texto": "%s. %s." % (_cuanto(x, bien, k not in COMBUSTIBLE), f)}
-    return {"casillas": out, "todo_bien": all(c["estado"] == "bien" for c in out.values())}
+    return {"casillas": out, "todo_bien": all(c["estado"] == "bien" for c in out.values()), "valores": v}
 
 
 def respuesta(d):
@@ -275,7 +291,7 @@ def guardar(est, cambios, d):
     if cambios.get("respuesta"):
         p["valores"], p["con_ayuda"] = respuesta(d), True
     elif isinstance(cambios.get("valores"), dict):
-        p["valores"] = {k: _entero(cambios["valores"].get(k)) for k, _ in CASILLAS}
+        p["valores"] = revisar(d, cambios["valores"])["valores"]
     if isinstance(cambios.get("pistas"), dict):
         for k in ("salida", "llegada"):
             x = cambios["pistas"].get(k)
