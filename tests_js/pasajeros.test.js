@@ -475,3 +475,14 @@ test('Llegada: reseña en tarjetas, desembarque normal y siguiente tramo', () =>
   assert.ok(h.includes('data-siguiente-tramo') && h.includes('AV 2') && h.includes('SKCG'));
   assert.ok(!js('paxHtmlLlegada(__p, { tramo: 2, viaje: __est.viaje })').includes('data-siguiente-tramo'));
 });
+
+test('El avión con asientos se ve también antes de salir y en toda la llegada', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 88, nota: 'A', todos: [], resena: null, cabina: 'A320',
+    asientos: [{ id: '1A', fila: 1, letra: 'A', humor: 70 }] };
+  assert.ok(js('paxHtmlLlegada(__p, {})').includes('pax-cabina-sec'));
+  js('paxDatos = __p');
+  assert.ok(js('dspHtmlCabinaAntes()').includes('pax-cabina-sec'));
+  js('paxDatos = Object.assign({}, __p, { sin_pasajeros: true })');
+  assert.equal(js('dspHtmlCabinaAntes()'), '');
+  js('paxDatos = null');
+});

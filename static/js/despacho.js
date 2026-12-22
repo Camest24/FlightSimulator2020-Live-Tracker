@@ -320,6 +320,12 @@ const DSP_TIPOS_VIAJE = [['aerolinea', 'Aerolínea', 'Lo que te asigne tu aerol�
   ['libre', 'Libre', 'Sin viaje ni aerolínea']];
 const DSP_TIPO_DIA = { corto: 'Día corto', tipico: 'Día típico', pesado: 'Día pesado', ida_vuelta: 'Ida y vuelta',
   largo_radio: 'Largo radio' };
+// El avión con sus asientos también antes de salir (ahí se ve el embarque): el usuario lo
+// extrañaba fuera del crucero. Sin pasajeros (carga) o sin plano todavía, no se muestra.
+function dspHtmlCabinaAntes() {
+  if (typeof paxHtmlCabinaSec !== 'function' || typeof paxDatos === 'undefined' || !paxDatos || paxDatos.sin_pasajeros) return '';
+  return paxHtmlCabinaSec(paxDatos);
+}
 function dspHtmlAntes(d, avionAjeno, error) {
   if (!d || !d.flota || !d.flota.existe || !d.flota.aerolineas.length) return dspHtml(d, error);
   const est = d.estado || {}, v = est.viaje, actual = est.tramo || 0;
@@ -350,7 +356,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
         + '<span class="dsp-t-sub">' + (hecho ? dspPuntualidad(x) : dspHora(x.std) + ' → ' + dspHora(x.sta) + ' · ' + dspDuracion(x.bloque_min)) + '</span></span>'
         + '<button type="button" class="dsp-chip dsp-ver-ruta" data-ver-ruta="' + i + '">Ver ruta</button></div>';
     });
-    return h + '</div></div>' + dspHtmlTurnaroundEnViaje(d && d.estado);
+    return h + '</div></div>' + dspHtmlCabinaAntes() + dspHtmlTurnaroundEnViaje(d && d.estado);
   }
   h += '<div class="aero-sec"><div class="aero-sec-t">¿Qué vuelas hoy?</div><div class="dsp-tipos-viaje">';
   DSP_TIPOS_VIAJE.forEach(([k, txt, sub]) => {

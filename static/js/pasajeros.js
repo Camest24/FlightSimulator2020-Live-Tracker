@@ -540,7 +540,8 @@ function paxHtmlLlegada(p, est) {
     h += '<div class="aero-2col">' + (p.sin_pasajeros ? '<div class="aero-sec">' + paxHtmlCarga(p) + '</div>' : paxHtmlAnimo(p))
       + paxHtmlPuntaje(p) + '</div><div class="pax-vacio">La reseña llega cuando estés en la puerta.</div>';
   }
-  if (!p.sin_pasajeros && p.desembarque && p.desembarque.activo && !p.desembarque.completado) h += paxHtmlCabinaSec(p);
+  // El avión se ve toda la llegada, no solo mientras desembarcan (el usuario lo extrañaba)
+  if (!p.sin_pasajeros) h += paxHtmlCabinaSec(p);
   if (!p.sin_pasajeros) {
     h += paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque)
       || '<div class="pax-desembarque-resp"><button type="button" class="dsp-chip" data-cab-desembarcar="1">Desembarcar</button></div>';
@@ -604,9 +605,32 @@ function paxPintar(forzar) {
       }
     }
   }
+  paxPintarCabinaAntes();
   const punto = document.getElementById('pax-punto');
   if (punto && paxDatos) {
     punto.style.background = paxDatos.sin_pasajeros ? 'transparent' : paxColor(paxDatos.humor);
+  }
+}
+
+// En "Antes de salir" la cabina vive dentro de #desp-body (la pinta despacho.js): se
+// refresca solo ese recuadro, para ver el embarque sin rehacer el resto del panel.
+function paxPintarCabinaAntes() {
+  const db = document.getElementById('desp-body');
+  if (!db || !paxDatos || paxTocando || !aeroAbierto() || dspPestana !== 'viaje' || aeroVista !== 'momento') return;
+  const sec = db.querySelector('.pax-cabina-sec');
+  if (!sec) return;
+  const visor = sec.querySelector('.pax-visor');
+  if (visor) { paxScroll.left = visor.scrollLeft; paxScroll.top = visor.scrollTop; }
+  const tmp = document.createElement('div');
+  tmp.innerHTML = paxDatos.sin_pasajeros ? '' : paxHtmlCabinaSec(paxDatos);
+  const nueva = tmp.firstElementChild;
+  if (nueva) sec.replaceWith(nueva); else sec.remove();
+  const visor2 = nueva && nueva.querySelector('.pax-visor');
+  if (visor2 && (paxScroll.left || paxScroll.top)) {
+    visor2.style.scrollBehavior = 'auto';
+    visor2.scrollLeft = paxScroll.left;
+    visor2.scrollTop = paxScroll.top;
+    visor2.style.scrollBehavior = '';
   }
 }
 
@@ -794,6 +818,18 @@ function paxDesviarAlterno(icao) {
   };
   body.addEventListener('touchend', finToque, { passive: true });
   body.addEventListener('touchcancel', finToque, { passive: true });
+  // La cabina de "Antes de salir" está en #desp-body: mismos toques (pausar el refresco y
+  // tocar un asiento) que en #pax-body.
+  const db = document.getElementById('desp-body');
+  if (db) {
+    db.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('.pax-visor')) paxTocando = true; }, { passive: true });
+    db.addEventListener('touchend', finToque, { passive: true });
+    db.addEventListener('touchcancel', finToque, { passive: true });
+    db.addEventListener('click', e => {
+      const as = e.target.closest && e.target.closest('.pax-cabina-sec [data-asiento]');
+      if (as) { paxAsiento = as.dataset.asiento === paxAsiento ? null : as.dataset.asiento; paxPintar(); }
+    });
+  }
   const alTocar = e => {
     if (e.target.closest && e.target.closest('[data-siguiente-tramo]')) { aeroPestana('viaje'); return; }
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
