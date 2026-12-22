@@ -69,3 +69,10 @@ def test_pernocta(mi_flota):
 def test_asignar_recuerda_los_tipos_de_dia(mi_flota):
     est = despacho.asignar(despacho.estado_vacio(), "avianca", "SKBO", mi_flota, "2026-12-21", 5, hora_sim=8 * 3600)
     assert est["tipos_dia_recientes"] == [est["viaje"]["tipo_dia"]]
+
+
+def test_tramos_con_coordenadas_de_origen(mi_flota):
+    # Para "Ver ruta" de cada tramo en el panel (2026-12-21)
+    v = despacho.generar_viaje("avianca", "SKBO", mi_flota, 3, hora_sim=8 * 3600)
+    for t in v["tramos"]:
+        assert isinstance(t["origen_lat"], float) and isinstance(t["origen_lon"], float)

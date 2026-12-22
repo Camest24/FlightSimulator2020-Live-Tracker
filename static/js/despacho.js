@@ -22,6 +22,7 @@ let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea 
 let dspOrigen = '';           // origen elegido explícitamente (p. ej. "Usar como origen" en mapa)
 let dspDestino = '';          // destino opcional elegido desde el mapa de red de rutas
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
+let dspTipoViaje = 'aerolinea';  // ¿Qué vuelas hoy?: aerolinea | charter | carga | libre (2026-12-21)
 let dspPestana = 'viaje';     // contenido que se pinta: viaje | pasajeros | anuncios | hoja | carrera | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
 let dspUltimoError = null;    // último motivo de error en Viaje (persiste al cambiar a Viaje tras fallo del Hub)
@@ -212,7 +213,7 @@ function dspOpcionesTipo(a) {
 }
 
 // Formulario: aerolínea, avión, dónde estás y cuánto tiempo tienes
-function dspHtmlForm(d) {
+function dspHtmlForm(d, tipoViaje) {
   const est = d.estado || {};
   // El piloto contratado solo vuela para su aerolínea (Etapa F): el selector ofrece esa.
   const suya = d.perfil && d.perfil.aerolinea;
@@ -243,8 +244,12 @@ function dspHtmlForm(d) {
     + dspOpcionesTipo(aero.find(a => a.slug === elegida)) + '</select></label>'
     + '<label class="dsp-campo dsp-pos"><span>Estás en' + (d.posicion_detectada ? ' <i>(detectado)</i>' : '') + '</span>'
     + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(posicion) + '"></label>'
-    + '<label class="dsp-campo dsp-pos"><span>Destino (opcional)</span>'
-    + '<input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="Auto"></label>'
+    // Destino: en Aerolínea y Carga lo pone la app (lo pidió el usuario); en Chárter lo eliges
+    // tú; en el icono Viaje (sin tipoViaje) queda opcional como antes.
+    + (tipoViaje === 'charter'
+      ? '<label class="dsp-campo dsp-pos"><span>Destino</span><input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="ICAO"></label>'
+      : tipoViaje ? '' : '<label class="dsp-campo dsp-pos"><span>Destino (opcional)</span>'
+      + '<input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="Auto"></label>')
     + '</div>'
     + dspHtmlPrevalidacionPar(elegida, posicion, dspDestino);
   if (d.perfil) {
@@ -276,6 +281,20 @@ function dspHtml(d, error) {
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="flota">Buscar mis aviones</button></div>';
   }
   const gj = dspResumenViajeActivo(d);
+  const sugHtml = dspHtmlSugerencias(d);
+  return err + sugHtml + dspHtmlViaje(d.estado, d.avion_ajeno) + dspHtmlForm(d)
+    + '<div class="dsp-hub-bar">'
+    + '<button type="button" class="dsp-btn dsp-sec" data-acc="guardar-jornada"'
+    + (gj.activo ? '' : ' disabled') + ' title="' + dspEsc(gj.title) + '">'
+    + dspEsc(gj.activo ? gj.texto : 'Guardar jornada (Sin viaje activo)') + '</button>'
+    + '<button type="button" class="dsp-btn dsp-sec" data-acc="abrir-hub">Volver al Hub</button>'
+    + '</div>'
+    + (d.flota.errores && d.flota.errores.length
+      ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
+}
+
+// Avisos de arriba (plan de MSFS para usar, vuelo libre activo): en Viaje y en Antes de salir
+function dspHtmlSugerencias(d) {
   let sugHtml = '';
   if (d.plan_msfs_sugerido && d.plan_msfs_sugerido.origen && d.plan_msfs_sugerido.destino) {
     sugHtml += '<div class="dsp-plan-sugerido"><span>Plan en MSFS: <b>'
@@ -286,15 +305,87 @@ function dspHtml(d, error) {
     sugHtml += '<div class="dsp-plan-sugerido"><span>Modo vuelo libre activo (MSFS no crea viajes solo).</span>'
       + '<button type="button" class="dsp-btn dsp-sec" data-acc="salir-vuelo-libre">Salir de vuelo libre</button></div>';
   }
-  return err + sugHtml + dspHtmlViaje(d.estado, d.avion_ajeno) + dspHtmlForm(d)
-    + '<div class="dsp-hub-bar">'
-    + '<button type="button" class="dsp-btn dsp-sec" data-acc="guardar-jornada"'
-    + (gj.activo ? '' : ' disabled') + ' title="' + dspEsc(gj.title) + '">'
-    + dspEsc(gj.activo ? gj.texto : 'Guardar jornada (Sin viaje activo)') + '</button>'
-    + '<button type="button" class="dsp-btn dsp-sec" data-acc="abrir-hub">Volver al Hub</button>'
-    + '</div>'
-    + (d.flota.errores && d.flota.errores.length
-      ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
+  return sugHtml;
+}
+
+// ---- Antes de salir (2026-12-21): lo único que hace falta en la puerta ----
+// El tramo que toca con sus horas, el día con un "Ver ruta" por tramo y, sin viaje, "¿Qué
+// vuelas hoy?". Sin "Escuchar" (no servía) ni cancelar (está en el icono Viaje).
+const DSP_TIPOS_VIAJE = [['aerolinea', 'Aerolínea', 'Lo que te asigne tu aerolínea'],
+  ['charter', 'Chárter', 'Tú eliges el destino'], ['carga', 'Carga', 'Sin pasajeros, con manifiesto'],
+  ['libre', 'Libre', 'Sin viaje ni aerolínea']];
+const DSP_TIPO_DIA = { corto: 'Día corto', tipico: 'Día típico', pesado: 'Día pesado', ida_vuelta: 'Ida y vuelta',
+  largo_radio: 'Largo radio' };
+function dspHtmlAntes(d, avionAjeno, error) {
+  if (!d || !d.flota || !d.flota.existe || !d.flota.aerolineas.length) return dspHtml(d, error);
+  const est = d.estado || {}, v = est.viaje, actual = est.tramo || 0;
+  let h = (error ? '<div class="dsp-error">' + dspEsc(error) + '</div>' : '') + dspHtmlSugerencias(d);
+  if (v && actual < v.tramos.length) {
+    const t = v.tramos[actual];
+    const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea';
+    h += '<div class="aero-sec dsp-antes">'
+      + '<div class="dsp-antes-cab">' + aeroLogo(v.aerolinea, v.aerolinea_nombre, true)
+      + '<span><b>' + dspEsc(v.tipo_nombre || '') + '</b><small>Carga en MSFS: ' + librea + '</small></span></div>'
+      + (avionAjeno && avionAjeno.cargado && avionAjeno.viaje
+        ? '<div class="dsp-aviso-ajeno" role="status">Tienes cargado ' + dspEsc(avionAjeno.cargado) + '; este viaje es en '
+          + dspEsc(avionAjeno.viaje) + '. Lo que vueles con ese avión no cuenta como tramo.</div>' : '')
+      + '<div class="dsp-antes-ruta"><div><b>' + dspEsc(t.origen) + '</b><small>' + dspEsc(t.origen_nombre || '') + '</small><em>sale ' + dspHora(t.std) + '</em></div>'
+      + '<div class="dsp-antes-linea"><span>' + dspEsc(t.vuelo) + '</span><i></i><small>' + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</small></div>'
+      + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'
+      + (t.carga ? '<div class="dsp-nota">📦 ' + dspEsc(t.carga.nombre) + ' · ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t</div>' : '')
+      + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button></div>'
+      + '</div>';
+    const linea = [DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
+      'Tramo ' + (actual + 1) + ' de ' + v.tramos.length];
+    if (v.pernocta) linea.push('Duermes fuera de base');
+    h += '<div class="aero-sec"><div class="aero-sec-t">Tu día<em>' + dspEsc(linea.join(' · ')) + '</em></div><div class="dsp-tramos">';
+    v.tramos.forEach((x, i) => {
+      const hecho = i < actual || x.estado !== 'pendiente';
+      h += '<div class="dsp-tramo' + (i === actual ? ' dsp-actual' : '') + (hecho ? ' dsp-hecho' : '') + '">' + dspIconoTramo(x, i, actual)
+        + '<span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(x.vuelo) + ' · ' + dspEsc(x.origen) + ' → ' + dspEsc(x.destino) + '</span>'
+        + '<span class="dsp-t-sub">' + (hecho ? dspPuntualidad(x) : dspHora(x.std) + ' → ' + dspHora(x.sta) + ' · ' + dspDuracion(x.bloque_min)) + '</span></span>'
+        + '<button type="button" class="dsp-chip dsp-ver-ruta" data-ver-ruta="' + i + '">Ver ruta</button></div>';
+    });
+    return h + '</div></div>' + dspHtmlTurnaroundEnViaje();
+  }
+  h += '<div class="aero-sec"><div class="aero-sec-t">¿Qué vuelas hoy?</div><div class="dsp-tipos-viaje">';
+  DSP_TIPOS_VIAJE.forEach(([k, txt, sub]) => {
+    h += '<button type="button" class="dsp-tipo-viaje' + (dspTipoViaje === k ? ' on' : '') + '" data-acc="tipo-viaje" data-tipo-viaje="' + k + '">'
+      + '<b>' + txt + '</b><small>' + sub + '</small></button>';
+  });
+  h += '</div></div>';
+  if (dspTipoViaje === 'libre') {
+    return h + '<div class="aero-sec"><p class="dsp-nota">Vuela lo que quieras: sin viaje, sin aerolínea y sin que el plan de MSFS arme nada solo.</p>'
+      + (d.vuelo_libre ? '' : '<button type="button" class="dsp-btn dsp-prim" data-acc="entrar-vuelo-libre">Volar libre</button>') + '</div>';
+  }
+  return h + dspHtmlForm(d, dspTipoViaje);
+}
+
+// "Ver ruta" de un tramo: la línea en el mapa (capa aero-tramo, aparte de la ruta del usuario).
+// Se cierra el panel para verla; se borra al volver a abrirlo.
+function dspVerRuta(i, m) {
+  m = m || (typeof map !== 'undefined' ? map : null);
+  const v = dspDatos && dspDatos.estado && dspDatos.estado.viaje;
+  const t = v && v.tramos && v.tramos[i];
+  if (!t || !m || typeof m.addSource !== 'function') return false;
+  const prev = i > 0 ? v.tramos[i - 1] : null;
+  const o = t.origen_lat != null ? [t.origen_lon, t.origen_lat]
+    : (prev && prev.destino_lat != null ? [prev.destino_lon, prev.destino_lat] : null);
+  if (!o || t.destino_lat == null) return false;
+  const dd = [t.destino_lon, t.destino_lat];
+  dspQuitarRuta(m);
+  m.addSource('aero-tramo', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [o, dd] } } });
+  m.addLayer({ id: 'aero-tramo', type: 'line', source: 'aero-tramo',
+    paint: { 'line-color': '#fbbf24', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
+  m.fitBounds([[Math.min(o[0], dd[0]), Math.min(o[1], dd[1])], [Math.max(o[0], dd[0]), Math.max(o[1], dd[1])]],
+    { padding: 120, duration: 800 });
+  return true;
+}
+function dspQuitarRuta(m) {
+  m = m || (typeof map !== 'undefined' ? map : null);
+  if (!m || typeof m.getLayer !== 'function') return;
+  if (m.getLayer('aero-tramo')) m.removeLayer('aero-tramo');
+  if (m.getSource('aero-tramo')) m.removeSource('aero-tramo');
 }
 
 // Iconos de los estados vacíos (mismo trazo que los de la columna de secciones)
@@ -384,7 +475,9 @@ function dspPintar(error) {
   const body = document.getElementById('desp-body');
   if (!body) return;
   const errMostrar = error !== undefined ? error : dspUltimoError;
-  body.innerHTML = dspPestana === 'hoja' ? dspHtmlHoja(dspHoja) : dspHtml(dspDatos, errMostrar);
+  body.innerHTML = dspPestana === 'hoja' ? dspHtmlHoja(dspHoja)
+    : aeroVista === 'momento' ? dspHtmlAntes(dspDatos, dspDatos && dspDatos.avion_ajeno, errMostrar)
+    : dspHtml(dspDatos, errMostrar);
 }
 
 function dspPedirHoja() {
@@ -545,6 +638,7 @@ function abrirDespacho() {
   aeroUltimoFoco = typeof document !== 'undefined' ? document.activeElement : null;
   const m = document.getElementById('aero-modal');
   m.classList.remove('hidden');
+  dspQuitarRuta();          // la línea de "Ver ruta" se va al volver al panel
   aeroPestana('momento');   // al abrir, siempre lo que toca en este momento del vuelo
   dspPedir('/api/despacho');
   bentoEnfocarModal(m);
@@ -633,6 +727,7 @@ function dspAccion(btn) {
       destino: dest || null,
       modo: dspModo,
       alcance: dspAlcance || null,
+      tipo_viaje: dspTipoViaje,
     }, btn);
   } else if (acc === 'cancelar') {
     if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
@@ -645,6 +740,11 @@ function dspAccion(btn) {
     aeroPestana('anuncios');     // ahí se eligen uno por uno y se prenden
   } else if (acc === 'usar-plan-msfs') {
     dspPedir('/api/despacho/usar_plan_msfs', {}, btn);
+  } else if (acc === 'tipo-viaje') {
+    dspTipoViaje = btn.dataset.tipoViaje || 'aerolinea';
+    dspPintar();
+  } else if (acc === 'entrar-vuelo-libre') {
+    dspCambiarVueloLibre(true);
   } else if (acc === 'salir-vuelo-libre') {
     dspCambiarVueloLibre(false);
   } else if (acc === 'guardar-jornada') {
@@ -753,6 +853,11 @@ function dspAccion(btn) {
     }
     if (e.target.closest && e.target.closest('[data-cab-tr-reintentar]') && typeof cabPedirTurnaround === 'function') {
       cabPedirTurnaround({ forzar: true });
+      return;
+    }
+    const vr = e.target.closest && e.target.closest('[data-ver-ruta]');
+    if (vr) {
+      if (dspVerRuta(+vr.dataset.verRuta)) cerrarDespacho();   // para ver la línea en el mapa
       return;
     }
     const b = e.target.closest && e.target.closest('[data-acc]');

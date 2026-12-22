@@ -1235,3 +1235,25 @@
 .pax-alt-tit{ display:block; font-size:11px; opacity:.85; margin-bottom:5px; }
 .pax-alt-btns{ display:flex; flex-wrap:wrap; gap:6px; }
 .pax-alt-btn{ font-size:11.5px; padding:6px 9px; text-align:left; }
+
+/* ---- Antes de salir (2026-12-21): el tramo grande, el día y "¿Qué vuelas hoy?" ---- */
+.dsp-antes-cab{ display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.dsp-antes-cab span{ display:flex; flex-direction:column; }
+.dsp-antes-cab small{ color:var(--text-dim); font-size:12.5px; }
+.dsp-antes-ruta{ display:grid; grid-template-columns:1fr 1.3fr 1fr; align-items:center; gap:10px; margin:6px 0 12px; }
+.dsp-antes-ruta > div{ display:flex; flex-direction:column; }
+.dsp-antes-ruta > div:last-child{ text-align:right; }
+.dsp-antes-ruta b{ font:700 26px/1.1 var(--mono); letter-spacing:-0.5px; }
+.dsp-antes-ruta small{ color:var(--text-dim); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dsp-antes-ruta em{ font-style:normal; color:var(--amber); font:600 13px var(--mono); margin-top:3px; }
+.dsp-antes-linea{ align-items:center; text-align:center; gap:4px; }
+.dsp-antes-linea span{ font:600 12px var(--mono); color:var(--text-dim); }
+.dsp-antes-linea i{ display:block; width:100%; height:2px; background:linear-gradient(90deg, transparent, rgba(251,191,36,0.7), transparent); }
+.dsp-tramo .dsp-ver-ruta{ margin-left:auto; flex:none; height:32px; padding:0 12px; border-radius:9px; background:rgba(255,255,255,0.08); }
+.dsp-tipos-viaje{ display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+.dsp-tipo-viaje{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-height:74px; padding:12px; border-radius:14px;
+  border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.04); color:inherit; font-family:inherit; text-align:left; cursor:pointer; }
+.dsp-tipo-viaje b{ font-size:15px; }
+.dsp-tipo-viaje small{ color:var(--text-dim); font-size:12px; line-height:1.3; }
+.dsp-tipo-viaje.on{ border-color:rgba(251,191,36,0.6); background:rgba(251,191,36,0.12); }
+.dsp-tipo-viaje.on b{ color:var(--amber); }

@@ -1082,6 +1082,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
         tramo = {
             "vuelo": "%s %d" % (codigo, numero + i),
             "origen": actual, "destino": dest,
+            "origen_lat": a["lat"], "origen_lon": a["lon"],   # para "Ver ruta" en el panel
             "origen_nombre": a.get("ciudad") or a.get("nombre"),
             "destino_nombre": b.get("ciudad") or b.get("nombre"),
             "destino_lat": b["lat"], "destino_lon": b["lon"],

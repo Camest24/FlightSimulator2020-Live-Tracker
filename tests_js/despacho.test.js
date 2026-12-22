@@ -1832,3 +1832,51 @@ test('panel sin columna de pestañas: iconos en la cabecera y alto según el con
   const card = css.match(/\.aero-card\{[^}]*\}/)[0];
   assert.ok(!/height:min\(88vh,660px\)/.test(card) && /max-height:calc\(/.test(card), card);
 });
+
+test('Antes de salir: el tramo con sus horas, Ver ruta por tramo y sin Escuchar', () => {
+  app.ctx.__d = { flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] },
+    estado: { tramo: 0, viaje: { aerolinea: 'avianca', aerolinea_nombre: 'Avianca', tipo_nombre: 'A320', tipo_dia: 'tipico',
+      pernocta: true, tramos: [
+        { vuelo: 'AV 9312', origen: 'SKBO', destino: 'SKRG', origen_nombre: 'Bogotá', destino_nombre: 'Rionegro', dist_nm: 117,
+          bloque_min: 55, std: 36000, sta: 39300, estado: 'pendiente', origen_lat: 4.7, origen_lon: -74.1, destino_lat: 6.2, destino_lon: -75.4 },
+        { vuelo: 'AV 9313', origen: 'SKRG', destino: 'SKCG', origen_nombre: 'Rionegro', destino_nombre: 'Cartagena', dist_nm: 300,
+          bloque_min: 70, std: 42000, sta: 46200, estado: 'pendiente', destino_lat: 10.4, destino_lon: -75.5 }] } } };
+  const h = js('dspHtmlAntes(__d, null)');
+  assert.ok(h.includes('AV 9312') && h.includes('SKBO') && h.includes('10:00') && h.includes('10:55'));
+  assert.ok(h.includes('data-ver-ruta="0"') && h.includes('data-ver-ruta="1"'));
+  assert.ok(!h.includes('Escuchar') && !h.includes('data-acc="cancelar"'));
+  assert.ok(h.includes('Día típico') && h.includes('Duermes fuera'));
+  app.ctx.__aj = { cargado: 'Pilatus PC-12', viaje: 'A320' };
+  assert.ok(js('dspHtmlAntes(__d, __aj)').includes('dsp-aviso-ajeno'));
+});
+
+test('Antes de salir sin viaje: ¿Qué vuelas hoy? con los cuatro tipos', () => {
+  app.ctx.__d = { flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] }, estado: {} };
+  js("dspTipoViaje = 'aerolinea'");
+  const h = js('dspHtmlAntes(__d, null)');
+  assert.ok(h.includes('¿Qué vuelas hoy?'));
+  for (const t of ['aerolinea', 'charter', 'carga', 'libre']) assert.ok(h.includes('data-tipo-viaje="' + t + '"'), t);
+  assert.ok(!h.includes('id="dsp-dest"'));   // en aerolínea el destino lo pone la app
+  js("dspTipoViaje = 'charter'");
+  assert.ok(js('dspHtmlAntes(__d, null)').includes('id="dsp-dest"'));
+  js("dspTipoViaje = 'libre'");
+  assert.ok(js('dspHtmlAntes(__d, null)').includes('data-acc="entrar-vuelo-libre"'));
+  js("dspTipoViaje = 'aerolinea'");
+});
+
+test('dspVerRuta dibuja el tramo en el mapa y se limpia', () => {
+  js(`{
+    globalThis.__capas = {}; globalThis.__fuentes = {}; globalThis.__bounds = null;
+    globalThis.map = { getSource: id => globalThis.__fuentes[id], addSource: (id, s) => { globalThis.__fuentes[id] = s; },
+      getLayer: id => globalThis.__capas[id], addLayer: l => { globalThis.__capas[l.id] = l; },
+      removeLayer: id => { delete globalThis.__capas[id]; }, removeSource: id => { delete globalThis.__fuentes[id]; },
+      fitBounds: b => { globalThis.__bounds = b; } };
+    dspDatos = __d; dspDatos.estado = { tramo: 0, viaje: { tramos: [
+      { origen_lat: 4.7, origen_lon: -74.1, destino_lat: 6.2, destino_lon: -75.4 },
+      { destino_lat: 10.4, destino_lon: -75.5 }] } };
+  }`);
+  assert.equal(js('dspVerRuta(1, globalThis.map)'), true);   // sin origen propio: sale del destino del anterior
+  assert.ok(js('!!__capas["aero-tramo"]') && js('JSON.stringify(__fuentes["aero-tramo"].data.geometry.coordinates)') === '[[-75.4,6.2],[-75.5,10.4]]');
+  js('dspQuitarRuta(globalThis.map)');
+  assert.ok(js('!__capas["aero-tramo"] && !__fuentes["aero-tramo"]'));
+});
