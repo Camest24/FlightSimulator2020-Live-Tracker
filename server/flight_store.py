@@ -403,13 +403,13 @@ def archive_flight_to_history():
         # viaje (su origen ya no es el del tramo que sigue): hereda lo que tenía la anterior.
         # De qué piloto es (Etapa F): la hoja de servicio y la carrera cuentan por perfil. Bajo
         # el lock de perfiles para que nadie cambie de piloto (y de despacho.json) en el medio.
-        from server import perfiles
+        from server import cabina, perfiles
         # Con qué avión se voló (no va al historial): un Pilatus que sale del origen del tramo
         # no es el tramo de Avianca (despacho.avion_ajeno)
         with lock:
             avion = {k: state.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
         with perfiles.lock_perfiles:
-            info = registrar_vuelo(dict(entry, **avion))
+            info = registrar_vuelo(dict(entry, perfil_vuelo=cabina._pasajeros.perfil_vuelo, **avion))
             if info:
                 info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
         if info:
@@ -418,7 +418,6 @@ def archive_flight_to_history():
             entry["despacho"] = viejo["despacho"]
         # Pasajeros (Etapa E): puntaje, nota, estrellas y lo que pesó. Import acá adentro:
         # server/cabina carga textos y navdata, y no hace falta para leer el historial.
-        from server import cabina
         if cabina._pasajeros.perfil_vuelo == "casual_hermano":
             entry["perfil_vuelo"] = "casual_hermano"    # aunque no haya reseña que lo diga
         else:

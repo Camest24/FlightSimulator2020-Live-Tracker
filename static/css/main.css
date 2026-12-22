@@ -1575,3 +1575,7 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .pax-especial{ margin-bottom:8px; font-weight:700; font-size:13px; color:var(--amber); }
 .pax-especial small{ margin-left:6px; font-weight:400; font-size:12.5px; color:var(--text-dim); }
 .pax-ocupado.grupo{ stroke:#fff; stroke-width:1.6; }
+
+/* El día se complica (imprevistos.py, 2026-12-22) */
+.dsp-imprevisto{ border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.12); }
+.dsp-imprevisto > b{ font-size:16px; } .dsp-imprevisto p{ margin:4px 0 12px; font-size:13px; line-height:1.45; color:var(--text-dim); }

@@ -299,6 +299,22 @@ function dspHtml(d, error) {
 }
 
 // Avisos de arriba (plan de MSFS para usar, vuelo libre activo): en Viaje y en Antes de salir
+// Lo que pide Operaciones entre dos tramos (server/imprevistos.py). Sale en Antes de salir y en la
+// Llegada; decir que no deja el viaje como estaba.
+let dspImprevistoVisto = '';
+function dspHtmlImprevisto(d) {
+  const p = d && d.imprevisto;
+  if (!p) return '';
+  return '<div class="aero-sec dsp-imprevisto" role="status"><div class="aero-sec-t">Operaciones</div><b>' + dspEsc(p.titulo) + '</b><p>'
+    + dspEsc(p.texto) + '</p><div class="dsp-acciones"><button type="button" class="dsp-btn dsp-prim" data-acc="imprevisto" data-si="1">' + dspEsc(p.si)
+    + '</button><button type="button" class="dsp-btn dsp-sec" data-acc="imprevisto" data-si="0">' + dspEsc(p.no) + '</button></div></div>';
+}
+function dspAvisarImprevisto(d) {
+  const p = d && d.imprevisto, id = p ? p.viaje + '|' + p.tramo + '|' + p.clave : '';
+  if (id && id !== dspImprevistoVisto) aeroAviso('Operaciones', p.titulo + '. Respóndeles en el modo aerolínea.', 8000);
+  dspImprevistoVisto = id;
+}
+
 function dspHtmlSugerencias(d) {
   let sugHtml = '';
   if (d.plan_msfs_sugerido && d.plan_msfs_sugerido.origen && d.plan_msfs_sugerido.destino) {
@@ -330,7 +346,7 @@ function dspHtmlCabinaAntes() {
 function dspHtmlAntes(d, avionAjeno, error) {
   if (!d || !d.flota || !d.flota.existe || !d.flota.aerolineas.length) return dspHtml(d, error);
   const est = d.estado || {}, v = est.viaje, actual = est.tramo || 0;
-  let h = (error ? '<div class="dsp-error">' + dspEsc(error) + '</div>' : '') + dspHtmlSugerencias(d);
+  let h = (error ? '<div class="dsp-error">' + dspEsc(error) + '</div>' : '') + dspHtmlSugerencias(d) + dspHtmlImprevisto(d);
   if (v && actual < v.tramos.length) {
     const t = v.tramos[actual];
     const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea';
@@ -527,6 +543,7 @@ function dspPedir(url, cuerpo, btn) {
         if (d.aviso) aeroAviso('Aviso de flota', d.aviso, 5500);
       }
       dspDatos = d; dspPintar(null);
+      dspAvisarImprevisto(d);
       const pil = document.getElementById('aero-piloto');
       if (pil && d.perfil) pil.innerHTML = aeroHtmlPiloto(d.perfil);
       // El botón de la esquina en ámbar mientras hay un viaje asignado
@@ -751,6 +768,9 @@ function dspAccion(btn) {
     });
   } else if (acc === 'usar-plan-msfs') {
     dspPedir('/api/despacho/usar_plan_msfs', {}, btn);
+  } else if (acc === 'imprevisto') {
+    dspPedir('/api/despacho/imprevisto', { acepta: btn.dataset.si === '1' }, btn)
+      .then(() => { if (typeof paxPintar === 'function') paxPintar(true); });   // en la Llegada, también si falló
   } else if (acc === 'tipo-viaje') {
     dspTipoViaje = btn.dataset.tipoViaje || 'aerolinea';
     dspPintar();

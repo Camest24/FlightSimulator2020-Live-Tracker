@@ -1576,12 +1576,28 @@ def al_archivar(est, vuelo):
     return est, info
 
 
+def _con_imprevisto(est):
+    """A veces, al terminar un tramo, Operaciones pide algo para el siguiente. Si algo falla se
+    queda sin propuesta: el tramo volado se tiene que guardar igual."""
+    try:
+        from . import imprevistos, navdata      # imprevistos importa este módulo
+        aps = navdata.NAV.get("airports") or ()
+        indice = indice_nav(aps)
+        return imprevistos.proponer(est, time.strftime("%Y-%m-%d"), lambda i: aeropuerto(i, indice),
+                                    lambda i: destinos_respaldo(i, aps))
+    except Exception as e:   # noqa: BLE001
+        print("imprevisto:", e, flush=True)
+        return est
+
+
 def registrar_vuelo(vuelo, ruta=None):
     """Lo llama el historial al archivar un vuelo. Nunca rompe el guardado del vuelo."""
     try:
         with lock_despacho:
             est, info = al_archivar(cargar(ruta), vuelo)
             if info is not None:
+                if vuelo.get("perfil_vuelo") != "casual_hermano":
+                    est = _con_imprevisto(est)
                 guardar(est, ruta)
             return info
     except Exception:

@@ -11,7 +11,7 @@ import random
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "especiales.json"), encoding="utf-8") as _f:
     CATALOGO = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
 
-UNO_DE_HINCHAS = 15          # 1 de cada 15 vuelos nacionales
+UNO_DE_HINCHAS = 40          # 1 de cada 40 vuelos nacionales (con 15 al usuario le pareció mucho)
 # Con el pasaporte casi vacío todos los destinos son nuevos: no tendría nada de especial
 SELLOS_MIN = 3
 MOMENTOS = ("tierra", "crucero", "llegada")

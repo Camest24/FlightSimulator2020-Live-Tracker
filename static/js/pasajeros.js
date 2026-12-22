@@ -591,6 +591,7 @@ function paxHtmlLlegada(p, est) {
       || '<div class="pax-desembarque-resp"><button type="button" class="dsp-chip" data-cab-desembarcar="1">Desembarcar</button></div>';
   }
   const v = est.viaje, i = est.tramo || 0, sig = v && v.tramos ? v.tramos[i] : null;
+  if (typeof dspHtmlImprevisto === 'function') h += dspHtmlImprevisto(dspDatos);
   if (sig) {
     h += '<div class="aero-sec pax-siguiente"><div class="aero-sec-t">Siguiente tramo</div><div class="pax-siguiente-fila"><b>'
       + paxEsc(sig.vuelo) + ' → ' + paxEsc(sig.destino) + '</b>'

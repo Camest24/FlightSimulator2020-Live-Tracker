@@ -1790,6 +1790,7 @@ class Pasajeros:
         self.recurrentes_buscados = True
         self.recurrentes_dichos = {}  # momento del vuelo -> asiento que ya habló
         self.especial_grupo = []     # asientos del grupo (los hinchas)
+        self.espera_agradecida = False   # los de la conexión que esperaste (imprevistos.py)
         self.especial_dichos = set()  # momentos ya comentados, y "anuncio"
         self.memoria_asientos = {}   # asiento -> {malas, buenas, ultimo_tono, ultima_clave}
         self.memoria_anuncios = []   # últimos MEMORIA_ANUNCIOS_MAX anuncios del piloto
@@ -1879,6 +1880,19 @@ class Pasajeros:
         self._armar_grupo(self.asientos)
         if especial:
             self.humor = min(100, self.humor + especiales.CATALOGO[especial["clave"]].get("humor", 0))
+
+    def agradecer_espera(self, n, fase):
+        """Esperaste a los de la conexión: al salir lo agradecen, y mejora el ánimo a bordo."""
+        if (not n or self.espera_agradecida or fase != "rodaje_salida" or self.sin_pasajeros or not self.asientos
+                or self.perfil_vuelo == "casual_hermano" or self.t_sim - self.fase_desde < 15):
+            return None
+        self.espera_agradecida = True
+        self._impulso(8)
+        textos = (["We were running through the whole terminal. Thank you for waiting, captain!",
+                   "Our first flight was late and I thought we'd lost this one. Thank you!"] if self.idioma == "en" else
+                  ["Veníamos corriendo por todo el aeropuerto. ¡Gracias por esperarnos, capitán!",
+                   "El otro vuelo llegó tarde y ya daba este por perdido. ¡Qué buen capitán!"])
+        return self.decir(self._rng.choice(textos), "bien", self._quien("bien"), clave="conexion")
 
     def comentar_especial(self, fase):
         """Un comentario al salir, otro en crucero y otro al llegar, un rato después de que empieza

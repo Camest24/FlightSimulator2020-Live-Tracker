@@ -33,7 +33,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, especiales, flight_store, flota, navdata, pasajeros, perfiles, permanencia  # noqa: E402
+from server import cabina, core, despacho, especiales, flight_store, flota, imprevistos, navdata, pasajeros, perfiles, permanencia  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -499,6 +499,17 @@ class AvionPrueba:
                 self.hablando_hasta = time.time() + 3.0 if valor else 0.0
             elif accion == "sync":
                 self.sync_anuncios = not self.sync_anuncios
+            elif accion == "imprevisto":
+                if not self.en_tierra:
+                    return "Eso solo pasa en tierra."
+                indice = despacho.indice_nav(navdata.NAV["airports"])
+
+                def poner(est):
+                    nuevo = imprevistos.proponer(est, time.strftime("%Y-%m-%d"), lambda i: despacho.aeropuerto(i, indice),
+                                                 lambda i: despacho.destinos_respaldo(i, navdata.NAV["airports"]), forzar=valor)
+                    return (None, False) if nuevo is est else (nuevo, True)
+                if valor not in imprevistos.CLAVES or not despacho.mutar(poner):
+                    return "No se puede ahora: hace falta un viaje, y para cambiar de destino, estar en el último tramo."
             elif accion == "especial":      # "" = el que toque de verdad
                 if valor and valor not in especiales.CATALOGO:
                     return "Vuelo especial desconocido: %s" % valor
@@ -597,6 +608,8 @@ PANEL_JS = r"""
     + B('evento_raro','Desmayo','desmayo')+B('evento_raro','Crisis de pánico','crisis_panico')+B('evento_raro','Conflictivo','pasajero_conflictivo')+B('evento_raro','Quitar aviso','limpiar')+B('simular_desembarque','Simular desembarque')+'</div>'
     + '<div class="prb-t">Vuelo especial</div><div class="prb-g">'
     + B('especial','🎄 Navidad','navidad')+B('especial','⚽ Hinchas','hinchas')+B('especial','✨ Primer vuelo','primer_vuelo')+B('especial','El que toque','')+'</div>'
+    + '<div class="prb-t">El día se complica</div><div class="prb-g">'
+    + B('imprevisto','Esperar conexión','conexion')+B('imprevisto','Cambio de destino','cambio_destino')+'</div>'
     + '<div class="prb-t">Hora del sim</div><div class="prb-g">'+B('hora','−1 h',-1)+B('hora','+1 h',1)+'</div>'
     + '<div class="prb-t">Tutorial</div><div class="prb-g">'
     + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'

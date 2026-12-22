@@ -159,7 +159,7 @@ existe. Interruptor "El copiloto avisa" en Ajustes, prendido por defecto.
 # Etapa 4: Vuelos especiales
 
 - `server/especiales.py` y `server/datos/especiales.json`: `del_vuelo(fecha_sim, origen, destino, historial, semilla) -> dict | None`.
-- Tres para empezar: Navidad (del 16 de diciembre al 6 de enero), hinchas (al azar, 1 de cada 15 vuelos nacionales) y primer vuelo a un destino (sale del pasaporte).
+- Tres para empezar: Navidad (del 16 de diciembre al 6 de enero), hinchas (al azar, 1 de cada 40 vuelos nacionales) y primer vuelo a un destino (sale del pasaporte).
 - Cambia la mezcla de pasajeros, la ocupación, los comentarios y un anuncio. Una etiqueta en Antes de salir lo avisa.
 - Pruebas clave: el mismo vuelo da siempre lo mismo aunque se reinicie la app; nunca en carga ni en `casual_hermano`.
 - Confirmado: el sim entrega el día del año (`zulu_dia`). Sin ese dato no hay Navidad.

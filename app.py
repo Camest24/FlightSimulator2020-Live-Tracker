@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, copiloto, despacho, flight_store, flota, metar, pasajeros, pasaporte, perfiles, permanencia, servicio
+from server import aviones, cabina, carrera, copiloto, despacho, flight_store, flota, imprevistos, metar, pasajeros, pasaporte, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1347,7 +1347,7 @@ def _despacho_respuesta(est=None, **extra):
         lat, lon, hora = state.get("lat"), state.get("lon"), state.get("local_time")
         plan_msfs = dict(state.get("fplan") or {})
         avion = {k: state.get(k) for k in ("aircraft", "ac_icao", "ac_mtow_lb", "atc_airline", "zulu_dia")}
-        atc_id = state.get("atc_id")
+        atc_id, en_tierra = state.get("atc_id"), state.get("on_ground")
     cerca = nearest_airport(lat, lon, max_nm=5.0) if lat is not None else None
     aerolineas = []
     for slug, d in resumen.items():
@@ -1374,6 +1374,8 @@ def _despacho_respuesta(est=None, **extra):
         "hora_sim": hora,
         "vuelo_libre": bool(est.get("vuelo_libre")),
         "especial": cabina.vuelo_especial(avion, est),
+        # Lo que pide Operaciones para el tramo que sigue; en vuelo no se muestra
+        "imprevisto": imprevistos.vigente(est) if en_tierra is not False else None,
         "ficha_avion": aviones.ficha(read_history(), avion["aircraft"], atc_id),
         # Plan cargado en MSFS que la app no adoptó sola (cancelado, vuelo libre...): la página
         # lo ofrece con un botón (/api/despacho/usar_plan_msfs)
@@ -1516,6 +1518,25 @@ def api_despacho_usar_plan_msfs():
         return jsonify({"ok": False, "codigo": "sin_plan_msfs",
                         "motivo": "MSFS no tiene un plan de vuelo completo cargado."})
     est, _ = cabina.sincronizar_plan_msfs(muestra, guardar=True, hits_min=1, forzar=True)
+    return _despacho_respuesta(est)
+
+
+@app.route("/api/despacho/imprevisto", methods=["POST"])
+def api_despacho_imprevisto():
+    """`{acepta}`: responde lo que pidió Operaciones (server/imprevistos.py)."""
+    acepta = (request.get_json(silent=True) or {}).get("acepta")
+    if not isinstance(acepta, bool):
+        return jsonify({"ok": False, "motivo": "Falta la respuesta."}), 400
+    with lock:
+        if state.get("on_ground") is False:
+            return jsonify({"ok": False, "codigo": "vuelo_en_curso", "motivo": "Eso se decide en tierra."}), 409
+
+    def responder(est):
+        nuevo = imprevistos.resolver(est, acepta)
+        return nuevo, nuevo
+    est = despacho.mutar(responder)
+    if est is None:
+        return jsonify({"ok": False, "codigo": "vencido", "motivo": "Eso ya no aplica a tu viaje."}), 409
     return _despacho_respuesta(est)
 
 

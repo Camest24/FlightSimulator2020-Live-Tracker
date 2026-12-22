@@ -281,7 +281,7 @@ def contexto(estado_sim, est_despacho=None):
                    callsign=v.get("callsign") or t.get("vuelo"),
                    llegada=hora_txt(t.get("sta")), nm=t.get("nm"),
                    sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"),
-                   tipo_viaje=v.get("tipo_viaje"),
+                   tipo_viaje=v.get("tipo_viaje"), espero_conexion=t.get("espero_conexion"),
                    motivo_asignacion=t.get("motivo_asignacion") or v.get("motivo_asignacion"),
                    equipo_tipico=t.get("equipo_tipico"),
                    tipo_ruta_catalogo=t.get("tipo_ruta_catalogo"),
@@ -906,6 +906,7 @@ def procesar(muestra, t, est_despacho=None):
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
         _pasajeros.comentar_especial(_detector.fase)
+        _pasajeros.agradecer_espera(ctx.get("espero_conexion"), _detector.fase)
         # El del vuelo especial va pegado a la bienvenida o, si empezó en la pista, al de crucero
         if (_pasajeros.especial and "anuncio" not in _pasajeros.especial_dichos
                 and ("embarque" in claves or "crucero" in claves)):

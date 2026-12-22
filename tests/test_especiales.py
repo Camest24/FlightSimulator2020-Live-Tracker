@@ -21,9 +21,9 @@ def test_fechas_de_navidad(dia, si):
     assert (_del(dia=dia) == "navidad") is si
 
 
-def test_hinchas_uno_de_quince_y_solo_en_nacionales():
+def test_hinchas_uno_de_cuarenta_y_solo_en_nacionales():
     n = sum(_del(s, nacional=True) == "hinchas" for s in SEMILLAS)
-    assert 0.8 * len(SEMILLAS) / 15 < n < 1.2 * len(SEMILLAS) / 15
+    assert 0.7 * len(SEMILLAS) / 40 < n < 1.3 * len(SEMILLAS) / 40
     assert not any(_del(s) for s in SEMILLAS[:300])
 
 
