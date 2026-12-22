@@ -126,21 +126,33 @@ window.cmd=function(ev){
 function renderStatus(s){
   s=s||{};
   const L=s.lights||{};
-  const lchip=(on,txt,ev)=>'<button type="button" class="st-chip'+(on?' on':'')+'" data-st-cmd="'+ev+'">'+txt+'</button>';
-  const h='<div class="st-row" style="border-bottom:none"><span class="st-chips">'
-    +lchip(L.landing,'Aterrizaje','LANDING_LIGHTS_TOGGLE')
-    +lchip(L.taxi,'Taxi','TOGGLE_TAXI_LIGHTS')
-    +lchip(L.beacon,'Beacon','TOGGLE_BEACON_LIGHTS')
-    +lchip(L.strobe,'Strobe','STROBES_TOGGLE')
-    +lchip(L.nav,'Navegación','TOGGLE_NAV_LIGHTS')+'</span></div>';
-  document.getElementById('st-body').innerHTML=h;
+  // Filas con interruptor, como el engranaje (2026-12-21). Cada fila manda el evento de
+  // alternar; "Todas" alterna solo las que hacen falta.
+  const LUCES=[['landing','Aterrizaje','LANDING_LIGHTS_TOGGLE','Para despegar y aterrizar'],
+    ['taxi','Taxi','TOGGLE_TAXI_LIGHTS','Al rodar por la plataforma'],
+    ['beacon','Beacon','TOGGLE_BEACON_LIGHTS','Roja giratoria: motores en marcha'],
+    ['strobe','Strobe','STROBES_TOGGLE','Destellos blancos en la pista y en vuelo'],
+    ['nav','Navegación','TOGGLE_NAV_LIGHTS','Verde, roja y blanca, siempre']];
+  const h='<div class="sw-lista">'+LUCES.map(l=>'<button type="button" class="sw-fila'+(L[l[0]]?' on':'')+'" data-st-cmd="'+l[2]+'">'
+      +'<span><b>'+l[1]+'</b><small>'+l[3]+'</small></span><i></i></button>').join('')+'</div>'
+    +'<div class="vb-fila2"><button type="button" class="vb" data-st-todas="1">Prender todas</button><button type="button" class="vb" data-st-todas="0">Apagar todas</button></div>';
+  const body=document.getElementById('st-body');
+  body.innerHTML=h;
+  body.dataset.luces=JSON.stringify(LUCES.map(l=>[l[2],!!L[l[0]]]));
   // El botón del panel se prende cuando hay alguna luz encendida
   const on=!!(L.landing||L.taxi||L.beacon||L.strobe||L.nav);
   const b=document.getElementById('btn-status'); if(b) b.classList.toggle('on',on);
 }
 document.getElementById('st-body').addEventListener('click',e=>{
   const chip=e.target.closest && e.target.closest('[data-st-cmd]');
-  if(chip) cmd(chip.dataset.stCmd);
+  if(chip){ chip.classList.toggle('on'); cmd(chip.dataset.stCmd); return; }   // se ve al toque; el estado real llega en el próximo refresco
+  const todas=e.target.closest && e.target.closest('[data-st-todas]');
+  if(todas){
+    const prender=todas.dataset.stTodas==='1';
+    let est=[]; try{ est=JSON.parse(e.currentTarget.dataset.luces||'[]'); }catch(err){}
+    est.forEach(([ev,on])=>{ if(on!==prender) cmd(ev); });
+    e.currentTarget.querySelectorAll('.sw-fila').forEach(f=>f.classList.toggle('on',prender));
+  }
 });
 document.getElementById('btn-status').onclick=(e)=>{ e.stopPropagation(); renderStatus(lastState);
   document.getElementById('status-modal').classList.remove('hidden'); };

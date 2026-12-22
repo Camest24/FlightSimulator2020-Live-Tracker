@@ -1354,9 +1354,10 @@
    elevación y pistas como números grandes, botones de ruta discretos de un solo color. Los
    menús que reemplazan los botones (pistas, teletransporte) usan las mismas clases pp-btn-*
    y toman este estilo. Solo dentro de .ap-pop: las otras ventanitas siguen igual. */
-/* Fondo casi opaco: el vidrio de 40% depende del desenfoque, y a veces el navegador no lo
-   aplica sobre el mapa (sobre todo al moverlo): quedaba el texto flotando sobre la foto. */
-.ap-pop .mapboxgl-popup-content{ padding:0; overflow:hidden; width:300px; background:rgba(16,20,28,0.86); }
+/* Vidrio líquido como el resto (el usuario lo pidió: el fondo oscuro opaco no le gustó).
+   isolation + translateZ: Chromium a veces dejaba de aplicar el desenfoque dentro de las
+   ventanitas de Mapbox al mover el mapa; con su propia capa lo mantiene. */
+.ap-pop .mapboxgl-popup-content{ padding:0; overflow:hidden; width:300px; isolation:isolate; transform:translateZ(0); }
 .ap-pop .ap-foto{ display:block; width:100%; height:120px; object-fit:cover; }
 .ap-cuerpo{ padding:12px 14px; }
 .ap-icao{ font:700 24px/1 'Archivo',sans-serif; letter-spacing:-.3px; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
@@ -1408,7 +1409,7 @@
 .ap-pop .pp-actions .ap-otro input{ flex:1; width:auto; min-height:36px; }
 
 /* Menú de mantener pulsado: tarjetita con coordenadas, distancia y rumbo (2026-12-21) */
-.lp-menu.lp-card{ display:block; width:240px; padding:12px 14px; background:rgba(16,20,28,0.86); color:var(--text); }
+.lp-menu.lp-card{ display:block; width:240px; padding:12px 14px; color:var(--text); }
 .lp-coord{ font:600 14px var(--mono); }
 .lp-card .lp-acc{ display:grid; grid-template-columns:1fr auto; gap:6px; margin-top:12px; }
 .lp-card .lp-btn, .lp-card .lp-btn.lp-tp, .lp-card .lp-btn.lp-tp-go, .lp-card .lp-btn.lp-x{ background:rgba(255,255,255,0.08);
@@ -1441,7 +1442,7 @@
 
 
 /* Engranaje en tres grupos (2026-12-21). #ajustes deja de ser una fila de cuadrados. */
-#ajustes{ display:block; width:330px; padding:12px 14px; background:rgba(16,20,28,0.86); }
+#ajustes{ display:block; width:330px; padding:12px 14px; }
 #toolbar[data-orient="v"] #ajustes{ width:330px; }
 #ajustes .aj-gt{ font:700 10.5px 'Archivo',sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); margin:12px 2px 6px; }
 #ajustes .aj-gt:first-child{ margin-top:0; }
@@ -1479,3 +1480,49 @@
 .hist-sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hist-toque{ flex:none; font:600 12px 'Roboto',sans-serif; padding:4px 9px; border-radius:999px; background:rgba(255,255,255,0.08); white-space:nowrap; }
 .hist-nums{ font-family:var(--mono); }
+
+/* ---- Vidrio líquido en todo lo rehecho el 2026-12-21 (el usuario no quería el fondo oscuro) ----
+   Los menús que cuelgan de la barra usan el mismo vidrio claro que la barra, para que combinen. */
+#ajustes, #layers, #search-panel .sp-box{ background:var(--bar-bg); border-color:var(--bar-brd);
+  box-shadow:0 18px 44px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.35); }
+.ap-pop .mapboxgl-popup-content::before{ content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(160deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0) 42%); }
+/* Botón de vidrio (el mismo de la app: blanco translúcido, sin borde marcado) */
+.vb, .ap-pop .pp-actions button, .lp-card .lp-btn, .lp-card .lp-btn.lp-tp, .lp-card .lp-btn.lp-tp-go, .lp-card .lp-btn.lp-x,
+#ajustes .aj-btn:not(.aj-sw), .rad-opts button, .aj-sr2, .sp-chip{
+  background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.10); color:#fff; border-radius:12px; }
+.vb{ min-height:40px; padding:6px 12px; font:600 13px 'Roboto',sans-serif; cursor:pointer; touch-action:manipulation; }
+.vb:active, .ap-pop .pp-actions button:active, #ajustes .aj-btn:active, .rad-opts button:active{ background:rgba(255,255,255,0.24); }
+.vb.vb-prim, .rad-opts button.on{ background:var(--amber); border-color:var(--amber); color:#1a1204; box-shadow:0 6px 18px rgba(251,191,36,0.3); }
+.aj-sr2 button{ background:rgba(255,255,255,0.16); }
+.ap-pop .pp-actions button.pp-btn-remove, #ajustes .aj-btn.aj-rojo, .hist-item .hist-del{ background:rgba(239,68,68,0.22); border-color:rgba(239,68,68,0.40); color:#fecaca; }
+#ajustes .aj-btn.morado{ background:#a855f7; border-color:#a855f7; }
+#ajustes .aj-btn.confirmar{ background:#dc2626; border-color:#dc2626; color:#fff; }
+.ap-pop .pp-actions .ap-tp{ background:none; border:none; }
+.vb-fila2{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; width:100%; }
+
+/* Filas con interruptor (Luces; el engranaje usa las suyas, con el mismo aspecto) */
+.sw-lista{ display:flex; flex-direction:column; }
+.sw-fila{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:10px 2px; background:none; border:none;
+  border-bottom:1px solid var(--row-border); color:var(--text); text-align:left; cursor:pointer; font-family:inherit; touch-action:manipulation; }
+.sw-fila:last-child{ border-bottom:none; }
+.sw-fila b{ display:block; font-size:14.5px; font-weight:600; }
+.sw-fila small{ display:block; font-size:11.5px; color:var(--text-dim); margin-top:1px; }
+.sw-fila i{ width:40px; height:24px; border-radius:12px; background:rgba(120,130,145,0.5); position:relative; flex:none; transition:background .2s; }
+.sw-fila i::after{ content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
+.sw-fila.on i{ background:var(--amber); }
+.sw-fila.on i::after{ transform:translateX(16px); }
+#status-modal .st-card{ width:min(92vw,380px); }
+
+/* Hora */
+#time-modal .gw-card{ width:min(92vw,360px); padding:20px 22px; }
+.tm-reloj{ display:flex; align-items:center; justify-content:center; gap:10px; margin:10px 0 4px; }
+.tm-col{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+.tm-col .vb{ width:64px; min-height:36px; font-size:18px; padding:0; }
+.tm-num{ width:86px; text-align:center; font:700 40px/1.1 var(--mono); color:var(--text); background:rgba(255,255,255,0.08);
+  border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:4px 0; -moz-appearance:textfield; }
+.tm-num::-webkit-outer-spin-button, .tm-num::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+.tm-dos{ font:700 36px var(--mono); color:var(--text-dim); }
+.tm-presets{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; margin-top:10px; }
+.tm-presets .vb{ font-size:12px; padding:6px 4px; }

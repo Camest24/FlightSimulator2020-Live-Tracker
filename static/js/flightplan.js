@@ -528,6 +528,16 @@ function fmtHuso(seg){
     modal.classList.remove('hidden');
   };
   document.getElementById('tm-cancel').onclick=()=>modal.classList.add('hidden');
+  // − / + y horas típicas (2026-12-21): minutos de 5 en 5, dando la vuelta en 0 y 23/59
+  modal.addEventListener('click',e=>{
+    const b=e.target.closest && e.target.closest('[data-tm],[data-tm-preset]'); if(!b) return;
+    const hEl=document.getElementById('tm-h'), mEl=document.getElementById('tm-m');
+    let h=parseInt(hEl.value,10)||0, m=parseInt(mEl.value,10)||0;
+    if(b.dataset.tmPreset){ const p=b.dataset.tmPreset.split(':'); h=+p[0]; m=+p[1]; }
+    else { const d=b.dataset.tm, n=parseInt(d.slice(1),10);
+      if(d[0]==='h') h=(h+n+24)%24; else { m=Math.round(m/5)*5+n; if(m>=60) m-=60; if(m<0) m+=60; } }
+    hEl.value=h; mEl.value=String(m).padStart(2,'0');
+  });
   modal.addEventListener('click',e=>{ if(e.target.id==='time-modal') modal.classList.add('hidden'); });
   document.getElementById('tm-apply').onclick=()=>{
     let h=parseInt(document.getElementById('tm-h').value,10);
