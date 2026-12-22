@@ -11,6 +11,11 @@ NUEVO_S = 30 * 60            # cuánto se anuncia un sello recién ganado
 # despacho sí es del piloto: a esos no se les aplica.
 RUTA_HERMANO = {"SKMD", "SKRG"}
 
+# Países con islas en otro continente: OurAirports pone San Andrés en Norteamérica y salía
+# "1 país, 2 continentes". Cuenta el continente del país.
+CONTINENTE_PAIS = {"CO": "SA", "EC": "SA", "CL": "SA", "VE": "SA", "BR": "SA", "US": "NA", "ES": "EU", "PT": "EU", "FR": "EU",
+                   "GB": "EU", "NL": "EU", "IT": "EU", "GR": "EU", "NO": "EU", "DK": "EU", "ZA": "AF", "AU": "OC", "JP": "AS"}
+
 # OurAirports trae las ciudades en inglés o sin tilde
 CIUDADES = {
     "Bogota": "Bogotá", "Medellin": "Medellín", "Cucuta": "Cúcuta", "Monteria": "Montería", "Ibague": "Ibagué",
@@ -67,7 +72,7 @@ def armar(historial, perfil, primero, buscar, ahora=None):
             pais = ap.get("pais") or None
             nuevo = {"icao": icao, "pais_nuevo": bool(pais) and all(x["pais"] != pais for x in sellos.values())}
             s = sellos[icao] = {"icao": icao, "ciudad": ciudad(ap) or v.get("to_name") or icao, "pais": pais,
-                                "continente": ap.get("continente") or None, "lat": ap.get("lat"), "lon": ap.get("lon"),
+                                "continente": CONTINENTE_PAIS.get(pais) or ap.get("continente") or None, "lat": ap.get("lat"), "lon": ap.get("lon"),
                                 "primera": v.get("end_time"), "veces": 0, "mejor_fpm": fpm}
             nuevo.update(ciudad=s["ciudad"], pais=pais, duro=abs(fpm) >= DURO_FPM)
         s["veces"] += 1

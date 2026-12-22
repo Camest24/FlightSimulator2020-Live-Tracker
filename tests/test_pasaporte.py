@@ -66,6 +66,12 @@ def test_sello_nuevo_solo_si_lo_dio_el_ultimo_vuelo_y_hace_poco():
     assert _armar(a, b, _v(t=6000), ahora=6010)["nuevo"] is None     # volvió a Bogotá
 
 
+def test_san_andres_no_suma_otro_continente():
+    ap = {"SKSP": {"icao": "SKSP", "city": "San Andrés", "pais": "CO", "continente": "NA"}, "SKBO": APS["SKBO"]}
+    d = pasaporte.armar([_v(), _v(b="SKSP", t=2000)], "p1", "p1", ap.get)
+    assert (d["paises"], d["continentes"]) == (1, 1)
+
+
 def test_ruta(cliente, monkeypatch):
     monkeypatch.setitem(navdata.NAV, "airports", list(APS.values()))
     flight_store.write_history([_v(t=int(time.time()) - 60)])
