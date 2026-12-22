@@ -95,7 +95,25 @@ _SIN_USO = {"TCN", "TACAN"}               # militares: un avión de aerolínea n
 _ESPERAS = {"HA", "HF", "HM", "PI"}       # hipódromos y virajes de procedimiento: el punto ya está puesto
 
 _COLS = "is_missed, type, alt_descriptor, fix_type, fix_ident, fix_laty, fix_lonx, altitude1, altitude2," \
-        " speed_limit, speed_limit_type, turn_direction, recommended_fix_laty, recommended_fix_lonx"
+        " speed_limit, speed_limit_type, turn_direction, recommended_fix_laty, recommended_fix_lonx," \
+        " fix_region, fix_airport_ident, recommended_fix_ident, recommended_fix_region"
+
+
+def _ubicar(fila, lugares, ap):
+    """La fila con las coordenadas puestas. La base de MSFS trae los puntos de las cartas solo con su nombre
+    (la de Navigraph sí las trae): se buscan por nombre, región y aeropuerto, y si hay varios, el más cercano."""
+    f, (region, icao, rec, rec_region) = list(fila[:14]), fila[14:]
+
+    def buscar(ident, region, icao):
+        c = lugares.get(ident) or []
+        c = [x for x in c if icao and x[1] == icao] or [x for x in c if x[0] == region]
+        c = sorted((_haversine_nm(ap[0], ap[1], x[2], x[3]), x[2], x[3]) for x in c)
+        return c[0][1:] if c and c[0][0] < 1500 else (None, None)
+    if f[4] and f[5] is None and f[3] != "R":
+        f[5], f[6] = buscar(f[4], region, icao)
+    if f[1] == "AF" and f[12] is None:
+        f[12], f[13] = buscar(rec, rec_region, None)
+    return f
 
 
 def _desde(lat, lon, rumbo, nm):
@@ -195,18 +213,30 @@ def procedimientos(icao):
               ("select transition_id, 0, " + _COLS.split(", ", 1)[1] + " from transition_leg where transition_id in (select transition_id"
                " from transition where approach_id in (select approach_id " + de + ")) order by transition_leg_id", (icao,)),
               ("select loc_runway_name, ident, frequency, loc_heading, mag_var from ils where loc_airport_ident = ?", (icao,)),
-              ("select 1 from airport where ident = ?", (icao,)))
+              ("select laty, lonx, mag_var from airport where ident = ?", (icao,)),
+              ("select e.name, e.heading from runway r join airport a on a.airport_id = r.airport_id join runway_end e"
+               " on e.runway_end_id in (r.primary_end_id, r.secondary_end_id) where a.ident = ?", (icao,)))
     if not r or not r[5]:
         return None
+    ap, lugares = r[5][0], {}
+    nombres = sorted({n for f in r[1] + r[3] for n in (f[5], f[17]) if n})
+    for i in range(0, len(nombres), 900):            # SQLite no acepta más de 999 en una pregunta
+        n = nombres[i:i + 900]
+        for filas in _leer(*[("select ident, region, airport_ident, laty, lonx from %s where ident in (%s)"
+                              % (t, ",".join("?" * len(n))), n) for t in ("waypoint", "vor", "ndb")]) or ():
+            for f in filas:
+                lugares.setdefault(f[0], []).append(f[1:])
     legs, tlegs, trans = {}, {}, {}
     for f in r[1]:
-        legs.setdefault(f[0], []).append(f[1:])
+        legs.setdefault(f[0], []).append(_ubicar(f[1:], lugares, ap))
     for f in r[3]:
-        tlegs.setdefault(f[0], []).append(f[1:])
+        tlegs.setdefault(f[0], []).append(_ubicar(f[1:], lugares, ap))
     for t, a, fijo in r[2]:
         trans.setdefault(a, []).append((fijo, _puntos(tlegs.get(t, ()))))
-    ils = {f[0]: {"id": f[1], "frec": "%.2f" % (f[2] / 1000.0), "curso": round((f[3] or 0) - (f[4] or 0)) % 360 or 360}
-           for f in r[4] if f[0] and f[2]}
+    # Algunos ILS (el de Medellín) vienen con el rumbo en cero: ahí vale el de la pista
+    rumbo = {n: (h or 0) - (ap[2] or 0) for n, h in r[6]}
+    ils = {f[0]: {"id": f[1], "frec": "%.2f" % (f[2] / 1000.0),
+                  "curso": round((f[3] - (f[4] or 0)) if f[3] else rumbo.get(f[0], 0)) % 360 or 360} for f in r[4] if f[0] and f[2]}
     out = {"salidas": [], "llegadas": [], "aproximaciones": []}
     for a, arinc, tipo, suf, fijo, pista in r[0]:
         ps, ts, del_nombre = _puntos(legs.get(a, ())), trans.get(a, []), _pistas_de(arinc)
@@ -216,7 +246,7 @@ def procedimientos(icao):
             lista = out["salidas" if suf == "D" else "llegadas"]
         elif pista and tipo not in _SIN_USO:
             t = _TIPOS.get(tipo, tipo)
-            q = {"nombre": " ".join(x for x in (t, suf if suf in ("U", "V", "W", "X", "Y", "Z") else "", pista) if x), "pistas": [pista], "tipo": t}
+            q = {"nombre": " ".join(x for x in (t, suf if suf and suf.isalpha() else "", pista) if x), "pistas": [pista], "tipo": t}
             if t in ("ILS", "LOC") and pista in ils:
                 q["ils"] = ils[pista]
             lista = out["aproximaciones"]
