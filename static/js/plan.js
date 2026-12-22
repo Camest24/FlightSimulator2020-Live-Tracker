@@ -569,8 +569,101 @@ function planVigilarViento(t, p) {
 // En vuelo: por dónde vas a aterrizar y el botón para cambiarla
 function planHtmlVuelo() {
   const t = planTramo(), p = t && t.plan;
-  if (!p || !p.firmado || p.par !== t.origen + '-' + t.destino) return '';
-  return '<div class="dsp-plan-sugerido"><span>Aterrizas por la pista <b>' + dspEsc(p.pista_llegada) + '</b></span><button type="button" class="dsp-btn dsp-sec" data-plan="pista">Cambiar pista</button></div>';
+  const pil = routeTarget || pilEstado() ? pilHtml() : '';
+  if (!p || !p.firmado || p.par !== t.origen + '-' + t.destino) return pil;
+  return pil + '<div class="dsp-plan-sugerido"><span>Aterrizas por la pista <b>' + dspEsc(p.pista_llegada) + '</b></span><button type="button" class="dsp-btn dsp-sec" data-plan="pista">Cambiar pista</button></div>';
+}
+// ---- Piloto automático: sigue la ruta del mapa (server/piloto.py) ----
+// La página solo le pasa los puntos y le avisa si cambian; vuela el servidor. Solo los manda la pantalla
+// que lo activó: otra abierta con otro mapa le cambiaría la ruta.
+let pilMio = (() => { try { return localStorage.getItem('piloto.mio') === '1'; } catch (e) { return false; } })();
+let pilEnviada = '', pilVisto = null, pilOcupado = false, pilMotivo = '';
+function pilSerMio(si) { pilMio = si; try { localStorage.setItem('piloto.mio', si ? '1' : '0'); } catch (e) { /* sin memoria: al recargar no sigue los cambios */ } }
+function pilEstado() { const p = typeof lastState !== 'undefined' && lastState && lastState.piloto; return p && p.estado !== 'fin' ? p : null; }
+function pilRuta() {
+  if (!routeTarget) return null;
+  const t = planTramo(), p = t && t.plan, vale = p && p.firmado && p.par === t.origen + '-' + t.destino && routeTarget.icao === t.destino && p.puntos;
+  const alturas = {};
+  if (vale) {
+    // De bajada = en la segunda mitad y por debajo del crucero; las demás alturas son de la subida
+    const ps = p.puntos.concat([routeTarget]), falta = [0];
+    for (let i = ps.length - 2; i >= 0; i--) falta.unshift(falta[0] + haversineNM(ps[i].lat, ps[i].lon, ps[i + 1].lat, ps[i + 1].lon));
+    p.puntos.forEach((q, i) => { alturas[planClavePunto(q)] = { ft: q.ft, tuyo: !!q.tuyo, baja: falta[i] < falta[0] / 2 && q.ft < p.crucero }; });
+  }
+  const puntos = routeWaypoints.map(w => Object.assign({ id: w.name || 'el punto', lat: w.lat, lon: w.lon, ft: null }, alturas[planClavePunto(w)]));
+  puntos.push({ id: 'la pista' + (routeTarget.pista ? ' ' + routeTarget.pista : ''), lat: routeTarget.lat, lon: routeTarget.lon, ft: null });
+  return { puntos: puntos, crucero: vale ? cruceroManual || p.crucero : null };
+}
+function pilPedir(cuerpo) {
+  return fetch('/api/piloto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
+    .then(r => r.json().catch(() => null).then(d => (r.ok && d && d.ok ? d : { ok: false, motivo: (d && d.motivo) || 'La app no contestó. Intenta otra vez.' })))
+    .catch(() => ({ ok: false, motivo: 'Sin conexión con la app.' }));
+}
+function pilPrender(si) {
+  if (pilOcupado) return Promise.resolve(false);
+  const r = si ? pilRuta() : null;
+  if (si && !r) { pilMotivo = 'Primero pon una ruta en el mapa.'; pilPintar(); aeroAviso('Piloto automático', pilMotivo, 6000); return Promise.resolve(false); }
+  pilOcupado = true; pilMotivo = ''; pilPintar();
+  return pilPedir(si ? Object.assign({ prender: true, control: copManeja }, r) : { prender: false }).then(d => {
+    pilOcupado = false;
+    if (!d.ok) { pilMotivo = d.motivo; aeroAviso('Piloto automático', d.motivo, 7000); }
+    else {
+      if (lastState) lastState.piloto = d.piloto;
+      if (si) { pilSerMio(true); pilEnviada = JSON.stringify(r); pilVisto = d.piloto ? d.piloto.n - (d.piloto.texto ? 1 : 0) : null; }
+      pilVigilar();
+    }
+    pilPintar();
+    return d.ok;
+  });
+}
+// Una vez por segundo: cuenta lo que pasó, quita del mapa los puntos ya volados y pasa los cambios
+function pilVigilar() {
+  const s = typeof lastState !== 'undefined' && lastState, p = s && s.piloto;
+  if (!s) return Promise.resolve(false);
+  if (!p) {
+    if (pilMio && s.connected && pilVisto !== null) {
+      pilSerMio(false); pilVisto = null;
+      aeroAviso('Piloto automático', 'La app se reinició y dejé de seguir la ruta. Actívame otra vez si quieres.', 9000);
+    }
+    pilPintar();
+    return Promise.resolve(false);
+  }
+  if (pilVisto !== null && p.n !== pilVisto && p.texto) {
+    aeroAviso('Piloto automático', p.texto, 9000);
+    if (pilMio) copDecir(p.texto);
+  }
+  pilVisto = p.n;
+  if (p.estado === 'fin') { if (pilMio) pilSerMio(false); pilPintar(); return Promise.resolve(false); }
+  pilPintar();
+  if (!pilMio || pilOcupado) return Promise.resolve(false);
+  // Un giro anticipado pasa lejos del punto y el mapa solo quita los que se sobrevuelan
+  const ya = routeWaypoints.filter(w => (p.hechos || []).indexOf(planClavePunto(w)) >= 0);
+  if (ya.length) {
+    ya.forEach(w => w.marker.remove());
+    routeWaypoints = routeWaypoints.filter(w => ya.indexOf(w) < 0);
+    drawRoute();
+  }
+  const r = pilRuta(), firma = JSON.stringify(r);
+  if (!r || firma === pilEnviada) return Promise.resolve(false);
+  pilOcupado = true;
+  return pilPedir(r).then(d => { pilOcupado = false; if (d.ok) pilEnviada = firma; return d.ok; });
+}
+function pilHtmlDentro() {
+  const p = pilEstado(), n = x => (+x).toLocaleString('es', { useGrouping: 'always' });
+  let txt = pilMotivo || 'Sigue la ruta del mapa girando el rumbo y la altura. La velocidad, los flaps y el tren son tuyos.';
+  if (p && p.estado === 'armado') txt = 'Listo. Despega tú y a 1.000 pies del suelo tomo la ruta.';
+  else if (p) {
+    const alt = lastState.alt, mov = p.alt == null || alt == null ? '' : Math.abs(p.alt - alt) < 250 ? ' · ' + n(p.alt) + ' ft' : (p.alt > alt ? ' · subiendo a ' : ' · bajando a ') + n(p.alt) + ' ft';
+    txt = 'Voy a ' + p.a + (p.nm != null ? ', a ' + n(Math.round(km(p.nm))) + ' km' : '') + (p.rumbo ? ' · rumbo ' + String(p.rumbo).padStart(3, '0') : '') + (p.alturas ? mov : ' · la altura es tuya');
+  }
+  return '<span><b>Piloto automático</b><small>' + dspEsc(txt) + '</small></span><button type="button" class="dsp-btn ' + (p ? 'dsp-sec' : 'dsp-prim') + '" data-plan="' + (p ? 'soltar' : 'seguir') + '"'
+    + (pilOcupado ? ' disabled' : '') + '>' + (p ? 'Soltar' : 'Activar') + '</button>';
+}
+function pilHtml() { return '<div class="dsp-plan-sugerido pil-caja" role="status">' + pilHtmlDentro() + '</div>'; }
+// Solo si cambió: repintar cada segundo se comería un toque a medias
+function pilPintar() {
+  const h = pilHtmlDentro();
+  document.querySelectorAll('.pil-caja').forEach(el => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } });
 }
 function planElegirPista(cual, n) {
   const firmado = !!planD.plan.firmado, c = planCalcular({ [cual]: n });
@@ -638,6 +731,7 @@ function planAccion(acc) {
       return dspPedir('/api/despacho').then(() => aeroPestana('plan'));
     });
   }
+  if (acc === 'seguir' || acc === 'soltar') return pilPrender(acc === 'seguir');
   if (acc === 'pista') { planPasoPedido = 2; aeroPestana('plan'); return Promise.resolve(true); }
   if (acc === 'revisar') return planEnviar({ valores: planValores });
   if (acc === 'cargar') return planEnviar({}, false, true).then(ok => { if (ok) dspPedir('/api/despacho'); return ok; });
@@ -656,6 +750,7 @@ function planAccion(acc) {
   const modal = document.getElementById('aero-modal');
   if (!modal) return;
   setInterval(planVigilar, 5000);
+  setInterval(pilVigilar, 1000);
   document.addEventListener('aero-pestana', e => { if (e.detail === 'plan') planPedir(); });
   modal.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-plan],[data-plan-paso],[data-plan-pista],[data-plan-ruta],[data-plan-mas],[data-plan-auto]');

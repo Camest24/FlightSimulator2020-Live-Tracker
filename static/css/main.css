@@ -1633,3 +1633,9 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 #aero-p-plan .dsp-acciones{ margin-top:4px; }
 #plan-pie{ display:flex; flex:1; gap:inherit; }
 #plan-pie:empty{ display:none; }
+/* Piloto automático: el estado a la izquierda, el botón siempre en el mismo sitio */
+.pil-caja{ flex-wrap:nowrap; }
+.pil-caja span{ min-width:0; }
+.pil-caja b{ display:block; font-size:14px; }
+.pil-caja small{ display:block; font-size:12px; line-height:1.4; opacity:.85; font-variant-numeric:tabular-nums; }
+.pil-caja .dsp-btn{ flex:none; min-width:92px; }

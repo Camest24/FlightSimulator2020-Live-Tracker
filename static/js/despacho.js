@@ -370,6 +370,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'
       + (t.carga ? '<div class="dsp-nota">📦 ' + dspEsc(t.carga.nombre) + ' · ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t</div>' : '')
       + planHtmlCarga(t)
+      + (planCargadoDe(t) || (t.plan && t.plan.firmado && routeTarget) ? pilHtml() : '')
       + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
       + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button></div>'

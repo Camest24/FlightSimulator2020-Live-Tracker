@@ -1013,6 +1013,7 @@ def main():
     threading.Thread(target=avion.bucle, daemon=True).start()
     threading.Thread(target=appmod.telemetry_loop, daemon=True).start()
     threading.Thread(target=cabina.bucle, args=(appmod.state, appmod.lock), daemon=True).start()
+    threading.Thread(target=appmod._bucle_piloto, daemon=True).start()
     ssl_ctx = resolver_ssl(sys.argv[1:], os.environ)
     proto = "https" if ssl_ctx else "http"
     ip = ip_local()

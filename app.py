@@ -60,7 +60,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, plan_vuelo, pmdg, servicio, simbrief, voz
+from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, servicio, simbrief, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2468,6 +2468,94 @@ def _orden_al_avion(texto, permitido=True):
     return {"texto": res["texto"], "hecho": res["ok"]}
 
 
+# ----------------------------------------------------------------------------
+# Piloto automático que sigue la ruta (server/piloto.py). La página manda los puntos del mapa y
+# los vuelve a mandar si cambian; volar, vuela desde aquí: sigue aunque se apague el iPad.
+# ----------------------------------------------------------------------------
+_piloto = {"s": None, "mando": None, "n": 0}
+_piloto_lock = threading.Lock()
+
+
+def _datos_piloto():
+    with lock:
+        return {k: state.get(k) for k in ("connected", "sin_posicion", "pausado", "lat", "lon", "alt", "agl", "gs", "vs",
+                                          "on_ground", "magvar", "wind_kt", "wind_dir", "sim_rate", "aircraft", "ac_icao")}
+
+
+def _publicar_piloto(texto, h):
+    s = _piloto["s"]
+    if texto:
+        _piloto["n"] += 1
+    antes = state.get("piloto") or {}
+    dato = dict(s.resumen(h), n=_piloto["n"], texto=texto or antes.get("texto"))
+    with lock:
+        state["piloto"] = dato
+    if s.fin:
+        _piloto["s"] = None
+        _piloto["mando"].cerrar()
+    return dato
+
+
+def _paso_piloto(t=None):
+    """Una vuelta. Va con el mismo candado de las órdenes del copiloto: no se mandan cosas a medias."""
+    with _piloto_lock:
+        s = _piloto["s"]
+        if s is None or not _control_lock.acquire(blocking=False):
+            return
+        try:
+            h = _datos_piloto()
+            _publicar_piloto(s.paso(h, time.monotonic() if t is None else t), h)
+        finally:
+            _control_lock.release()
+
+
+def _bucle_piloto():
+    while True:
+        time.sleep(1)
+        try:
+            _paso_piloto()
+        except Exception as e:
+            print("Piloto automático:", e)
+
+
+@app.route("/api/piloto", methods=["POST"])
+def api_piloto():
+    """`{prender: true, puntos, crucero}` lo activa (en tierra queda armado), sin `prender` le cambia
+    la ruta y `{prender: false}` lo suelta."""
+    d = request.get_json(silent=True)
+    d = d if isinstance(d, dict) else {}
+
+    def no(motivo, codigo=409):
+        return jsonify({"ok": False, "motivo": motivo}), codigo
+    with _piloto_lock:
+        s, h = _piloto["s"], _datos_piloto()
+        if d.get("prender") is False:
+            if s is None:
+                return jsonify({"ok": True, "piloto": None})
+            return jsonify({"ok": True, "piloto": _publicar_piloto(s.soltar(), h)})
+        puntos, cru = piloto.limpiar(d.get("puntos")), d.get("crucero")
+        cru = float(cru) if isinstance(cru, (int, float)) and not isinstance(cru, bool) and 1000 <= cru <= 60000 else None
+        if not puntos:
+            return no("Primero pon una ruta en el mapa.", 400)
+        if d.get("prender") is None:
+            if s is None:
+                return no("El piloto automático no está siguiendo ninguna ruta.")
+            if h["lat"] is not None:
+                s.cambiar_ruta(puntos, cru, h)
+            return jsonify({"ok": True, "piloto": state.get("piloto")})
+        if d.get("control") is False:
+            return no("Prende «El copiloto maneja el avión» en Ajustes y vuelve a intentarlo.")
+        if sim_aq is None or sim_events is None or not h["connected"] or h["sin_posicion"] or h["lat"] is None:
+            return no("Primero abre el vuelo en MSFS.")
+        if s is None:
+            _piloto["mando"] = _Mando()
+        _piloto["s"] = s = piloto.Seguidor(puntos, cru, h, _piloto["mando"])
+        with lock:
+            state["piloto"] = None
+        return jsonify({"ok": True, "piloto": _publicar_piloto(
+            "Listo: en tierra no toco nada. Despega tú y a 1.000 pies del suelo tomo la ruta." if h["on_ground"] else None, h)})
+
+
 @app.route("/api/copiloto", methods=["GET", "POST"])
 def api_copiloto():
     """GET: quién es el copiloto hoy. POST: una pregunta; la página manda en `guia` lo que ya
@@ -2479,6 +2567,11 @@ def api_copiloto():
     texto = str(d.get("texto") or "").strip()[:400]
     if not texto:
         return jsonify({"ok": False, "motivo": "Pregúntame algo primero."}), 400
+    sigue = piloto.es_orden(texto)
+    if sigue is not None:                # los puntos los tiene la página: ella lo activa o lo suelta
+        dice = "Voy." if sigue else "Suelto la ruta."
+        return jsonify({"ok": True, "raw": None, "fuente": "control", "intencion": "orden", "texto": dice,
+                        "voz": dice, "accion": "piloto_on" if sigue else "piloto_off"})
     orden = _orden_al_avion(texto, d.get("control") is not False)
     if orden:
         return jsonify({"ok": True, "raw": None, "fuente": "control", "intencion": "orden",
@@ -2815,6 +2908,7 @@ if __name__ == "__main__":
     if not DEBUG_MODE:
         threading.Thread(target=_cerrar_con_msfs, daemon=True).start()
         threading.Thread(target=_vigilar_carga, daemon=True).start()
+        threading.Thread(target=_bucle_piloto, daemon=True).start()
 
     # host="0.0.0.0" => accesible desde el celular/iPad en la misma red (no solo localhost)
     # threaded=True: sin esto, Werkzeug atiende un request HTTP a la vez, en serie — con
