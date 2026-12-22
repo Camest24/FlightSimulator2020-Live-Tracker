@@ -41,12 +41,12 @@ def test_dia_normal_varia_segun_clase_de_avion_y_semilla():
         for s in range(1, 31)
     ]
 
-    # No siempre 3: hay variación real
-    assert len(set(reg_counts)) >= 2
+    # Tipos de día (2026-12-21): corto 1-2, típico 3-4, pesado 5-6 (regional), ida y vuelta 2
+    # (troncal), largo radio 1 (widebody); la red puede cortar antes
+    assert len(set(reg_counts)) >= 3
     assert len(set(trc_counts)) >= 2
-    assert min(reg_counts) >= 2 and max(reg_counts) <= 4
+    assert min(reg_counts) >= 1 and max(reg_counts) <= 6
     assert min(trc_counts) >= 1 and max(trc_counts) <= 4
-    assert sum(1 for c in trc_counts if c in (2, 3)) >= len(trc_counts) * 0.7
     assert min(wb_counts) >= 1 and max(wb_counts) <= 2
 
     # Regional >= Troncal >= Largo alcance en promedio
@@ -94,7 +94,8 @@ def test_integracion_jornada_en_generar_viaje_cabina_y_pasajeros():
     assert len(v_rap["tramos"]) == 1
     assert v_rap["resumen_jornada"]["tramos_asignados"] == 1
 
-    v_dia = despacho.generar_viaje("avianca", "SKBO", flota_av, semilla=11, hora_sim=8 * 3600, modo="dia_normal")
+    v_dia = despacho.generar_viaje("avianca", "SKBO", flota_av, semilla=13, hora_sim=8 * 3600, modo="dia_normal",
+                                tipo_dia="tipico")  # varios tramos (tipos de día, 2026-12-21)
     assert v_dia["modo_jornada"] == "dia_normal"
     assert len(v_dia["tramos"]) >= 2
     assert v_dia["resumen_jornada"]["horas_servicio_estimadas"] > 0
@@ -236,7 +237,8 @@ def test_paso2b_cambio_avion_aviso_no_bloqueante_y_skbo_lemd_manual():
 
 def test_paso2b_proteccion_dia_normal_invalidacion_y_microcorte_en_vuelo():
     flota_av = {"avianca": {"nombre": "Avianca", "tipos": {"A320": ["Avianca A320"]}}}
-    viaje_dia = despacho.generar_viaje("avianca", "SKBO", flota_av, semilla=11, hora_sim=8 * 3600, modo="dia_normal")
+    viaje_dia = despacho.generar_viaje("avianca", "SKBO", flota_av, semilla=13, hora_sim=8 * 3600, modo="dia_normal",
+                                tipo_dia="tipico")  # varios tramos (tipos de día, 2026-12-21)
     assert len(viaje_dia["tramos"]) >= 2
     est_dia = {"aerolinea": "avianca", "posicion": viaje_dia["tramos"][1]["origen"], "viaje": viaje_dia, "tramo": 1}
     t1 = viaje_dia["tramos"][1]

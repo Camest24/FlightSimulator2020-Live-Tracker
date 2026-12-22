@@ -7,7 +7,12 @@ from server import cabina, core, despacho, pasajeros
 
 def _viaje_dos_tramos():
     flota_av = {"avianca": {"nombre": "Avianca", "tipos": {"A320": ["Avianca A320"]}}}
-    v = despacho.generar_viaje("avianca", "SKBO", flota_av, semilla=11, hora_sim=8 * 3600, modo="dia_normal")
+    # Un día típico de varios tramos (tipos de día, 2026-12-21): la primera semilla que lo da
+    for semilla in range(11, 80):
+        v = despacho.generar_viaje("avianca", "SKBO", flota_av, semilla=semilla, hora_sim=8 * 3600,
+                                   modo="dia_normal", tipo_dia="tipico")
+        if len(v["tramos"]) >= 2:
+            break
     assert len(v["tramos"]) >= 2
     return {"aerolinea": "avianca", "posicion": v["tramos"][0]["destino"], "viaje": v, "tramo": 0}
 
