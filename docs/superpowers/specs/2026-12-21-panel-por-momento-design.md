@@ -22,8 +22,8 @@ tiene cargado dibujado de verdad, en vertical, como el mapa de asientos de una a
 - En vuelo, la cabina del avión cargado: una por cada modelo instalado (49 hoy, en
   `docs/borradores/cabinas.json`), y una genérica por familia/peso si el avión no está.
 - Pasajeros con país (bandera como imagen) y frases de su país; menos "parce".
-- Anuncios encendidos por defecto, automáticos, con la voz más simple; el micrófono del capitán a
-  mano en la cabecera en vuelo.
+- Anuncios encendidos por defecto, automáticos, con la voz más simple. El micrófono del capitán es
+  el botón que ya existe fuera del panel (`#aero-mic-btn`); el de adentro (`#cab-mic-btn`) se va.
 - Hoja de servicio y carrera en tarjetas bonitas.
 - Que el panel nunca tenga espacio vacío: alto según contenido, con tope de pantalla y scroll.
 
@@ -75,7 +75,8 @@ tiene cargado dibujado de verdad, en vertical, como el mapa de asientos de una a
 `#aero-modal` conserva su id. Dentro:
 
 - **Cabecera** (una fila): piloto activo (como hoy), título del momento ("Antes de salir · AV9312
-  SKBO→SKRG"), iconos: Viaje, Hoja de servicio, Carrera, Ajustes; en vuelo además micrófono.
+  SKBO→SKRG"), iconos: Viaje, Hoja de servicio, Carrera, Ajustes. Sin micrófono (decisión del
+  usuario: se queda solo el de fuera del panel).
   Se quita la columna `#aero-tabs`.
 - **Cuerpo**: la vista del momento, o la vista de un icono si se tocó uno (con "volver").
 - Alto: según contenido, `max-height` = alto de la pantalla menos barra y dock; scroll interno.
@@ -128,12 +129,13 @@ vuelve al momento actual.
 - **Carrera**: nivel, requisitos con barra de progreso, ofertas con vencimiento, reputación.
 - **Ajustes**: solo pines en el mapa, exigencia de pasajeros, perfil; aerolínea e idioma de los
   anuncios; y la pestaña Prueba cuando corre `tools/prueba_cabina.py`.
-- **Micrófono** (en vuelo): habla el capitán con el anuncio que toca en ese momento.
+- Micrófono: no va dentro del panel. Se queda `#aero-mic-btn` donde está hoy y se quita
+  `#cab-mic-btn` de la pestaña Anuncios.
 
 ### 7.7 Tipos de viaje
 
-En "¿Qué volás hoy?": **Aerolínea** (lo de hoy), **Chárter** (sin red, destino elegido por el
-usuario, pasajeros sí), **Carga** (sin pasajeros, manifiesto), **Libre** (sin aerolínea, sin
+En "¿Qué volás hoy?": **Aerolínea** (lo de hoy), **Chárter** (sin red; el destino lo elige el
+usuario, decisión suya; pasajeros sí), **Carga** (sin pasajeros, manifiesto), **Libre** (sin aerolínea, sin
 pasajeros salvo que el avión los tenga, nada se registra como tramo). Usan el `alcance` y los
 tipos de `flota.TIPOS` que ya existen.
 
@@ -158,6 +160,25 @@ de `server/pasajeros.py` (`cabina_para` busca por tipo ICAO; si no está, la gen
 categoría/peso que ya existe). El servidor manda la cabina en `/api/cabina` una vez por avión; el
 dibujante (`dibujarCabina` del boceto) va dentro de `static/js/pasajeros.js`.
 
+### 7.11 Jornadas realistas y variadas
+
+El usuario encuentra cortas las jornadas de hoy (2-3 tramos, tope 10 h de bloque) y pidió "lo que
+es realista", con variación. `server/despacho.py` arma el día según el equipo, con límites
+inspirados en el tiempo de servicio de vuelo de EASA (FDP máximo de 13 h con 1-2 tramos, 30 min
+menos por cada tramo extra, mínimo 9 h; el bloque cabe en el FDP con ~1 h de margen):
+
+| Tipo de día | Equipo | Tramos | Bloque aprox. |
+|---|---|---|---|
+| Corto | todos | 1-2 | 2-4 h |
+| Típico | regional / narrowbody | 3-4 | 5-8 h |
+| Pesado | regional / turbohélice | 5-6 tramos cortos | 6-8 h |
+| Ida y vuelta | narrowbody | 2 (ir y volver a base) | 4-9 h |
+| Largo radio | widebody | 1 (con tripulación reforzada hasta ~14 h de bloque) | 7-14 h |
+
+El tipo de día se sortea con pesos (típico más común) y no se repite tres días seguidos. Un día
+puede terminar fuera de base (**pernocta**): el siguiente empieza ahí. Los tramos usan solo rutas
+de la red; si la red no da para el tipo sorteado, se baja al siguiente que sí cabe.
+
 ## 8. Lo que queda para quien lo construya
 
 Tamaños exactos, iconos, animaciones de cambio de momento, cómo se recorta el dibujo grande en el
@@ -170,13 +191,11 @@ Cada parte con sus pruebas (pytest y node) antes de pasar a la siguiente.
 - Dilemas fuera del todo, no solo ocultos.
 - "Libre" no cuenta como tramo ni para la hoja de servicio.
 - El primer toque en el panel desbloquea el audio.
-- El micrófono vive dentro de la cabecera del panel (no en la pantalla principal) para respetar el
-  aislamiento del modo.
+- Tabla de tipos de día y pesos del sorteo (7.11), a ajustar jugando.
 
-## 10. Preguntas abiertas para el usuario
+## 10. Respuestas del usuario (2026-12-21)
 
-1. Chárter: ¿el destino lo elegís vos, o te lo asigna la app como en Aerolínea?
-2. Jornada: hoy el tope es 10 h de bloque con 2-3 tramos y te parecen cortas (~6 h). ¿Cuánto querés:
-   más tramos o tramos más largos?
-3. El micrófono: dijiste "en la interfaz principal". ¿Te sirve en la cabecera del panel (visible
-   aunque el panel esté chico) o lo querés en el mapa, fuera del panel?
+1. Chárter: el destino lo elige el usuario.
+2. Jornada: realista y con variación (ver 7.11).
+3. Micrófono: el botón de la interfaz general queda como está; nada de micrófono dentro del menú
+   del modo aerolínea.
