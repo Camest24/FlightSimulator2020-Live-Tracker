@@ -56,5 +56,164 @@
     "resena_3": ["An average flight. We got there, but there is room to improve."],
     "resena_2": ["Passengers left annoyed. Check what went wrong."],
     "resena_1": ["A flight to forget. Expect formal complaints."]
+  },
+  "_nota_paises": "paises: frases propias por país (ISO); regiones_pais: de qué países son los pasajeros de cada región de nombres.json. Armado con Gemini el 2026-12-21.",
+  "regiones_pais": {
+    "es_latam": [["CO", 30], ["MX", 20], ["AR", 15], ["CL", 12], ["PE", 11], ["VE", 7], ["EC", 3], ["PA", 2]],
+    "es_es": [["ES", 100]],
+    "pt_br": [["BR", 90], ["PT", 10]],
+    "en": [["US", 65], ["GB", 15], ["CA", 10], ["AU", 6], ["IE", 2], ["NZ", 2]],
+    "fr": [["FR", 90], ["BE", 10]],
+    "de": [["DE", 75], ["CH", 15], ["AT", 10]],
+    "it": [["IT", 100]],
+    "eu_other": [["NL", 30], ["PL", 20], ["SE", 20], ["NO", 15], ["FI", 10], ["GR", 5]],
+    "mena": [["AE", 30], ["TR", 25], ["QA", 20], ["SA", 15], ["EG", 10]],
+    "asia": [["JP", 25], ["CN", 25], ["KR", 18], ["SG", 12], ["TH", 10], ["PH", 10]]
+  },
+  "paises": {
+    "CO": {"nombre": "Colombia", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Qué aterrizaje tan suave, muy bien capitán.", "Ni se sintió el toque, excelente llegada.", "Qué calidad de aterrizaje, llegamos perfecto."],
+        "aterrizaje_duro": ["Qué golpe tan duro, se me fue el aire.", "Uy, ese toque estuvo bien pesado.", "Me dolió hasta la espalda con ese aterrizaje."],
+        "aterrizaje_firme": ["Se sintió firme, pero bien controlado.", "Un poquito fuerte al tocar, pero llegamos sanos.", "Toque seco en la pista, todo bajo control."],
+        "turbulencia": ["Ojo con el tinto, que esto se está moviendo.", "Está bien movido este pedazo, mejor me abrocho.", "Qué sacudida tan larga, ojalá pase pronto."],
+        "despegue": ["¡Listo, nos fuimos! Qué buena subida.", "Qué rico se siente cuando despega.", "Chao ciudad, buen viaje para todos."],
+        "servicio": ["Un tintico ahorita cae de maravilla.", "Qué bien que ya pasaron con las bebidas.", "Ojalá alcancen a dar algo de comer."],
+        "llegada_bien": ["Qué vuelo tan tranquilo, muchas gracias.", "Excelente servicio, da gusto viajar así.", "Todo salió juicioso y a tiempo, perfecto."],
+        "llegada_mal": ["Qué vuelo tan largo y pesado, por fin bajamos.", "Hoy sí nos tocó sufrirla, menos mal llegamos.", "Quedé sin ganas de volver a subir tan pronto."],
+        "banco": ["Qué curva tan cerrada nos acabamos de pegar.", "Se inclinó bastante el avión, ¿sí vieron?", "Me dio vértigo ese giro tan pronunciado."],
+        "rebote": ["¡Rebotamos en la pista! Qué susto.", "Pegamos doble salto antes de quedarnos quietos.", "Pensé que íbamos a volver a subir con ese rebote."],
+        "rodaje_rapido": ["Este capitán va de afán por la calle de rodaje.", "Vamos bastante rápido en tierra, ¿no?", "Qué carrera llevamos antes de llegar a la pista."],
+        "motor_y_al_aire": ["¿Por qué metió potencia otra vez? Qué susto.", "Tocó dar la vuelta, algo había en la pista.", "Casi tocamos y volvimos a subir, respiremos hondo."]
+      }
+    },
+    "AR": {"nombre": "Argentina", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Un lujo ese aterrizaje, ni lo sentí.", "Bárbaro, capitán, bajamos como en seda.", "Qué suave que tocó, aplausos de verdad."],
+        "aterrizaje_duro": ["¡Che, qué golpazo nos dimos!", "Se sacudió todo el avión con ese toque.", "Pareció que caímos de golpe, qué susto."],
+        "aterrizaje_firme": ["Tocó firme, pero quedamos clavados en pista.", "Un toque medio seco, igual estuvo controlado.", "Se notó la bajada, pero llegamos tranqui."],
+        "turbulencia": ["Qué movidito está acá arriba, agarrate.", "Che, hay pozos de aire por todos lados.", "Se zarandea lindo el avión, mejor cinturón puesto."],
+        "despegue": ["¡Vamos todavía, ya estamos en el aire!", "Me encanta el empujón del despegue.", "Chau pista, linda salida nos mandamos."],
+        "servicio": ["Qué bien viene un cafecito ahora.", "Por fin pasa el carrito, ya tenía sed.", "Qué ganas de algo caliente para el viaje."],
+        "llegada_bien": ["Re lindo vuelo, llegamos impecables.", "Diez puntos todo, volvería a volar con ustedes.", "Un viaje bárbaro, gracias a la tripulación."],
+        "llegada_mal": ["Qué vuelo pesado, por fin pisamos tierra.", "La pasamos bastante mal hoy, la verdad.", "Menos mal que ya terminó, fue un garrón."],
+        "banco": ["Che, qué inclinación metimos en esa curva.", "Se volcó bastante para el costado, ¿viste?", "Qué viraje cerrado, me movió todo el estómago."],
+        "rebote": ["¡Picamos dos veces en la pista!", "Qué rebote nos pegamos, parecía una pelota.", "Tocó y volvió a levantar, casi me infarto."],
+        "rodaje_rapido": ["Che, qué apurado va rodando este piloto.", "Vamos a las chapas por la pista de rodaje.", "Un poco rápido en tierra, ¿no les parece?"],
+        "motor_y_al_aire": ["¿Por qué aceleró de nuevo si ya bajábamos?", "Nos vamos al aire otra vez, tranqui que es seguro.", "Che, abortó el aterrizaje, a dar otra vuelta."]
+      }
+    },
+    "MX": {"nombre": "México", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Qué padre aterrizaje, ni se sintió.", "Muy suave el toque, excelente capitán.", "Aterrizamos de maravilla, mis respetos."],
+        "aterrizaje_duro": ["¡Híjole, qué trancazo al aterrizar!", "Ese golpe sí estuvo fuerte, me asusté.", "Sentí que se movió hasta el asiento con ese toque."],
+        "aterrizaje_firme": ["Estuvo algo firme, pero llegamos bien.", "Se sintió el bajón, ni modo, ya estamos abajo.", "Un toque seco, pero todo bajo control."],
+        "turbulencia": ["Híjole, se está sacudiendo bastante esto.", "Agárrense bien que hay turbulencia fuerte.", "Ojalá pase ahorita este tramo movido."],
+        "despegue": ["¡Órale, ya vamos para arriba!", "Qué padre se ve todo desde la ventanilla.", "Despegamos súper bien, buen vuelo a todos."],
+        "servicio": ["Qué bueno, ahorita un café cae perfecto.", "Ya hacía falta que pasaran con las bebidas.", "Qué rico, ya tenía bastante sed."],
+        "llegada_bien": ["Qué buen vuelo, todo estuvo excelente.", "Llegamos súper a tiempo, muchas gracias.", "Muy buen viaje, da gusto volar así."],
+        "llegada_mal": ["Qué vuelo tan pesado, ya quería bajarme.", "Hoy sí estuvo complicado, menos mal llegamos.", "La verdad no la pasé nada bien en este vuelo."],
+        "banco": ["Órale, sí que inclinó el avión en ese giro.", "Qué vuelta tan cerrada dimos ahorita.", "Se sintió fuerte esa curva hacia un lado."],
+        "rebote": ["¡Híjole, dimos un brinco en la pista!", "Rebotamos feo antes de asentarnos.", "Tocamos y volvimos a saltar, qué nervios."],
+        "rodaje_rapido": ["Vamos bastante rápido rodando, ¿trae prisa el capitán?", "Híjole, siento que vamos volando ya en el piso.", "Qué carrera nos traemos por la pista de rodaje."],
+        "motor_y_al_aire": ["¡Órale! Volvimos a subir de golpe.", "¿Por qué aceleró otra vez? Ya casi tocábamos.", "Ni modo, toca dar otra vuelta antes de bajar."]
+      }
+    },
+    "ES": {"nombre": "España", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Qué suavidad al aterrizar, una pasada.", "Ni me he enterado del toque, estupendo capitán.", "Aterrizaje de manual, qué bien hemos bajado."],
+        "aterrizaje_duro": ["¡Madre mía, menudo golpe nos hemos dado!", "Vaya porrazo contra la pista, qué susto.", "Ha entrado durísimo, se ha movido todo."],
+        "aterrizaje_firme": ["Un poco seco el toque, pero vale, ya estamos.", "Ha sido firme, aunque muy controlado.", "Se ha notado el contacto, pero sin problema."],
+        "turbulencia": ["Madre mía, cómo se menea esto ahora.", "Vaya baches tenemos por aquí, cinturón abrochado.", "Se está moviendo bastante, a ver si calma pronto."],
+        "despegue": ["¡Vamos allá, ya estamos en el aire!", "Qué pasada el empuje del despegue.", "Salida limpia, a disfrutar del vuelo."],
+        "servicio": ["Qué bien, un café ahora sienta de lujo.", "Por fin viene el carro, tenía muchísima sed.", "Estupendo, a ver qué nos ofrecen hoy."],
+        "llegada_bien": ["Un vuelo genial, puntual y muy cómodo.", "Todo estupendo, muchas gracias a la tripulación.", "Así da gusto viajar, de diez."],
+        "llegada_mal": ["Qué vuelo tan malo, qué ganas de bajar.", "Menudo viaje hemos pasado, por fin en tierra.", "Hoy no ha sido el día, ha costado llegar."],
+        "banco": ["Hombre, vaya inclinación en ese viraje.", "Qué curva tan cerrada acabamos de hacer.", "Se ha ladeado bastante, me ha impresionado."],
+        "rebote": ["¡Vaya bote hemos dado en la pista!", "Hemos tocado dos veces, qué susto madre mía.", "Ha rebotado antes de frenar, menos mal que agarró."],
+        "rodaje_rapido": ["Qué rápido va rodando, parece que lleva prisa.", "Hombre, vamos lanzados por la calle de rodaje.", "Un pelín rápido en tierra, ¿no creéis?"],
+        "motor_y_al_aire": ["¿Por qué damos motores otra vez? Ya bajábamos.", "Madre mía, motor y al aire, a dar otra vuelta.", "Abortamos la toma, vale, mejor prevenir."]
+      }
+    },
+    "CL": {"nombre": "Chile", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Qué bacán el aterrizaje, súper suave.", "Ni se sintió cuando tocó, excelente capitán.", "Bajamos impecable, qué buena maniobra."],
+        "aterrizaje_duro": ["¡Chuta, qué golpe más fuerte!", "Nos pegamos tremendo porrazo al aterrizar.", "Se remeció entero el avión con ese toque."],
+        "aterrizaje_firme": ["Estuvo firme el toque, pero bien controlado.", "Se sintió un poco duro, igual llegamos bien.", "Aterrizaje seco, pero sin mayores problemas."],
+        "turbulencia": ["Chuta, se está moviendo harto esto.", "Está bien movido el aire por acá, afirmarse.", "Ojalá pase luego esta turbulencia."],
+        "despegue": ["¡Súper, ya vamos arriba!", "Qué buena vista se ve al despegar.", "Despegamos al tiro, excelente salida."],
+        "servicio": ["Qué buena, un tecito o café viene ideal.", "Por fin pasaron con el servicio, tenía sed.", "Súper, justo necesitaba tomar algo."],
+        "llegada_bien": ["Qué vuelo más bueno, todo impecable.", "Bacán el viaje, llegamos justo a la hora.", "Muy buena atención, gracias a todos."],
+        "llegada_mal": ["Pucha, qué vuelo más agotador.", "Hoy costó harto llegar, menos mal ya bajamos.", "Quedé súper mareado, qué alivio estar en tierra."],
+        "banco": ["Chuta, media curva que nos acabamos de mandar.", "Se inclinó harto el avión hacia ese lado.", "Qué giro tan pronunciado, me dio cosquillas."],
+        "rebote": ["¡Saltamos dos veces en la pista!", "Chuta, rebotamos fuerte antes de frenar.", "Tocó y volvió a subir un poco, qué susto."],
+        "rodaje_rapido": ["Vamos súper rápido rodando, parece apurado el piloto.", "Chuta, vamos corriendo por la calle de rodaje.", "Qué velocidad en tierra, todavía no despegamos."],
+        "motor_y_al_aire": ["¿Por qué subimos de nuevo? Ya estábamos llegando.", "Pucha, tocó abortar y dar otra vuelta.", "Metió potencia al tiro, mejor asegurar el aterrizaje."]
+      }
+    },
+    "PE": {"nombre": "Perú", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Qué chévere el aterrizaje, ni se sintió.", "Excelente toque capitán, súper suave.", "Llegamos perfecto, qué buena mano."],
+        "aterrizaje_duro": ["¡Asu, qué golpe tan fuerte al bajar!", "Se sacudió horrible el avión en ese toque.", "Ese aterrizaje sí me sacó un buen susto."],
+        "aterrizaje_firme": ["Se sintió firme, pero bien puesto en pista.", "Un poquito fuerte al tocar, pero todo tranquilo.", "Bajada seca, igual ya estamos en tierra."],
+        "turbulencia": ["Asu, se está moviendo bastante el avión.", "Hay mucha turbulencia ahorita, mejor abrocharse.", "Qué sacudida, ojalá calme rápido."],
+        "despegue": ["¡Qué buena, ya despegamos!", "Me encanta cuando toma velocidad en la pista.", "Buen viaje a todos, salimos súper bien."],
+        "servicio": ["Qué bueno que ya pasaron, un café cae preciso.", "Ya era hora del servicio, tenía bastante sed.", "Qué chévere, algo para tomar se agradece."],
+        "llegada_bien": ["Qué vuelo tan chévere, todo muy puntual.", "Excelente servicio, llegamos sin ningún problema.", "Muy buen viaje, gracias a la tripulación."],
+        "llegada_mal": ["Asu, qué vuelo tan pesado nos tocó hoy.", "Por fin en tierra, no la pasé nada bien.", "Qué alivio bajar, estuvo bien movido todo."],
+        "banco": ["Asu, sí que se inclinó en esa curva.", "Qué viraje tan cerrado hicimos ahorita.", "Me dio algo de vértigo esa inclinación."],
+        "rebote": ["¡Asu, rebotamos dos veces en la pista!", "Saltamos feo al tocar, qué susto pasé.", "Pareció que volvíamos a despegar con ese rebote."],
+        "rodaje_rapido": ["Qué rápido va rodando, ¿estamos contra la hora?", "Asu, vamos volando pero todavía en el suelo.", "Vamos bien apurados rumbo a la pista."],
+        "motor_y_al_aire": ["¿Por qué volvimos a subir tan de golpe?", "Asu, nos fuimos al aire otra vez, a esperar.", "Abortó la bajada, mejor dar otra vuelta seguros."]
+      }
+    },
+    "VE": {"nombre": "Venezuela", "idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Qué fino ese aterrizaje, ni se sintió.", "Buenísimo capitán, bajamos súper suave.", "Qué chévere, tocamos pista como una pluma."],
+        "aterrizaje_duro": ["¡Ay chamo, qué golpe tan duro!", "Se estremeció todo el avión con ese toque.", "Ese aterrizaje estuvo demasiado fuerte."],
+        "aterrizaje_firme": ["Estuvo firme, pero bien controlado.", "Un poco seco el toque, igual llegamos bien.", "Se sintió la pisada, pero todo tranquilo."],
+        "turbulencia": ["Qué sacudida, esto se está moviendo bastante.", "Agárrense que hay turbulencia fuerte por aquí.", "Ojalá salgamos rápido de estas nubes movidas."],
+        "despegue": ["¡Qué fino, ya estamos en el aire!", "Me encanta el arranque del despegue.", "Salimos buenísimo, feliz vuelo a todos."],
+        "servicio": ["Qué chévere, un cafecito ahorita cae genial.", "Ya hacía falta algo de tomar, gracias.", "Qué bien que ya empezaron el servicio."],
+        "llegada_bien": ["Qué vuelo tan chévere, todo salió perfecto.", "Excelente viaje, muy buena atención hoy.", "Llegamos buenísimo y a tiempo, gracias."],
+        "llegada_mal": ["Qué vuelo tan difícil, por fin tocamos tierra.", "Hoy sí estuvo pesado el viaje, qué alivio bajar.", "No fue el mejor vuelo, menos mal ya llegamos."],
+        "banco": ["Chamo, qué curva tan inclinada acabamos de hacer.", "Se ladeó bastante el avión, ¿vieron eso?", "Qué giro tan fuerte, me movió el estómago."],
+        "rebote": ["¡Rebotamos dos veces en la pista!", "Qué susto con ese salto al aterrizar.", "Tocó y volvió a brincar, menos mal frenó bien."],
+        "rodaje_rapido": ["Vamos bien rápido en tierra, ¿llevamos apuro?", "Chamo, siento que vamos a despegar de la calle de rodaje.", "Qué velocidad trae el piloto rodando."],
+        "motor_y_al_aire": ["¿Por qué subió otra vez si ya estábamos abajo?", "Nos vamos al aire de nuevo, calma que es rutina.", "Metió potencia de golpe, toca dar otra vuelta."]
+      }
+    },
+    "US": {"nombre": "Estados Unidos", "idioma": "en",
+      "frases": {
+        "aterrizaje_suave": ["Butter! Barely felt us touch down.", "Nice and smooth, great job captain.", "Awesome landing, super gentle touchdown."],
+        "aterrizaje_duro": ["Whoa, that was a rough touchdown!", "Ouch, we hit the runway pretty hard.", "That landing rattled the whole cabin."],
+        "aterrizaje_firme": ["Pretty firm touchdown, but solid control.", "Felt that one, at least we're down safely.", "A bit crisp on the runway, all good though."],
+        "turbulencia": ["Whoa, getting pretty bumpy up here.", "Hold onto your drinks, rough air ahead.", "Some serious chop right now, seatbelt stays on."],
+        "despegue": ["Here we go, liftoff!", "Love that climb-out push.", "Smooth takeoff, off we go."],
+        "servicio": ["Awesome, a hot coffee sounds great right now.", "Glad the drink cart is finally coming through.", "Perfect timing, I was getting thirsty."],
+        "llegada_bien": ["Great flight all around, thanks crew.", "Right on time and super smooth, awesome job.", "Really pleasant trip, I'd fly this route again."],
+        "llegada_mal": ["Rough flight today, glad to be on the ground.", "That was a tiring ride, ready to get off.", "Not our smoothest trip, finally parked."],
+        "banco": ["Whoa, that's a pretty steep bank angle.", "Sharp turn there, felt that in my stomach.", "Easy on the turn, we're leaning way over."],
+        "rebote": ["We bounced right back off the runway!", "Double touchdown, that was a little wild.", "Whoa, skipped on landing, glad we settled."],
+        "rodaje_rapido": ["Are we racing to the runway or what?", "Easy there, taxiing pretty fast today.", "Pilot's definitely in a hurry on the taxiway."],
+        "motor_y_al_aire": ["Wait, why are we climbing again?", "Go-around! Better safe than sorry I guess.", "Full power right above the runway, round two."]
+      }
+    },
+    "BR": {"nombre": "Brasil", "idioma": "pt", "fallback_idioma": "es",
+      "frases": {
+        "aterrizaje_suave": ["Que pouso suave, nem senti tocar.", "Show de bola, comandante, pouso perfeito.", "Aterrissamos direitinho, muito bom mesmo."],
+        "aterrizaje_duro": ["Nossa, que pancada forte na pista!", "Que susto, o avião sacudiu inteiro no pouso.", "Esse toque foi bem pesado, viu."],
+        "aterrizaje_firme": ["Foi um pouso firme, mas bem seguro.", "Deu para sentir o toque, beleza, chegamos.", "Um pouco seco na pista, tudo sob controle."],
+        "turbulencia": ["Nossa, está balançando bastante aqui em cima.", "Melhor apertar o cinto que tem turbulência.", "Que chacoalhada, tomara que passe logo."],
+        "despegue": ["Beleza, já estamos subindo!", "Adoro essa hora da decolagem.", "Boa viagem para todo mundo, decolagem linda."],
+        "servicio": ["Um cafezinho agora vai cair muito bem.", "Que ótimo, o carrinho já está passando.", "Estava com sede mesmo, valeu."],
+        "llegada_bien": ["Voo excelente, tudo tranquilo e no horário.", "Muito bom o serviço, voltaria a voar aqui.", "Viagem show, obrigado à tripulação."],
+        "llegada_mal": ["Nossa, que voo cansativo, finalmente em terra.", "Hoje foi complicado, que alívio descer.", "Não foi dos melhores voos, ainda bem que chegou."],
+        "banco": ["Nossa, que curva inclinada a gente fez.", "O avião virou bastante para o lado agora.", "Deu um friozinho na barriga nessa curva."],
+        "rebote": ["Quicamos duas vezes na pista, que susto!", "O avião deu um pulinho antes de firmar.", "Nossa, pareceu que ia decolar de novo."],
+        "rodaje_rapido": ["Estamos correndo bastante no táxi, que pressa.", "Nossa, o piloto está com pressa na pista.", "Bem rapidinho em solo hoje, hein."],
+        "motor_y_al_aire": ["Ué, por que subimos de novo?", "Arremetida! Melhor dar outra volta com segurança.", "Acelerou tudo na final, vamos tentar de novo."]
+      }
+    }
   }
 }

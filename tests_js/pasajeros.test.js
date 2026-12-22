@@ -437,3 +437,16 @@ test('paxPedirPlano: con !r.ok o sin red no pisa el último plano', async () => 
   assert.equal(js('paxPlano.nombre') + js('String(paxPlanoDe)'), 'buenonull');
   js('globalThis.fetch = globalThis.__f');
 });
+
+test('paxBandera: imagen por país, nada si no hay bandera; va en la tarjeta del asiento', () => {
+  assert.ok(js("paxBandera('co')").includes('src="/static/img/banderas/co.svg"'));
+  assert.equal(js("paxBandera('xx')"), '');
+  assert.equal(js('paxBandera(null)'), '');
+  const fs = require('fs'), path = require('path');
+  for (const iso of js('Object.keys(PAX_BANDERAS)')) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'static', 'img', 'banderas', iso + '.svg')), iso);
+  }
+  app.ctx.__p = { humor: 70, asientos: { '1A': 0 }, nombres: { '1A': 'Lucía Pérez' }, paises: { '1A': 'ar' }, todos: [],
+    filas: 1, letras: 'ABCDEF' };
+  assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('banderas/ar.svg'));
+});

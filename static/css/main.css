@@ -1045,6 +1045,7 @@
 /* El avión va vertical, a lo ancho del panel, y se desliza hacia abajo (sin zoom de pellizco) */
 .pax-visor{ max-height:460px; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; touch-action:pan-y; border-radius:12px; }
 .pax-avion{ width:100%; max-width:420px; height:auto; display:block; margin:0 auto; }
+.pax-bandera{ width:18px; height:12px; border-radius:2px; vertical-align:-1px; margin:0 5px; box-shadow:0 0 0 1px rgba(255,255,255,0.18); }
 .pax-ocupado{ cursor:pointer; stroke:rgba(0,0,0,0.25); stroke-width:0.8; }
 .pax-ocupado.dijo{ stroke:#fff; stroke-width:1; }
 .pax-ocupado.bajo{ opacity:0.32; }

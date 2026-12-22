@@ -276,7 +276,8 @@ function paxHtmlAsientos(p, elegido) {
     if (fuera[elegido]) memPartes.push('Ya desembarcó');
     const memTxt = memPartes.join(' · ');
     const vipBadge = rec ? '<span class="pax-vip-badge">VIP · Recurrente</span>' : '';
-    const cab = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>') + vipBadge;
+    const cab = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>')
+      + paxBandera(p.paises && p.paises[elegido]) + vipBadge;
     const det = paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
       + (ultimo[elegido] ? ' · «' + paxEsc(ultimo[elegido].texto) + '»' : ' · no ha dicho nada');
     if (etiq || demo || memTxt) {
@@ -297,6 +298,17 @@ function paxEstadoDe(h) {
 }
 
 // "María Gómez" -> "María G."
+// Banderas como imagen (static/img/banderas): Windows no dibuja las banderas emoji y el
+// usuario también mira desde la PC. Solo los países que tienen archivo.
+const PAX_BANDERAS = { co: 'Colombia', ar: 'Argentina', mx: 'México', es: 'España', cl: 'Chile', pe: 'Perú',
+  ve: 'Venezuela', ec: 'Ecuador', us: 'Estados Unidos', br: 'Brasil', fr: 'Francia', it: 'Italia',
+  de: 'Alemania', nl: 'Países Bajos', ie: 'Irlanda', be: 'Bélgica', at: 'Austria', pl: 'Polonia',
+  jp: 'Japón', pt: 'Portugal', gb: 'Reino Unido', ca: 'Canadá', pa: 'Panamá' };
+function paxBandera(pais) {
+  const iso = String(pais || '').toLowerCase();
+  if (!PAX_BANDERAS[iso]) return '';
+  return '<img class="pax-bandera" src="/static/img/banderas/' + iso + '.svg" alt="' + PAX_BANDERAS[iso] + '" title="' + PAX_BANDERAS[iso] + '">';
+}
 function paxCorto(nombre) {
   if (!nombre) return '';
   const partes = String(nombre).split(' ');
@@ -491,7 +503,7 @@ function paxHtml(p) {
     if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
     coms.forEach(c => {
       h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
-        + (c.asiento ? '<span class="pax-quien">' + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
+        + (c.asiento ? '<span class="pax-quien">' + paxBandera(c.pais) + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
         + '«' + paxEsc(c.texto) + '»</div>';
     });
     h += '</div>';

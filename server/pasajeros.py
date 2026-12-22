@@ -1135,6 +1135,68 @@ REGIONALISMOS_CABINA = {
 }
 
 
+# ---------------------------------------------------------------------------
+# País de cada pasajero (2026-12-21): bandera en el mapa y frases de su país
+# (server/datos/pasajeros.json: "paises" con las frases, "regiones_pais" con de qué países son
+# los de cada región de nombres.json). Banco armado con Gemini.
+# ---------------------------------------------------------------------------
+PAISES = FRASES.get("paises", {})
+REGIONES_PAIS = FRASES.get("regiones_pais", {})
+# Respaldo cuando navdata no tiene el aeropuerto (pruebas, sin datos): prefijo ICAO -> país
+_PREFIJO_PAIS = {"SK": "co", "SA": "ar", "MM": "mx", "SC": "cl", "SP": "pe", "SV": "ve", "SB": "br",
+                 "SE": "ec", "MP": "pa", "SU": "uy", "SL": "bo", "MR": "cr", "LE": "es", "GC": "es",
+                 "LP": "pt", "LF": "fr", "ED": "de", "LI": "it", "EG": "gb", "EH": "nl", "K": "us",
+                 "C": "ca", "RJ": "jp"}
+
+
+def _pais_de_icao(icao):
+    """País (ISO en minúscula) de un aeropuerto: el de navdata, o por el prefijo ICAO."""
+    icao = str(icao or "").strip().upper()
+    if not icao:
+        return None
+    ap = _meta_aeropuerto(icao) or {}
+    pais = str(ap.get("pais") or ap.get("country") or "").strip().lower()
+    if len(pais) == 2:
+        return pais
+    for pref in sorted(_PREFIJO_PAIS, key=len, reverse=True):
+        if icao.startswith(pref):
+            return _PREFIJO_PAIS[pref]
+    return None
+
+
+def frases_de_pais(pais, clave):
+    """Las frases propias de ese país para la clave ([] si no tiene)."""
+    return list(((PAISES.get(str(pais or "").upper()) or {}).get("frases") or {}).get(clave) or [])
+
+
+def frase_de_pais(pais, clave, idioma, rng):
+    """Una frase de un pasajero de ese país: la suya si la hay; si no, la del idioma del país
+    (o su `fallback_idioma`: Brasil cae al español); None si el país no se conoce."""
+    info = PAISES.get(str(pais or "").upper())
+    if not info:
+        return None
+    propias = frases_de_pais(pais, clave)
+    if propias:
+        return rng.choice(propias)
+    idi = info.get("idioma") if info.get("idioma") in FRASES else (info.get("fallback_idioma") or idioma)
+    lista = (FRASES.get(idi) or {}).get(clave) or (FRASES.get(idioma) or FRASES["es"]).get(clave)
+    return rng.choice(lista) if lista else None
+
+
+def _pais_al_azar(region, rng):
+    """País de un pasajero de esa región de nombres.json, según los pesos de regiones_pais."""
+    pesos = REGIONES_PAIS.get(region)
+    if not pesos:
+        return None
+    total = sum(w for _, w in pesos)
+    x = rng.random() * total
+    for iso, w in pesos:
+        x -= w
+        if x <= 0:
+            return iso.lower()
+    return pesos[-1][0].lower()
+
+
 def resolver_region_modismo(ctx=None):
     """Resuelve la región de modismos a partir de país/metadatos reales del aeropuerto/prefijo ICAO
     (None si no hay dato; sin reglas hardcodeadas por aeropuerto puntual)."""
@@ -1169,6 +1231,9 @@ def resolver_region_modismo(ctx=None):
     return None
 
 
+PROB_MODISMO = 0.3   # parte de las frases cortas que llevan un modismo de la región
+
+
 def _aplicar_modismo_suave(texto, region, tono_humor="broma_cabina", rng=None):
     """Añade como máximo 1 modismo suave coherente con la región sin saturar el TTS."""
     s = (texto or "").strip()
@@ -1179,9 +1244,11 @@ def _aplicar_modismo_suave(texto, region, tono_humor="broma_cabina", rng=None):
     if any(flota.normalizar(m) in norm for m in todos_mod):
         return s
     pool = region["modismos_suaves"] if tono_humor == "familiar" else region["modismos_broma"]
-    if not pool:
+    # Con mesura (2026-12-21): antes se agregaba a casi toda frase corta y, sin rng, siempre
+    # pool[0] ("parce" en Colombia); el usuario lo oía en cada respuesta.
+    if not pool or rng is None or rng.random() >= PROB_MODISMO:
         return s
-    elegido = (rng.choice(pool) if rng else pool[0])
+    elegido = rng.choice(pool)
     # Inserción natural al inicio solo si es una frase corta y sin signos de apertura
     if s[0] not in "¿¡" and len(s.split()) <= 14:
         return f"{elegido[:1].upper() + elegido[1:]}, {s[:1].lower() + s[1:]}"
@@ -1683,6 +1750,7 @@ class Pasajeros:
         self.generos = {}                # {"14C": "F" | "M"}
         self.asientos = self._llenar()   # {"14C": carácter}
         self.nombres = {}                # {"14C": "María Gómez"}; se ponen al saber el idioma
+        self.paises = {}                 # {"14C": "co"}: país de cada pasajero (bandera, frases)
         self.vuelo_n = getattr(self, "vuelo_n", 0) + 1   # la página rearma el mapa al cambiar
         self.humor = HUMOR_BASE
         self.humor_suma, self.humor_n = 0.0, 0   # para el promedio del vuelo
@@ -1820,15 +1888,23 @@ class Pasajeros:
         self._cola_desembarque = []
         self._desembarque_acum = 0.0
         self.nombres = {}
+        self.paises = {}
         self.vuelo_n += 1
 
-    def _bautizar(self, region):
+    def _bautizar(self, region, origen_icao=None, destino_icao=None):
         """Nombre para cada pasajero, según la región de la aerolínea (REGIONES_AEROLINEA):
         el 85 % de ahí y el 15 % de otra al azar; con "default", cada uno de cualquiera.
         Con la misma semilla, los mismos nombres; nunca dos iguales en un vuelo."""
         rng = random.Random(self._rng.random())
         regiones = sorted(NOMBRES)
         usados = set()
+        # Países de la ruta: los de la región de la aerolínea son casi todos de ahí (un vuelo
+        # internacional mezcla origen y destino); los demás, de un país de su región.
+        ruta = []
+        for icao in (origen_icao, destino_icao):
+            pa = _pais_de_icao(icao)
+            if pa and pa not in ruta:
+                ruta.append(pa)
         for a in self.asientos:
             if region not in NOMBRES:
                 r = rng.choice(regiones)
@@ -1836,6 +1912,14 @@ class Pasajeros:
                 r = rng.choice([x for x in regiones if x != region])
             else:
                 r = region
+            if r == region and ruta:
+                self.paises[a] = rng.choice(ruta)
+            else:
+                pais = _pais_al_azar(r, rng)
+                if pais:
+                    self.paises[a] = pais
+                else:
+                    self.paises.pop(a, None)
             lista = NOMBRES[r]
             for _ in range(200):
                 n = "%s %s" % (rng.choice(lista["nombres"]), rng.choice(lista["apellidos"]))
@@ -1843,6 +1927,14 @@ class Pasajeros:
                     break
             usados.add(n)
             self.nombres[a] = n
+
+    def _region_modismo_de(self, asiento, region_info):
+        """Modismos del país de quien habla (un argentino no dice "parce"); sin país, los de
+        la cabina."""
+        pais = self.paises.get(asiento)
+        if not pais:
+            return region_info
+        return resolver_region_modismo({"pais": pais.upper()})
 
     def _recordar(self, asiento, tono, clave):
         """Memoria en vuelo por asiento: guarda tono/frecuencia para coherencia de reacciones."""
@@ -1944,6 +2036,10 @@ class Pasajeros:
         c = {"id": self.ultimo_id, "clave": clave, "texto": frases[n % len(frases)],
              "tono": tono, "t": t, "asiento": self._quien(tono, clave)}
         c["nombre"] = self.nombres.get(c["asiento"])
+        c["pais"] = self.paises.get(c["asiento"])
+        propias = frases_de_pais(c["pais"], clave)   # con la voz de su país, si la hay
+        if propias:
+            c["texto"] = propias[n % len(propias)]
         self._recordar(c["asiento"], tono, clave)
         self.comentarios.append(c)
         del self.comentarios[:-20]
@@ -2722,7 +2818,7 @@ class Pasajeros:
                 ),
             }
             txt_t, tono_t = self._rng.choice(bancos_target[tono_ef])
-            txt_t = _formatear_ritmo_tts(_aplicar_modismo_suave(txt_t, region_info, tono_ef, self._rng))
+            txt_t = _formatear_ritmo_tts(_aplicar_modismo_suave(txt_t, self._region_modismo_de(a_t, region_info), tono_ef, self._rng))
             c = self.decir(txt_t, tono_t, a_t, clave="voz_target_" + info["intencion"])
             reacciones.append(dict(c, perfil=self.perfiles.get(a_t),
                                    personalidad=self.perfiles.get(a_t), responde_a=None))
@@ -2768,7 +2864,7 @@ class Pasajeros:
                 if not txt:
                     break
                 if i == 0 and region_info and info["intencion"] in ("saludo_despedida", "broma_casual_random", "datos_vuelo"):
-                    txt = _aplicar_modismo_suave(txt, region_info, tono_ef, self._rng)
+                    txt = _aplicar_modismo_suave(txt, self._region_modismo_de(asiento, region_info), tono_ef, self._rng)
                 txt, _ = validar_coherencia_climatica(txt, self.clima_actual)
                 txt = _formatear_ritmo_tts(txt)
                 c = self.decir(txt, info["tono"], asiento, clave="voz_" + info["intencion"])
@@ -3079,6 +3175,7 @@ class Pasajeros:
             self.tipo, self.hora_salida, self.por_peso = tipo, hora, por_peso
             self.asientos = self._llenar(por_peso)
             self.nombres = {}
+            self.paises = {}
             self.memoria_asientos = {}
             self.memoria_anuncios = []
             self._frases_usadas = set()
@@ -3103,7 +3200,8 @@ class Pasajeros:
             self.vuelo_n += 1
         if not self.nombres and not self.sin_pasajeros:
             self._bautizar(region_de(ctx.get("slug"), ctx.get("aerolinea"),
-                                     origen_icao=ctx.get("origen_icao"), destino_icao=ctx.get("destino_icao")))
+                                     origen_icao=ctx.get("origen_icao"), destino_icao=ctx.get("destino_icao")),
+                           ctx.get("origen_icao"), ctx.get("destino_icao"))
         nuevos = []
         if _num(muestra.get("lat")) is None or muestra.get("pausado"):
             return nuevos
@@ -3649,7 +3747,7 @@ class Pasajeros:
     _DE_LA_JORNADA = ("nivel_fatiga", "numero_tramo", "tramo_encadenado", "tramos_historial",
                       "categoria_ruta_previa")
     _DEL_EMBARQUE = ("tipo", "hora_salida", "por_peso", "perfiles", "edades", "generos", "asientos",
-                     "nombres", "asientos_conexion", "proporcion_conexion", "sin_pasajeros", "carga",
+                     "nombres", "paises", "asientos_conexion", "proporcion_conexion", "sin_pasajeros", "carga",
                      "categoria", "idioma")
 
     def nuevo_tramo(self, renovada=False, t=None):
@@ -3801,7 +3899,7 @@ class Pasajeros:
                 "ultimo_comentario": self.ultimo_id,
                 # Mapa de asientos: ~2 KB, va siempre (la página lo pide cada 2,5 s en la LAN)
                 "carga": self.carga, "estado_carga": estado_carga(puntaje) if self.sin_pasajeros else None,
-                "vuelo_n": self.vuelo_n, "asientos": self.asientos, "nombres": self.nombres,
+                "vuelo_n": self.vuelo_n, "asientos": self.asientos, "nombres": self.nombres, "paises": self.paises,
                 "perfiles": self.perfiles, "edades": self.edades, "generos": self.generos,
                 "memoria": self.memoria_asientos,
                 "filas": sum(z[0] for z in self._zonas()),
