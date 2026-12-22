@@ -336,3 +336,12 @@ def test_ruta_manda_solo_los_puntos_nuevos(cliente):
     d = cliente.get("/api/route?n=2&lat=9.9&lon=-74.1").get_json()
     assert d["desde"] == 0 and len(d["route"]) == 3
     assert cliente.get("/api/route?n=abc").get_json()["desde"] == 0
+
+
+def test_buscar_tambien_por_ciudad(cliente, monkeypatch):
+    import app as appmod
+    monkeypatch.setitem(appmod.NAV, "ready", True)
+    monkeypatch.setitem(appmod.NAV, "airports", [
+        {"icao": "SKBO", "name": "El Dorado International Airport", "city": "Bogotá", "lat": 4.7, "lon": -74.1},
+        {"icao": "SKRG", "name": "Jose Maria Córdova", "city": "Medellín", "lat": 6.2, "lon": -75.4}])
+    assert [a["icao"] for a in cliente.get("/api/search?q=bog").get_json()] == ["SKBO"]

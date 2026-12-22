@@ -60,25 +60,47 @@
 
 // ---- Buscador de aeropuertos del mundo ----
 let searchTimer=null;
-function openSearch(){ const p=document.getElementById('search-panel'); p.classList.remove('hidden'); const i=document.getElementById('sp-input'); i.value=''; document.getElementById('sp-results').innerHTML=''; setTimeout(()=>i.focus(),50); }
+// Resultados con ciudad, país y distancia; vacío, los últimos buscados (2026-12-21)
+const SP_RECIENTES='busq-recientes';
+function spRecientes(){ try{ return JSON.parse(localStorage.getItem(SP_RECIENTES)||'[]').slice(0,6); }catch(e){ return []; } }
+function spGuardarReciente(icao){ try{ localStorage.setItem(SP_RECIENTES, JSON.stringify([icao].concat(spRecientes().filter(x=>x!==icao)).slice(0,6))); }catch(e){} }
+function spPintarRecientes(){
+  const r=spRecientes(), box=document.getElementById('sp-results');
+  box.innerHTML=r.length ? '<div class="sp-t">Los últimos que buscaste</div><div class="sp-chips">'+r.map(i=>'<button type="button" class="sp-chip" data-sp-icao="'+aptEsc(i)+'">'+aptEsc(i)+'</button>').join('')+'</div>' : '';
+}
+function spItemHTML(a){
+  const lugar=[a.city, aptPais(a.pais)].filter(Boolean).map(aptEsc).join(' · ');
+  const dist=cur ? Math.round(haversineNM(cur.lat,cur.lng,a.lat,a.lon))+' NM' : '';
+  return '<span class="sp-icao">'+aptEsc(a.icao)+'</span><span class="sp-txt"><span class="sp-name">'+aptEsc(a.name||'')+'</span>'
+    +(lugar?'<small>'+lugar+'</small>':'')+'</span><span class="sp-dist">'+dist+'</span>';
+}
+function openSearch(){ const p=document.getElementById('search-panel'); p.classList.remove('hidden'); const i=document.getElementById('sp-input'); i.value=''; spPintarRecientes(); setTimeout(()=>i.focus(),50); }
 function closeSearch(){ document.getElementById('search-panel').classList.add('hidden'); }
 document.getElementById('btn-search').onclick=()=>{ document.getElementById('search-panel').classList.contains('hidden')?openSearch():closeSearch(); };
 document.getElementById('sp-close').onclick=closeSearch;
 document.getElementById('sp-input').addEventListener('input',function(){
   const q=this.value.trim(); clearTimeout(searchTimer);
   const box=document.getElementById('sp-results');
-  if(q.length<2){ box.innerHTML=''; return; }
+  if(q.length<2){ spPintarRecientes(); return; }
   searchTimer=setTimeout(()=>{
     fetch('/api/search?q='+encodeURIComponent(q)).then(r=>r.json()).then(list=>{
       if(!list.length){ box.innerHTML='<div class="sp-item" style="cursor:default;color:var(--text-dim)">Sin resultados</div>'; return; }
       box.innerHTML='';
       list.forEach(a=>{ const el=document.createElement('div'); el.className='sp-item';
-        el.innerHTML='<span class="sp-icao">'+a.icao+'</span><span class="sp-name">'+(a.name||'')+'</span>';
+        el.innerHTML=spItemHTML(a);
         el.onclick=()=>selectSearchResult(a); box.appendChild(el); });
     }).catch(()=>{});
   }, 250);
 });
+document.getElementById('sp-results').addEventListener('click',e=>{
+  const c=e.target.closest && e.target.closest('[data-sp-icao]'); if(!c) return;
+  const icao=c.dataset.spIcao;
+  fetch('/api/search?q='+encodeURIComponent(icao)).then(r=>r.json()).then(list=>{
+    const a=(list||[]).find(x=>x.icao===icao)||(list||[])[0]; if(a) selectSearchResult(a);
+  }).catch(()=>{});
+});
 function selectSearchResult(a){
+  spGuardarReciente(a.icao);
   searchAirport=a;                          // queda "encontrado" para que ruta/teleporte lo ubiquen
   if(searchMarker) searchMarker.remove();
   searchMarker=aptMarker(a);                // mismo pin y acciones que un aeropuerto normal

@@ -601,9 +601,10 @@ function aptCenter(){ return cur || (navRef?{lng:navRef[1],lat:navRef[0]}:null);
 bindToggle(document.getElementById('tg-grids'),'grids',()=>updateGrids());
 // (Acá estaba el interruptor "Terreno 3D" (Cesium): se sacó con la migración a Mapbox,
 // 2026-11-22. Nunca se usaba.)
-function changeRadius(d){ aptRadius=Math.max(20,Math.min(200,aptRadius+d)); document.getElementById('rad-val').textContent=aptRadius+' NM · '+km(aptRadius)+' km'; renderNav(aptCenter()); }
-document.getElementById('rad-minus').onclick=()=>changeRadius(-20);
-document.getElementById('rad-plus').onclick=()=>changeRadius(20);
+function setRadius(n){ aptRadius=Math.max(20,Math.min(200,n)); document.getElementById('rad-val').textContent=aptRadius+' NM · '+km(aptRadius)+' km';
+  document.querySelectorAll('[data-rad]').forEach(b=>b.classList.toggle('on', +b.dataset.rad===aptRadius)); renderNav(aptCenter()); }
+function changeRadius(d){ setRadius(aptRadius+d); }
+document.querySelectorAll('[data-rad]').forEach(b=>{ b.onclick=()=>setRadius(+b.dataset.rad); });
 
 function txt(id,v){ const e=document.getElementById(id); if(e) e.textContent=v; }
 

@@ -188,8 +188,10 @@
     <!-- Aeropuertos y VOR quedaron fijos siempre activados (antes eran togglables acá).
          Este slot ahora es "Grids": retícula de coordenadas + eje de pista extendido para
          el destino elegido, pensado para planear rutas a mano sin perder la referencia. -->
-    <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><span class="name">Grids</span><span class="sw-toggle" id="tg-grids"></span></div>
-    <div class="radius-row"><span class="rr-label">Radio</span><button type="button" class="rr-btn" id="rad-minus">−</button><span id="rad-val">60 NM</span><button type="button" class="rr-btn" id="rad-plus">+</button></div>
+    <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><span class="name">Grids<small>Coordenadas y eje de la pista de destino</small></span><span class="sw-toggle" id="tg-grids"></span></div>
+    <!-- Radio en opciones de un toque (antes − y +, de 20 en 20; 2026-12-21) -->
+    <div class="rad-t">Aeropuertos y VOR a la redonda <span id="rad-val">60 NM · 111 km</span></div>
+    <div class="rad-opts"><button type="button" data-rad="30">30</button><button type="button" data-rad="60" class="on">60</button><button type="button" data-rad="120">120</button><button type="button" data-rad="200">200</button></div>
   </div>
 </div>
 

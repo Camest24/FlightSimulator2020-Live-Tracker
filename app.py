@@ -1069,8 +1069,10 @@ def api_search():
     for a in NAV["airports"]:
         ic = a["icao"].lower()
         nm = (a.get("name") or "").lower()
-        if q in ic or q in nm:
-            score = 0 if ic == q else (1 if ic.startswith(q) else (2 if nm.startswith(q) else 3))
+        # También por ciudad: "bog" encuentra El Dorado, que no dice Bogotá en el nombre
+        city = (a.get("city") or "").lower()
+        if q in ic or q in nm or q in city:
+            score = 0 if ic == q else (1 if ic.startswith(q) else (2 if nm.startswith(q) or city.startswith(q) else 3))
             matches.append((score, a))
     matches.sort(key=lambda x: x[0])
     return jsonify([a for _, a in matches[:20]])

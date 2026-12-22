@@ -1415,3 +1415,26 @@
   border:1px solid rgba(255,255,255,0.14); min-height:36px; border-radius:10px; }
 .lp-card .lp-btn.lp-x{ width:40px; padding:0; }
 .lp-card .lp-form{ flex-wrap:wrap; }
+
+
+/* Capas (2026-12-21): Grids con su explicación y el radio en opciones de un toque */
+#layers .toggle-opt .name small{ display:block; font-size:11.5px; color:var(--text-dim); font-weight:400; margin-top:1px; }
+.rad-t{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:8px 8px 4px; font:700 10.5px 'Archivo',sans-serif;
+  letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); }
+.rad-t #rad-val{ font:500 11px var(--mono); letter-spacing:0; text-transform:none; }
+.rad-opts{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; padding:2px 8px 8px; }
+.rad-opts button{ min-height:36px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08);
+  color:var(--text); font:600 13px var(--mono); cursor:pointer; touch-action:manipulation; }
+.rad-opts button.on{ background:var(--amber); border-color:var(--amber); color:#111; }
+
+/* Buscador (2026-12-21): más abajo para no tapar la barra; ciudad, país y distancia */
+#search-panel{ top:96px; }
+.sp-item .sp-txt{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.sp-item .sp-txt small{ font-size:11.5px; color:var(--text-dim); }
+.sp-item .sp-name{ color:var(--text); }
+.sp-item .sp-icao{ font:700 16px 'Archivo',sans-serif; }
+.sp-item .sp-dist{ font:500 12px var(--mono); color:var(--text-dim); white-space:nowrap; }
+.sp-t{ padding:8px 11px 4px; font:700 10.5px 'Archivo',sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); }
+.sp-chips{ display:flex; flex-wrap:wrap; gap:6px; padding:2px 11px 8px; }
+.sp-chip{ font:600 12.5px 'Roboto',sans-serif; color:var(--text); padding:6px 11px; border-radius:999px; border:1px solid rgba(255,255,255,0.14);
+  background:rgba(255,255,255,0.08); cursor:pointer; }
