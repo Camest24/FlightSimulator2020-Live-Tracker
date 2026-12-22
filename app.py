@@ -55,7 +55,7 @@ except Exception:
 from server.core import DATA_DIR, state, route, MAX_ROUTE_POINTS, lock, sim_lock
 from server.geo import _haversine_nm, _flat_distance
 from server.msfs_plan import read_msfs_plan
-from server import lnm
+from server import lnm, tierra
 from server.navdata import NAV, AWY, load_navdata, refrescar_msfs, route_by_airways, aerovias_entre
 from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _comprimir
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
@@ -1243,6 +1243,59 @@ def api_procedimientos():
     refrescar_msfs()
     p = lnm.procedimientos((request.args.get("icao") or "").strip().upper())
     return jsonify(dict(p, ok=True) if p else {"ok": False, "falta": lnm.archivo() is None})
+
+
+@app.route("/api/tierra")
+def api_tierra():
+    """Puerta, rodaje, frecuencias y aproximación frustrada de un tramo del viaje (server/tierra.py)."""
+    with despacho.lock_despacho:
+        v = despacho.cargar().get("viaje") or {}
+    try:
+        i = int(request.args.get("tramo") or 0)
+    except ValueError:
+        i = -1
+    if not 0 <= i < len(v.get("tramos") or ()):
+        return jsonify({"ok": False})
+    return jsonify(_tierra(v, i, "salida" if request.args.get("modo") == "salida" else "llegada") or {"ok": False})
+
+
+def _tierra(v, i, modo):
+    with lock:
+        lat, lon = (state.get("lat"), state.get("lon")) if state.get("on_ground") else (None, None)
+    d = tierra.de_tramo(v, i, modo, lat, lon)
+    return dict(d, ok=True) if d else None
+
+
+def _copiloto_tierra(texto, destino):
+    """Radio, rodaje, puerta y frustrada para el copiloto. None si no preguntó eso o el juego no lo trae."""
+    t = copiloto._pregunta(texto)
+    que = tierra.que_pregunta(t)
+    if not que or lnm.archivo() is None:
+        return None
+    with despacho.lock_despacho:
+        est = despacho.cargar()
+    v, i = est.get("viaje") or {}, est.get("tramo") or 0
+    tramo = v["tramos"][i] if i < len(v.get("tramos") or ()) else None
+    with lock:
+        lat, lon, suelo = state.get("lat"), state.get("lon"), state.get("on_ground")
+    aqui = nearest_airport(lat, lon, max_nm=5.0) if lat is not None and suelo else None
+    if que == "radio":
+        ap = copiloto.buscar_aeropuerto(texto, NAV["airports"]) or aqui \
+            or next((a for a in NAV["airports"] if a["icao"] == destino), None)
+        return tierra.decir_radio(t, ap["icao"], pasaporte.ciudad(ap)) if ap else None
+    if not tramo:
+        return None
+    if que == "frustrada":
+        x = (_tierra(v, i, "llegada") or {}).get("frustrada")
+        return x and "Si nos vamos al aire en %s: %s" % (tramo.get("destino_nombre") or tramo["destino"], x[0].lower() + x[1:])
+    d = _tierra(v, i, "salida" if aqui and aqui["icao"] == tramo["origen"] else "llegada")
+    if not d:
+        return None
+    if d.get("dice"):
+        return d["dice"]
+    if suelo and aqui and aqui["icao"] == tramo["origen"]:
+        return "Firma el plan con la pista y te digo por dónde rodar."
+    return d["puesto"] and "En %s nos toca: %s. Al aterrizar te digo por dónde rodar." % (d["nombre"], d["puesto"][0].lower() + d["puesto"][1:])
 
 
 @app.route("/api/genroute_awy")
@@ -2620,6 +2673,10 @@ def api_copiloto():
     ap = next((a for a in NAV["airports"] if a["icao"] == por_icao), None) if por_icao else None
     h["destino_icao"] = por_icao or None
     h["destino_nombre"] = ((pasaporte.ciudad(ap) if ap else por_icao) or None)
+    # Lo que trae el juego de cada aeropuerto; sin la base de Little Navmap sigue lo de siempre
+    campo = _copiloto_tierra(texto, por_icao)
+    if campo:
+        return jsonify({"ok": True, "texto": campo, "voz": copiloto.para_voz(campo), "raw": None, "fuente": "datos", "intencion": "tierra"})
     # Lo escrito a mano va primero: "¿cuándo bajo el tren?" no pregunta por el descenso
     sabe = copiloto.saber(texto)
     if sabe:

@@ -305,6 +305,8 @@ def guardar(est, cambios, d):
                 p["pista_" + k] = x
     if cambios.get("puntos") is not None:
         p["puntos"] = _limpiar_puntos(cambios["puntos"])
+    if isinstance(cambios.get("aprox"), str) and cambios["aprox"] != (p.get("aprox") or ""):
+        p["aprox"] = cambios["aprox"][:40]
     if isinstance(cambios.get("cartas"), dict):     # las cartas elegidas a mano; vacía = la que escoja la app
         p["cartas"] = {k: str(v)[:40] for k, v in cambios["cartas"].items() if k in ("sal", "star", "app") and v}
     if cambios.get("crucero") is not None:

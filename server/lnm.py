@@ -161,6 +161,34 @@ def _puntos(filas):
     return out
 
 
+_ES_ESPERA = {"HA", "HF", "HM"}
+
+
+def _frustrada(filas):
+    """La aproximación frustrada dicha en palabras, como la leería el copiloto. "" si la carta no la trae."""
+    mil = lambda ft: "{:,}".format(int(ft)).replace(",", ".")
+    pasos, donde = [], None
+    for perdida, tipo, desc, ftipo, ident, _la, _lo, a1, _a2, kt, kt_tipo, giro in (f[:12] for f in filas):
+        if not perdida:
+            continue
+        alto = (" a %s pies%s" % (mil(a1), " o más" if desc == "+" else "")) if a1 and a1 > 0 else ""
+        lado = {"R": " a la derecha", "L": " a la izquierda"}.get(giro, "")
+        if tipo in _ES_ESPERA:
+            pasos.append("espera en %s%s%s" % (ident, ", con virajes" + lado if lado else "", alto))
+            continue
+        if not ident or ident == donde or ftipo == "R":
+            if alto:
+                pasos.append("sube derecho" + alto)
+            continue
+        donde = ident
+        pasos.append(("gira%s a %s" % (lado, ident) if lado else "sigue a %s" % ident) + alto
+                     + (" y no pases de %d nudos" % kt if kt and kt_tipo != "+" else ""))
+    if not pasos:
+        return ""
+    t = "; ".join(pasos)
+    return t[0].upper() + t[1:] + "."
+
+
 def _sumar(lista, p):
     """El mismo punto dos veces seguidas (sobrevolarlo y salir por él) es uno solo, con las dos condiciones."""
     if lista and lista[-1]["id"] == p["id"] and abs(lista[-1]["lat"] - p["lat"]) < .01:
@@ -246,7 +274,7 @@ def procedimientos(icao):
             lista = out["salidas" if suf == "D" else "llegadas"]
         elif pista and tipo not in _SIN_USO:
             t = _TIPOS.get(tipo, tipo)
-            q = {"nombre": " ".join(x for x in (t, suf if suf and suf.isalpha() else "", pista) if x), "pistas": [pista], "tipo": t}
+            q = {"nombre": " ".join(x for x in (t, suf if suf and suf.isalpha() else "", pista) if x), "pistas": [pista], "tipo": t, "frustrada": _frustrada(legs.get(a, ()))}
             if t in ("ILS", "LOC") and pista in ils:
                 q["ils"] = ils[pista]
             lista = out["aproximaciones"]
@@ -259,3 +287,20 @@ def procedimientos(icao):
     for v in out.values():
         v.sort(key=lambda x: (x["nombre"], x.get("trans") or ""))
     return out
+
+
+# ---------------------------------------------------------------------------
+# El aeropuerto por tierra: puertas, calles de rodaje y radio (lo usa server/tierra.py)
+# ---------------------------------------------------------------------------
+def por_tierra(icao):
+    """{puestos, calles, radio, cabeceras, sitio} tal como están en el juego, o None."""
+    de = " where airport_id = (select airport_id from airport where ident = ?)"
+    r = _leer(("select type, name, number, suffix, airline_codes, radius, laty, lonx, heading from parking" + de, (icao,)),
+              ("select type, name, start_type, start_laty, start_lonx, end_type, end_laty, end_lonx from taxi_path" + de, (icao,)),
+              ("select type, name, frequency from com" + de + " order by com_id", (icao,)),
+              ("select e.name, e.laty, e.lonx from runway r join runway_end e on e.runway_end_id in (r.primary_end_id, r.secondary_end_id)"
+               + de.replace("airport_id =", "r.airport_id =", 1), (icao,)),
+              ("select laty, lonx from airport where ident = ?", (icao,)))
+    if not r or not r[4]:
+        return None
+    return {"puestos": r[0], "calles": r[1], "radio": r[2], "cabeceras": {n: (la, lo) for n, la, lo in r[3]}, "sitio": r[4][0]}

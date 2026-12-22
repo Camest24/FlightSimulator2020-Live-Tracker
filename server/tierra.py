@@ -1,0 +1,247 @@
+"""El aeropuerto por tierra: qué puerta te toca, por dónde ruedas y en qué frecuencia hablas.
+
+Todo sale de lo que trae tu juego (server/lnm.py): sin la base de Little Navmap no hay nada, y nada se
+inventa. La puerta de llegada la escoge la app entre las que de verdad existen y le caben al avión; el
+juego no sabe de esa asignación, así que su ATC puede mandarte a otra.
+"""
+import heapq
+import math
+import random
+import re
+
+from . import flota, lnm
+from .geo import _haversine_nm
+
+_M = 1852.0
+# Media envergadura en pies: el mismo dato que MSFS guarda en cada puesto (su radio)
+_MEDIA = {"turbohelice": 45, "regional": 48, "narrowbody": 59, "widebody": 99}
+_MEDIA_TIPO = {"A359": 107, "A35K": 107, "B77W": 107, "B77L": 107, "B772": 100, "B744": 107, "B748": 113, "A388": 131, "B752": 63}
+_RADIO = [("ATIS", "ATIS"), ("C", "Autorización"), ("G", "Tierra"), ("T", "Torre"), ("D", "Salida"), ("A", "Aproximación")]
+_memo = {}
+
+
+def _datos(icao):
+    m = lnm.marca()
+    if m is None:
+        return None
+    if _memo.get("marca") != m or len(_memo) > 12:
+        _memo.clear()
+        _memo["marca"] = m
+    if icao not in _memo:
+        _memo[icao] = lnm.por_tierra(icao)
+    return _memo[icao]
+
+
+def _m(a, b):
+    return _haversine_nm(a[0], a[1], b[0], b[1]) * _M
+
+
+def nombre_puesto(nombre, numero, sufijo=None, tipo=""):
+    """GC y 3 son la puerta C3; una puerta sin letra, solo el número; lo demás, un parqueo."""
+    n = "%s%s" % (numero if numero else "", sufijo or "")
+    if re.match(r"^G[A-Z]?$", nombre or ""):
+        return ("Puerta %s%s" % (nombre[1:], n)).strip()
+    return ("%s %s" % ("Puerta" if (tipo or "").startswith("G") and nombre in (None, "", "NONE") else "Parqueo", n)).strip()
+
+
+def _puestos(d):
+    return [{"tipo": t or "", "nombre": nombre_puesto(n, num, suf, t), "aerolineas": a or "", "radio": r or 0, "sitio": (la, lo)}
+            for t, n, num, suf, a, r, la, lo, _h in d["puestos"]]
+
+
+def puerta(icao, tipo, carga=False, semilla=""):
+    """Un puesto que existe y donde cabe el avión, siempre el mismo para el mismo vuelo. None si no hay."""
+    d = _datos(icao)
+    if not d:
+        return None
+    media = _MEDIA_TIPO.get(tipo) or _MEDIA.get((flota.TIPOS.get(tipo) or {}).get("categoria"), 59)
+    caben = [p for p in _puestos(d) if p["radio"] >= media and p["tipo"] != "FUEL" and not p["tipo"].startswith("RM")]
+    de = [p for p in caben if (p["tipo"] == "RC" if carga else p["tipo"].startswith("G"))] \
+        or [p for p in caben if p["tipo"].startswith("RC" if carga else "RGA")] or caben
+    # Un A320 no se queda con la puerta de un 777 si hay de su tamaño
+    justas = [p for p in de if p["radio"] < media * 1.4] or de
+    return random.Random("%s|%s" % (icao, semilla)).choice(sorted(justas, key=lambda p: (p["nombre"], p["sitio"]))) if justas else None
+
+
+def donde_esta(icao, lat, lon):
+    """El puesto en que está parado el avión, o None."""
+    d = _datos(icao)
+    cerca = min(((_m((lat, lon), p["sitio"]), i, p) for i, p in enumerate(_puestos(d))), default=None) if d else None
+    return cerca[2] if cerca and cerca[0] < 45 else None
+
+
+def radio(icao):
+    """[{que, frec}] en el orden en que se usan al salir."""
+    d = _datos(icao)
+    out = []
+    for tipo, titulo in _RADIO if d else ():
+        fs = []
+        for t, _n, f in d["radio"]:
+            f = "%.3f" % (f / 1e6) if f else None
+            if t == tipo and f and f not in fs:
+                fs.append(f)
+        if fs:
+            out.append({"que": titulo, "frec": [f[:-1] if f.endswith("0") else f for f in fs]})
+    return out
+
+
+def _grafo(d):
+    g, sitio = {}, {}
+    k = lambda la, lo: (round(la, 6), round(lo, 6))
+    for tipo, nombre, t1, la1, lo1, t2, la2, lo2 in d["calles"]:
+        if tipo in ("C", "V"):               # cerradas y de carros
+            continue
+        a, b = k(la1, lo1), k(la2, lo2)
+        m = _m(a, b)
+        if a == b:
+            continue
+        # Por la pista solo si no hay más remedio; por las calles sin nombre, un poco menos que por las otras
+        costo = m * (5 if tipo == "R" else 1 if nombre else 1.15)
+        for x, y in ((a, b), (b, a)):
+            g.setdefault(x, []).append((y, costo, m, nombre))
+        for n, t in ((a, t1), (b, t2)):
+            sitio[n] = "espera" if (t or "").startswith(("H", "IH")) or sitio.get(n) == "espera" else "puesto" if t == "P" else "calle"
+    return g, sitio
+
+
+def rodaje(icao, desde, puesto=None, pista=None):
+    """De donde está el avión hasta su puesto, o hasta la espera de la pista. {calles, puntos, metros} o None."""
+    d = _datos(icao)
+    if not d or not d["calles"]:
+        return None
+    g, sitio = _grafo(d)
+    cerca = lambda p, ns: min(((_m(p, n), n) for n in ns), default=(1e9, None))
+    dm, inicio = cerca(desde, g)
+    if inicio is None or dm > 250:
+        return None                       # lejos de toda calle: no se sabe por dónde anda
+    if puesto:
+        lejos, fin = cerca(puesto["sitio"], g)
+        fines = {fin: 0.0} if lejos < 60 else {}
+    else:
+        igual = lambda n: n.lstrip("0")
+        cab = next((c for n, c in d["cabeceras"].items() if igual(n) == igual(pista or "")), None)
+        if not cab:
+            return None
+        # La espera más cercana a la cabecera: desde más adelante se perdería pista
+        fines = {n: _m(cab, n) for n, t in sitio.items() if t == "espera" and _m(cab, n) < 500}
+        if not fines:
+            lejos, fin = cerca(cab, [n for n, t in sitio.items() if t == "calle"])
+            fines = {fin: 0.0} if lejos < 400 else {}
+    if not fines:
+        return None
+    costo, de, cola, ya = {inicio: 0.0}, {}, [(0.0, inicio)], set()
+    while cola:
+        c, n = heapq.heappop(cola)
+        if n in ya:
+            continue
+        ya.add(n)
+        for v, cv, m, nombre in g[n]:
+            if c + cv < costo.get(v, math.inf):
+                costo[v], de[v] = c + cv, (n, m, nombre)
+                heapq.heappush(cola, (c + cv, v))
+    ok = [(fines[f] * 4 + costo[f], f) for f in fines if f in ya]
+    if not ok:
+        return None
+    n = min(ok)[1]
+    camino, tramos = [n], []
+    while n != inicio:
+        n, m, nombre = de[n]
+        camino.append(n)
+        tramos.append((nombre, m))
+    camino.reverse()
+    tramos.reverse()
+    return {"calles": _calles(tramos), "metros": round(sum(m for _n, m in tramos)),
+            "puntos": [[round(a, 6), round(b, 6)] for a, b in camino] + ([list(puesto["sitio"])] if puesto else [])}
+
+
+def _calles(tramos):
+    """A, A1, A… como lo diría tierra: los pedacitos de cruce entre dos calles no se nombran."""
+    junto = []
+    for n, m in tramos:
+        if not n:
+            continue
+        if junto and junto[-1][0] == n:
+            junto[-1][1] += m
+        else:
+            junto.append([n, m])
+    out = []
+    for i, (n, m) in enumerate(junto):
+        if m < 30 and 0 < i < len(junto) - 1:
+            continue
+        if not out or out[-1] != n:
+            out.append(n)
+    return out
+
+
+def frustrada(icao, aprox):
+    """Lo que manda la carta de esa aproximación si te vas al aire. "" si no se sabe."""
+    for x in (lnm.procedimientos(icao) or {}).get("aproximaciones", ()) if aprox else ():
+        if aprox == x["nombre"] or aprox.startswith(x["nombre"] + " por "):
+            return x["frustrada"]
+    return ""
+
+
+def de_tramo(viaje, i, modo, lat=None, lon=None):
+    """Todo lo de un tramo por tierra. `modo`: salida o llegada; lat y lon solo con el avión en el suelo."""
+    t = viaje["tramos"][i]
+    icao, nombre = (t["origen"], t.get("origen_nombre")) if modo == "salida" else (t["destino"], t.get("destino_nombre"))
+    if not _datos(icao):
+        return None
+    p = t.get("plan") or {}
+    p = p if p.get("par") == "%s-%s" % (t["origen"], t["destino"]) else {}
+    out = {"icao": icao, "nombre": nombre or icao, "radio": radio(icao), "puesto": None}
+    if modo == "salida":
+        aqui = donde_esta(icao, lat, lon) if lat is not None else None
+        out["puesto"] = aqui and aqui["nombre"]
+        r = rodaje(icao, (lat, lon), pista=p["pista_salida"]) if lat is not None and p.get("pista_salida") else None
+        a_donde = "la pista %s" % p.get("pista_salida")
+    else:
+        g = puerta(icao, viaje.get("tipo"), bool(t.get("carga")), "%s|%s|%s" % (t.get("vuelo"), t.get("std"), t["origen"]))
+        out.update(puesto=g and g["nombre"], sitio=g and list(g["sitio"]), frustrada=frustrada(icao, p.get("aprox")))
+        r = rodaje(icao, (lat, lon), puesto=g) if lat is not None and g else None
+        a_donde = g and (g["nombre"][0].lower() + g["nombre"][1:])
+        a_donde = a_donde and ("la " if a_donde.startswith("puerta") else "el ") + a_donde
+    if r:
+        out.update(r, dice=decir_rodaje(r, a_donde))
+    return out
+
+
+# ---- Lo que dice el copiloto ----
+def que_pregunta(texto):
+    """radio, rodaje, frustrada o None. `texto` ya normalizado (copiloto._pregunta)."""
+    if re.search(r"\b(que (es|son|significa)|para que)\b", texto):
+        return None
+    if re.search(r"\bfrecuencias?\b|\b(cual|dame|pasame|dime)\b.*\b(atis|torre|tierra)\b", texto):
+        return "radio"
+    if re.search(r"\bfrustrad\w+\b|\bal aire\b|\bgo ?around\b", texto) \
+            and re.search(r"\b(a donde|por donde|para donde|hacia donde|carta|publicada|que dice|leeme|dime|cual)\b", texto):
+        return "frustrada"
+    if re.search(r"\b(rued\w+|rodar|rodamos|rodaje|taxe\w+|taxi)\b", texto) and re.search(r"\b(donde|como|que|cual|calles?|ruta)\b", texto) \
+            or re.search(r"\b(que|cual|mi|nuestra) puerta\b", texto):
+        return "rodaje"
+    return None
+
+
+def _lista(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " y " + xs[-1]
+
+
+def decir_radio(texto, icao, nombre):
+    """La frecuencia que preguntó, o todas las principales. None si el juego no trae ninguna."""
+    fs = radio(icao)
+    if not fs:
+        return None
+    pide = [q for q, p in (("ATIS", r"atis"), ("Autorización", r"autoriza\w+|clearance|delivery"), ("Tierra", r"tierra|ground|rodaje|superficie"),
+                           ("Torre", r"torre|tower"), ("Salida", r"salida|departure"), ("Aproximación", r"aproximacion|approach")) if re.search(r"\b(%s)\b" % p, texto)]
+    hay = [f for f in fs if f["que"] in pide]
+    if pide and not hay:
+        return "En %s el juego no trae frecuencia de %s." % (nombre, _lista(pide).lower())
+    una = lambda f: "%s %s" % (f["que"].lower() if f["que"] != "ATIS" else "ATIS", " o ".join(f["frec"][:2]))
+    return "En %s: %s." % (nombre, ", ".join(una(f) for f in hay or fs))
+
+
+def decir_rodaje(r, a_donde):
+    if not r:
+        return None
+    por = " por " + _lista(r["calles"]) if r["calles"] else ", las calles no tienen nombre en el juego: sigue la línea del mapa"
+    return "Rueda%s hasta %s." % (por, a_donde) if r["calles"] else "Vas hasta %s%s." % (a_donde, por)

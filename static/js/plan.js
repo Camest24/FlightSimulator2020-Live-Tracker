@@ -1193,9 +1193,11 @@ function planDeshacer() {
   return Promise.resolve(true);
 }
 function planPuntosGuardar() { return planPuntosDe(planCalcular()); }
-function planPuntosDe(c) {
+function planPuntosDe(c, cual) {
   if (!c) return {};
-  return { crucero: c.crucero, puntos: c.puntos.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, ft: p.ft, kt: p.kt, tuyo: p.tuyo, alt: p.alt || null, mio: p.mio, proc: p.proc })) };
+  // Con qué aproximación llegas: de ahí sale la frustrada que dice el copiloto
+  const a = planCartasActuales(cual).lle;
+  return { aprox: a && a.app ? planNomCarta(a.app) : '', crucero: c.crucero, puntos: c.puntos.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, ft: p.ft, kt: p.kt, tuyo: p.tuyo, alt: p.alt || null, mio: p.mio, proc: p.proc })) };
 }
 // ---- La ruta del plan, en el mapa ----
 // En tierra va entera. En vuelo solo se cambia la aproximación: lo que falta de la ruta se queda.
@@ -1379,7 +1381,7 @@ function planElegirPista(cual, n) {
   const firmado = !!planD.plan.firmado, c = planCalcular({ [cual]: n });
   // Cambiar de pista no cambia el peso: un plan firmado sigue firmado, con sus puntos nuevos
   const cambios = { pistas: { salida: planPistaElegida('salida'), llegada: planPistaElegida('llegada'), [cual]: n } };
-  if (firmado && c) Object.assign(cambios, planPuntosDe(c), { cambio_pista: true });
+  if (firmado && c) Object.assign(cambios, planPuntosDe(c, { [cual]: n }), { cambio_pista: true });
   return planEnviar(cambios).then(ok => {
     if (ok && !firmado) planBuscarRutas(planD.clave);
     if (!ok || !firmado) return ok;

@@ -374,7 +374,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
       + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button></div>'
-      + '</div>';
+      + '</div>' + (typeof tieHtml === 'function' ? tieHtml('salida') : '');
     const linea = [DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
       'Tramo ' + (actual + 1) + ' de ' + v.tramos.length];
     if (v.pernocta) linea.push('Duermes fuera de base');
