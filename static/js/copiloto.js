@@ -1,0 +1,251 @@
+// Copiloto: el botón de audífonos (#aero-cop-btn) y su panel (#aero-cop). Se le pregunta por
+// voz, por texto o con un botón rápido y contesta en el panel y en voz alta.
+//
+// La página manda junto con la pregunta lo que ya calcula para la guía (calcVnav, llegada):
+// así el copiloto nunca dice otra altura que la de la pantalla. Responde server/copiloto.py.
+// Va por /api/copiloto, nunca por /api/anuncio_voz: eso lo oyen los pasajeros.
+
+let copCharla = [];          // [{de:'tu'|'copiloto', texto, raw}] de esta sesión
+let copQuien = null;         // {nombre, iniciales, vuelos_juntos}
+let copMic = false;          // el micrófono abierto es del copiloto y no el de los pasajeros
+let copEstado = '';          // "Escuchando…", un error, etc.
+let copEsperando = false;    // pregunta enviada, sin respuesta todavía
+let copHablando = false;     // suena la voz del copiloto (cabHablando también es de la tripulación)
+let copHablaSeq = 0;         // para callar una respuesta vieja si llega otra
+const COP_MAX_CHARLA = 30;
+let copAvisa = (() => { try { return localStorage.getItem('copiloto.avisa') !== '0'; } catch (e) { return true; } })();
+let copVozOn = (() => { try { return localStorage.getItem('copiloto.voz') !== '0'; } catch (e) { return true; } })();
+
+const COP_ICONO_MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+  + 'stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+
+// Lo que la página sabe de la guía ahora mismo. null = no se sabe (el servidor lo dice, no lo inventa)
+function copGuia() {
+  const g = { destino: null, nm_restantes: null, techo_ft: null, fuente_techo: null, recortado: false, tod_nm: null,
+    tod_min: null, tod_dest_nm: null, eta_min: null, rumbo_mag: null, vel_sug_kt: null };
+  if (!routeTarget) return g;
+  if (routeTarget.icao && routeTarget.icao !== 'PUNTO') g.destino = routeTarget.icao;
+  const nm = lastNmLeft;
+  if (!(nm > 0)) return g;
+  const s = lastState || {}, v = calcVnav(nm);
+  g.nm_restantes = nm;
+  g.eta_min = etaMinutes(nm);
+  if (s.lat != null && s.lon != null) g.rumbo_mag = toMag(bearingTo(s.lat, s.lon, routeTarget.lat, routeTarget.lon));
+  if (v) {
+    g.techo_ft = v.techo; g.fuente_techo = v.fuente; g.recortado = !!v.recortado;
+    g.tod_nm = v.tod != null ? v.tod : null;
+    g.tod_min = v.todMin != null ? v.todMin : null;
+    g.tod_dest_nm = v.todDest != null ? v.todDest : null;
+  }
+  // La tabla de velocidades es de la bajada: antes de eso no hay una cifra honesta que dar
+  if (v && v.tod == null && s.on_ground === false) {
+    const kt = parseFloat(String(velEnNm(perfilActivo(), nm)).split('-').pop());
+    if (isFinite(kt)) g.vel_sug_kt = kt;
+  }
+  return g;
+}
+
+// Preguntas rápidas según lo que se está haciendo
+function copRapidas() {
+  const s = lastState || {}, hay = !!(routeTarget && routeTarget.icao && routeTarget.icao !== 'PUNTO');
+  if (s.on_ground !== false) {
+    return hay ? ['¿A qué altura me recomiendas ir?', 'METAR de esta zona', 'METAR del destino'] : ['METAR de esta zona', '¿Cómo está el combustible?'];
+  }
+  if (!hay) return ['METAR de esta zona', '¿Cómo está el combustible?'];
+  if (s.vs != null && s.vs < -500) return ['¿Qué velocidad llevo?', 'METAR del destino', '¿Cómo vamos?'];
+  return ['¿Cuándo empiezo a bajar?', '¿Cómo vamos?', 'METAR del destino', '¿A qué altura me recomiendas ir?', '¿Cómo está el combustible?'];
+}
+
+function copSubtitulo(q) {
+  if (!q) return 'Tu copiloto';
+  return 'Tu copiloto hoy · ' + (q.vuelos_juntos ? 'vuelo ' + (q.vuelos_juntos + 1) + ' juntos' : 'primer vuelo juntos');
+}
+
+function copHtmlCharla() {
+  if (!copCharla.length && !copEsperando) return '<div class="cop-m el">Aquí estoy, capi. ¿Qué necesitas?</div>';
+  return copCharla.map(m => '<div class="cop-m ' + (m.de === 'tu' ? 'yo' : 'el') + '">'
+    + (m.raw ? '<code>' + dspEsc(m.raw) + '</code>' : '') + dspEsc(m.texto) + '</div>').join('')
+    + (copEsperando ? '<div class="cop-m el cop-pensando" aria-label="Pensando"><i></i><i></i><i></i></div>' : '');
+}
+
+function copAbierto() {
+  const p = document.getElementById('aero-cop');
+  return !!p && !p.classList.contains('hidden');
+}
+
+function copPintar() {
+  const p = document.getElementById('aero-cop');
+  if (!p || p.classList.contains('hidden')) return;
+  const q = copQuien;
+  document.getElementById('cop-av').textContent = q ? q.iniciales : '';
+  document.getElementById('cop-nombre').textContent = q ? q.nombre : 'Copiloto';
+  document.getElementById('cop-sub').textContent = copSubtitulo(q);
+  const ch = document.getElementById('cop-charla');
+  ch.innerHTML = copHtmlCharla();
+  ch.scrollTop = ch.scrollHeight;
+  document.getElementById('cop-rapidas').innerHTML = copRapidas()
+    .map(t => '<button type="button" data-cop-p="' + dspEsc(t) + '">' + dspEsc(t) + '</button>').join('');
+  copPintarMic();
+}
+
+function copPintarMic() {
+  const b = document.getElementById('cop-hablar');
+  if (b) {
+    b.classList.toggle('on', copMic);
+    b.innerHTML = COP_ICONO_MIC + '<span>' + (copMic ? 'Te escucho…' : 'Toca y pregunta') + '</span>';
+  }
+  const e = document.getElementById('cop-estado');
+  if (e) { e.textContent = copEstado; e.classList.toggle('hidden', !copEstado); }
+}
+
+// Voz: espera a que terminen los anuncios de cabina y mientras habla los hace esperar a ellos
+// (cabHablando), para que nunca suenen dos voces a la vez.
+function copDecir(texto, intentos) {
+  if (!copVozOn || cabMute || !texto) return;
+  const n = intentos || 0;
+  if (n === 0) copHablaSeq += 1;
+  const seq = copHablaSeq;
+  if (cabHablando || cabPaxHablando || cabEscuchando) {
+    if (n < 60) setTimeout(() => { if (seq === copHablaSeq) copDecir(texto, n + 1); }, 500);
+    return;
+  }
+  cabHablando = true;
+  copHablando = true;
+  cabDecir(texto, 'es-MX', 'copiloto', () => {
+    if (seq !== copHablaSeq) return;       // ya lo callaron: no soltar el turno de otro
+    copHablando = false;
+    cabHablando = false;
+    setTimeout(cabSiguiente, 600);
+  });
+}
+
+function copCallar() {
+  copHablaSeq += 1;
+  if (!copHablando) return;
+  copHablando = false;
+  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  cabHablando = false;
+}
+
+function copSumar(m) {
+  copCharla.push(m);
+  if (copCharla.length > COP_MAX_CHARLA) copCharla = copCharla.slice(-COP_MAX_CHARLA);
+}
+
+function copPreguntar(texto) {
+  const t = String(texto || '').trim();
+  if (!t || copEsperando) return Promise.resolve(null);
+  const antes = copCharla.slice(-6).map(m => ({ de: m.de, texto: m.texto }));
+  copEsperando = true;
+  copEstado = '';
+  copSumar({ de: 'tu', texto: t });
+  copPintar();
+  // Si falla, la pregunta se quita de la charla: queda todo como estaba y el motivo se ve abajo
+  const fallo = motivo => {
+    copEsperando = false;
+    copCharla.pop();
+    copEstado = motivo;
+    copPintar();
+    return null;
+  };
+  return fetch('/api/copiloto', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ texto: t, guia: copGuia(), charla: antes }) })
+    .then(r => r.json().catch(() => null).then(d => (r.ok && d && d.ok) ? d : { ok: false, motivo: d && d.motivo }))
+    .then(d => {
+      if (!d.ok) return fallo(d.motivo || 'El copiloto no pudo contestar. Intenta otra vez.');
+      copEsperando = false;
+      copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null });
+      copPintar();
+      copDecir(d.voz || d.texto);
+      return d;
+    })
+    .catch(() => fallo('Sin conexión con el servidor.'));
+}
+
+function copHablar() {
+  if (copMic) { cabDetenerMic(); return; }      // segundo toque: listo, enviar
+  if (cabEscuchando) cabDetenerMic(true);       // estaba abierto el de los pasajeros: se descarta
+  copCallar();
+  cabDesbloquear();
+  copMic = true;
+  const abrio = cabIniciarMic(
+    txt => { copMic = false; copPreguntar(txt); },
+    est => {
+      copEstado = /^(Escuchando|Grabando)/.test(est) ? '' : est;
+      if (!cabEscuchando) copMic = false;
+      cabSincronizarMicUI();
+    }, 'es');
+  if (!abrio) copMic = false;
+  cabSincronizarMicUI();
+}
+
+function copAbrir(abrir) {
+  const p = document.getElementById('aero-cop'), b = document.getElementById('aero-cop-btn');
+  if (!p) return;
+  p.classList.toggle('hidden', !abrir);
+  document.body.classList.toggle('cop-abierto', abrir);
+  if (b) { b.classList.toggle('on', abrir); b.setAttribute('aria-expanded', abrir ? 'true' : 'false'); }
+  if (!abrir) {
+    if (copMic) { cabDetenerMic(true); copMic = false; cabSincronizarMicUI(); }
+    copCallar();
+    return;
+  }
+  cabDesbloquear();     // Safari solo deja sonar la voz después de un toque
+  copPintar();
+  fetch('/api/copiloto').then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.ok) { copQuien = d; copPintar(); } }).catch(() => {});
+}
+
+// Aviso de descenso (avisoTod en flight-progress.js). Devuelve true si lo dio el copiloto; con
+// el interruptor apagado queda el aviso de siempre.
+function copAvisoDescenso(ahora, minutos) {
+  if (!copAvisa) return false;
+  const t = ahora ? 'Capi, ya toca bajar.'
+    : 'Capi, en ' + (minutos <= 1 ? '1 minuto' : 'unos ' + minutos + ' minutos') + ' empezamos a bajar.';
+  copSumar({ de: 'copiloto', texto: t });
+  copPintar();
+  if (!copAbierto()) aeroAviso(copQuien ? copQuien.nombre : 'Copiloto', t, 8000);
+  copDecir(t);
+  return true;
+}
+
+function copHtmlAjustes() {
+  const sw = (acc, on, tit, sub) => '<div class="cab-sw"><div><b>' + tit + '</b><span>' + sub + '</span></div>'
+    + '<button type="button" class="cab-toggle' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" data-cop-sw="'
+    + acc + '" aria-label="' + tit + '"><i></i></button></div>';
+  return '<div class="aero-sec-t">Copiloto</div>'
+    + sw('avisa', copAvisa, 'El copiloto avisa', 'Te dice cuándo falta poco para bajar y cuándo ya toca.')
+    + sw('voz', copVozOn, 'Contesta en voz alta', 'Si lo apagas, solo escribe la respuesta.');
+}
+
+(function copEnganchar() {
+  const btn = document.getElementById('aero-cop-btn'), p = document.getElementById('aero-cop');
+  if (!btn || !p) return;
+  btn.addEventListener('click', () => copAbrir(!copAbierto()));
+  p.addEventListener('click', e => {
+    const x = s => e.target.closest && e.target.closest(s);
+    if (x('#cop-cerrar')) copAbrir(false);
+    else if (x('#cop-hablar')) copHablar();
+    else if (x('[data-cop-p]')) copPreguntar(x('[data-cop-p]').dataset.copP);
+  });
+  document.getElementById('cop-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const i = document.getElementById('cop-txt'), t = i.value;
+    if (copEsperando || !t.trim()) return;
+    i.value = '';
+    i.blur();                                   // esconde el teclado del iPad para ver la respuesta
+    copPreguntar(t);
+  });
+  const aj = document.getElementById('cop-ajustes');
+  if (aj) {
+    aj.innerHTML = copHtmlAjustes();
+    aj.addEventListener('click', e => {
+      const s = e.target.closest && e.target.closest('[data-cop-sw]');
+      if (!s) return;
+      if (s.dataset.copSw === 'avisa') copAvisa = !copAvisa; else copVozOn = !copVozOn;
+      if (!copVozOn) copCallar();
+      try { localStorage.setItem('copiloto.avisa', copAvisa ? '1' : '0'); localStorage.setItem('copiloto.voz', copVozOn ? '1' : '0'); } catch (err) {}
+      aj.innerHTML = copHtmlAjustes();
+    });
+  }
+})();

@@ -793,7 +793,10 @@ function cabAsegurarAudio() {
 }
 
 function cabSincronizarMicUI() {
-  const on = !!cabEscuchando;
+  // El copiloto usa este mismo micrófono: entonces se enciende su botón y no el de los pasajeros
+  const delCopiloto = typeof copMic !== 'undefined' && copMic;
+  if (typeof copPintarMic === 'function') copPintarMic();
+  const on = !!cabEscuchando && !delCopiloto;
   const ext = typeof document !== 'undefined' && document.getElementById('aero-mic-btn');
   if (ext) {
     ext.classList.toggle('on', on);
@@ -1273,9 +1276,14 @@ function cabDetenerMic(cancelar) {
   cabCancelarEnvio = !!cancelar;
   cabLimpiarVad();
   if (cancelar) cabCancelarReaccionPendiente();
+  // Al cancelar se suelta cabRec: stop() todavía entrega lo que oyó, y con dos botones de
+  // micrófono una pregunta al copiloto podía terminar dicha a los pasajeros (o al revés)
   if (cabRec) {
-    try { cabRec.stop(); } catch (e) {}
+    const rec = cabRec;
+    if (cancelar) cabRec = null;
+    try { rec.stop(); } catch (e) {}
   }
+  if (cabMediaRec && cancelar) cabMediaRec._descartado = true;
   if (cabMediaRec && cabMediaRec.state !== 'inactive') {
     try { cabMediaRec.stop(); } catch (e) {}
   }
@@ -1330,17 +1338,20 @@ function cabIniciarMic(alTexto, alEstado, lang) {
     cabCampana(1, () => {});
     if (alEstado) alEstado('Escuchando (' + l.toUpperCase() + ')…');
     rec.onresult = e => {
+      if (cabRec !== rec) return;               // descartado: ver cabDetenerMic
       const res = e && e.results && e.results[0] && e.results[0][0];
       const txt = res && res.transcript ? res.transcript.trim() : '';
       if (txt && alTexto) alTexto(txt);
     };
     rec.onerror = err => {
+      if (cabRec !== rec) return;
       cabEscuchando = false;
       cabSincronizarMicUI();
       const perm = err && (err.error === 'not-allowed' || err.error === 'service-not-allowed');
       if (alEstado) alEstado(perm ? 'Permiso de micrófono denegado; usa el texto manual.' : 'No se pudo capturar el audio; usa el texto manual.');
     };
     rec.onend = () => {
+      if (cabRec !== rec) return;               // ya hay otro escuchando: no apagarlo
       cabEscuchando = false;
       cabSincronizarMicUI();
       cabClick(() => {});
@@ -1369,6 +1380,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
       cabMediaRec = mr;
       mr.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
       mr.onstop = () => {
+        if (mr._descartado) return;             // el que canceló ya dejó todo cerrado
         cabLimpiarVad();
         cabEscuchando = false;
         cabSincronizarMicUI();
@@ -1476,6 +1488,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
       return 'Enviado · ' + d.intencion + ' (' + f + ', ' + dh + ')';
     };
     const togglePa = () => {
+      if (typeof copMic !== 'undefined' && copMic) { cabDetenerMic(true); copMic = false; }   // estaba con el copiloto
       // Evitar que el input manual robe foco y abra el teclado en iPadOS
       try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (err) {}
       if (cabEscuchando) {

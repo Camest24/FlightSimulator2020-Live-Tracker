@@ -43,6 +43,11 @@ def test_sin_datos_no_inventa_ningun_numero(que):
 def test_las_respuestas_usan_los_datos():
     di = lambda q, **m: copiloto.responder(q, dict(VUELO, **m))["texto"]
     assert "FL210" in di("altura") and "215 km" in di("altura") and "impar" in di("altura")
+    assert "FL220" in di("altura")                       # explica por qué no es la de la pantalla
+    assert "pantalla" not in di("altura", rumbo_mag=270)
+    baja = di("altura", techo_ft=18000)
+    assert "17.000 pies" in baja and "impar" in baja and "FL180" in baja
+    assert "Subiendo por 14.200" in di("como_vamos") and "Nivelados a 14.200" in di("como_vamos", vs=0)
     assert "72 km" in di("bajar") and "9 minutos" in di("bajar")
     assert di("bajar", tod_nm=None, vs=-1500) == "Ya vamos bajando."
     assert "Ya toca" in di("bajar", tod_nm=None, vs=0)

@@ -702,9 +702,12 @@ function avisoTod(v){
   if(s.vs!=null && s.vs<-500) return;
   if(!todAviso.ahora && v.tod<=3){
     todAviso.ahora=todAviso.previo=true;
+    // Lo dice el copiloto (copiloto.js); con sus avisos apagados queda el de siempre
+    if(typeof copAvisoDescenso==='function' && copAvisoDescenso(true)) return;
     showToast('Empezá a bajar ahora · desde '+fmtFL(Math.max(v.techo, s.alt||0)));
   } else if(!todAviso.previo && v.todMin<=3){
     todAviso.previo=true;
+    if(typeof copAvisoDescenso==='function' && copAvisoDescenso(false, Math.max(1,Math.round(v.todMin)))) return;
     showToast('En ~'+Math.max(1,Math.round(v.todMin))+' min empezás a bajar · preparate');
   }
 }

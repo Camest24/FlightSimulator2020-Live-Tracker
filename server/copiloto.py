@@ -160,10 +160,14 @@ def _altura(h):
     nm = _num(h.get("nm_restantes"))
     if nm:
         t += " Faltan %s" % _km(nm)
-        if alt >= NIVELES_DESDE and rumbo is not None:
+        if techo >= NIVELES_DESDE and rumbo is not None:
             t += " y vamos hacia el %s, así que toca nivel %s" % (
                 ("este", "impar") if rumbo % 360 < 180 else ("oeste", "par"))
         t += "."
+    # La barra de abajo muestra la estimada sin la regla del rumbo: sin decirlo parecen dos
+    # copilotos distintos
+    if alt != int(techo // 1000) * 1000:
+        t += " Por eso no uso %s, que es lo que estima la pantalla." % _alt(techo)
     return t
 
 
@@ -195,9 +199,9 @@ def _como_vamos(h):
     else:
         alt, vs = _num(h.get("alt")), _num(h.get("vs")) or 0
         que = "Subiendo" if vs > 500 else "Bajando" if vs < -500 else "Nivelados"
-        t = "%s%s, a %s de %s." % (que, " en %s" % _alt(alt) if alt is not None else "", _km(nm), dest)
+        t = "%s%s, a %s de %s." % (que, (" a %s" if que == "Nivelados" else " por %s") % _alt(alt) if alt is not None else "", _km(nm), dest)
     if _num(h.get("eta_min")) is not None:
-        t += " Nos queda más o menos %s." % _min(h["eta_min"])
+        t += " Llegamos en más o menos %s." % _min(h["eta_min"])
     return t
 
 

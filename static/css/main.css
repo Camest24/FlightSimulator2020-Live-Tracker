@@ -275,7 +275,7 @@
   #aero-btn{ position:absolute; top:26px; right:16px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
     color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
   #aero-btn.on{ color:var(--amber); }
-  #aero-mic-btn{ position:absolute; top:26px; right:76px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
+  #aero-mic-btn{ position:absolute; top:26px; right:136px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
     color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
   #aero-mic-btn.on{ color:#f87171; box-shadow:0 0 0 2px rgba(248,113,113,0.75); }
   #aero-aviso{ position:absolute; top:86px; right:16px; z-index:1700; max-width:min(60vw,380px); padding:10px 14px;
@@ -1493,3 +1493,43 @@
 .pax-voz-ay b{ display:block; font-size:13px; }
 .pax-voz-ay span, .pax-voz-nota{ font-size:11.5px; color:var(--text-dim); }
 .pax-voz-nota{ display:block; margin-top:8px; }
+
+/* Copiloto (copiloto.js, 2026-12-22): botón entre el micrófono y el del modo, y su panel */
+#aero-cop-btn{ position:absolute; top:26px; right:76px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
+  color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+#aero-cop-btn.on{ color:#1a1204; background:var(--amber); }
+#aero-cop{ position:absolute; top:88px; right:16px; z-index:1600; width:min(92vw,390px); max-height:calc(100vh - 88px - var(--pila-alto,120px) - 26px);
+  border-radius:22px; padding:14px; display:flex; flex-direction:column; gap:10px; color:var(--text); }
+#aero-cop.hidden, #cop-estado.hidden{ display:none; }
+/* Con el panel abierto, los avisos y comentarios se corren a su izquierda en vez de taparlo */
+body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(92vw,390px) + 28px); }
+.cop-cab{ display:flex; align-items:center; gap:10px; }
+.cop-cab > div{ flex:1; min-width:0; }
+.cop-cab b{ display:block; font-size:15.5px; }
+#cop-sub{ font-size:12.5px; color:var(--text-dim); }
+#cop-av{ width:42px; height:42px; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:800; font-size:14px;
+  background:linear-gradient(140deg,#60a5fa,#1d4ed8); color:#fff; }
+#cop-cerrar{ width:44px; height:44px; border:none; border-radius:14px; background:rgba(255,255,255,0.12); color:var(--text); font-size:16px; cursor:pointer; }
+#cop-charla{ flex:1 1 auto; min-height:64px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; -webkit-overflow-scrolling:touch; }
+.cop-m{ flex:none; max-width:88%; padding:9px 13px; border-radius:16px; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
+.cop-m.yo{ align-self:flex-end; background:var(--amber); color:#1a1204; border-bottom-right-radius:5px; }
+.cop-m.el{ align-self:flex-start; background:rgba(255,255,255,0.14); border-bottom-left-radius:5px; }
+.cop-m code{ display:block; font:600 12px/1.5 var(--mono); color:#bfe3ff; margin-bottom:5px; }
+.cop-pensando{ display:flex; gap:5px; padding:14px; }
+.cop-pensando i{ width:7px; height:7px; border-radius:50%; background:currentColor; animation:copPensar 1s infinite alternate; }
+.cop-pensando i:nth-child(2){ animation-delay:.2s; } .cop-pensando i:nth-child(3){ animation-delay:.4s; }
+@keyframes copPensar{ from{ opacity:.25; } to{ opacity:.9; } }
+@media (prefers-reduced-motion:reduce){ .cop-pensando i{ animation:none; opacity:.6; } }
+#cop-estado{ font-size:12.5px; color:#fecaca; }
+#cop-rapidas{ flex:none; display:flex; gap:7px; overflow-x:auto; scrollbar-width:none; margin:0 -14px; padding:0 14px; }
+#cop-rapidas::-webkit-scrollbar{ display:none; }
+#cop-rapidas button{ flex:none; min-height:40px; padding:0 13px; border-radius:12px; border:1px solid rgba(255,255,255,0.10);
+  background:rgba(255,255,255,0.14); color:var(--text); font:600 13px 'Roboto',sans-serif; cursor:pointer; }
+#cop-form{ display:flex; gap:8px; margin:0; }
+#cop-txt{ flex:1; min-width:0; height:42px; border-radius:12px; border:1px solid var(--glass-brd); background:rgba(0,0,0,0.25);
+  color:var(--text); padding:0 12px; font-size:16px; }   /* 16px: con menos, Safari hace zoom al tocarlo */
+#cop-txt::placeholder{ color:var(--text-dim); }
+#cop-hablar{ flex:none; height:48px; border:none; border-radius:15px; background:var(--amber); color:#1a1204; font:700 15px 'Roboto',sans-serif;
+  display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; touch-action:manipulation; }
+#cop-hablar.on{ background:#f87171; }
+#cop-ajustes .cab-sw + .cab-sw{ margin-top:12px; }
