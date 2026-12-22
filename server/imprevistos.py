@@ -13,6 +13,7 @@ from . import despacho, pasaporte
 
 DIAS_ENTRE = 3
 PROB = 0.2                   # de las escalas en las que ya toca
+PROB_RELEVO = 1 / 15.0       # lo normal es hacer toda la jornada con la misma persona
 MAS_BLOQUE_MIN = 60          # el destino nuevo no alarga el día más de esto
 CLAVES = ("conexion", "cambio_destino")
 
@@ -92,6 +93,19 @@ def proponer(est, hoy, buscar_ap=despacho.aeropuerto, respaldo=None, forzar=None
         if p:
             return dict(est, imprevisto=dict(p, viaje=despacho.clave_viaje(est), tramo=i), imprevisto_dia=hoy)
     return est
+
+
+def relevar(est):
+    """A veces la tripulación cambia en una escala: anota desde qué tramo vuela otro copiloto
+    (quién es lo dice copiloto._nombre). No se pregunta, solo se avisa; una vez por viaje."""
+    if not despacho.viaje_activo(est):
+        return est
+    v, i = est["viaje"], est.get("tramo", 0)
+    if i < 1 or despacho.es_de_msfs(v) or v.get("relevo_en") is not None or est.get("imprevisto"):
+        return est
+    if random.Random("relevo|%s|%s|%s" % (est.get("dia"), despacho.clave_viaje(est), i)).random() >= PROB_RELEVO:
+        return est
+    return dict(est, viaje=dict(v, relevo_en=i))
 
 
 def vigente(est):

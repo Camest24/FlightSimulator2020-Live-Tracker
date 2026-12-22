@@ -59,6 +59,22 @@ def test_dice_que_esta_mal_y_no_arrastra_el_error():
     assert malo["viaje"]["estado"] == malo["alt"]["estado"] == malo["tot"]["estado"] == "bien"
 
 
+def test_dice_si_es_mucho_o_poco_y_explica_las_vacias():
+    est = _est()
+    est["viaje"]["tramos"][0]["dist_nm"] = 167          # el Medellín-Cali donde el usuario puso 33000
+    d = _datos(est)
+    r = plan_vuelo.respuesta(d)
+    dice = lambda **v: plan_vuelo.revisar(d, v)["casillas"]      # noqa: E731
+    assert dice(viaje=33000)["viaje"]["texto"].startswith("Muchísimo: unas 35 veces")
+    for f, txt in ((1.6, "Es mucho"), (1.1, "Un poco alto"), (.9, "Un poco bajo"), (.7, "Es poco"), (.2, "Poquísimo")):
+        assert dice(viaje=r["viaje"] * f)["viaje"]["texto"].startswith(txt), f
+    assert dice(zfw=r["zfw"] * 1.02)["zfw"]["texto"].startswith("Un poco alto")
+    assert "máximo es 64.300 kg" in dice(zfw=70000)["zfw"]["texto"]
+    a = plan_vuelo.ayudas(d)
+    assert set(a) == {k for k, _ in plan_vuelo.CASILLAS} and "175 NM" in a["viaje"]
+    assert dice()["impr"]["texto"] == a["impr"]
+
+
 def test_las_cuentas_siguen_desde_tu_numero():
     d = _datos(_est())
     r = plan_vuelo.respuesta(d)

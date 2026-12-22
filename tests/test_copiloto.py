@@ -8,7 +8,7 @@ import urllib.request
 import pytest
 
 import app as appmod
-from server import cabina, copiloto, flight_store, metar, navdata, pasajeros
+from server import cabina, copiloto, despacho, flight_store, imprevistos, metar, navdata, pasajeros, perfiles
 
 RAW = "METAR SKBO 221500Z 31006KT 9999 SCT020 16/09 Q1027 RMK A3033"
 METAR_OK = {"ok": True, "icao": "SKBO", "raw": RAW, "hace_min": 10, "partes": metar.decodificar(RAW)}
@@ -177,6 +177,50 @@ def test_copiloto_del_dia_fijo_y_se_repite_en_un_grupo():
     h = [{"copiloto": {"nombre": n, "perfil": "p1"}}, {"copiloto": {"nombre": n, "perfil": "p2"}},
          {"copiloto": {"nombre": n, "perfil": "p1"}, "duplicado": True}, {}, {"copiloto": None}]
     assert copiloto.de_hoy("p1", dias[0], h)["vuelos_juntos"] == 1
+
+
+def _viaje(semilla, tramo=0, **k):
+    fl = {"avianca": {"nombre": "Avianca", "tipos": {"A20N": ["x"]}}}
+    for s in range(semilla, semilla + 300):
+        v = despacho.generar_viaje("avianca", "SKBO", fl, s, hora_sim=30000, tramos=3, alcance="nacional")
+        if len(v["tramos"]) == 3:
+            return dict(despacho.estado_vacio(), dia="2026-12-22", viaje=dict(v, **k), tramo=tramo)
+
+
+def test_el_mismo_copiloto_en_todo_el_viaje_y_otro_en_el_siguiente():
+    quien = lambda e: copiloto.de_hoy("p1", "2026-12-22", [], e)["nombre"]      # noqa: E731
+    assert len({quien(_viaje(1, t)) for t in range(4)}) == 1        # el 3 es el viaje ya terminado
+    assert quien(_viaje(1)) == copiloto.de_hoy("p1", "2026-12-23", [], _viaje(1))["nombre"]    # pasa la medianoche
+    assert len({quien(_viaje(s)) for s in range(1, 9000, 700)}) >= 3
+
+
+def test_el_relevo_cambia_desde_esa_escala_y_avisa_solo_ahi():
+    quien = lambda t: copiloto.de_hoy("p1", "x", [], _viaje(1, t, relevo_en=1))["nombre"]      # noqa: E731
+    assert quien(0) != quien(1) == quien(2) == quien(3)
+    assert copiloto.aviso_relevo("p1", _viaje(1, 1, relevo_en=1)) == {"sale": quien(0), "entra": quien(1)}
+    assert [copiloto.aviso_relevo("p1", _viaje(1, t, relevo_en=1)) for t in (0, 2, 3)] == [None] * 3
+
+
+def test_el_relevo_es_raro_y_nunca_antes_del_primer_tramo():
+    n = sum("relevo_en" in imprevistos.relevar(dict(_viaje(1, 1), dia=str(d)))["viaje"] for d in range(1500))
+    assert 60 <= n <= 145
+    assert all("relevo_en" not in imprevistos.relevar(dict(_viaje(1, t), dia=str(d)))["viaje"] for t in (0, 3) for d in range(60))
+
+
+def test_el_vuelo_se_guarda_con_quien_lo_volo_aunque_despues_haya_relevo(monkeypatch):
+    est = _viaje(1)
+    t, antes = est["viaje"]["tramos"][0], copiloto.de_hoy(perfiles.activo(perfiles.cargar())["id"], "x", [], est)["nombre"]
+    despacho.guardar(est)
+    monkeypatch.setattr(imprevistos, "PROB_RELEVO", 1)
+    monkeypatch.setattr(imprevistos, "PROB", 0)
+    aps = iter([{"icao": t["origen"], "name": "A"}, {"icao": t["destino"], "name": "B"}])
+    monkeypatch.setattr(flight_store, "nearest_airport", lambda *a, **k: next(aps, None))
+    appmod.state.update(flight_start=1797000000.0, max_alt=9000)
+    appmod.route[:] = [[6.0 + i * 0.02, -75.0, 9000] for i in range(20)]
+    assert flight_store.archive_flight_to_history()
+    assert flight_store.read_history()[-1]["copiloto"]["nombre"] == antes
+    ahora = despacho.cargar()
+    assert ahora["tramo"] == 1 and ahora["viaje"]["relevo_en"] == 1
 
 
 @pytest.mark.parametrize("perfil,guarda", [("carrera", True), ("casual_hermano", False)])

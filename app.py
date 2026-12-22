@@ -1399,7 +1399,8 @@ def _despacho_respuesta(est=None, **extra):
         "posicion_detectada": cerca["icao"] if cerca else None,
         "hora_sim": hora,
         "vuelo_libre": bool(est.get("vuelo_libre")),
-        "copiloto": _copiloto_de_hoy()["nombre"],      # sale en el papel de la asignación
+        "copiloto": _copiloto_de_hoy(est)["nombre"],      # sale en el papel de la asignación
+        "relevo": copiloto.aviso_relevo(p["id"], est) if en_tierra is not False else None,
         "especial": cabina.vuelo_especial(avion, est),
         # Lo que pide Operaciones para el tramo que sigue; en vuelo no se muestra
         "imprevisto": imprevistos.vigente(est) if en_tierra is not False else None,
@@ -1598,8 +1599,9 @@ def api_despacho_plan():
     t, d = plan_vuelo.tramo_actual(est), _plan_datos(est)
     plan = plan_vuelo.del_tramo(t)
     out = {"ok": error is None, "clave": plan_vuelo.clave(est), "datos": d, "plan": plan,
+           "ayudas": plan_vuelo.ayudas(d) if d else None,
            "revision": plan_vuelo.revisar(d, plan["valores"]) if d and plan.get("valores") else None,
-           "copiloto": _copiloto_de_hoy()["nombre"]}
+           "copiloto": _copiloto_de_hoy(est)["nombre"]}
     if error is not None:
         return jsonify(dict(out, motivo=str(error))), error.codigo
     return jsonify(out)
@@ -2238,9 +2240,9 @@ def api_anuncio_voz():
     return jsonify({"ok": True, **res, "pasajeros": cabina.resumen_pasajeros()})
 
 
-def _copiloto_de_hoy():
+def _copiloto_de_hoy(est=None):
     pid = perfiles.activo(_perfiles_cargados())["id"]
-    return copiloto.de_hoy(pid, time.strftime("%Y-%m-%d"), read_history())
+    return copiloto.de_hoy(pid, time.strftime("%Y-%m-%d"), read_history(), est or despacho.cargar())
 
 
 class _Mando:

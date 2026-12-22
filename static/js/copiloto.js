@@ -223,6 +223,13 @@ function copAbrir(abrir) {
     .then(d => { if (d && d.ok) { copQuien = d; copPintar(); } }).catch(() => {});
 }
 
+// Viaje nuevo o relevo en la escala: el panel y la voz pasan a ser de quien vuela ahora
+function copRevisarQuien(nombre) {
+  if (!copQuien || !nombre || copQuien.nombre === nombre) return;
+  fetch('/api/copiloto').then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.ok) { copQuien = d; copPintar(); } }).catch(() => {});
+}
+
 // Aviso de descenso (avisoTod en flight-progress.js). Devuelve true si lo dio el copiloto; con
 // el interruptor apagado queda el aviso de siempre.
 function copAvisoDescenso(ahora, minutos) {

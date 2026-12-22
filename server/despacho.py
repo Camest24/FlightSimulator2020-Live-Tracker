@@ -1594,8 +1594,9 @@ def _con_imprevisto(est):
         from . import imprevistos, navdata      # imprevistos importa este módulo
         aps = navdata.NAV.get("airports") or ()
         indice = indice_nav(aps)
-        return imprevistos.proponer(est, time.strftime("%Y-%m-%d"), lambda i: aeropuerto(i, indice),
-                                    lambda i: destinos_respaldo(i, aps))
+        est = imprevistos.proponer(est, time.strftime("%Y-%m-%d"), lambda i: aeropuerto(i, indice),
+                                   lambda i: destinos_respaldo(i, aps))
+        return imprevistos.relevar(est)
     except Exception as e:   # noqa: BLE001
         print("imprevisto:", e, flush=True)
         return est

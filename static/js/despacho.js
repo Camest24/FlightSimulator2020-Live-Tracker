@@ -302,10 +302,16 @@ function dspHtml(d, error) {
 // Lo que pide Operaciones entre dos tramos (server/imprevistos.py). Sale en Antes de salir y en la
 // Llegada; decir que no deja el viaje como estaba.
 let dspImprevistoVisto = '';
+// Cambio de copiloto en la escala: solo se avisa, no hay nada que decidir
+function dspHtmlRelevo(d) {
+  const r = d && d.relevo;
+  return r ? '<div class="aero-sec dsp-imprevisto" role="status"><div class="aero-sec-t">Operaciones</div><b>Cambio de copiloto</b><p>'
+    + dspEsc(r.sale) + ' termina su jornada aquí. Sigues con ' + dspEsc(r.entra) + '.</p></div>' : '';
+}
 function dspHtmlImprevisto(d) {
   const p = d && d.imprevisto;
-  if (!p) return '';
-  return '<div class="aero-sec dsp-imprevisto" role="status"><div class="aero-sec-t">Operaciones</div><b>' + dspEsc(p.titulo) + '</b><p>'
+  if (!p) return dspHtmlRelevo(d);
+  return dspHtmlRelevo(d) + '<div class="aero-sec dsp-imprevisto" role="status"><div class="aero-sec-t">Operaciones</div><b>' + dspEsc(p.titulo) + '</b><p>'
     + dspEsc(p.texto) + '</p><div class="dsp-acciones"><button type="button" class="dsp-btn dsp-prim" data-acc="imprevisto" data-si="1">' + dspEsc(p.si)
     + '</button><button type="button" class="dsp-btn dsp-sec" data-acc="imprevisto" data-si="0">' + dspEsc(p.no) + '</button></div></div>';
 }
@@ -547,6 +553,7 @@ function dspPedir(url, cuerpo, btn) {
       }
       dspDatos = d; dspPintar(null);
       dspAvisarImprevisto(d);
+      if (typeof copRevisarQuien === 'function') copRevisarQuien(d.copiloto);
       const pil = document.getElementById('aero-piloto');
       if (pil && d.perfil) pil.innerHTML = aeroHtmlPiloto(d.perfil);
       // El botón de la esquina en ámbar mientras hay un viaje asignado

@@ -70,6 +70,15 @@ test('recomienda la pista con viento de frente que alcanza de largo', () => {
   assert.equal(app.js("planViento({ ok: true, partes: [{ t: '05005MPS' }] }).kt"), 10);
 });
 
+test('la casilla vacía explica y la llena dice qué tal va', () => {
+  const app = cargarApp();
+  app.js("planD = { ayudas: { viaje: 'Cómo se saca', impr: '5 %' }, datos: { carga_kg: 1 }, revision: { todo_bien: false, casillas: { viaje: { estado: 'alto', texto: 'Muchísimo' }, impr: { estado: 'falta', texto: '-' } } } }");
+  assert.equal(app.js("planCasilla('viaje').c + planCasilla('viaje').txt"), 'malMuchísimo');
+  assert.equal(app.js("planCasilla('impr').c + planCasilla('impr').txt"), '5 %');
+  assert.equal(app.js('planTxtPeso()'), 'Corrige la roja. Te falta una.');
+  assert.match(app.js('planPiePeso()'), /Ver respuesta/);
+});
+
 test('si el servidor falla, no se da nada por firmado', async () => {
   const app = cargarApp();
   app.ctx.__d = D({ numero: 1, firmado: true });

@@ -172,23 +172,58 @@ function planHtmlClima() {
   const t = planTramo();
   return metarHtmlTarjeta('salida', 'Salida · ' + dspEsc(t.origen), planClima.salida) + metarHtmlTarjeta('llegada', 'Llegada · ' + dspEsc(t.destino), planClima.llegada);
 }
+// Lo que dice una casilla. Vacía, explica para qué es y cómo se saca; llena, si es mucho o poco.
+function planCasilla(k) {
+  const r = planD.revision && planD.revision.casillas[k];
+  if (!r || r.estado === 'falta') return { c: '', txt: (planD.ayudas && planD.ayudas[k]) || (r && r.texto) || '' };
+  return { c: r.estado === 'bien' ? 'bien' : 'mal', txt: r.texto };
+}
+function planTxtPeso() {
+  const d = planD.datos, r = planD.revision;
+  if (r && r.todo_bien) return '<b class="dsp-bien">Todo está bien.</b> En MSFS pon ' + planN(planD.plan.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga.';
+  const e = r ? Object.values(r.casillas).map(c => c.estado) : [], faltan = r ? e.filter(x => x === 'falta').length : 8, mal = e.filter(x => x !== 'falta' && x !== 'bien').length;
+  return faltan === 8 ? 'Haz tú las cuentas, de arriba abajo. Al salir de cada casilla te digo si es mucho o poco.'
+    : (mal ? 'Corrige ' + (mal === 1 ? 'la roja' : 'las ' + mal + ' rojas') + '. ' : '') + (faltan ? 'Te ' + (faltan === 1 ? 'falta una' : 'faltan ' + faltan) + '.' : '');
+}
+function planPiePeso() {
+  const btn = (acc, txt, prim) => '<button type="button" class="dsp-btn ' + (prim ? 'dsp-prim' : 'dsp-sec') + '" data-plan="' + acc + '">' + txt + '</button>';
+  return planD.revision && planD.revision.todo_bien ? '<button type="button" class="dsp-btn dsp-prim" data-plan-paso="2">Sigue: Pistas</button>'
+    : btn('respuesta', 'Ver respuesta') + btn('revisar', 'Revisar mis cuentas', true);
+}
+// Al salir de una casilla: guarda y revisa sin repintar, porque ya estás escribiendo en la otra
+function planRevisarSuave() {
+  if (planOcupado) { setTimeout(planRevisarSuave, 250); return Promise.resolve(false); }
+  const escrito = planValores;
+  return planEnviar({ valores: planValores }, true).then(ok => {
+    planValores = escrito;       // lo que escribiste mientras respondía no se pisa
+    const el = document.getElementById('aero-p-plan');
+    if (!ok || planPaso !== 1 || dspPestana !== 'plan') { planPintar(); return ok; }
+    el.querySelectorAll('.plan-cas').forEach(c => {
+      const i = c.querySelector('input'), k = i.dataset.planVal, r = planCasilla(k);
+      // La que estás escribiendo ahora no se juzga hasta que salgas
+      if (i === document.activeElement) return;
+      c.classList.toggle('bien', r.c === 'bien'); c.classList.toggle('mal', r.c === 'mal');
+      c.querySelector('small').textContent = r.txt;
+    });
+    document.getElementById('plan-peso-nota').innerHTML = planTxtPeso();
+    document.getElementById('plan-pie').innerHTML = planPiePeso();
+    return ok;
+  });
+}
 function planHtmlPeso() {
-  const d = planD.datos, rev = (planD.revision && planD.revision.casillas) || {};
+  const d = planD.datos;
   const casilla = ([k, nom]) => {
-    const r = rev[k], c = !r ? '' : r.estado === 'bien' ? 'bien' : 'mal';
-    return '<label class="plan-cas ' + c + '"><span>' + nom + '<small>' + dspEsc(r ? r.texto : '') + '</small></span><input inputmode="numeric" autocomplete="off" maxlength="9" placeholder="kg" data-plan-val="' + k
+    const r = planCasilla(k);
+    return '<label class="plan-cas ' + r.c + '"><span>' + nom + '<small>' + dspEsc(r.txt) + '</small></span><input inputmode="numeric" autocomplete="off" maxlength="9" placeholder="kg" data-plan-val="' + k
       + '" value="' + dspEsc(planValores[k] == null ? '' : planValores[k]) + '"></label>';
   };
   const dato = (n, v) => '<span>' + n + ' <b>' + v + '</b></span>';
-  const bien = planD.revision && planD.revision.todo_bien;
   return '<div class="aero-sec"><div class="aero-sec-t">Tus datos<em>Cifras típicas del ' + dspEsc(d.tipo_nombre) + '</em></div><div class="plan-datos">'
     + dato('Distancia por la ruta', planN(d.nm) + ' NM') + dato('Gasta', String(d.kg_nm).replace('.', ',') + ' kg por milla') + dato('Subida', planN(d.subida_kg) + ' kg') + dato('Rodaje', planN(d.rodaje_kg) + ' kg')
     + dato('En espera', planN(d.kg_h) + ' kg por hora') + (d.alterno ? dato('Alterno', dspEsc(d.alterno.nombre) + ', a ' + planN(d.alterno.nm) + ' NM') : dato('Alterno', 'no hay cerca'))
     + dato('Avión vacío', planN(d.vacio_kg) + ' kg') + (d.pax != null ? dato('Pasajeros', d.pax + ' de ' + planN(d.carga_kg / Math.max(1, d.pax)) + ' kg') : dato('Carga', planN(d.carga_kg) + ' kg')) + '</div></div>'
     + '<div class="aero-2col"><div class="aero-sec"><div class="aero-sec-t">Combustible</div>' + PLAN_COMBUSTIBLE.map(casilla).join('') + '</div>'
-    + '<div class="aero-sec"><div class="aero-sec-t">Peso del avión</div>' + PLAN_PESOS.map(casilla).join('') + '<p class="plan-nota">'
-    + (bien ? '<b class="dsp-bien">Todo está bien.</b> En MSFS pon ' + planN(planD.plan.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga.'
-      : planD.revision ? 'Corrige las rojas y revisa otra vez.' : 'Haz tú las cuentas. Si una sale mal, te digo cómo se hace.') + '</p></div></div>';
+    + '<div class="aero-sec"><div class="aero-sec-t">Peso del avión</div>' + PLAN_PESOS.map(casilla).join('') + '<p class="plan-nota" id="plan-peso-nota" role="status">' + planTxtPeso() + '</p></div></div>';
 }
 function planHtmlPistas() {
   const t = planTramo(), min = (planD.datos && planD.datos.pista_m) || 0;
@@ -261,7 +296,7 @@ function planHtml() {
   const listo = [!!(planClima.salida && planClima.llegada), !!bien, !!(planD.plan && planD.plan.pista_salida && planD.plan.pista_llegada), planRutaLista(), !!fir];
   const sig = '<button type="button" class="dsp-btn dsp-prim" data-plan-paso="' + (planPaso + 1) + '">Sigue: ' + PLAN_PASOS[planPaso + 1] + '</button>';
   const btn = (acc, txt, prim) => '<button type="button" class="dsp-btn ' + (prim ? 'dsp-prim' : 'dsp-sec') + '" data-plan="' + acc + '"' + (planOcupado ? ' disabled' : '') + '>' + txt + '</button>';
-  const pie = planPaso === 1 ? (bien ? sig : btn('respuesta', 'Ver respuesta') + btn('revisar', 'Revisar mis cuentas', true))
+  const pie = planPaso === 1 ? '<span id="plan-pie">' + planPiePeso() + '</span>'
     : planPaso === 3 ? (Object.keys(planEditados).length && planRutaLista() ? btn('auto', 'Todo en auto') : '') + sig
       : planPaso === 4 ? (fir ? '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="momento">Listo</button>' : btn('firmar', 'Firmar el plan', true)) : sig;
   return '<div class="plan-cab"><b>' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen_nombre || t.origen) + ' → ' + dspEsc(t.destino_nombre || t.destino) + '</b><small>Sale ' + dspHora(t.std) + '</small></div>'
@@ -300,14 +335,14 @@ function planRecibir(d) {
   return otro;
 }
 // Guarda en el servidor. Si falla, no se da nada por hecho: queda el aviso y lo escrito.
-function planEnviar(cambios) {
+function planEnviar(cambios, callado) {
   if (planOcupado) return Promise.resolve(false);
   planOcupado = true;
   return fetch('/api/despacho/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ clave: planD && planD.clave }, cambios)) })
     .then(r => r.json().catch(() => null).then(d => {
       planOcupado = false;
       if (!r.ok || !d || !d.ok) { planError = (d && d.motivo) || 'No se pudo guardar.'; planPintar(); return false; }
-      planError = null; planRecibir(d); planPintar(); return true;
+      planError = null; planRecibir(d); if (!callado) planPintar(); return true;
     })).catch(() => { planOcupado = false; planError = 'Sin conexión con la app.'; planPintar(); return false; });
 }
 function planPedir() {
@@ -444,6 +479,7 @@ function planAccion(acc) {
     if (c) c.classList.remove('bien', 'mal');
   });
   modal.addEventListener('change', e => {
+    if (e.target.dataset && e.target.dataset.planVal) { planRevisarSuave(); return; }
     const k = e.target.dataset && e.target.dataset.planPt;
     if (!k) return;
     const [punto, campo] = k.split('|'), txt = e.target.value.replace(/\D/g, '');

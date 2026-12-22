@@ -170,6 +170,28 @@ def _formula(d, k):
         "ldw": "Al despegar menos el viaje"}[k]
 
 
+PARA_QUE = {"viaje": "Lo que gastas hasta llegar", "impr": "Por si hay viento en contra o un desvío", "alt": "Por si no puedes aterrizar en tu destino",
+            "res": "La que nunca se toca", "tot": "Lo que cargas en el avión", "zfw": "El avión lleno, sin gasolina",
+            "tow": "Lo que pesas en la pista", "ldw": "Lo que pesas al llegar"}
+
+
+def ayudas(d):
+    """Lo que se lee bajo cada casilla vacía: para qué es y cómo se saca."""
+    return {k: "%s. %s." % (PARA_QUE[k], _formula(d, k)) for k, _ in CASILLAS}
+
+
+def _cuanto(x, bien, peso):
+    """Qué tan lejos quedó, en palabras: no es igual pasarse por poco que ponerle un cero de más."""
+    r = x / float(max(1, bien))
+    if r >= 2:
+        return "Muchísimo: unas %d veces lo que toca" % round(r)
+    if r > 1:
+        return "Es mucho" if r > (1.05 if peso else 1.25) else "Un poco alto"
+    if r <= .5:
+        return "Poquísimo: ni la mitad de lo que toca" if r < .45 else "Muy poco: la mitad de lo que toca"
+    return "Es poco" if r < (.95 if peso else .8) else "Un poco bajo"
+
+
 def _entero(x):
     """Lo que se escribió en una casilla ("5.018", "5018 kg") o None."""
     if isinstance(x, bool) or x is None:
@@ -190,14 +212,14 @@ def revisar(d, valores):
         x, f = v[k], _formula(d, k)
         margen = max(20, bien * (.03 if k in COMBUSTIBLE else .005))
         if x is None:
-            out[k] = {"estado": "falta", "texto": f + "."}
+            out[k] = {"estado": "falta", "texto": ayudas(d)[k]}
         elif k in maximos and x > maximos[k]:
-            out[k] = {"estado": "excede", "texto": "Pasa el máximo, %s kg." % _miles(maximos[k])}
+            out[k] = {"estado": "excede", "texto": "%s. El máximo es %s kg. %s." % (_cuanto(x, bien, True) if x > bien else "No cabe", _miles(maximos[k]), f)}
         elif abs(x - bien) <= margen:
             out[k] = {"estado": "bien", "texto": "Bien" + (". Máximo %s kg" % _miles(maximos[k]) if k in maximos else "")}
             buenos[k] = x
         else:
-            out[k] = {"estado": "alto" if x > bien else "bajo", "texto": "Muy %s. %s." % ("alto" if x > bien else "bajo", f)}
+            out[k] = {"estado": "alto" if x > bien else "bajo", "texto": "%s. %s." % (_cuanto(x, bien, k not in COMBUSTIBLE), f)}
     return {"casillas": out, "todo_bien": all(c["estado"] == "bien" for c in out.values())}
 
 

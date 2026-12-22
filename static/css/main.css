@@ -1626,3 +1626,5 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-ctl em{ margin-right:16px; font-style:normal; font-size:12px; color:var(--text-dim); }
 .plan-contra{ display:flex; justify-content:space-between; gap:12px; font-size:14px; }
 #aero-p-plan .dsp-acciones{ margin-top:4px; }
+#plan-pie{ display:flex; flex:1; gap:inherit; }
+#plan-pie:empty{ display:none; }

@@ -18,7 +18,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 
-from server import flota, pasajeros
+from server import despacho, flota, pasajeros
 
 KM_POR_NM = 1.852
 NIVELES_DESDE = 18000        # ft: desde aquí se habla en niveles de vuelo y vale la regla par/impar
@@ -665,9 +665,32 @@ def _grupo(perfil_id):
     return ["%s %s" % x for x in zip(rnd.sample(d["nombres"], GRUPO), rnd.sample(d["apellidos"], GRUPO))]
 
 
-def de_hoy(perfil_id, fecha, historial):
-    """El copiloto del día. `vuelos_juntos` cuenta los ya archivados con ese piloto."""
-    nombre = random.Random("%s-%s" % (perfil_id, fecha)).choice(_grupo(perfil_id))
+def _nombre(perfil_id, fecha, est=None):
+    """Como en una aerolínea: la misma persona en todos los tramos del viaje y otra con el viaje
+    nuevo, aunque sea el mismo día. Con un relevo (imprevistos.relevar), desde ese tramo es otra.
+    Sin viaje, una por día. Sale de una semilla: reiniciar la app no la cambia."""
+    grupo, v = _grupo(perfil_id), (est or {}).get("viaje")
+    if not v or not v.get("tramos"):
+        return random.Random("%s-%s" % (perfil_id, fecha)).choice(grupo)
+    rnd = random.Random("%s-%s-%s" % (perfil_id, est.get("dia"), despacho.clave_viaje(est)))
+    titular, relevo = rnd.sample(grupo, 2)
+    # En el viaje ya terminado sigue quien voló el último tramo
+    i = min(est.get("tramo", 0), len(v["tramos"]) - 1)
+    return relevo if v.get("relevo_en") is not None and i >= v["relevo_en"] else titular
+
+
+def aviso_relevo(perfil_id, est):
+    """{sale, entra} si el cambio de copiloto es en la escala en la que estás; si no, None."""
+    if not despacho.viaje_activo(est) or est["viaje"].get("relevo_en") != est.get("tramo", 0):
+        return None
+    antes = dict(est, tramo=est["tramo"] - 1)
+    return {"sale": _nombre(perfil_id, None, antes), "entra": _nombre(perfil_id, None, est)}
+
+
+def de_hoy(perfil_id, fecha, historial, est=None):
+    """El copiloto de ahora (`est`: el estado del despacho). `vuelos_juntos` cuenta los ya
+    archivados con ese piloto."""
+    nombre = _nombre(perfil_id, fecha, est)
     juntos = sum(1 for v in historial or () if not v.get("duplicado")
                  and (v.get("copiloto") or {}).get("nombre") == nombre
                  and v["copiloto"].get("perfil") == perfil_id)

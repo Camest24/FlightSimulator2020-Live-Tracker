@@ -15,6 +15,15 @@ test('la tarjeta sale en Antes de salir y en la Llegada, con las dos respuestas'
   assert.match(app.js("dspDatos = __d; paxHtmlLlegada({ sin_pasajeros: true, puntaje: 100, humor: 70 }, {})"), /Esperarlos/);
 });
 
+test('el relevo del copiloto se avisa sin botones, y convive con una propuesta', () => {
+  const app = cargarApp();
+  app.ctx.__d = { relevo: { sale: 'Mónica <i>', entra: 'Jorge Fajardo' } };
+  const h = app.js('dspHtmlImprevisto(__d)');
+  assert.match(h, /Sigues con Jorge Fajardo/); assert.ok(!h.includes('<i>') && !h.includes('<button'));
+  app.ctx.__d.imprevisto = P;
+  assert.match(app.js('dspHtmlImprevisto(__d)'), /Cambio de copiloto[^]*Esperarlos/);
+});
+
 test('responde lo que se tocó y avisa una sola vez', () => {
   const app = cargarApp();
   app.ctx.__d = { imprevisto: P };

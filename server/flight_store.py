@@ -417,7 +417,17 @@ def archive_flight_to_history():
         # no es el tramo de Avianca (despacho.avion_ajeno)
         with lock:
             avion = {k: state.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
+        # Con qué copiloto se voló, para contar los vuelos juntos. Se mira antes de cerrar el tramo:
+        # en la escala puede haber relevo y ya sería otro. Nunca frena el archivado.
+        con_quien = None
         with perfiles.lock_perfiles:
+            try:
+                from server import copiloto, despacho
+                pid = perfiles.activo(perfiles.cargar())["id"]
+                dia = time.strftime("%Y-%m-%d", time.localtime(start or end))
+                con_quien = {"nombre": copiloto.de_hoy(pid, dia, [], despacho.cargar())["nombre"], "perfil": pid}
+            except Exception as e:   # noqa: BLE001
+                print("[Copiloto] no se guardó en el vuelo: %s" % e, flush=True)
             info = registrar_vuelo(dict(entry, perfil_vuelo=cabina._pasajeros.perfil_vuelo, **avion))
             if info:
                 info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
@@ -429,15 +439,10 @@ def archive_flight_to_history():
         # server/cabina carga textos y navdata, y no hace falta para leer el historial.
         if cabina._pasajeros.perfil_vuelo == "casual_hermano":
             entry["perfil_vuelo"] = "casual_hermano"    # aunque no haya reseña que lo diga
-        else:
-            # Con qué copiloto se voló, para contar los vuelos juntos. Nunca frena el archivado.
-            try:
-                from server import copiloto
-                pid = perfiles.activo(perfiles.cargar())["id"]
-                dia = time.strftime("%Y-%m-%d", time.localtime(start or end))
-                entry["copiloto"] = {"nombre": copiloto.de_hoy(pid, dia, [])["nombre"], "perfil": pid}
-            except Exception as e:   # noqa: BLE001
-                print("[Copiloto] no se guardó en el vuelo: %s" % e, flush=True)
+        elif not info and viejo and viejo.get("copiloto"):
+            entry["copiloto"] = viejo["copiloto"]       # copia del mismo vuelo: el tramo ya avanzó
+        elif con_quien:
+            entry["copiloto"] = con_quien
         res = cabina.resultado_para_archivar()
         if res:
             entry["cabina"] = res
