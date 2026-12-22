@@ -1,4 +1,4 @@
-/* plane-3d.js — Menú de capas, vista 2D / 3D (inclinación del mapa), geometría de pistas y
+/* plane-3d.js — Vista 2D / 3D (inclinación del mapa), geometría de pistas y
    colores por altitud.
 
    El nombre viene del avión 3D de Three.js (y su estela con altitud real) que vivía acá,
@@ -13,7 +13,6 @@
 // sim, esto lo cambia por un valor por defecto sano en vez de dejarlo pasar.
 function finiteNum(v,fallback){ return (typeof v==='number' && isFinite(v)) ? v : fallback; }
 
-document.getElementById('btn-layers').addEventListener('click',()=>{ document.getElementById('layers').classList.toggle('hidden'); document.getElementById('btn-layers').classList.toggle('active'); });
 // (Acá estaban los botones de zoom, que hacían zoom sin soltar el seguimiento, y la
 // brújula que volvía al norte. Se sacaron el 2026-11-21: en el iPad se hace con los dedos.)
 

@@ -23,7 +23,6 @@ The interface is in Spanish.
   route).
 - "Real night": darkens the map and lights up the cities (NASA Black Marble) wherever
   it's night at the simulator's time.
-- Optional grid of coordinates and extended runway centerline for the destination.
 - No zoom buttons or compass: everything is done with your fingers.
 
 **Bottom dock**

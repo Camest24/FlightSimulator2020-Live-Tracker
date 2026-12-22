@@ -9,12 +9,11 @@
 // ---- Engranaje de la barra: luces y hora del simulador ----
 // Abre un menú con el sim rate (su botón despliega la fila − / +), luces y hora (sus
 // modales de siempre) y, con ruta, añadir puntos y eliminar la ruta. Se cierra al
-// abrir luces u hora, al empezar a añadir puntos o al tocar afuera. No convive con el de capas.
+// abrir luces u hora, al empezar a añadir puntos o al tocar afuera.
 // Eliminar ruta pide dos toques: el primero lo pone rojo ("¿Seguro? Tocá de nuevo") y el
 // segundo la borra. Si no confirmás en 4 s vuelve a la normalidad.
 (function(){
   const btn=document.getElementById('btn-ajustes'), menu=document.getElementById('ajustes');
-  const capas=document.getElementById('layers'), btnCapas=document.getElementById('btn-layers');
   if(!btn||!menu) return;
   const borrar=document.getElementById('btn-borrar-ruta');
   let tBorrar=null;
@@ -38,10 +37,8 @@
   });
   btn.addEventListener('click',()=>{
     const on=menu.classList.contains('hidden');
-    if(on && capas && !capas.classList.contains('hidden')){ capas.classList.add('hidden'); btnCapas.classList.remove('active'); }
     abrir(on);
   });
-  if(btnCapas) btnCapas.addEventListener('click',()=>abrir(false));
   // En captura: el botón de luces corta la propagación del click
   menu.addEventListener('click',e=>{ const b=e.target.closest('.aj-btn');
     if(b && !b.disabled && !['btn-autocentro','btn-zoomauto','btn-noche','btn-borrar-ruta','btn-simrate'].includes(b.id)) abrir(false); }, true);

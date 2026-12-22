@@ -137,14 +137,13 @@
   </div>
 </div>
 
-<!-- Barra de herramientas centrada arriba, con el menú de capas colgando debajo. Antes
+<!-- Barra de herramientas centrada arriba, con el menú del engranaje colgando debajo. Antes
      vivía en la columna derecha (#tools), junto al progreso del vuelo. -->
 <div id="toolbar">
   <div class="tool-row glass bar">
     <!-- Tirador: arrastrar mueve la barra, tocar la gira (horizontal/vertical), mantener
          pulsado la devuelve arriba al centro. -->
     <button type="button" class="tool-btn asa-barra" id="btn-asa-barra" title="Arrastrá para mover · tocá para girar · mantené pulsado para volver al centro"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.7"/><circle cx="10" cy="4" r="1.7"/><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="4" cy="16" r="1.7"/><circle cx="10" cy="16" r="1.7"/></svg></button>
-    <button type="button" class="tool-btn" id="btn-layers" title="Capas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
     <button type="button" class="tool-btn active" id="btn-center" title="Seguir al avión"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg></button>
     <button type="button" class="tool-btn active" id="btn-3d" title="Vista 2D / 3D" style="font-weight:700;font-size:12.5px;">3D</button>
     <button type="button" class="tool-btn disabled" id="btn-progress" title="Progreso del vuelo (necesita una ruta)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-6 3 12 3-6h5"/></svg></button>
@@ -183,6 +182,10 @@
          de las ciudades, como el globo de MSFS (map-setup.js y server/noche.py) -->
     <button type="button" id="btn-noche" class="aj-btn aj-sw" title="Oscurecer el mapa y prender las luces de las ciudades donde es de noche en el simulador"><span>Noche real</span><i></i></button>
     </div>
+    <!-- Radio de aeropuertos y VOR: estaba en el menú de Capas, que se sacó el 2026-12-22 con
+         la retícula "Grids" (el usuario no la usaba) -->
+    <div class="aj-gt rad-t">Aeropuertos y VOR <span id="rad-val">60 NM · 111 km</span></div>
+    <div class="rad-opts"><button type="button" data-rad="30">30</button><button type="button" data-rad="60" class="on">60</button><button type="button" data-rad="120">120</button><button type="button" data-rad="200">200</button></div>
     <!-- Con ruta: agregar puntos tocando el mapa, y borrar la ruta (dos toques: el primero
          pide confirmar). Sin ruta el grupo no se muestra. -->
     <div class="aj-ruta-g">
@@ -198,16 +201,6 @@
       <input id="sb-usuario" type="text" maxlength="60" placeholder="Tu usuario" aria-label="Usuario de simBrief" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button type="submit" id="sb-traer" class="aj-btn">Traer ruta</button>
     </form>
-  </div>
-  <div id="layers" class="glass hidden">
-    <!-- El selector de mapa base se sacó: solo queda satélite con nombres (ver map-setup.js). -->
-    <!-- Aeropuertos y VOR quedaron fijos siempre activados (antes eran togglables acá).
-         Este slot ahora es "Grids": retícula de coordenadas + eje de pista extendido para
-         el destino elegido, pensado para planear rutas a mano sin perder la referencia. -->
-    <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><span class="name">Grids<small>Coordenadas y eje de la pista de destino</small></span><span class="sw-toggle" id="tg-grids"></span></div>
-    <!-- Radio en opciones de un toque (antes − y +, de 20 en 20; 2026-12-21) -->
-    <div class="rad-t">Aeropuertos y VOR <span id="rad-val">60 NM · 111 km</span></div>
-    <div class="rad-opts"><button type="button" data-rad="30">30</button><button type="button" data-rad="60" class="on">60</button><button type="button" data-rad="120">120</button><button type="button" data-rad="200">200</button></div>
   </div>
 </div>
 

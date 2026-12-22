@@ -795,12 +795,6 @@
   .tool-btn.disabled{ opacity:.3; cursor:default; }
   .tool-btn.disabled:hover{ background:transparent; color:var(--text-dim); }
 
-  /* 300px y no 252: la fila del radio necesita ~210px (label + − + "60 NM · 111 km" + +)
-     y con 252 solo le quedaban 168 utiles despues del sangrado de 56px, asi que el boton "+"
-     se salia del panel. Se ensancha el panel en vez de achicar la fila para no perder la
-     alineacion de "Radio" con las etiquetas de los toggles de arriba (8 + 34 + 12 = 54px). */
-  #layers{ border-radius:22px; padding:9px; width:300px; }
-  #layers.hidden{ display:none; }
   /* Menú del engranaje: sim rate, luces, hora, opciones del mapa y la ruta. Botones compactos
      (antes 96×76: el menú quedaba gigante), igual de cómodos para el dedo. */
   /* Flota debajo de la barra, fuera del flujo: es más ancho que la barra, y dentro del
@@ -829,13 +823,6 @@
 
   .radio{ width:18px; height:18px; border-radius:50%; border:2px solid var(--text-dim); flex:none; position:relative; }
 
-  .toggle-opt{ display:flex; align-items:center; gap:12px; padding:8px; }
-  .toggle-opt .tico{ width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.08); flex:none; }
-  .toggle-opt .name{ color:var(--text); font-size:14px; font-weight:500; flex:1; }
-  .sw-toggle{ width:44px; height:26px; border-radius:13px; background:rgba(120,130,145,0.5); position:relative; cursor:pointer; transition:background .2s; flex:none; }
-  .sw-toggle::after{ content:''; position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
-  .sw-toggle.on{ background:#34c759; }
-  .sw-toggle.on::after{ transform:translateX(18px); }
 
   .acft-inner{ line-height:0; } .acft-inner svg{ display:block; }
   .plane-me svg{ filter:drop-shadow(0 2px 5px rgba(0,0,0,0.85)); }
@@ -882,7 +869,7 @@
   /* Doble toque sobre un botón hacía zoom a toda la página; "manipulation" lo saca sin
      tocar el pellizco del mapa (eso lo maneja MapLibre en su propio canvas). Y mantener
      pulsado un panel seleccionaba texto o abría el menú de iOS. */
-  button, .tool-btn, .sw-toggle, .toggle-opt, .gp-span{ touch-action:manipulation; }
+  button, .tool-btn, .gp-span{ touch-action:manipulation; }
   #dock-pila{
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 
@@ -892,7 +879,6 @@
     #toolbar{ top:8px; left:8px; right:8px; transform:none; align-items:stretch; gap:8px; }
     .tool-row{ padding:4px; gap:2px; border-radius:18px; }
     .tool-btn{ flex:1 1 0; min-width:0; width:auto; height:42px; border-radius:13px; }
-    #layers{ width:auto; align-self:flex-end; max-width:100%; }
     /* Dock a lo ancho, más compacto: sin nombres de aeropuerto ni texto del rumbo */
     #dock-pila{ left:8px; right:8px; bottom:8px; gap:8px; }
     #dock{ padding:10px 10px 10px 14px; border-radius:24px; }
@@ -1368,12 +1354,10 @@
 .lp-card .lp-btn.lp-x{ width:40px; padding:0; }
 .lp-card .lp-form{ flex-wrap:wrap; }
 
-/* Capas (2026-12-21): Grids con su explicación y el radio en opciones de un toque */
-#layers .toggle-opt .name small{ display:block; font-size:11.5px; color:var(--text-dim); font-weight:400; margin-top:1px; }
-.rad-t{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:8px 8px 4px; font:700 10.5px 'Archivo',sans-serif;
-  letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); }
+/* Radio de aeropuertos y VOR, en el engranaje: opciones de un toque */
+#ajustes .rad-t{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
 .rad-t #rad-val{ font:500 11px var(--mono); letter-spacing:0; text-transform:none; }
-.rad-opts{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; padding:2px 8px 8px; }
+.rad-opts{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
 .rad-opts button{ min-height:36px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08);
   color:var(--text); font:600 13px var(--mono); cursor:pointer; touch-action:manipulation; }
 .rad-opts button.on{ background:var(--amber); border-color:var(--amber); color:#111; }
@@ -1439,7 +1423,7 @@
 
 /* ---- Vidrio líquido en todo lo rehecho el 2026-12-21 (el usuario no quería el fondo oscuro) ----
    Los menús que cuelgan de la barra usan el mismo vidrio claro que la barra, para que combinen. */
-#ajustes, #layers, #search-panel .sp-box{ background:var(--bar-bg); border-color:var(--bar-brd);
+#ajustes, #search-panel .sp-box{ background:var(--bar-bg); border-color:var(--bar-brd);
   box-shadow:0 18px 44px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.35); }
 .ap-pop .mapboxgl-popup-content::before{ content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
   background:linear-gradient(160deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0) 42%); }

@@ -342,13 +342,11 @@ window.planRoute=function(btn,lat,lon,icao){
 };
 
 // Deja el destino puesto. `pista` es opcional y solo sirve para mostrarlo en pantalla.
-// `hdg` es el rumbo de esa pista (solo cuando `pista` viene de irAPista): lo guardamos
-// para poder trazar el eje extendido del toggle "Grids".
+// `hdg` es el rumbo de esa pista (solo cuando `pista` viene de irAPista).
 function fijarDestino(lat,lon,icao,pista,hdg){
   routeTarget={lat:lat, lon:lon, icao:icao, pista:pista||null, hdg:(hdg==null?null:hdg)};
   msfsPlanAuto=false; cruceroPlan=null;
   drawRoute();
-  updateGrids();
 }
 
 // Aeropuertos cuyas pistas tuvimos que pedirle al backend, para no repetir el pedido
@@ -459,7 +457,7 @@ window.aproximar=function(icao,ri,end,kmFinal){
   msfsPlanAuto=false;                       // puesta a mano: el plan de MSFS no la pisa
   const wp=addWaypoint(p[0], p[1], 'FINAL '+etiqueta+' · '+nf(kmFinal)+' km', true);
   if(wp) wp.app=true;
-  drawRoute(); updateGrids(); cerrarAproxPop();
+  drawRoute(); cerrarAproxPop();
   // A qué altura cruzar ese punto: la misma senda 3:1 que el resto de la app
   const a=findApt(icao)||{}, elev=parseFloat(a.elev_ft)||0;
   const altFt=Math.round((elev+kmFinal/KM_POR_NM*300)/100)*100;
@@ -471,7 +469,7 @@ window.clearRoute=function(){ routeTarget=null; routeWaypoints.forEach(w=>w.mark
   // Bloquea el botón y esconde lo del progreso; la próxima ruta se vuelve a ver sola
   progressUserOn=true; syncProgressButton();
   if(typeof closePointMenu==='function') closePointMenu();
-  setAddWp(false); updateGrids(); };
+  setAddWp(false); };
 // Modo "agregar punto de ruta": se prende desde el engranaje. Mientras dura, el engranaje
 // y su botón quedan morados, y el botón dice "Terminar puntos".
 // Mientras se agregan puntos aparece una barrita arriba con Deshacer y Listo: antes había
@@ -634,11 +632,8 @@ window.tpGo=function(icao,mode,ri,end){
 document.getElementById('sr-minus').onclick=(e)=>{ e.stopPropagation(); cmd('SIM_RATE_DECR'); };
 document.getElementById('sr-plus').onclick=(e)=>{ e.stopPropagation(); cmd('SIM_RATE_INCR'); };
 
-function bindToggle(el,key,onchange){ el.addEventListener('click',()=>{ const on=!el.classList.contains('on'); el.classList.toggle('on',on); flags[key]=on; onchange(on); }); }
 function aptCenter(){ return cur || (navRef?{lng:navRef[1],lat:navRef[0]}:null); }
-// Aeropuertos y VOR quedaron fijos en "siempre visibles" (flags.apt/vor ya nacen en true
-// y nada los apaga); este toggle era el que los prendía/apagaba, ahora lo ocupa Grids.
-bindToggle(document.getElementById('tg-grids'),'grids',()=>updateGrids());
+// Aeropuertos y VOR están siempre visibles (flags.apt/vor nacen en true y nada los apaga).
 // (Acá estaba el interruptor "Terreno 3D" (Cesium): se sacó con la migración a Mapbox,
 // 2026-11-22. Nunca se usaba.)
 function setRadius(n){ aptRadius=Math.max(20,Math.min(200,n)); document.getElementById('rad-val').textContent=aptRadius+' NM · '+km(aptRadius)+' km';
@@ -681,7 +676,7 @@ function restaurarRuta(){
   // "progreso2": con el dock el progreso arranca visible. Lo guardado antes con la clave
   // vieja ("progreso") casi siempre era false porque el panel arrancaba cerrado: se ignora.
   progressUserOn = d.progreso2!==undefined ? !!d.progreso2 : true;
-  drawRoute(); updateGrids();
+  drawRoute();
   const n=(d.wps||[]).length;
   showToast('Ruta recuperada: '+routeTarget.icao+(n?(' · '+n+' puntos'):''));
 }
