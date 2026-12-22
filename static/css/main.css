@@ -1656,15 +1656,17 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-op em{ margin-left:8px; font-style:normal; font-size:11.5px; color:#4ade80; }
 /* Alturas: el mismo marco, con el vuelo visto de lado */
 .plan-alturas{ grid-template-columns:minmax(0,1fr) 286px; }
-#plan-perfil{ height:var(--alto); border-radius:16px; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; background:linear-gradient(180deg, rgba(96,130,190,.20), rgba(15,20,30,.38) 78%); box-shadow:inset 0 0 0 1px rgba(255,255,255,.09); }
+#plan-perfil{ height:var(--alto); border-radius:16px; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; background:linear-gradient(180deg, rgba(28,39,52,.86), rgba(15,22,31,.86)); box-shadow:inset 0 0 0 1px rgba(255,255,255,.09); }
 #plan-perfil svg{ display:block; } #plan-perfil text{ font-family:inherit; fill:var(--text); }
-.pf-area{ fill:url(#pf-cielo); } .pf-linea{ fill:none; stroke:#c9a7fb; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
-.pf-mal{ stroke:#f87171; stroke-width:4; stroke-linecap:round; }
-.pf-guia{ stroke:rgba(255,255,255,.13); stroke-dasharray:3 6; } #plan-perfil .pf-guia-t, #plan-perfil .pf-km{ font-size:11px; fill:var(--text-dim); }
-.pf-td{ stroke:rgba(201,167,251,.4); stroke-dasharray:2 5; } #plan-perfil .pf-td-t{ font-size:12.5px; font-weight:600; fill:#dcc7fd; }
-#plan-perfil .pf-ft{ font:700 14.5px var(--mono); } #plan-perfil .pf-nom{ font-size:11.5px; fill:rgba(255,255,255,.72); }
-.pf-p{ --aro:#c9a7fb; cursor:ns-resize; } .pf-p.de-pista{ --aro:#fcd98a; } .pf-p.mal{ --aro:#f87171; }
-.pf-dedo{ fill:transparent; } .pf-aro{ fill:rgba(20,22,30,.75); stroke:var(--aro); stroke-width:1.6; } .pf-p.on .pf-aro{ stroke-width:2.6; } .pf-ojo{ fill:var(--aro); }
+.perf-red{ stroke:rgba(190,210,230,.11); stroke-dasharray:3 5; } #plan-perfil .perf-eje{ font-size:11px; fill:rgba(200,212,225,.62); }
+.perf-lento{ fill:rgba(180,130,50,.17); } .perf-diez{ stroke:rgba(230,175,90,.5); } #plan-perfil .perf-lento-t{ font-size:12px; font-weight:500; fill:#e0b06a; }
+.perf-suelo{ fill:url(#perf-t); opacity:.88; } .perf-cresta{ fill:none; stroke:#93a4b5; stroke-width:1.3; stroke-linejoin:round; } .perf-capa{ fill:none; stroke:rgba(200,215,230,.09); }
+.perf-linea{ fill:none; stroke-width:3.6; stroke-linecap:round; } .perf-mal{ fill:none; stroke:#f87171; stroke-width:4.5; stroke-linecap:round; }
+.perf-p{ cursor:ns-resize; } .perf-dedo{ fill:transparent; } .perf-punto{ stroke:#101a26; stroke-width:2.5; } .perf-p.on .perf-punto{ fill:#fbbf24; stroke:#fde9b0; stroke-width:1.5; } .perf-p.mal .perf-punto{ fill:#f87171; }
+.perf-halo{ fill:rgba(251,191,36,.26); } .perf-plomo{ stroke:rgba(251,191,36,.65); stroke-dasharray:2 4; stroke-width:1.4; } .perf-tcd{ fill:#101a26; stroke:#c4b5fd; stroke-width:2; }
+.perf-pill{ fill:rgba(46,58,72,.94); stroke:rgba(255,255,255,.13); } .perf-pill.on{ fill:#fbbf24; stroke:none; } .perf-pill.suave{ fill:rgba(38,44,70,.94); }
+#plan-perfil .perf-pill-t{ font-size:12px; fill:#dbe4ee; } #plan-perfil .perf-pill-t.on{ font-size:13.5px; font-weight:700; fill:#1a1204; } #plan-perfil .perf-pill-t.kt{ font-size:12px; } .perf-n{ font-weight:700; }
+#plan-perfil .perf-pie{ font-size:12px; fill:rgba(219,228,238,.8); }
 .plan-alturas .plan-rollo{ gap:5px; } .plan-alturas .plan-nota{ margin:0; font-size:12.5px; }
 .plan-fila{ flex:none; border-radius:12px; border:1.5px solid transparent; background:rgba(255,255,255,.06); } .plan-fila.on{ border-color:var(--amber); background:rgba(251,191,36,.1); padding-bottom:7px; }
 .plan-fila>button:first-child{ display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:46px; padding:5px 11px; border:0; background:none; color:var(--text); font-family:inherit; font-size:14px; text-align:left; }

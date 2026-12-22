@@ -274,59 +274,196 @@ function planNodos(c) {
   return { nodos: [[0, eS]].concat(sube, [[Math.max(u[0], tc), c.crucero], [td, c.crucero]], c.baja.map(p => [c.total - p.falta, p.ft]), [[c.total, eL]]), tc: tc, td: td, eS: eS, eL: eL };
 }
 const planCorto = id => { const m = /^FINAL .* · (.*)$/.exec(id); return m ? 'Final ' + m[1] : /^(SALIDA|BASE) /.test(id) ? id[0] + id.slice(1).replace(/ .*/, '').toLowerCase() : id; };
+const planPaso5 = (max, pasos) => pasos.find(p => max / p <= 8) || pasos[pasos.length - 1];
 function planPerfilEscala(c, W, H) {
-  const n = planNodos(c), piso = Math.min(n.eS, n.eL), alto = Math.max(c.crucero, ...c.puntos.map(p => p.ft));
+  const n = planNodos(c), alto = Math.max(c.crucero, ...c.puntos.map(p => p.ft));
   // Subida y Bajada acercan ese pedazo: en un vuelo largo los puntos de la llegada quedarían uno encima de otro
-  const [a, b] = planPerfilVista === 'sube' ? [0, Math.max(n.tc * 1.15, 15)] : planPerfilVista === 'baja' ? [Math.min(n.td - c.tod * .1, c.total - 15), c.total] : [0, c.total];
-  const x0 = 34, x1 = W - 34, y0 = 92, y1 = H - 58;
-  return { n: n, a: a, b: b, y0: y0, y1: y1, x: nm => x0 + (nm - a) / Math.max(1, b - a) * (x1 - x0), y: ft => y1 - (ft - piso) / Math.max(1000, alto - piso) * (y1 - y0), ft: y => piso + (y1 - y) / (y1 - y0) * Math.max(1000, alto - piso) };
+  const [a, b] = planPerfilVista === 'sube' ? [0, Math.max(n.tc * 1.15, 15)] : planPerfilVista === 'baja' ? [Math.max(0, Math.min(n.td - c.tod * .1, c.total - 15)), c.total] : [0, c.total];
+  const paso = planPaso5(alto, [1000, 2000, 5000, 10000]), tope = alto * 1.07, x0 = 70, x1 = W - 22, y0 = 70, y1 = H - 52;
+  return { n: n, a: a, b: b, paso: paso, tope: tope, x0: x0, x1: x1, y0: y0, y1: y1, x: nm => x0 + (nm - a) / Math.max(1, b - a) * (x1 - x0), y: ft => y1 - ft / tope * (y1 - y0), ft: y => (y1 - y) / (y1 - y0) * tope };
+}
+// Curva suave que no se pasa de ningún punto (monótona, Fritsch-Carlson): el crucero queda plano de verdad
+function planCurva(ps) {
+  const q = ps.filter((p, i) => !i || p[0] - ps[i - 1][0] > .05), n = q.length, f = v => v.toFixed(1);
+  if (n < 2) return '';
+  const d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((q[i + 1][1] - q[i][1]) / (q[i + 1][0] - q[i][0]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  for (let i = 0; i < n - 1; i++) {
+    if (!d[i]) { m[i] = m[i + 1] = 0; continue; }
+    const h = Math.hypot(m[i] / d[i], m[i + 1] / d[i]);
+    if (h > 3) { m[i] *= 3 / h; m[i + 1] *= 3 / h; }
+  }
+  let s = 'M' + f(q[0][0]) + ',' + f(q[0][1]);
+  for (let i = 0; i < n - 1; i++) { const t = (q[i + 1][0] - q[i][0]) / 3; s += 'C' + f(q[i][0] + t) + ',' + f(q[i][1] + m[i] * t) + ' ' + f(q[i + 1][0] - t) + ',' + f(q[i + 1][1] - m[i + 1] * t) + ' ' + f(q[i + 1][0]) + ',' + f(q[i + 1][1]); }
+  return s;
+}
+// De azul al salir a rosado al llegar, pasando por violeta en crucero
+// (separados al menos un quinto: con un crucero muy corto se veía un corte en vez de un degradado)
+function planColores(n, total) {
+  const m = Math.max(.2, Math.min(.8, (n.tc + n.td) / 2 / total)), h = Math.max(.12, (n.td - n.tc) / 2 / total);
+  return [[0, [56, 182, 240]], [Math.max(.05, m - h), [147, 197, 253]], [Math.min(.95, m + h), [167, 139, 250]], [1, [240, 130, 190]]];
+}
+function planColorEn(cs, x) {
+  const i = Math.max(1, cs.findIndex(c => c[0] >= x)), a = cs[i - 1], b = cs[i], t = Math.max(0, Math.min(1, (x - a[0]) / Math.max(.001, b[0] - a[0])));
+  return 'rgb(' + a[1].map((v, k) => Math.round(v + (b[1][k] - v) * t)).join(',') + ')';
+}
+function planAlturaEn(nodos, nm) {
+  const i = nodos.findIndex(q => q[0] >= nm);
+  if (i <= 0) return nodos[i < 0 ? nodos.length - 1 : 0][1];
+  const a = nodos[i - 1], b = nodos[i];
+  return a[1] + (b[1] - a[1]) * (nm - a[0]) / Math.max(.001, b[0] - a[0]);
 }
 function planPerfilSvg(c, W, H) {
-  const e = planPerfilEscala(c, W, H), f = v => v.toFixed(1), n = e.n, t = planTramo(), pts = n.nodos.map(q => f(e.x(q[0])) + ',' + f(e.y(q[1]))).join(' ');
-  let s = '<defs><linearGradient id="pf-cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9a7fb" stop-opacity=".34"/><stop offset="1" stop-color="#c9a7fb" stop-opacity=".02"/></linearGradient></defs>';
-  const cajas = [[0, 105, H - 38, H], [W - 105, W, H - 38, H]], cabe = b => cajas.every(q => b[0] > q[1] || b[1] < q[0] || b[2] > q[3] || b[3] < q[2]);
-  if (c.crucero > 12000) {
-    // El letrero va donde el perfil pasa más alto, lejos de los puntos
-    const y = e.y(10000), g = { sube: ['end', W - 12, W - 200, W], todo: ['middle', W / 2, W / 2 - 95, W / 2 + 95], baja: ['start', 12, 0, 200] }[planPerfilVista];
-    cajas.push([g[2], g[3], y - 18, y]);
-    s += '<line class="pf-guia" x1="0" x2="' + W + '" y1="' + f(y) + '" y2="' + f(y) + '"/><text class="pf-guia-t" x="' + f(g[1]) + '" y="' + f(y - 6) + '" text-anchor="' + g[0] + '">Bajo 10.000 ft, máximo 250 kt</text>';
+  const e = planPerfilEscala(c, W, H), f = v => v.toFixed(1), n = e.n, t = planTramo(), cs = planColores(n, c.total), base = e.y1;
+  const px = n.nodos.map(q => [e.x(q[0]), e.y(q[1])]), curva = planCurva(px);
+  let s = '<defs><linearGradient id="perf-l" gradientUnits="userSpaceOnUse" x1="' + f(e.x(0)) + '" x2="' + f(e.x(c.total)) + '" y1="0" y2="0">' + cs.map(q => '<stop offset="' + q[0].toFixed(3) + '" stop-color="rgb(' + q[1].join(',') + ')"/>').join('')
+    + '</linearGradient><linearGradient id="perf-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".30"/><stop offset="1" stop-color="#fff" stop-opacity=".07"/></linearGradient><mask id="perf-m"><rect width="' + W + '" height="' + H + '" fill="url(#perf-v)"/></mask>'
+    + '<linearGradient id="perf-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b6b7c"/><stop offset="1" stop-color="#263340"/></linearGradient><clipPath id="perf-c"><rect x="' + e.x0 + '" y="0" width="' + (e.x1 - e.x0) + '" height="' + H + '"/></clipPath></defs>';
+  // La cuadrícula: alturas a la izquierda, kilómetros volados abajo
+  for (let ft = 0; ft <= e.tope; ft += e.paso) s += '<line class="perf-red" x1="' + e.x0 + '" x2="' + e.x1 + '" y1="' + f(e.y(ft)) + '" y2="' + f(e.y(ft)) + '"/><text class="perf-eje" text-anchor="end" x="' + (e.x0 - 9) + '" y="' + f(e.y(ft) + 4) + '">' + planN(ft) + ' ft</text>';
+  const ka = km(e.a), kb = km(e.b), pk = planPaso5(kb - ka, [5, 10, 20, 50, 100, 200, 500, 1000, 2000]);
+  for (let k = Math.ceil(ka / pk) * pk; k <= kb; k += pk) { const x = e.x(k / km(1)); s += '<line class="perf-red" x1="' + f(x) + '" x2="' + f(x) + '" y1="' + e.y0 + '" y2="' + base + '"/>' + (x < e.x1 - 12 ? '<text class="perf-eje" text-anchor="middle" x="' + f(x) + '" y="' + (base + 17) + '">' + planN(k) + ' km</text>' : ''); }
+  s += '<g clip-path="url(#perf-c)"><path mask="url(#perf-m)" fill="url(#perf-l)" d="' + curva + 'L' + f(px[px.length - 1][0]) + ',' + base + 'L' + f(px[0][0]) + ',' + base + 'Z"/>';
+  if (c.crucero > 12000) s += '<rect class="perf-lento" x="' + e.x0 + '" width="' + (e.x1 - e.x0) + '" y="' + f(e.y(10000)) + '" height="' + f(base - e.y(10000)) + '"/><line class="perf-diez" x1="' + e.x0 + '" x2="' + e.x1 + '" y1="' + f(e.y(10000)) + '" y2="' + f(e.y(10000)) + '"/>';
+  // El suelo de verdad debajo de la ruta
+  const suelo = planTerrenoDe(c), sp = suelo && suelo.filter(q => q[0] >= e.a - 5 && q[0] <= e.b + 5).map(q => [e.x(q[0]), e.y(Math.max(0, q[1]))]);
+  if (sp && sp.length > 1) {
+    const l = k => 'M' + sp.map(q => f(q[0]) + ',' + f(base - (base - q[1]) * k)).join('L');
+    s += '<path class="perf-suelo" d="' + l(1) + 'L' + f(sp[sp.length - 1][0]) + ',' + base + 'L' + f(sp[0][0]) + ',' + base + 'Z"/>' + [.82, .64, .46, .28].map(k => '<path class="perf-capa" d="' + l(k) + '"/>').join('') + '<path class="perf-cresta" d="' + l(1) + '"/>';
   }
-  s += '<polygon class="pf-area" points="' + f(e.x(0)) + ',' + f(e.y1 + 12) + ' ' + pts + ' ' + f(e.x(c.total)) + ',' + f(e.y1 + 12) + '"/><polyline class="pf-linea" points="' + pts + '"/>';
-  c.puntos.forEach((p, i) => {                 // el tramo que queda mal, en rojo
+  s += '<path class="perf-linea" stroke="url(#perf-l)" d="' + curva + '"/>';
+  c.puntos.forEach(p => {                 // el tramo que queda mal, en rojo
     if (!p.mal) return;
     const nm = c.total - p.falta, k = n.nodos.findIndex(q => q[0] === nm && q[1] === p.ft), otro = /^muy (alto|bajo) para/.test(p.mal) ? n.nodos[k + 1] : n.nodos[k - 1];
-    if (otro) s += '<line class="pf-mal" x1="' + f(e.x(otro[0])) + '" y1="' + f(e.y(otro[1])) + '" x2="' + f(e.x(nm)) + '" y2="' + f(e.y(p.ft)) + '"/>';
+    if (otro) s += '<line class="perf-mal" x1="' + f(e.x(otro[0])) + '" y1="' + f(e.y(otro[1])) + '" x2="' + f(e.x(nm)) + '" y2="' + f(e.y(p.ft)) + '"/>';
   });
-  // Los nombres que no caben no se escriben (están en la lista); el que tocaste, siempre
-  const xt = e.x(n.td), tdTxt = 'Empieza a bajar · a ' + planN(km(c.tod)) + ' km', mitad = tdTxt.length * 3.5, xT = Math.max(mitad + 10, Math.min(W - mitad - 10, xt));
-  if (planPerfilVista !== 'sube') {
-    cajas.push([xT - mitad, xT + mitad, e.y(c.crucero) - 40, e.y(c.crucero) - 12]);
-    s += '<line class="pf-td" x1="' + f(xt) + '" x2="' + f(xt) + '" y1="' + f(e.y(c.crucero) - 12) + '" y2="' + f(e.y1 + 12) + '"/><text class="pf-td-t" text-anchor="middle" x="' + f(xT) + '" y="' + f(e.y(c.crucero) - 22) + '">' + tdTxt + '</text>';
+  const cerca = planSueloCerca(c);
+  if (cerca) s += '<path class="perf-mal" d="M' + cerca.tramo.map(q => f(e.x(q)) + ',' + f(e.y(planAlturaEn(n.nodos, q)))).join('L') + '"/>';
+  s += '</g>';
+
+  // Las etiquetas: cada una busca un sitio que no tape a otra, ni un punto, ni la línea. Si no cabe, está en la lista.
+  const cajas = [[0, 225, 0, 58], [W - 130, W, 0, 58]], choca = (b, l) => l.some(q => !(b[0] > q[1] || b[1] < q[0] || b[2] > q[3] || b[3] < q[2]));
+  const lista = c.puntos.map(p => ({ p: p, k: planClavePunto(p), nm: c.total - p.falta, x: e.x(c.total - p.falta), y: e.y(p.ft) })).filter(q => q.x > e.x0 - 4 && q.x < e.x1 + 4);
+  const linea = [];
+  for (let x = e.x0; x <= e.x1; x += 7) { const y = e.y(planAlturaEn(n.nodos, e.a + (x - e.x0) / (e.x1 - e.x0) * (e.b - e.a))); linea.push([x - 1, x + 1, y - 3, y + 3]); }
+  const nudos = lista.map(z => [z.x - 9, z.x + 9, z.y - 9, z.y + 9]);
+  const donde = (x, y, w, h, fase, siempre) => {
+    const o = { ia: [x - w - 13, y - h - 5], i: [x - w - 15, y - h / 2], a: [x - w / 2, y - h - 13], d: [x + 15, y - h / 2], da: [x + 13, y - h - 5], b: [x - w / 2, y + 14], db: [x + 13, y + 6], ib: [x - w - 13, y + 6] };
+    const cand = (fase === 'sube' ? ['ia', 'i', 'a', 'db', 'd'] : fase === 'baja' ? ['da', 'd', 'a', 'ib', 'i'] : fase === 'tc' ? ['ia', 'a', 'b'] : fase === 'td' ? ['da', 'a', 'b'] : ['a', 'b', 'ia', 'da']).map(k => { const q = o[k], bx = Math.max(e.x0 + 3, Math.min(e.x1 + 14 - w, q[0])); return [bx, bx + w, q[1], q[1] + h]; });
+    const dentro = b => b[2] > 4 && b[3] < base - 2;
+    const b = cand.find(q => dentro(q) && !choca(q, cajas) && !choca(q, nudos) && !choca(q, linea)) || cand.find(q => dentro(q) && !choca(q, cajas) && !choca(q, nudos)) || (siempre ? cand.find(q => dentro(q) && !choca(q, cajas)) || cand[0] : null);
+    if (b) cajas.push(b);
+    return b;
+  };
+  const ancho = x => x.length * 6.5 + 20, pill = (b, txt, c2) => '<rect class="perf-pill ' + (c2 || '') + '" x="' + f(b[0]) + '" y="' + f(b[2]) + '" width="' + f(b[1] - b[0]) + '" height="22" rx="11"/><text class="perf-pill-t ' + (c2 || '') + '" text-anchor="middle" x="' + f((b[0] + b[1]) / 2) + '" y="' + f(b[2] + 15.2) + '">' + txt + '</text>';
+  const fase = q => q.nm < n.tc - .1 ? 'sube' : q.nm > n.td + .1 ? 'baja' : 'cru', letras = {}, extra = [];
+  const el = lista.find(q => q.k === planPunto);
+  if (el) {
+    const a = planCorto(el.p.id) + ' · ' + planN(el.p.ft) + ' ft', w = a.length * 7.4 + 24, b = donde(el.x, el.y, w, 50, fase(el), true), der = b[0] >= el.x, wk = 62, xk = der ? b[0] : b[1] - wk;
+    letras[el.k] = '<rect class="perf-pill on" x="' + f(b[0]) + '" y="' + f(b[2]) + '" width="' + f(w) + '" height="26" rx="13"/><text class="perf-pill-t on" text-anchor="middle" x="' + f(b[0] + w / 2) + '" y="' + f(b[2] + 17.8) + '">' + dspEsc(a) + '</text><rect class="perf-pill on" x="' + f(xk) + '" y="' + f(b[2] + 30) + '" width="' + wk + '" height="20" rx="10"/><text class="perf-pill-t on kt" text-anchor="middle" x="' + f(xk + wk / 2) + '" y="' + f(b[2] + 44.2) + '">' + el.p.kt + ' kt</text>';
+    s += '<line class="perf-plomo" x1="' + f(el.x) + '" x2="' + f(el.x) + '" y1="' + f(el.y + 10) + '" y2="' + base + '"/>';
   }
-  const lista = c.puntos.map(p => ({ p: p, k: planClavePunto(p), x: e.x(c.total - p.falta), y: e.y(p.ft) })).filter(q => q.x > 8 && q.x < W - 8);
-  const orden = lista.filter(q => q.k === planPunto).concat(lista.filter(q => q.k !== planPunto));
-  const letras = {};
-  orden.forEach(q => {
-    const nom = planCorto(q.p.id), m = Math.max(nom.length * 3.5, planN(q.p.ft).length * 4.6) + 5, x = Math.max(m + 4, Math.min(W - m - 4, q.x));
-    // Encima del punto o, si ahí ya hay algo, debajo
-    const tapa = lista.map(z => [z.x - 10, z.x + 10, z.y - 10, z.y + 10]);
-    for (const arriba of [true, false]) {
-      const y = arriba ? q.y - 36 : q.y + 28, b = [x - m, x + m, y - 13, y + 17];
-      if ((cabe(b) && tapa.every(z => b[0] > z[1] || b[1] < z[0] || b[2] > z[3] || b[3] < z[2]) && b[2] > 52 && b[3] < H - 4) || (q.k === planPunto && !arriba)) { cajas.push(b); letras[q.k] = '<text class="pf-ft" text-anchor="middle" x="' + f(x) + '" y="' + f(y) + '">' + planN(q.p.ft) + '</text><text class="pf-nom" text-anchor="middle" x="' + f(x) + '" y="' + f(y + 13) + '">' + dspEsc(nom) + '</text>'; break; }
-    }
-  });
+  const marca = (nm, txt, fase) => {
+    const x = e.x(nm), y = e.y(c.crucero);
+    if (x < e.x0 || x > e.x1) return;
+    const w = ancho(txt), b = donde(x, y, w, 22, fase);
+    extra.push('<circle class="perf-tcd" cx="' + f(x) + '" cy="' + f(y) + '" r="4.5"/>' + (b ? pill(b, txt, 'suave') : ''));
+  };
+  marca(n.td, 'T/D · baja a ' + planN(km(c.tod)) + ' km', 'td');
+  if (n.td - n.tc > .5) marca(n.tc, 'T/C · en crucero', 'tc');
+  lista.forEach(q => { if (q !== el) { const nom = planCorto(q.p.id), b = donde(q.x, q.y, ancho(nom + ' · ' + planN(q.p.ft) + ' ft'), 22, fase(q)); letras[q.k] = b ? pill(b, '<tspan class="perf-n">' + dspEsc(nom) + '</tspan> · ' + planN(q.p.ft) + ' ft') : ''; } });
+  if (c.crucero > 12000) {
+    const txt = 'Bajo 10.000 ft · máx. 250 kt', w = 185, y = e.y(10000), x = [(e.x0 + e.x1) / 2, e.x1 - w / 2 - 6, e.x0 + w / 2 + 6].find(m => !choca([m - w / 2, m + w / 2, y + 3, y + 22], cajas.concat(nudos, linea)));
+    if (x) s += '<text class="perf-lento-t" text-anchor="middle" x="' + f(x) + '" y="' + f(y + 17) + '">' + txt + '</text>';
+  }
+  s += extra.join('');
   lista.forEach(q => {
-    s += '<g class="pf-p' + (PLAN_DE_PISTA.test(q.p.id) ? ' de-pista' : '') + (q.k === planPunto ? ' on' : '') + (q.p.mal ? ' mal' : '') + '" data-pf="' + q.k + '"><circle class="pf-dedo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="22"/><circle class="pf-aro" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="' + (q.k === planPunto ? 11 : 8) + '"/><circle class="pf-ojo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="3"/>' + (letras[q.k] || '') + '</g>';
+    const on = q.k === planPunto;
+    s += '<g class="perf-p' + (on ? ' on' : '') + (q.p.mal ? ' mal' : '') + '" data-pf="' + q.k + '"><circle class="perf-dedo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="22"/>' + (on ? '<circle class="perf-halo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="14"/>' : '') + '<circle class="perf-punto" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="' + (on ? 8 : 6.5) + '" fill="' + planColorEn(cs, q.nm / c.total) + '"/>' + (letras[q.k] || '') + '</g>';
   });
-  const pie = (x, a, txt, sub) => '<text class="pf-nom" text-anchor="' + a + '" x="' + f(x) + '" y="' + (H - 25) + '">' + dspEsc(txt) + '</text><text class="pf-km" text-anchor="' + a + '" x="' + f(x) + '" y="' + (H - 10) + '">' + sub + '</text>';
-  if (planPerfilVista !== 'baja') s += pie(12, 'start', t.origen + ' ' + (planPistaElegida('salida') || ''), planN(n.eS) + ' ft');
-  if (planPerfilVista !== 'sube') s += pie(W - 12, 'end', t.destino + ' ' + (planPistaElegida('llegada') || ''), planN(n.eL) + ' ft');
+  const pie = (x, a, icao, pista, ft) => '<text class="perf-pie" text-anchor="' + a + '" x="' + f(x) + '" y="' + (H - 11) + '"><tspan class="perf-n">' + dspEsc(icao + ' ' + (pista || '')) + '</tspan> · a ' + planN(ft) + ' ft</text>';
+  if (planPerfilVista !== 'baja') s += pie(e.x0, 'start', t.origen, planPistaElegida('salida'), n.eS);
+  if (planPerfilVista !== 'sube') s += pie(e.x1, 'end', t.destino, planPistaElegida('llegada'), n.eL);
   return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + s + '</svg>';
 }
+// ---- El terreno debajo de la ruta ----
+// Relieve mundial abierto (mosaicos «terrarium» de AWS, sin clave): el color de cada píxel es la altura. Se lee
+// una vez por ruta; sin internet, el perfil sale sin montañas y la nota lo dice.
+let planTerreno = { clave: null, pts: null };
+function planTerrenoCamino(c) { const u = planUmbral(planAps.llegada, planPistaElegida('llegada')) || planAps.llegada; return [planAps.salida].concat(c.puntos, [u]); }
+const planTerrenoClave = c => planTerrenoCamino(c).map(p => (+p.lat).toFixed(3) + ',' + (+p.lon).toFixed(3)).join(';');
+function planTerrenoDe(c) { return planTerreno.pts && planTerreno.clave === planTerrenoClave(c) ? planTerreno.pts : null; }
+// Muestras parejas por la ruta: [millas, lat, lon, zoom del mosaico]. Fino cerca de los aeropuertos, que es donde se va bajo
+function planTerrenoMuestras(cam) {
+  const xy = planUnir(cam), l = [];
+  let d = 0;
+  const total = planLargo(cam), paso = Math.max(.6, total / 420);
+  for (let i = 1; i < xy.length; i++) {
+    const nm = haversineNM(cam[i - 1].lat, cam[i - 1].lon, cam[i].lat, cam[i].lon), n = Math.max(1, Math.round(nm / paso));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) { const x = d + nm * k / n; l.push([x, xy[i - 1][1] + (xy[i][1] - xy[i - 1][1]) * k / n, planLon(xy[i - 1][0] + (xy[i][0] - xy[i - 1][0]) * k / n), Math.min(x, total - x) < 130 ? 9 : total > 900 ? 6 : 8]); }
+    d += nm;
+  }
+  return l;
+}
+function planMosaico(lat, lon, z) {
+  const n = Math.pow(2, z), s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180), x = (lon + 180) / 360 * n, y = (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+  return { k: z + '/' + Math.floor(x) + '/' + Math.floor(y), px: Math.floor((x % 1) * 256), py: Math.floor((y % 1) * 256) };
+}
+function planBajarMosaico(k) {
+  return new Promise(si => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => { try { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'); x.drawImage(im, 0, 0); si(x.getImageData(0, 0, 256, 256).data); } catch (e) { si(null); } };
+    im.onerror = () => si(null);
+    im.src = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + k + '.png';
+  });
+}
+function planTerrenoPedir(c) {
+  const clave = planTerrenoClave(c);
+  if (planTerreno.clave === clave) return Promise.resolve(false);
+  planTerreno = { clave: clave, pts: null };
+  const ms = planTerrenoMuestras(planTerrenoCamino(c)).map(m => ({ nm: m[0], q: planMosaico(m[1], m[2], m[3]) })), ks = [...new Set(ms.map(m => m.q.k))];
+  return Promise.all(ks.map(planBajarMosaico)).then(ds => {
+    if (planTerreno.clave !== clave) return false;
+    if (ds.some(d => !d)) { planTerreno.falla = true; planNotaAlturas(); return false; }
+    // Lo más alto alrededor del punto (unos 600 m a cada lado), no solo lo que queda justo debajo
+    planTerreno.pts = ms.map(m => {
+      const d = ds[ks.indexOf(m.q.k)];
+      let alto = -500;
+      for (let y = Math.max(0, m.q.py - 2); y <= Math.min(255, m.q.py + 2); y++) for (let x = Math.max(0, m.q.px - 2); x <= Math.min(255, m.q.px + 2); x++) { const i = (y * 256 + x) * 4; alto = Math.max(alto, d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768); }
+      return [m.nm, alto * 3.28084];
+    });
+    planPerfilPintar();
+    return true;
+  });
+}
+// Dónde pasas a menos de 1.000 pies del suelo. Junto a los dos aeropuertos no cuenta: ahí se va bajo a propósito.
+function planSueloCerca(c) {
+  const pts = planTerrenoDe(c);
+  if (!pts) return null;
+  const nodos = planNodos(c).nodos, mal = pts.filter(q => q[0] > 8 && q[0] < c.total - 11).map(q => ({ nm: q[0], libre: planAlturaEn(nodos, q[0]) - q[1] })).filter(q => q.libre < 1000);
+  if (!mal.length) return null;
+  const peor = mal.reduce((a, b) => (b.libre < a.libre ? b : a)), i = mal.indexOf(peor);
+  let a = i, b = i;
+  while (a > 0 && mal[a].nm - mal[a - 1].nm < 4) a--;
+  while (b < mal.length - 1 && mal[b + 1].nm - mal[b].nm < 4) b++;
+  return { falta: c.total - peor.nm, libre: peor.libre, tramo: a === b ? [peor.nm - .5, peor.nm + .5] : mal.slice(a, b + 1).map(q => q.nm) };
+}
+function planTxtAlturas(c) {
+  const malo = c.puntos.find(p => p.mal), s = planSueloCerca(c);
+  if (s) return '<b class="dsp-mal">' + (s.libre < 0 ? 'Hay una montaña en tu camino' : 'Pasas a solo ' + planN(Math.max(100, Math.round(s.libre / 100) * 100)) + ' ft del suelo') + ', a ' + planN(km(s.falta)) + ' km de la pista.</b> Sube el punto de al lado.';
+  if (malo) return '<b class="dsp-mal">' + dspEsc(planCorto(malo.id)) + ': ' + malo.mal + '.</b> Arrástralo hasta que se quite el rojo.';
+  return 'Arrastra un punto para subirlo o bajarlo.' + (planTerrenoDe(c) ? '' : planTerreno.falla ? ' No pude traer las montañas: compáralas tú.' : '');
+}
+function planNotaAlturas() { const n = document.getElementById('plan-alt-nota'), c = n && planCalcular(); if (c) n.innerHTML = planTxtAlturas(c); }
 // Se dibuja a la medida real del hueco: estirado, las letras saldrían deformes
 function planPerfilPintar() {
   const h = document.getElementById('plan-perfil'), c = h && planCalcular();
-  if (c) h.innerHTML = planPerfilSvg(c, +h.clientWidth || 800, +h.clientHeight || 360);
+  if (!c) return;
+  h.innerHTML = planPerfilSvg(c, +h.clientWidth || 800, +h.clientHeight || 360);
+  planNotaAlturas();
+  if (!planArrastre) planTerrenoPedir(c);
 }
 function planPerfilTocar(e) {
   const g = e.target.closest && e.target.closest('[data-pf]');
@@ -463,7 +600,7 @@ function planHtmlAlturas() {
   const ctl = (k, campo, paso, v, u) => '<span class="plan-ctl"><button type="button" data-plan-mas="' + k + '|' + campo + '|' + (-paso) + '" aria-label="Menos">−</button><input inputmode="numeric" autocomplete="off" maxlength="6" data-plan-pt="' + k + '|' + campo
     + '" value="' + planN(v) + '"><em>' + u + '</em><button type="button" data-plan-mas="' + k + '|' + campo + '|' + paso + '" aria-label="Más">+</button></span>';
   const fila = (k, nom, sub, mal, der, ctls) => '<div class="plan-fila' + (k === planPunto ? ' on' : '') + '"><button type="button" data-plan-pto="' + k + '"><span><b>' + dspEsc(nom) + '</b><small class="' + (mal ? 'dsp-mal' : '') + '">' + dspEsc(sub) + '</small></span><span class="plan-der">' + der + '</span></button>' + (k === planPunto ? ctls : '') + '</div>';
-  const chip = v => '<button type="button" class="' + (planPerfilVista === v[0] ? 'on' : '') + '" data-plan-perfil="' + v[0] + '">' + v[1] + '</button>', malo = c.puntos.find(p => p.mal);
+  const chip = v => '<button type="button" class="' + (planPerfilVista === v[0] ? 'on' : '') + '" data-plan-perfil="' + v[0] + '">' + v[1] + '</button>';
   return '<div class="plan-editor plan-alturas"><div class="plan-marco"><div id="plan-perfil"></div><div class="plan-flota plan-vistas">' + [['sube', 'Subida'], ['todo', 'Toda'], ['baja', 'Bajada']].map(chip).join('') + '</div>'
     + (c.puntos.some(p => p.tuyo) ? '<div class="plan-flota plan-atras"><button type="button" data-plan="auto">Todo en auto</button></div>' : '') + '</div>'
     + '<div class="plan-lateral"><div class="plan-rollo">' + fila('crucero', 'Crucero', 'Toda la ruta', false, planN(c.crucero) + ' ft', ctl('crucero', 'ft', 1000, c.crucero, 'ft'))
@@ -471,8 +608,7 @@ function planHtmlAlturas() {
       const k = planClavePunto(p);
       return fila(k, planCorto(p.id), p.mal || 'a ' + planN(km(p.falta)) + ' km de la pista', p.mal, planN(p.ft) + ' ft<small>' + p.kt + ' kt' + (p.tuyo ? ' · tuyo' : '') + '</small>',
         ctl(k, 'ft', 500, p.ft, 'ft') + ctl(k, 'kt', 10, p.kt, 'kt') + (p.tuyo ? '<button type="button" class="plan-tuyo" data-plan-auto="' + k + '">Volver a lo sugerido</button>' : ''));
-    }).join('') + '</div><p class="plan-nota">' + (malo ? '<b class="dsp-mal">' + dspEsc(planCorto(malo.id)) + ': ' + malo.mal + '.</b> Arrástralo hasta que se quite el rojo.' : 'Arrastra un punto para subirlo o bajarlo. El perfil no muestra las montañas.')
-    + '</p><button type="button" class="dsp-btn dsp-prim" data-plan-paso="4">Sigue: Firmar</button></div></div>';
+    }).join('') + '</div><p class="plan-nota" id="plan-alt-nota" role="status">' + planTxtAlturas(c) + '</p><button type="button" class="dsp-btn dsp-prim" data-plan-paso="4">Sigue: Firmar</button></div></div>';
 }
 function planHtmlFirmar() {
   const v = dspDatos.estado.viaje, t = planTramo(), p = planD.plan || {}, c = planCalcular(), d = planD.datos;

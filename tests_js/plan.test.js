@@ -241,6 +241,21 @@ test('el perfil va de pista a pista y un punto arrastrado cambia de altura', () 
   assert.equal(app.js('planCalcular().puntos[1].mal'), 'muy empinado', 'ni un cohete');
 });
 
+test('avisa si la ruta pasa pegada a una montaña, y no junto a los aeropuertos', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(RED + R3 + 'planPaso = 3;');
+  const suelo = f => app.js(`(() => { const c = planCalcular(), p = []; for (let nm = 0; nm <= c.total; nm += 2) p.push([nm, (${f})(nm, c)]); planTerreno = { clave: planTerrenoClave(c), pts: p }; const s = planSueloCerca(c); return s && s.libre; })()`);
+  assert.equal(suelo('() => 0'), null);
+  assert.equal(suelo('(nm, c) => (nm < 6 || nm > c.total - 6 ? 9000 : 0)'), null, 'pegado a la pista no cuenta');
+  assert.ok(suelo('(nm, c) => (Math.abs(nm - c.total / 2) < 6 ? c.crucero - 500 : 0)') <= 500);
+  assert.match(app.js('planTxtAlturas(planCalcular())'), /Pasas a solo/);
+  assert.ok(!/NaN/.test(app.js('planPerfilSvg(planCalcular(), 800, 360)')));
+  // Con otra ruta ese suelo ya no vale
+  app.js("planSumarPunto({ name: 'D', lat: .6, lon: 1.4 })"); assert.equal(app.js('planTerrenoDe(planCalcular())'), null);
+  const m = JSON.parse(app.js("JSON.stringify(planMosaico(6.1645, -75.4231, 9))")); assert.equal(m.k, '9/148/247');
+  const c = app.js('planCurva([[0, 100], [50, 20], [90, 20], [140, 90]])'); assert.ok(!/NaN/.test(c)); assert.match(c, /63\.3,20\.0 76\.7,20\.0 90\.0,20\.0/, 'el crucero queda plano');
+});
+
 test('con la ruta hecha en el plan, el botón la usa y no vuelve a preguntar', async () => {
   const app = cargarApp();
   const p = { par: 'SKRG-MMUN', pista_salida: '09', pista_llegada: '09', puntos: [{ id: 'A', lat: 0, lon: .8, ft: 9000, kt: 250 }, { id: 'C', lat: 0, lon: 2, ft: 9000, kt: 250 }] };
