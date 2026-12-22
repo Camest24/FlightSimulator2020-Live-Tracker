@@ -1,0 +1,304 @@
+{
+ "_nota": "Clases paso a paso del copiloto (server/lecciones.py). Escritas a mano: la IA nunca da pasos de cabina. MCDU: documentación de FlyByWire (docs.flybywiresim.com, preparing-mcdu y páginas del MCDU), 2026-12-22. 737: 737-leccion-1.txt, hecho por el usuario con Gemini y revisado. {ruta} y {crucero} se llenan con el vuelo.",
+ "lecciones": {
+  "mcdu": {
+   "nombre": "Preparar el MCDU del A320",
+   "tipos": [
+    "A20N",
+    "A320",
+    "A319",
+    "A321",
+    "A21N"
+   ],
+   "aviso": "Está hecha para el A320 de FlyByWire. En el de Asobo el MCDU es más sencillo y puede faltar alguna casilla: si no la ves, dime siguiente.",
+   "pasos": [
+    {
+     "haz": "Con corriente en el avión, mira la pantalla del MCDU. Si sale MCDU MENU, toca la tecla de línea al lado de FMGC. Después toca el botón INIT.",
+     "sale": "Sale la página INIT, con FROM/TO arriba a la derecha.",
+     "falla": "Si está negra, falta corriente (APU o tierra) o está bajo el brillo: botón BRT.",
+     "donde": "El MCDU es la pantalla con teclado del pedestal, una a cada lado de las palancas."
+    },
+    {
+     "haz": "Escribe {ruta} con el teclado y toca la primera tecla de línea de la derecha, al lado de FROM/TO. Todo se hace así: primero se escribe abajo y después se toca la tecla de la casilla.",
+     "sale": "Tu ruta queda arriba en FROM/TO.",
+     "falla": "Si sale NOT ALLOWED o FORMAT ERROR, borra con CLR y revisa que sean los dos códigos de cuatro letras con la barra en el medio."
+    },
+    {
+     "haz": "Escribe tu número de vuelo y ponlo en la tercera tecla de la izquierda, FLT NBR. Si vas a usar alterno, va en la segunda de la izquierda, ALTN.",
+     "sale": "Los dos datos quedan en azul.",
+     "falla": "El alterno es opcional: si te da problema, sigue sin él."
+    },
+    {
+     "haz": "Pon el COST INDEX en la quinta tecla de la izquierda y la altura de crucero, {crucero}, en la sexta, CRZ FL.",
+     "sale": "Sale la altura de crucero con su temperatura al lado.",
+     "falla": "Sin CRZ FL el avión no calcula tiempos ni combustible. Si no la acepta, revisa que FROM/TO esté puesto."
+    },
+    {
+     "haz": "Arriba, en el panel ADIRS, deja los tres selectores en NAV. En el MCDU toca IRS INIT, tercera tecla de la derecha, y confirma donde diga ALIGN ON REF.",
+     "sale": "Empieza la alineación. Cuando termina, aparecen el horizonte y el mapa.",
+     "falla": "No muevas el avión mientras alinea. Si ya tienes horizonte y mapa, este paso ya está hecho."
+    },
+    {
+     "haz": "Toca el botón F-PLN. Toca la primera tecla de la izquierda, al lado del aeropuerto de salida, y entra a DEPARTURE. Escoge pista, después la SID, y termina con INSERT, sexta de la derecha.",
+     "sale": "La lista del plan muestra la salida con sus puntos.",
+     "falla": "Si hay más opciones, usa las flechas de arriba y abajo. Si no aparece INSERT, todavía falta escoger algo."
+    },
+    {
+     "haz": "Ahora la ruta. En F-PLN, toca la tecla izquierda del último punto de la salida y entra a AIRWAYS, quinta de la derecha. Escribe la aerovía en la izquierda y el punto donde la dejas en la derecha. Repite por cada aerovía y dale INSERT.",
+     "sale": "Los puntos de la aerovía quedan en la lista.",
+     "falla": "Si un punto va directo, sin aerovía, escríbelo en NEXT WPT, tercera de la derecha. Si no conoce la aerovía, es que no pasa por ese punto."
+    },
+    {
+     "haz": "Toca la tecla izquierda del aeropuerto de destino, abajo en F-PLN, y entra a ARRIVAL, primera de la derecha. Escoge la aproximación, la STAR y la VIA, y dale INSERT.",
+     "sale": "La llegada completa queda en la lista hasta la pista.",
+     "falla": "Si todavía no sabes la pista, déjalo para el crucero. Se puede cambiar cuando quieras."
+    },
+    {
+     "haz": "Recorre todo el plan con las flechas y busca F-PLN DISCONTINUITY. Para unir los puntos, toca CLR y después la tecla izquierda de esa línea.",
+     "sale": "La línea de discontinuidad desaparece y la ruta queda seguida en el mapa.",
+     "falla": "Si la discontinuidad viene justo después de un tramo MANUAL, no la borres: ahí el control de tráfico te guía."
+    },
+    {
+     "haz": "Vuelve a INIT y toca la flecha hacia la derecha para ir a INIT B. En ZFW, primera de la derecha, toca una vez para que calcule el peso y otra vez para ponerlo.",
+     "sale": "Quedan puestos el ZFW y su centro de gravedad.",
+     "falla": "INIT B desaparece con los motores prendidos; ahí se usa FUEL PRED. Si sale ENTRY OUT OF RANGE, el peso no corresponde: revisa la carga del avión."
+    },
+    {
+     "haz": "Pon el combustible que llevas, en toneladas, en BLOCK, segunda de la derecha. Por ejemplo, 6.5.",
+     "sale": "El avión calcula cuánto te queda al llegar.",
+     "falla": "Va en toneladas y no en kilos: 6500 no lo acepta. Si no sale el cálculo, falta la altura de crucero."
+    },
+    {
+     "haz": "Toca PERF, página TAKE OFF. Pon V1, VR y V2 en las tres primeras teclas de la izquierda: en el FlyByWire, un toque la calcula y otro la pone.",
+     "sale": "Las tres velocidades salen en la página y en la cinta de velocidad.",
+     "falla": "Si después cambias de pista, sale CHECK TAKEOFF DATA: vuelve a ponerlas."
+    },
+    {
+     "haz": "En la misma página pon los flaps en la tercera tecla de la derecha: escribe 1. Si vas a despegar con empuje reducido, la temperatura va en FLX TO TEMP, cuarta de la derecha.",
+     "sale": "Queda FLAPS 1. Con temperatura puesta despegas en FLX; sin ella, en TOGA.",
+     "falla": "La temperatura solo se puede poner antes de despegar."
+    },
+    {
+     "haz": "Repaso: en F-PLN mira que estén la salida, la ruta y la llegada, y compara el mapa con la ruta. En el FCU, NAV debe quedar armado, en azul, antes de despegar.",
+     "sale": "El mapa muestra la línea verde completa.",
+     "falla": "Si NAV no queda armado, empuja la perilla HDG. Si sigue sin quedar, falta la pista o la salida en el plan."
+    }
+   ]
+  },
+  "mcdu_llegada": {
+   "nombre": "Preparar la llegada en el A320",
+   "tipos": [
+    "A20N",
+    "A320",
+    "A319",
+    "A321",
+    "A21N"
+   ],
+   "aviso": "Está hecha para el A320 de FlyByWire. En el de Asobo el MCDU es más sencillo y puede faltar alguna casilla: si no la ves, dime siguiente.",
+   "pasos": [
+    {
+     "haz": "En crucero, en F-PLN, toca la tecla izquierda del destino, entra a ARRIVAL y confirma la pista, la aproximación y la STAR con INSERT.",
+     "sale": "La llegada completa queda en la lista.",
+     "falla": "Después de insertar, revisa que no haya quedado una discontinuidad en el medio.",
+     "donde": "El MCDU es la pantalla con teclado del pedestal, una a cada lado de las palancas."
+    },
+    {
+     "haz": "Toca PERF y ve con NEXT PHASE hasta la página APPR. Pon el QNH en la primera tecla de la izquierda, la temperatura en la segunda y el viento en la tercera. Esos datos salen del METAR: pídemelo.",
+     "sale": "Los tres datos quedan puestos y VAPP se calcula sola.",
+     "falla": "El viento va como rumbo, barra y nudos: 310/06."
+    },
+    {
+     "haz": "En la misma página, pon los mínimos de la carta en BARO, segunda de la derecha. Si es una aproximación de categoría dos o tres, van en RADIO.",
+     "sale": "Los mínimos quedan en la pantalla de vuelo.",
+     "falla": "Si no tienes la carta, puedes seguir sin mínimos, pero decide mirando la pista."
+    },
+    {
+     "haz": "Toca RAD NAV y mira el ILS, tercera tecla de la izquierda. Normalmente se pone solo al acercarte.",
+     "sale": "Sale el identificador y la frecuencia del ILS de tu pista.",
+     "falla": "Si está vacío o es de otra pista, escribe el identificador que dice la carta. Si sale RWY-ILS MISMATCH, el ILS no es el de la pista del plan."
+    },
+    {
+     "haz": "Antes de la aproximación final, en PERF, toca ACTIVATE APPR PHASE, sexta de la izquierda, dos veces.",
+     "sale": "El avión empieza a bajar a la velocidad de aproximación.",
+     "falla": "Solo frena si la velocidad está en automático: empuja la perilla SPD del FCU."
+    },
+    {
+     "haz": "Prende el botón LS. En rumbo de interceptación, toca APPR en el FCU.",
+     "sale": "LOC y G/S salen en azul y pasan a verde al capturar.",
+     "falla": "Si el G/S no captura, casi siempre es que vienes por encima de la senda: baja antes."
+    }
+   ]
+  },
+  "737_frio": {
+   "nombre": "Prender el 737 desde frío",
+   "tipos": [
+    "B738",
+    "B737",
+    "B736",
+    "B739"
+   ],
+   "aviso": "Es para el PMDG, estacionado y con el freno de parqueo puesto.",
+   "pasos": [
+    {
+     "haz": "Enciende la batería bajando el interruptor BAT a ON y cerrando su tapa protectora negra.",
+     "donde": "Panel superior delantero (Forward Overhead), parte superior izquierda, sección eléctrica, interruptor BAT.",
+     "sale": "Se encienden algunas luces ámbar en el panel superior (como BAT DISCHARGE o luces de buses sin corriente) y se escuchan zumbidos bajos de sistemas básicos. Las pantallas principales siguen apagadas.",
+     "falla": "Si al hacer clic solo se cierra la tapa sin mover el interruptor, abre la tapa con clic derecho o izquierdo según tu control de ratón, mueve el interruptor a ON y vuelve a cerrar la tapa."
+    },
+    {
+     "haz": "Comprueba que la tapa protectora negra del interruptor STANDBY POWER esté cerrada (eso deja el interruptor en AUTO). Si está abierta, ciérrala.",
+     "donde": "Panel superior delantero (Forward Overhead), sección eléctrica (debajo de la zona de batería/medidores), interruptor STANDBY POWER.",
+     "sale": "La tapa queda cerrada y el interruptor queda en AUTO; la luz ámbar STANDBY PWR OFF debe quedar apagada.",
+     "falla": "Si el interruptor quedó en OFF o BAT con la tapa abierta, la corriente de reserva no funcionará bien; cierra la tapa negra para forzarlo a AUTO."
+    },
+    {
+     "haz": "Despierta la pantalla del CDU izquierdo manteniendo presionado el botón MENU durante 2 o 3 segundos (esto solo si la luz azul GRD POWER AVAILABLE del panel superior está apagada).",
+     "donde": "Pedestal central, teclado del CDU del capitán (el de la izquierda), botón MENU.",
+     "sale": "Se enciende la pantalla del CDU mostrando la página MENU (con opciones como FMC, PMDG SETUP y FS ACTIONS).",
+     "falla": "Si solo haces un clic rápido la pantalla no prende; mantén el clic sostenido 2 o 3 segundos. Nota: esta función es un atajo del PMDG 737-800 para el simulador, no existe igual en el avión real."
+    },
+    {
+     "haz": "En el CDU izquierdo, abre el menú FS ACTIONS con la tecla de línea que está justo al lado de ese texto (suele ser R5).",
+     "donde": "Pantalla del CDU izquierdo, fila donde aparece el texto FS ACTIONS>.",
+     "sale": "La pantalla cambia al menú FS ACTIONS, con opciones de combustible, carga, puertas y servicios en tierra.",
+     "falla": "Si pulsas R5 y entras a otra pantalla, pulsa el botón MENU para volver y presiona la tecla de línea que esté exactamente al lado de FS ACTIONS>.",
+     "duda": "La tecla exacta puede cambiar según tu versión del PMDG: guíate por el texto de la pantalla."
+    },
+    {
+     "haz": "Entra a GROUND CONNECTIONS con la tecla de línea que está justo al lado de ese texto.",
+     "donde": "Pantalla del CDU izquierdo, dentro de FS ACTIONS, en la fila que dice GROUND CONNECTIONS.",
+     "sale": "Aparece la lista de equipos conectables en tierra, incluyendo GROUND POWER.",
+     "falla": "Si no ves GROUND CONNECTIONS en esa página, revisa si en tu versión del PMDG está dentro de GROUND SERVICES o si tienes activada la tableta lateral (EFB) del avión.",
+     "duda": "La tecla exacta puede cambiar según tu versión del PMDG: guíate por el texto de la pantalla."
+    },
+    {
+     "haz": "Activa GROUND POWER con la tecla de línea que está justo al lado, para conectar la planta eléctrica de tierra.",
+     "donde": "Pantalla del CDU izquierdo, dentro de GROUND CONNECTIONS, fila que dice GROUND POWER.",
+     "sale": "En el panel superior delantero (Forward Overhead), en la sección eléctrica, se enciende la luz azul GRD POWER AVAILABLE.",
+     "falla": "Si la luz azul GRD POWER AVAILABLE no se enciende, verifica que el freno de parqueo esté puesto o que hayas esperado un par de segundos tras pulsar la opción.",
+     "duda": "La tecla exacta puede cambiar según tu versión del PMDG: guíate por el texto de la pantalla."
+    },
+    {
+     "haz": "Conecta la corriente externa al avión empujando el interruptor GRD PWR hacia abajo a ON (al soltarlo vuelve solo al centro).",
+     "donde": "Panel superior delantero (Forward Overhead), columna izquierda-central, sección eléctrica, justo debajo de la luz azul GRD POWER AVAILABLE, interruptor GRD PWR.",
+     "sale": "Se apagan las luces ámbar TRANSFER BUS OFF y SOURCE OFF, y se encienden las pantallas principales de la cabina (PFD, ND y pantallas de motores). La luz azul GRD POWER AVAILABLE sigue encendida.",
+     "falla": "Si las pantallas no prenden, comprueba que la luz azul GRD POWER AVAILABLE esté encendida y que la tapa de BUS TRANS (justo debajo) esté cerrada en AUTO."
+    },
+    {
+     "haz": "Enciende la bomba de combustible trasera izquierda (MAIN 1 - AFT) bajando su interruptor a ON.",
+     "donde": "Panel superior delantero (Forward Overhead), parte inferior izquierda, sección FUEL PUMPS, columna izquierda (MAIN 1), interruptor AFT.",
+     "sale": "Se apaga la luz ámbar LOW PRESSURE que está justo encima del interruptor AFT izquierdo.",
+     "falla": "Si la luz LOW PRESSURE sigue encendida, revisa que ya tengas corriente externa conectada (Paso 7) y que el tanque principal izquierdo (MAIN 1) tenga combustible."
+    },
+    {
+     "haz": "Pon el interruptor del APU en la posición intermedia ON.",
+     "donde": "Panel superior delantero (Forward Overhead), fila inferior izquierda (entre las luces TAXI y las perillas ENG START), interruptor APU.",
+     "sale": "No arranca todavía; el controlador del APU se energiza y abre la compuerta de aire en la cola. Espera unos 2 segundos antes del siguiente paso.",
+     "falla": "Si lo bajas demasiado rápido de un solo clic hasta START, puede arrancar igual, pero esperar un instante en ON evita fallos de arranque."
+    },
+    {
+     "haz": "Arranca el APU bajando el interruptor APU hasta START, sostenlo 1 o 2 segundos y suéltalo (regresa solo a ON).",
+     "donde": "Panel superior delantero (Forward Overhead), fila inferior izquierda, interruptor APU.",
+     "sale": "En unos segundos prende y luego se apaga la luz ámbar LOW OIL PRESSURE; la aguja del reloj APU EGT sube y luego baja a un valor estable; después de unos 45 a 60 segundos se enciende la luz azul APU GEN OFF BUS en la sección eléctrica.",
+     "falla": "Si la aguja APU EGT nunca se mueve tras 20 segundos, revisa que BAT esté en ON, vuelve el interruptor APU a OFF, espera unos segundos y repite desde el Paso 9."
+    },
+    {
+     "haz": "Conecta el generador izquierdo del APU empujando hacia abajo a ON el interruptor APU GEN de la izquierda (vuelve solo al centro).",
+     "donde": "Panel superior delantero (Forward Overhead), sección eléctrica, fila de cuatro interruptores (GEN 1, APU GEN, APU GEN, GEN 2), interruptor APU GEN izquierdo (el segundo de izquierda a derecha).",
+     "sale": "Se apaga la luz azul APU GEN OFF BUS y el lado izquierdo del sistema eléctrico pasa a funcionar con energía del APU.",
+     "falla": "Si no sucede nada al bajarlo, revisa que la luz azul APU GEN OFF BUS ya estuviera encendida (el APU debe terminar de estabilizarse primero)."
+    },
+    {
+     "haz": "Conecta el generador derecho del APU empujando hacia abajo a ON el interruptor APU GEN de la derecha (vuelve solo al centro).",
+     "donde": "Panel superior delantero (Forward Overhead), sección eléctrica, fila de cuatro interruptores (GEN 1, APU GEN, APU GEN, GEN 2), interruptor APU GEN derecho (el tercero de izquierda a derecha).",
+     "sale": "Todo el avión queda alimentado por el APU; las luces TRANSFER BUS OFF y SOURCE OFF siguen apagadas (la luz azul GRD POWER AVAILABLE puede seguir encendida mientras el cable siga enchufado, es normal).",
+     "falla": "Si se enciende TRANSFER BUS OFF o SOURCE OFF en el lado derecho, vuelve a pulsar hacia abajo el interruptor APU GEN derecho."
+    },
+    {
+     "haz": "Gira la perilla izquierda del IRS (L) desde OFF directamente hasta NAV.",
+     "donde": "Panel superior trasero (Aft Overhead, mirando más arriba y atrás que el panel principal), arriba a la izquierda, panel IRS, perilla izquierda L.",
+     "sale": "Se enciende unos segundos la luz ámbar ON DC sobre la perilla L, luego se apaga y queda encendida la luz blanca ALIGN.",
+     "falla": "Si la dejas en ALIGN en lugar de NAV, nunca terminará de pasar a modo navegación; gírala un clic más a la derecha hasta NAV."
+    },
+    {
+     "haz": "Gira la perilla derecha del IRS (R) desde OFF directamente hasta NAV.",
+     "donde": "Panel superior trasero (Aft Overhead), arriba a la izquierda, panel IRS, perilla derecha R.",
+     "sale": "Se enciende unos segundos la luz ámbar ON DC sobre la perilla R, luego se apaga y queda encendida la luz blanca ALIGN. En la parte inferior de la pantalla del CDU aparecerá el mensaje ENTER IRS POSITION (el tiempo total de alineamiento depende de la opción IRS que tengas en PMDG SETUP > OPTIONS > SIMULATION, no es un valor fijo).",
+     "falla": "No muevas el avión ni hagas pushback mientras las luces ALIGN estén encendidas o el alineamiento fallará y tendrás que pasar ambas perillas a OFF y empezar de nuevo."
+    }
+   ]
+  }
+ },
+ "mcdu": [
+  [
+   "simbrief",
+   "simbrief|init request",
+   "En INIT, segunda tecla de la derecha, INIT REQUEST: trae el plan de simBrief con la ruta y la altura. Solo sale si todavía no hay ruta puesta, y es del FlyByWire. Pon antes tu usuario de simBrief en la tableta del avión."
+  ],
+  [
+   "discontinuidad",
+   "discontinuid\\w*|discontinuity",
+   "En F-PLN, toca CLR y después la tecla izquierda de la línea F-PLN DISCONTINUITY. Si viene justo después de un tramo MANUAL, no la borres."
+  ],
+  [
+   "directo",
+   "dir to|direct to|(ir |volar )?directo a\\w*( un punto)?",
+   "Botón DIR del MCDU. Escribe el punto y ponlo en la primera tecla de la izquierda, o escógelo de la lista. Confirma con DIRECT, sexta de la derecha. Si ibas en rumbo, pasa solo a NAV."
+  ],
+  [
+   "mensajes",
+   "not in database|not allowed|format error|entry out of range|check takeoff|mismatch|mensaje\\w*",
+   "Se borran con CLR. NOT ALLOWED: ese dato no va en esa casilla. FORMAT ERROR: está mal escrito. ENTRY OUT OF RANGE: el número no es posible. CHECK TAKEOFF DATA: cambiaste de pista, vuelve a poner las velocidades. RWY-ILS MISMATCH: el ILS no es el de la pista del plan."
+  ],
+  [
+   "llegada_star",
+   "star|llegada|arrival|aproximacion",
+   "En F-PLN, tecla izquierda del destino y entra a ARRIVAL. Escoge la aproximación, la STAR y la VIA, y termina con INSERT."
+  ],
+  [
+   "salida_sid",
+   "sid|departure|salida",
+   "En F-PLN, tecla izquierda del aeropuerto de salida y entra a DEPARTURE. Escoge pista y SID, y termina con INSERT."
+  ],
+  [
+   "aerovia",
+   "aerovias?|airways?",
+   "En F-PLN, tecla izquierda del punto donde empieza y entra a AIRWAYS, quinta de la derecha. Aerovía a la izquierda, punto donde la dejas a la derecha, e INSERT."
+  ],
+  [
+   "velocidades",
+   "v1|vr|v2|velocidades de despegue|flex|flx",
+   "Botón PERF, página TAKE OFF: V1, VR y V2 en las tres primeras teclas de la izquierda. En el FlyByWire, un toque la calcula y otro la pone. Los flaps van en la tercera de la derecha y FLX TO TEMP en la cuarta."
+  ],
+  [
+   "combustible",
+   "block|combustible|zfw|init b|fuel",
+   "INIT y la flecha a la derecha, para INIT B. ZFW, primera de la derecha: un toque lo calcula y otro lo pone. El combustible va en BLOCK, segunda de la derecha, en toneladas. Con los motores prendidos ya no sale: usa FUEL PRED."
+  ],
+  [
+   "minimos",
+   "minimos|qnh|vapp|perf appr",
+   "PERF y NEXT PHASE hasta APPR. A la izquierda: QNH, temperatura y viento. A la derecha, los mínimos en BARO."
+  ],
+  [
+   "indice",
+   "cost index|indice de costo",
+   "En INIT, quinta tecla de la izquierda. Un número bajo gasta menos y va más lento; uno alto va más rápido."
+  ],
+  [
+   "ils_mcdu",
+   "ils|rad nav|frecuencia",
+   "Botón RAD NAV: el ILS está en la tercera tecla de la izquierda. Normalmente se pone solo al acercarte. Si no, escribe el identificador de la carta."
+  ],
+  [
+   "crucero",
+   "crz|crucero",
+   "En INIT, sexta tecla de la izquierda, CRZ FL. Escribe el nivel, por ejemplo 350."
+  ],
+  [
+   "ruta",
+   "ruta|plan de vuelo|from ?to|flight plan|puntos?|waypoints?",
+   "En INIT, escribe {ruta} y ponlo en la primera tecla de la derecha, FROM/TO. Después, en F-PLN, pones la salida, las aerovías y la llegada. Si quieres lo hacemos paso a paso: dime «enséñame el MCDU»."
+  ]
+ ]
+}

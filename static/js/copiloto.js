@@ -51,6 +51,10 @@ function copGuia() {
 function copRapidas() {
   const s = lastState || {}, hay = !!(routeTarget && routeTarget.icao && routeTarget.icao !== 'PUNTO');
   if (s.on_ground !== false) {
+    // La clase del MCDU se hace en la puerta; el servidor dice si el avión cargado no es un A320
+    if (/A3(19|20|21)|A2[01]N/.test((s.ac_icao || '') + ' ' + String(s.aircraft || '').toUpperCase())) {
+      return ['Enséñame el MCDU', '¿Cómo enciendo los motores?', '¿A qué altura me recomiendas ir?', 'METAR de esta zona', '¿Cómo está el avión?'];
+    }
     return hay ? ['¿A qué altura me recomiendas ir?', '¿Cómo está el avión?', '¿Cómo enciendo los motores?', 'METAR de esta zona', 'METAR del destino']
       : ['¿Cómo está el avión?', '¿Cómo enciendo los motores?', 'METAR de esta zona', '¿Cómo está el combustible?'];
   }
@@ -72,6 +76,9 @@ function copHtmlCharla() {
     + (m.raw ? '<code>' + dspEsc(m.raw) + '</code>' : '') + dspEsc(m.texto)
     + (m.confirmar && i === copCharla.length - 1 && !copEsperando
       ? '<div class="cop-conf"><button type="button" data-cop-p="No">No</button><button type="button" class="si" data-cop-p="Sí">Sí, hazlo</button></div>' : '')
+    + (m.botones && i === copCharla.length - 1 && !copEsperando
+      ? '<div class="cop-conf cop-clase">' + m.botones.map((b, n) => '<button type="button"' + (n ? '' : ' class="si"')
+        + ' data-cop-p="' + dspEsc(b) + '">' + dspEsc(b) + '</button>').join('') + '</div>' : '')
     + '</div>').join('')
     + (copEsperando ? '<div class="cop-m el cop-pensando" aria-label="Pensando"><i></i><i></i><i></i></div>' : '');
 }
@@ -131,7 +138,7 @@ function copCallar() {
   copHablaSeq += 1;
   if (!copHablando) return;
   copHablando = false;
-  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  cabCortarVoz();
   cabHablando = false;
 }
 
@@ -162,7 +169,7 @@ function copPreguntar(texto) {
     .then(d => {
       if (!d.ok) return fallo(d.motivo || 'El copiloto no pudo contestar. Intenta otra vez.');
       copEsperando = false;
-      copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null, confirmar: !!d.confirmar });
+      copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null, confirmar: !!d.confirmar, botones: d.botones || null });
       copPintar();
       copDecir(d.voz || d.texto);
       return d;
@@ -171,7 +178,12 @@ function copPreguntar(texto) {
 }
 
 function copHablar() {
-  if (copMic) { cabDetenerMic(); return; }      // segundo toque: listo, enviar
+  if (copMic) {                                 // segundo toque: listo, enviar
+    cabDetenerMic();
+    // Si el micrófono todavía no había abierto no hay nada que enviar, y nadie más avisa
+    if (!cabEscuchando) { copMic = false; cabSincronizarMicUI(); }
+    return;
+  }
   if (cabEscuchando) cabDetenerMic(true);       // estaba abierto el de los pasajeros: se descarta
   copCallar();
   cabDesbloquear();

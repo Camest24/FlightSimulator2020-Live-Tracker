@@ -144,9 +144,32 @@ function cabClick(luego) {
   });
 }
 
+// La voz la hace el PC (/api/voz, voces de Windows): el navegador de VS Code se queda mudo con
+// speechSynthesis (2026-12-22, "los bots no hablan"), y así además pasa por el efecto de radio.
+// Si el PC no puede (404), habla el navegador como antes.
+let cabVozPcNo = 0;          // hasta cuándo no volver a intentarlo (ms)
+let cabVozGen = 0;           // sube al callar: lo que se estaba bajando ya no suena
+const CAB_VOZ_PC = { capitan: { genero: 'Male', tono: 0.9, ritmo: 1 }, copiloto: { genero: 'Male', tono: 1.08, ritmo: 1.08 },
+  tripulacion: { genero: 'Female', tono: 1.05, ritmo: 1 } };
+
+function cabVozPc(texto, lang, voz, op, siFalla, fin) {
+  if (!cabAudio || Date.now() < cabVozPcNo) { siFalla(); return; }
+  const pide = fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ texto, lang }, voz)) });
+  cabSonarRespuesta(pide, op, () => { cabVozPcNo = Date.now() + 60000; siFalla(); }, fin);
+}
+
 function cabDecir(texto, lang, quien, fin) {
-  const ss = window.speechSynthesis;
   const limpio = cabNormalizarTts(texto);
+  if (!limpio) { fin(); return; }
+  const voz = Object.assign({}, CAB_VOZ_PC[quien] || CAB_VOZ_PC.tripulacion);
+  if (quien === 'copiloto' && copQuien && copQuien.voz) voz.genero = copQuien.voz;   // Mónica no habla como Raúl
+  cabVozPc(limpio, lang, voz, { radio: quien !== 'copiloto' },
+    () => cabDecirNavegador(limpio, lang, quien, fin), fin);
+}
+
+function cabDecirNavegador(limpio, lang, quien, fin) {
+  const ss = window.speechSynthesis;
   if (!ss || typeof SpeechSynthesisUtterance === 'undefined' || !limpio) { fin(); return; }
   const u = new SpeechSynthesisUtterance(limpio);
   u.lang = lang;
@@ -236,19 +259,35 @@ function cabRuido(ctx) {
 // puede bajar o decodificar, se dice con la voz del navegador.
 function cabReproducir(url, siFalla, fin) {
   if (!cabAudio || !url) { siFalla(); return; }
+  cabSonarRespuesta(fetch(url), { radio: true }, siFalla, fin);
+}
+// op: {radio: pasa por el intercomunicador, volumen}
+function cabSonarRespuesta(pide, op, siFalla, fin) {
+  const gen = cabVozGen;
   let listo = false;
-  const terminar = () => { if (!listo) { listo = true; fin(); } };
-  fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+  const terminar = () => { if (!listo) { listo = true; if (gen === cabVozGen) fin(); } };
+  cabAsegurarAudio();
+  pide.then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(b => new Promise((ok, mal) => cabAudio.decodeAudioData(b, ok, mal)))
     .then(buf => {
-      const src = cabAudio.createBufferSource();
-      src.buffer = buf; src.connect(cabCadenaRadio(cabAudio));
+      if (gen !== cabVozGen) return;            // lo callaron mientras se bajaba
+      const src = cabAudio.createBufferSource(), g = cabAudio.createGain();
+      g.gain.value = op.volumen == null ? 1 : op.volumen;
+      src.buffer = buf; src.connect(g);
+      g.connect(op.radio ? cabCadenaRadio(cabAudio) : cabAudio.destination);
       src.onended = terminar;
       cabFuente = src;
       setTimeout(terminar, buf.duration * 1000 + 2000);   // por si no avisa el final
       src.start();
     })
-    .catch(() => { if (!listo) { listo = true; siFalla(); } });
+    .catch(() => { if (!listo) { listo = true; if (gen === cabVozGen) siFalla(); } });
+}
+// Corta la voz que suene, venga del PC, de un archivo o del navegador
+function cabCortarVoz() {
+  cabVozGen += 1;
+  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  try { if (cabFuente) cabFuente.stop(); } catch (e) {}
+  cabFuente = null;
 }
 
 function cabSubtitulo(a) {
@@ -283,9 +322,7 @@ function cabSiguiente() {
 
 function cabCallar() {
   cabCola = [];
-  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
-  try { if (cabFuente) cabFuente.stop(); } catch (e) {}
-  cabFuente = null;
+  cabCortarVoz();
   cabHablando = false;
   cabSubtitulo(null);
 }
@@ -360,21 +397,25 @@ function cabParar() {
   cabCallar();
 }
 
+// En iPad, para que suene aunque el botón de silencio esté puesto (como un video). Mientras se
+// graba tiene que quedar en automático o Safari no abre el micrófono.
+function cabSesionAudio(tipo) {
+  try { if (navigator.audioSession) navigator.audioSession.type = tipo; } catch (e) {}
+}
+
 // Dentro de un toque: crea/reanuda el audio y dice algo corto (Safari lo exige)
 function cabDesbloquear(aviso) {
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC && !cabAudio) cabAudio = new AC();
-    if (cabAudio && cabAudio.state === 'suspended') cabAudio.resume();
-  } catch (e) {}
-  try {
-    const u = new SpeechSynthesisUtterance(aviso || ' ');
-    u.lang = 'es-MX'; u.volume = aviso ? 1 : 0;
-    const v = cabVoz(window.speechSynthesis.getVoices(), 'es-MX');
-    if (v) u.voice = v;
-    window.speechSynthesis.speak(u);
-  } catch (e) {}
+  if (!cabEscuchando) cabSesionAudio('playback');
+  cabAsegurarAudio();
+  if (!cabDesbloqueado) {      // una sola vez: cada frase vacía ocupa la cola de voz del navegador
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
   cabDesbloqueado = true;
+  if (aviso) cabDecir(aviso, 'es-MX', 'tripulacion', () => {});
 }
 
 // Para los botones de la pestaña Anuncios: el servidor arma el anuncio, acopla con Pasajeros y llega por la cola
@@ -430,6 +471,10 @@ let cabMediaRec = null;
 let cabMediaStream = null;
 let cabVadTimer = null;
 let cabVadAudio = null;        // AudioContext dedicado al VAD (se cierra al parar/cerrar modal)
+let cabMicPc = false;          // está oyendo el micrófono del PC (/api/oir)
+let cabMicSinStt = false;      // el servidor no transcribe (501): queda el reconocimiento del navegador
+let cabMicTurno = 0;           // cada vez que se abre o se cierra: lo que llega tarde se descarta
+let cabMicLimite = null;       // setTimeout que lo cierra solo
 let cabCancelarEnvio = false;  // true al cerrar el modal: detiene sin enviar audio
 let cabReaccionTimer = null;   // setTimeout de 1 s para mostrar reacciones de pasajeros
 let cabEscuchando = false;
@@ -445,6 +490,9 @@ const CAB_REAC_PASO_MS = 900;       // separación secuencial FIFO entre reaccio
 const CAB_REAC_DEDUP_MS = 12000;    // ventana de deduplicación para evitar ráfagas repetidas
 const CAB_VAD_UMBRAL = 0.02;        // RMS mínimo para considerar voz activa (0..1)
 const CAB_VAD_SILENCIO_MS = 1700;   // silencio continuo tras hablar antes de enviar (~1.7 s)
+const CAB_MIC_MAX_MS = 40000;       // un anuncio largo del capitán; nada se queda grabando para siempre
+const CAB_MIC_PERMISO_MS = 12000;   // sin respuesta al permiso del micrófono
+const CAB_MIC_SIN_VOZ_MS = 8000;    // nadie habló
 const CAB_VAD_INTERVALO_MS = 100;   // muestreo del AnalyserNode
 
 let colaReacciones = [];            // cola FIFO de reacciones pendientes
@@ -580,22 +628,14 @@ function cabSonarCue(tipo) {
 }
 
 function cabHablarPasajero(item, fin) {
-  const ss = typeof window !== 'undefined' && window.speechSynthesis;
-  if (cabMute || cabEscuchando || cabHablando || !cabPrendido || !cabDesbloqueado
-      || !ss || typeof SpeechSynthesisUtterance === 'undefined') {
+  if (cabMute || cabEscuchando || cabHablando || !cabPrendido || !cabDesbloqueado) {
     if (fin) fin();
     return false;
   }
   const limpio = cabNormalizarTts(item.texto);
   if (!limpio) { if (fin) fin(); return false; }
   const perf = cabPerfilVozPasajero(item.asiento, item.personalidad, item.genero);
-  const u = new SpeechSynthesisUtterance(limpio);
-  u.lang = cabVozLang === 'en' ? 'en-US' : 'es-MX';
-  const v = cabVoz(ss.getVoices(), u.lang);
-  if (v) u.voice = v;
-  u.pitch = perf.pitch;
-  u.rate = perf.rate;
-  u.volume = perf.volume;
+  const lang = cabVozLang === 'en' ? 'en-US' : 'es-MX';
   cabPaxHablando = true;
   item.hablando = true;
   cabPintarReacciones();
@@ -608,9 +648,20 @@ function cabHablarPasajero(item, fin) {
     cabPintarReacciones();
     if (fin) fin();
   };
-  u.onend = terminar; u.onerror = terminar;
-  setTimeout(terminar, 2500 + limpio.length * 80);
-  ss.speak(u);
+  const conNavegador = () => {
+    const ss = typeof window !== 'undefined' && window.speechSynthesis;
+    if (!ss || typeof SpeechSynthesisUtterance === 'undefined') { terminar(); return; }
+    const u = new SpeechSynthesisUtterance(limpio);
+    u.lang = lang;
+    const v = cabVoz(ss.getVoices(), lang);
+    if (v) u.voice = v;
+    u.pitch = perf.pitch; u.rate = perf.rate; u.volume = perf.volume;
+    u.onend = terminar; u.onerror = terminar;
+    setTimeout(terminar, 2500 + limpio.length * 80);
+    ss.speak(u);
+  };
+  cabVozPc(limpio, lang, { genero: item.genero === 'M' ? 'Male' : 'Female', tono: perf.pitch, ritmo: perf.rate },
+    { radio: false, volumen: perf.volume }, conNavegador, terminar);
   return true;
 }
 
@@ -841,8 +892,12 @@ function cabRms(buf) {
 }
 
 // Máquina de estados del VAD: solo cuenta silencio después de detectar voz.
+// El ruido de fondo es lo más bajo de los últimos ~2,5 s: con los motores del simulador sonando,
+// el umbral fijo nunca oía silencio y el micrófono se quedaba escuchando.
 function cabVadPaso(est, rms, ahora) {
-  if (rms >= CAB_VAD_UMBRAL) {
+  est.niveles = (est.niveles || []).concat(rms).slice(-25);
+  est.pico = Math.max(est.pico || 0, rms);
+  if (rms >= Math.max(CAB_VAD_UMBRAL, Math.min(0.2, Math.min(...est.niveles) * 2))) {
     est.hablo = true;
     est.silencioDesde = null;
     return false;
@@ -866,21 +921,28 @@ function cabLimpiarVad() {
   }
 }
 
-function cabIniciarVad(stream, alSilencio) {
+function cabIniciarVad(stream, alSilencio, alNadie) {
   cabLimpiarVad();
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   if (!AC || !stream) return false;
   try {
-    const ctx = new AC();
+    // El audio que ya desbloqueó el toque: uno nuevo, creado después del permiso, nace suspendido
+    // en Safari y solo mide ceros
+    const propio = !(cabAudio && cabAudio.state === 'running' && typeof cabAudio.createMediaStreamSource === 'function');
+    const ctx = propio ? new AC() : cabAudio;
     if (typeof ctx.createMediaStreamSource !== 'function' || typeof ctx.createAnalyser !== 'function') {
-      try { ctx.close(); } catch (e) {}
+      if (propio) { try { ctx.close(); } catch (e) {} }
       return false;
     }
     const src = ctx.createMediaStreamSource(stream);
     const an = ctx.createAnalyser();
     an.fftSize = 512;
     src.connect(an);
-    cabVadAudio = ctx;
+    if (propio) {
+      cabVadAudio = ctx;
+      if (ctx.state === 'suspended') ctx.resume();
+    }
+    const t0 = Date.now();
     const buf = new Uint8Array(an.fftSize);
     const est = { hablo: false, silencioDesde: null };
     cabVadTimer = setInterval(() => {
@@ -889,6 +951,9 @@ function cabIniciarVad(stream, alSilencio) {
         if (cabVadPaso(est, cabRms(buf), Date.now())) {
           cabLimpiarVad();
           if (alSilencio) alSilencio();
+        } else if (alNadie && !est.hablo && ctx.state === 'running' && Date.now() - t0 > CAB_MIC_SIN_VOZ_MS) {
+          cabLimpiarVad();
+          alNadie(est.pico);
         }
       } catch (e) {
         cabLimpiarVad();
@@ -1264,7 +1329,9 @@ function cabEnviarVoz(texto, modo, tipoBrief) {
 
 function cabEnviarStt(blob, lang) {
   const fd = new FormData();
-  fd.append('audio', blob, 'anuncio.webm');
+  // El nombre dice el formato: Safari graba mp4, y mandarlo como .webm hacía fallar la transcripción
+  const ext = /mp4|m4a|aac/.test(blob.type || '') ? 'mp4' : (/ogg/.test(blob.type || '') ? 'ogg' : 'webm');
+  fd.append('audio', blob, 'anuncio.' + ext);
   fd.append('lang', lang === 'en' ? 'en' : 'es');
   return fetch('/api/stt', { method: 'POST', body: fd })
     .then(r => r.json().then(d => Object.assign({ status: r.status }, d)))
@@ -1275,6 +1342,15 @@ function cabDetenerMic(cancelar) {
   const estabaActivo = cabEscuchando || (cabMediaRec && cabMediaRec.state !== 'inactive');
   cabCancelarEnvio = !!cancelar;
   cabLimpiarVad();
+  if (cabMicLimite != null) { clearTimeout(cabMicLimite); cabMicLimite = null; }
+  if (cabMicPc) {
+    fetch('/api/oir/parar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ descartar: !!cancelar }) }).catch(() => {});
+    // Sin cancelar, el pedido sigue vivo: contesta con lo que alcanzó a oír
+    if (!cancelar) return;
+    cabMicPc = false;
+  }
+  if (cancelar || !cabMediaRec || cabMediaRec.state === 'inactive') cabMicTurno += 1;
   if (cancelar) cabCancelarReaccionPendiente();
   // Al cancelar se suelta cabRec: stop() todavía entrega lo que oyó, y con dos botones de
   // micrófono una pregunta al copiloto podía terminar dicha a los pasajeros (o al revés)
@@ -1299,6 +1375,40 @@ function cabDetenerMic(cancelar) {
   }
 }
 
+// VS Code (el usuario abre la app ahí) no le presta el micrófono a la página: oye el PC
+function cabMicEsDelPc() {
+  const ua = typeof navigator !== 'undefined' && navigator.userAgent, h = window.location && window.location.hostname;
+  return typeof ua === 'string' && /Electron|Code\//.test(ua) && (h === 'localhost' || h === '127.0.0.1');
+}
+
+function cabIniciarMicPc(alTexto, alEstado, l) {
+  const turno = ++cabMicTurno;
+  cabMicPc = true;
+  cabEscuchando = true;
+  cabSincronizarMicUI();
+  cabCampana(1, () => {});
+  if (alEstado) alEstado('Escuchando (' + l.toUpperCase() + ')…');
+  const cerrar = () => {
+    cabMicPc = false;
+    cabEscuchando = false;
+    cabSincronizarMicUI();
+    cabClick(() => {});
+    if (colaReacciones.length && cabReacTurnoTimer == null && !cabHablando) cabProcesarColaReacciones();
+  };
+  fetch('/api/oir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: l }) })
+    .then(r => r.json().catch(() => null).then(d => ({ r, d }))).then(({ r, d }) => {
+      if (turno !== cabMicTurno) return;
+      cerrar();
+      if (r.ok && d && d.ok && d.texto) { if (alEstado) alEstado(''); if (alTexto) alTexto(d.texto); return; }
+      if (alEstado) alEstado((d && d.motivo) || 'Cierra y vuelve a abrir la app para usar el micrófono.');
+    }).catch(() => {
+      if (turno !== cabMicTurno) return;
+      cerrar();
+      if (alEstado) alEstado('Sin conexión con el servidor.');
+    });
+  return true;
+}
+
 function cabIniciarMic(alTexto, alEstado, lang) {
   const l = (lang || cabVozLang) === 'en' ? 'en' : 'es';
   if (cabEscuchando) {
@@ -1310,7 +1420,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
     cabReacTurnoTimer = null;
   }
   if (cabPaxHablando) {
-    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+    cabCortarVoz();
     cabPaxHablando = false;
     cabReacVisibles.forEach(r => { r.hablando = false; });
     cabPintarReacciones();
@@ -1326,8 +1436,11 @@ function cabIniciarMic(alTexto, alEstado, lang) {
   }
   // Reutiliza el chime de cabina existente al abrir el canal de PA
   cabAsegurarAudio();
+  if (cabMicEsDelPc()) return cabIniciarMicPc(alTexto, alEstado, l);
+  // Primero grabar y que transcriba el servidor: el reconocimiento del navegador a veces no
+  // contesta nunca. Queda para cuando no se puede grabar o el servidor no tiene clave.
   const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-  if (SR) {
+  if (SR && (cabMicSinStt || !cabSoportaGrabacion())) {
     const rec = new SR();
     rec.lang = cabLangVoz(l);
     rec.interimResults = false;
@@ -1359,6 +1472,12 @@ function cabIniciarMic(alTexto, alEstado, lang) {
     };
     try {
       rec.start();
+      cabMicLimite = setTimeout(() => {
+        cabMicLimite = null;
+        if (cabRec !== rec || !cabEscuchando) return;
+        cabDetenerMic(true);
+        if (alEstado) alEstado('No te oí. Prueba otra vez o escríbelo.');
+      }, CAB_MIC_MAX_MS);
       return true;
     } catch (e) {
       cabEscuchando = false;
@@ -1373,15 +1492,28 @@ function cabIniciarMic(alTexto, alEstado, lang) {
     cabSincronizarMicUI();
     cabCampana(1, () => {});
     if (alEstado) alEstado('Grabando (' + l.toUpperCase() + ')… envía al callar o toca para enviar');
+    cabSesionAudio('auto');
+    const turno = ++cabMicTurno;
+    const rendirse = motivo => { cabDetenerMic(true); if (alEstado) alEstado(motivo); };
+    cabMicLimite = setTimeout(() => {
+      if (turno === cabMicTurno) rendirse('El navegador no dio permiso para el micrófono. Acéptalo y toca otra vez.');
+    }, CAB_MIC_PERMISO_MS);
     navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      if (turno !== cabMicTurno) {               // lo cerraron antes de que abriera: no grabar a escondidas
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      clearTimeout(cabMicLimite);
       cabMediaStream = stream;
       const chunks = [];
       const mr = new MediaRecorder(stream);
       cabMediaRec = mr;
       mr.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
       mr.onstop = () => {
+        cabSesionAudio('playback');
         if (mr._descartado) return;             // el que canceló ya dejó todo cerrado
         cabLimpiarVad();
+        if (cabMicLimite != null) { clearTimeout(cabMicLimite); cabMicLimite = null; }
         cabEscuchando = false;
         cabSincronizarMicUI();
         if (cabMediaStream) {
@@ -1396,24 +1528,39 @@ function cabIniciarMic(alTexto, alEstado, lang) {
         const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
         if (alEstado) alEstado('Transcribiendo…');
         cabEnviarStt(blob, l).then(d => {
+          if (d && d.status === 501) cabMicSinStt = true;
           if (d && d.ok && d.texto) {
+            if (alEstado) alEstado('');
             if (alTexto) alTexto(d.texto);
           } else {
             const motivo = (d && d.motivo) || 'STT no configurado; usa el texto manual.';
             if (alEstado) alEstado(motivo);
-            if (typeof aeroAviso === 'function') aeroAviso('Micrófono · STT', motivo, 4500);
+            // El copiloto ya lo escribe en su panel
+            if (typeof aeroAviso === 'function' && !(typeof copAbierto === 'function' && copAbierto())) aeroAviso('Micrófono · STT', motivo, 4500);
           }
         });
       };
       mr.start();
+      cabMicLimite = setTimeout(() => {
+        cabMicLimite = null;
+        if (cabMediaRec === mr && mr.state !== 'inactive') { try { mr.stop(); } catch (e) {} }
+      }, CAB_MIC_MAX_MS);
       // VAD automático: si el usuario ya habló y luego calla ~1.7 s, detiene con clic y envía solo
       cabIniciarVad(stream, () => {
         if (cabMediaRec === mr && mr.state !== 'inactive') {
           cabClick(() => {});
           try { mr.stop(); } catch (e) {}
         }
+      }, pico => {
+        if (cabMediaRec !== mr || mr.state === 'inactive') return;
+        // Hubo sonido pero no se distinguió del fondo: que decida la transcripción
+        if (pico >= CAB_VAD_UMBRAL) { try { mr.stop(); } catch (e) {} }
+        else rendirse('No te oí. Revisa el micrófono y toca otra vez.');
       });
     }).catch(err => {
+      if (turno !== cabMicTurno) return;
+      if (cabMicLimite != null) { clearTimeout(cabMicLimite); cabMicLimite = null; }
+      cabSesionAudio('playback');
       cabLimpiarVad();
       cabEscuchando = false;
       cabSincronizarMicUI();

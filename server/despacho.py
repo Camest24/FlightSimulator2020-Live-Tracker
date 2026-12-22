@@ -715,6 +715,11 @@ def _elegir(rnd, pesos):
     return claves[-1]
 
 
+# Cuánto falta para salir cuando la app arma el día. Eran 45 min: el usuario cargó un vuelo a las
+# 3, le salió a las 3:50 y tuvo que adelantar el reloj del juego (2026-12-22)
+SALIDA_EN_MIN = 20
+
+
 def _redondear5(seg):
     return int(math.ceil(seg / 300.0) * 300)
 
@@ -850,7 +855,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
     codigo = AEROLINEAS.get(slug, {}).get("codigo") or slug[:2].upper()
     numero = rnd.randrange(100, 9800, 2)  # par: los tramos siguientes suman de a uno
     base_set = set(bases(slug))
-    hora = None if hora_sim is None else _redondear5(hora_sim + 45 * 60)
+    hora = None if hora_sim is None else _redondear5(hora_sim + SALIDA_EN_MIN * 60)
     disponible = minutos
     tipo_dia_v = None
     tope_bloque = MAX_BLOQUE_DIA_MIN

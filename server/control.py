@@ -465,6 +465,16 @@ def _lista(xs):
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " y " + xs[-1]
 
 
+def _espera(pregunta, dormir, veces=6):
+    """El modo tarda un momento en verse: preguntar una sola vez daba un aviso falso."""
+    for i in range(veces):
+        if pregunta():
+            return True
+        if i < veces - 1:
+            dormir(0.25)
+    return False
+
+
 def ejecutar(o, h, mando, dormir=time.sleep, reloj=time.monotonic):
     """Manda la orden y espera a verla en el avión. {"texto", "ok", "fallo": [temas]}"""
     clase, motivo = familia(h.get("avion"), h.get("tipo"), mando)
@@ -521,7 +531,7 @@ def ejecutar(o, h, mando, dormir=time.sleep, reloj=time.monotonic):
     if bien and not mal:
         if volando and hay["ap"] is False and "ap" not in pedidas:
             frases.append("Ojo: el piloto automático está quitado, así que el avión no lo va a seguir solo.")
-        elif o["mover"] and "alt" in bien and not f.se_mueve():
+        elif o["mover"] and "alt" in bien and not _espera(f.se_mueve, dormir):
             frases.append("Si no empieza a moverse, dale tú al botón de cambio de nivel.")
         if pedidas.get("vel", 0) > 250 and (alt or 99999) < 10000 and volando:
             frases.append("Recuerda que debajo de 10.000 pies el límite es 250.")

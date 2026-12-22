@@ -207,7 +207,7 @@ def test_tiempo_disponible(mi_flota):
 def test_horario_y_numeros_de_vuelo(mi_flota):
     v = despacho.generar_viaje("latam", "SKBO", mi_flota, 3, hora_sim=10 * 3600 + 7 * 60)
     t0 = v["tramos"][0]
-    assert t0["std"] == 10 * 3600 + 55 * 60      # 10:07 + 45 min, redondeado a 5 -> 10:55
+    assert t0["std"] == 10 * 3600 + 30 * 60      # 10:07 + 20 min, redondeado a 5 -> 10:30
     assert t0["sta"] == t0["std"] + t0["bloque_min"] * 60
     if len(v["tramos"]) > 1:
         assert v["tramos"][1]["std"] >= t0["sta"]  # sale después de llegar (más la escala)

@@ -3540,6 +3540,17 @@ class Pasajeros:
             self.sim_time_s, sim_nuevo, en_tierra=en_tierra, parking_confirmado=parking_confirmado,
         )
         aviso_com = None
+        if ev["tipo"] in ("salto_atras", "salto_extremo") and _num(sim_nuevo) < 86400.0:
+            # Un salto suelto es un dato malo; si la hora nueva sigue ahí es que el piloto cambió el
+            # reloj del juego. Antes se ignoraba para siempre y el reloj quedaba clavado.
+            desde = getattr(self, "_reloj_salto_t", None)
+            if desde is None:
+                self._reloj_salto_t = desde = t_m
+            if 5.0 <= t_m - desde:
+                ev = dict(ev, tipo="hora_cambiada", aceptar=True, sim_time_s=float(sim_nuevo), alerta=None)
+                self.alerta_reloj_sim = self._reloj_salto_t = None
+        else:
+            self._reloj_salto_t = None
         if ev["aceptar"]:
             self.sim_time_s = ev["sim_time_s"]
             if ev["tipo"] == "escala_completada":
@@ -3559,8 +3570,9 @@ class Pasajeros:
                 self.alerta_reloj_sim = None
         else:
             if sim_nuevo is not None:
+                if self.alerta_reloj_sim != ev["alerta"]:      # una vez, no en cada vuelta
+                    print(f"[Reloj Sim] {_sanitizar_log(ev['alerta'])} (tipo={ev['tipo']})", flush=True)
                 self.alerta_reloj_sim = ev["alerta"]
-                print(f"[Reloj Sim] {_sanitizar_log(ev['alerta'])} (tipo={ev['tipo']})", flush=True)
         return ev, aviso_com
 
     def resumen_tramo_anterior(self):

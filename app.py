@@ -17,6 +17,7 @@ import random
 import re
 import subprocess
 import sys
+import wave
 
 # SimConnect solo existe en Windows con MSFS. Envolvemos el import para que el servidor
 # igual arranque (mostrando "esperando conexión") si la librería no está disponible.
@@ -59,7 +60,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, control, copiloto, despacho, flight_store, flota, imprevistos, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio
+from server import aviones, cabina, carrera, control, copiloto, despacho, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2292,6 +2293,16 @@ def api_copiloto():
         return jsonify({"ok": True, "raw": None, "fuente": "control", "intencion": "orden",
                         "voz": copiloto.para_voz(orden["texto"]), **orden})
     guia = d.get("guia") if isinstance(d.get("guia"), dict) else {}
+    with lock:
+        fp = dict(state.get("fplan") or {})
+        tipo, titulo = state.get("ac_icao"), state.get("aircraft")
+    techo = guia.get("techo_ft")
+    clase = lecciones.responder(texto, tipo, titulo, {
+        "origen": fp.get("from_icao"), "destino": fp.get("to_icao"),
+        "crucero_ft": techo if isinstance(techo, (int, float)) and techo > 0 else None})
+    if clase:
+        return jsonify({"ok": True, "raw": None, "fuente": "guia", "intencion": "leccion", **clase,
+                        "voz": copiloto.para_voz(clase.get("voz") or clase["texto"])})
     h = {k: guia.get(k) for k in ("techo_ft", "fuente_techo", "recortado", "tod_nm", "tod_min", "tod_dest_nm",
                                   "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt")}
     with lock:
@@ -2365,13 +2376,69 @@ def api_stt():
         lang = request.args.get("lang", "es")
     if not audio:
         return jsonify({"ok": False, "motivo": "No se recibió audio."}), 400
+    return _transcribir(audio, lang, nombre, mime)
+
+
+@app.route("/api/voz", methods=["POST"])
+def api_voz():
+    """La frase dicha con las voces de Windows (server/voz.py), en WAV. 404 si este PC no puede:
+    la página usa entonces la voz del navegador."""
+    d = request.get_json(silent=True)
+    d = d if isinstance(d, dict) else {}
+    try:
+        wav = voz.decir(d.get("texto"), d.get("lang") or "es-MX", d.get("genero"),
+                        d.get("ritmo") or 1.0, d.get("tono") or 1.0)
+    except voz.SinVoz as e:
+        print("[Voz] %s" % e, flush=True)
+        return jsonify({"ok": False, "motivo": str(e)}), 404
+    except (TypeError, ValueError) as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return wav, 200, {"Content-Type": "audio/wav", "Cache-Control": "no-store"}
+
+
+def _pide_este_pc():
+    """¿Lo pide una página nuestra abierta en este mismo PC? El micrófono no se le abre a nadie más:
+    ni a otro aparato de la red ni a otra web abierta en este navegador (esas no pueden mandar JSON)."""
+    return (request.remote_addr in ("127.0.0.1", "::1") and request.is_json
+            and request.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin")
+
+
+@app.route("/api/oir", methods=["POST"])
+def api_oir():
+    """Graba del micrófono del PC hasta que haya silencio y lo pasa a texto. Para el navegador de
+    VS Code, que no presta el micrófono. Contesta cuando termina de oír."""
+    if not _pide_este_pc():
+        return jsonify({"ok": False, "motivo": "Solo desde el mismo PC."}), 403
+    try:
+        audio = voz.oir()
+    except RuntimeError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 409
+    except (OSError, AttributeError, EOFError, wave.Error) as e:
+        print("[Voz] micrófono: %s" % e, flush=True)
+        return jsonify({"ok": False, "motivo": "No pude abrir el micrófono del PC. Mira en Windows: "
+                                               "Privacidad, Micrófono, aplicaciones de escritorio."}), 503
+    if not audio:
+        return jsonify({"ok": False, "motivo": "No te oí. Revisa qué micrófono tiene puesto Windows."}), 422
+    return _transcribir(audio, (request.get_json(silent=True) or {}).get("lang", "es"), "voz.wav", "audio/wav")
+
+
+@app.route("/api/oir/parar", methods=["POST"])
+def api_oir_parar():
+    if not _pide_este_pc():
+        return jsonify({"ok": False}), 403
+    voz.parar(descartar=bool((request.get_json(silent=True) or {}).get("descartar")))
+    return jsonify({"ok": True})
+
+
+def _transcribir(audio, lang, nombre, mime):
     try:
         res = pasajeros.transcribir_audio(audio, lang=lang, nombre=nombre, mime=mime)
     except NotImplementedError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 501
     except ValueError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 400
-    except Exception:   # noqa: BLE001 — fallo externo: la página cae a texto manual
+    except Exception as e:   # noqa: BLE001 — fallo externo: la página cae a texto manual
+        print("[Voz] transcribir: %s" % type(e).__name__, flush=True)
         return jsonify({"ok": False, "motivo": "No se pudo transcribir el audio; usa el texto manual."}), 502
     if not res["texto"]:
         return jsonify({"ok": False, "motivo": "No se entendió el audio; intenta de nuevo o escribe."}), 422
