@@ -234,7 +234,16 @@ function centroSeguir(lng,lat){
   const dy=offsetActual();
   if(Math.abs(dy)<2) return [lng,lat];
   const base=map.project([lng,lat]);
+  // Con el avión detrás del horizonte (se teletransportó, o el mapa estaba mirando otro
+  // continente) Mapbox contesta 1.8e308 píxeles y el centro salía en -22 billones de grados
+  // de longitud: setCenter se quedaba dando vueltas al mundo para llegar y la página se
+  // trababa entera, sin dejar tocar ni un botón (2026-12-22). Si el avión no está cerca de
+  // la pantalla se va directo a él; el corrimiento entra solo en el cuadro siguiente.
+  const caja=map.getContainer();
+  const lejos=3*Math.max(caja.clientWidth||0, caja.clientHeight||0, 1000);
+  if(!(Math.abs(base.x)<lejos && Math.abs(base.y)<lejos)) return [lng,lat];
   const c=map.unproject([base.x, base.y-dy]);
+  if(!(Math.abs(c.lng)<=540 && Math.abs(c.lat)<=90)) return [lng,lat];
   return [c.lng,c.lat];
 }
 function recentrar(){
