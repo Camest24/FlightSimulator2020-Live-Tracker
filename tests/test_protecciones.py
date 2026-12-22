@@ -51,7 +51,7 @@ def test_cada_script_de_la_pagina_existe():
     ("telemetry.js", "graph-panel.js"), ("graph-panel.js", "tools-ui.js"),
     ("tools-ui.js", "despacho.js"),   # usa genRoute, cur y showToast de los de antes
     ("despacho.js", "cabina.js"), ("cabina.js", "pasajeros.js"),
-    ("pasajeros.js", "perfiles.js"), ("perfiles.js", "copiloto.js"),
+    ("pasajeros.js", "perfiles.js"), ("perfiles.js", "copiloto.js"), ("copiloto.js", "pasaporte.js"),
 ])
 def test_los_scripts_se_cargan_en_el_orden_de_siempre(antes, despues):
     """Si se renombra un archivo (ej. plane-3d.js), actualizar esta lista también."""
@@ -118,7 +118,7 @@ def test_el_modo_aerolinea_vive_en_un_solo_boton():
 
 
 def test_los_scripts_del_modo_no_usan_los_avisos_del_mapa():
-    for js in ("despacho.js", "cabina.js", "pasajeros.js", "copiloto.js"):
+    for js in ("despacho.js", "cabina.js", "pasajeros.js", "copiloto.js", "pasaporte.js"):
         codigo = re.sub(r"//[^\n]*", "", _leer("static/js/" + js))
         assert "showToast(" not in codigo, js
     assert "f.cabina" not in _leer("static/js/tools-ui.js")      # el resumen del vuelo, como antes

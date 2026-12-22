@@ -61,7 +61,9 @@ def nota_vuelo(v):
     fpm = v.get("landing_fpm")
     if fpm is not None:
         fpm = abs(fpm)
-        s += 8 if fpm < 240 else -20 if fpm >= 600 else -8 if fpm >= 400 else 0
+        # Los golpes de verdad cuestan más (lo pidió el usuario con el pasaporte: el aeropuerto
+        # cuenta igual, pero el aterrizaje se paga)
+        s += 8 if fpm < 240 else -45 if fpm >= 1500 else -30 if fpm >= 1000 else -20 if fpm >= 600 else -8 if fpm >= 400 else 0
     return max(0.0, min(100.0, s))
 
 

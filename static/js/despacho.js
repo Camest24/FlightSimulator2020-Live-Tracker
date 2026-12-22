@@ -568,7 +568,7 @@ function aeroAviso(titulo, texto, ms) {
 let aeroVista = 'momento';        // 'momento' o el icono abierto: viaje | hoja | carrera | ajustes | prueba
 let aeroMomentoActual = 'antes';  // antes | vuelo | llegada
 const AERO_MOMENTOS = { antes: 'Antes de salir', vuelo: 'En vuelo', llegada: 'Llegada' };
-const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', metar: 'METAR', ajustes: 'Ajustes', prueba: 'Prueba' };
+const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', metar: 'METAR', pasaporte: 'Pasaporte', ajustes: 'Ajustes', prueba: 'Prueba' };
 const AERO_FASES_VUELO = ['despegue', 'ascenso', 'crucero', 'descenso', 'aproximacion', 'aterrizaje'];
 function aeroMomento(fase) {
   if (AERO_FASES_VUELO.indexOf(fase) >= 0) return 'vuelo';

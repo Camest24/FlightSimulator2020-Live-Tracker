@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, copiloto, despacho, flight_store, flota, metar, pasajeros, perfiles, permanencia, servicio
+from server import cabina, carrera, copiloto, despacho, flight_store, flota, metar, pasajeros, pasaporte, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1733,6 +1733,17 @@ def api_servicio():
                         piloto=p["nombre"]))
 
 
+@app.route("/api/pasaporte")
+def api_pasaporte():
+    """Sellos del piloto activo (server/pasaporte.py), sacados del historial."""
+    with perfiles.lock_perfiles:
+        datos = _perfiles_cargados()
+    p = perfiles.activo(datos)
+    aps = {a["icao"]: a for a in NAV["airports"]}
+    return jsonify(dict(pasaporte.armar(read_history(), p["id"], datos.get("primero"), aps.get, time.time()),
+                        piloto=p["nombre"]))
+
+
 @app.route("/api/cabina")
 def api_cabina():
     """Anuncios de cabina para el iPad (server/cabina.py). ?desde=<id> devuelve solo los
@@ -2143,7 +2154,7 @@ def api_copiloto():
     por_icao = str(guia.get("destino") or "").strip().upper()
     ap = next((a for a in NAV["airports"] if a["icao"] == por_icao), None) if por_icao else None
     h["destino_icao"] = por_icao or None
-    h["destino_nombre"] = ((ap or {}).get("city") or (ap or {}).get("name") or por_icao or None)
+    h["destino_nombre"] = ((pasaporte.ciudad(ap) if ap else por_icao) or None)
     # "¿Cómo activo...?" antes que los datos: "¿cómo cambio la altura?" pide el botón, no la altura
     tema = copiloto.tema_cabina(texto)
     if tema:
@@ -2154,7 +2165,7 @@ def api_copiloto():
         # Fuera de los candados: sale a internet y puede tardar
         nombrado = copiloto.buscar_aeropuerto(texto, NAV["airports"])
         if nombrado:
-            h["metar"], h["metar_nombre"] = metar.por_icao(nombrado["icao"]), nombrado.get("city") or nombrado["icao"]
+            h["metar"], h["metar_nombre"] = metar.por_icao(nombrado["icao"]), pasaporte.ciudad(nombrado)
         elif que == "metar_destino" and por_icao:
             h["metar"], h["metar_nombre"] = metar.por_icao(por_icao), h["destino_nombre"]
         else:
