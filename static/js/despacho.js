@@ -263,7 +263,8 @@ function dspHtmlForm(d, tipoViaje) {
       ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
       : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
   }
-  h += '<div class="dsp-tiempo"><span>Jornada</span><div class="seg">';
+  // Jornada y Vuelos lado a lado (2026-12-21): una fila menos para que el panel entre sin bajar
+  h += '<div class="dsp-tiempos"><div class="dsp-tiempo"><span>Jornada</span><div class="seg">';
   [['vuelo_rapido', 'Vuelo rápido'], ['dia_normal', 'Día normal']].forEach(([v, txt]) => {
     h += '<button type="button" class="dsp-chip' + (dspModo === v ? ' on' : '') + '" data-acc="modo" data-modo="' + v + '">' + txt + '</button>';
   });
@@ -271,7 +272,7 @@ function dspHtmlForm(d, tipoViaje) {
   [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
     h += '<button type="button" class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
   });
-  h += '</div></div><button type="button" class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
+  h += '</div></div></div><button type="button" class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
     + (activo ? 'Pedir otro viaje (te ' + (quedan === 1 ? 'queda 1 cambio' : 'quedan ' + quedan + ' cambios') + ' hoy)' : 'Asignar vuelo')
     + '</button></div>';
   return h;

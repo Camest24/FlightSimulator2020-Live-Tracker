@@ -1321,3 +1321,12 @@
 #aero-modal ::-webkit-scrollbar{ width:6px; }
 #aero-modal ::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.18); border-radius:3px; }
 #aero-modal ::-webkit-scrollbar-track{ background:transparent; }
+/* Formulario más bajo (2026-12-21): Jornada y Vuelos en una fila, etiqueta arriba de cada control */
+#aero-modal .dsp-tiempos{ display:grid; grid-template-columns:2fr 3fr; gap:12px; margin-top:10px; }
+#aero-modal .dsp-tiempos .dsp-tiempo{ grid-template-columns:1fr; gap:5px; margin:0; }
+#aero-modal .dsp-tiempos .dsp-tiempo > span{ font-size:12px; color:var(--text-dim); }
+#aero-modal .dsp-pos span{ white-space:nowrap; }
+#aero-modal .dsp-pos span i{ font-size:11px; }
+#aero-modal .dsp-tipo-viaje{ min-height:0; padding:9px 12px; gap:2px; }
+#aero-modal .car-quien{ margin:6px 0 0; }
+#aero-modal .dsp-asignar{ margin-top:12px; }
