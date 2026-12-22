@@ -798,6 +798,18 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
     }
     el.style.left=Math.round(x)+'px'; el.style.top=Math.round(y)+'px';
   }
+  // Se recuerda el centro y no el borde izquierdo: al quitarle el botón de Capas la barra se
+  // achicó y quedó corrida (2026-12-22). Cerca del medio de la pantalla, se pega al medio.
+  const IMAN=40;
+  function ubicarCentro(c, el, cx, y){
+    const medio=window.innerWidth/2;
+    if(el.dataset.orient==='h' && Math.abs(cx-medio)<IMAN) cx=medio;
+    ubicar(c, el, cx-el.getBoundingClientRect().width/2, y);
+  }
+  function recordar(c, el, d){
+    const r=el.getBoundingClientRect();
+    delete d.x; d.cx=r.left+r.width/2; d.y=r.top; escribir(c,d);
+  }
   // Vuelve a su lugar de siempre
   function limpiar(c, el){
     el.classList.remove('movido');
@@ -809,14 +821,22 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
     if(pantallaChica()){ limpiar(c,el); el.dataset.orient=c.def; return; }
     const d=leer(c);
     orientar(c, el, d.o||c.def);
-    if(d.x!=null && d.y!=null){ soltar(c,el); requestAnimationFrame(()=>ubicar(c,el,d.x,d.y)); }
+    if((d.cx!=null || d.x!=null) && d.y!=null){
+      soltar(c,el);
+      requestAnimationFrame(()=>{
+        // Guardada antes del cambio: solo el borde, con la barra 50 px más ancha (el botón de Capas)
+        const cx=d.cx!=null ? d.cx : d.x+(el.getBoundingClientRect().width+(el.dataset.orient==='h'?50:0))/2;
+        ubicarCentro(c,el,cx,d.y);
+        if(d.cx==null) recordar(c,el,d);
+      });
+    }
     else limpiar(c,el);
   }
   function girar(c){
     const el=document.getElementById(c.id), d=leer(c);
     d.o=(el.dataset.orient==='h')?'v':'h';
     orientar(c, el, d.o); escribir(c,d);
-    if(el.classList.contains('movido')){ const r=el.getBoundingClientRect(); requestAnimationFrame(()=>ubicar(c,el,r.left,r.top)); }
+    if(el.classList.contains('movido')){ const r=el.getBoundingClientRect(); requestAnimationFrame(()=>{ ubicar(c,el,r.left,r.top); recordar(c,el,d); }); }
     showToast(c.nombre+': '+(d.o==='h'?'horizontal':'vertical'));
   }
   function resetear(c){
@@ -856,8 +876,9 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
       clearTimeout(p.t); asa.classList.remove('agarrado');
       const movio=p.movio; p=null;
       if(movio){
-        const d=leer(c), r=el.getBoundingClientRect();
-        d.x=r.left; d.y=r.top; escribir(c,d);
+        const r=el.getBoundingClientRect();
+        ubicarCentro(c, el, r.left+r.width/2, r.top);
+        recordar(c, el, leer(c));
         try{ revisarCentrado(); }catch(err){}
       } else if(c.tocarGira) girar(c);
     };
