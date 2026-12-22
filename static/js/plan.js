@@ -552,7 +552,7 @@ function planMinimas(c) {
     }
     // En escalón: la altura cambia de golpe al pasar de un sector a otro
     pts = pts.reduce((l, p) => { const u = l[l.length - 1]; if (u && u[1] !== p[1]) l.push([p[0], u[1]]); l.push(p); return l; }, []);
-    if (pts.length > 1) out.push({ fin: cual === 'llegada', pts: pts, anio: seg.anio });
+    if (pts.length > 1) out.push({ fin: cual === 'llegada', pts: pts, anio: seg.msa_corto || seg.anio });
   });
   return out;
 }
@@ -588,6 +588,14 @@ function planBajarMosaico(k) {
     im.src = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + k + '.png';
   });
 }
+// En la costa el relieve trae puntos dañados (junto a Cartagena, un «cerro» de 7.700 pies pegado a un hueco bajo
+// el mar): lo que sube más de 450 metros al lado de algo bajo el mar no cuenta. Igual en server/relieve.py
+function planAltoCerca(d, px, py) {
+  const v = [];
+  for (let y = Math.max(0, py - 3); y <= Math.min(255, py + 3); y++) for (let x = Math.max(0, px - 3); x <= Math.min(255, px + 3); x++) { const i = (y * 256 + x) * 4; v.push([d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768, Math.max(Math.abs(x - px), Math.abs(y - py)) < 3]); }
+  const bajo = Math.min(...v.map(q => q[0]));
+  return Math.max(-500, ...v.filter(q => q[1]).map(q => (bajo < -45 && q[0] - bajo > 450 ? 0 : q[0])));
+}
 function planTerrenoPedir(c) {
   const clave = planTerrenoClave(c);
   if (planTerreno.clave === clave) return Promise.resolve(false);
@@ -598,10 +606,7 @@ function planTerrenoPedir(c) {
     if (ds.some(d => !d)) { planTerreno.falla = true; planNotaAlturas(); return false; }
     // Lo más alto alrededor del punto (unos 600 m a cada lado), no solo lo que queda justo debajo
     planTerreno.pts = ms.map(m => {
-      const d = ds[ks.indexOf(m.q.k)];
-      let alto = -500;
-      for (let y = Math.max(0, m.q.py - 2); y <= Math.min(255, m.q.py + 2); y++) for (let x = Math.max(0, m.q.px - 2); x <= Math.min(255, m.q.px + 2); x++) { const i = (y * 256 + x) * 4; alto = Math.max(alto, d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768); }
-      return [m.nm, alto * 3.28084];
+      return [m.nm, planAltoCerca(ds[ks.indexOf(m.q.k)], m.q.px, m.q.py) * 3.28084];
     });
     planPerfilPintar();
     return true;

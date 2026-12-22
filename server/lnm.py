@@ -402,4 +402,4 @@ def seguridad(icao):
     for ident, la, lo, rumbo, giro, minutos, nm, ft, kt, mv in v[1]:
         if ident and None not in (la, lo, rumbo):
             poner(ident, la, lo, rumbo, giro, minutos, nm, ft, kt, True, mv if mv is not None else var)
-    return {"anio": anio_2018(), "elev": int(ap[3] or 0), "finales": finales, "msa": msa, "esperas": sorted(esperas.values(), key=lambda e: e["id"])}
+    return {"anio": anio_2018(), "lat": ap[0], "lon": ap[1], "elev": int(ap[3] or 0), "finales": finales, "msa": msa, "esperas": sorted(esperas.values(), key=lambda e: e["id"])}

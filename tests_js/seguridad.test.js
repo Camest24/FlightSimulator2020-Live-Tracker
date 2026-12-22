@@ -50,3 +50,18 @@ test('las cuentas de simBrief salen al lado de las tuyas, y solo cuando terminas
   assert.match(app.js('planHtmlContraSb()'), /−500/); assert.match(app.js('planHtmlContraSb()'), /500 kg menos/);
   app.js("planD.simbrief.cuentas.alterno = 'SKBO'"); assert.match(app.js('planHtmlContraSb()'), /otro alterno, SKBO/);
 });
+
+test('la altura mínima dice de dónde sale y cuánto mide el cerro', () => {
+  const app = cargarApp(); volando(app, 6, -75.3, 15000);
+  assert.match(app.js("tieHtml('llegada')"), /Dato de 2018/);
+  app.js("tie.d.seguridad.msa_dato = 'Carta oficial de 2026'; tie.d.seguridad.msa[0].sectores[1].cerro = 10900");
+  const h = app.js("tieHtml('llegada')");
+  assert.match(h, /Carta oficial de 2026 · cerro más alto de este lado: 10\.900 ft/); assert.match(h, /13\.000 ft/);
+});
+
+test('un punto dañado del relieve en la costa no sale como cerro', () => {
+  const app = cargarApp();
+  app.js("__d = new Uint8ClampedArray(256 * 256 * 4); __p = (x, y, m) => { const n = m + 32768, i = (y * 256 + x) * 4; __d[i] = n >> 8; __d[i + 1] = n & 255; }; for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) __p(x, y, 5);");
+  app.js('__p(50, 50, 1500)'); assert.equal(app.js('planAltoCerca(__d, 50, 50)'), 1500, 'un cerro de verdad');
+  app.js('__p(100, 100, 2354); __p(100, 98, -579)'); assert.equal(app.js('planAltoCerca(__d, 100, 100)'), 0);
+});

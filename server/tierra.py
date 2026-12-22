@@ -5,11 +5,13 @@ inventa. La puerta de llegada la escoge la app entre las que de verdad existen y
 juego no sabe de esa asignación, así que su ATC puede mandarte a otra.
 """
 import heapq
+import json
 import math
+import os
 import random
 import re
 
-from . import flota, lnm
+from . import flota, lnm, relieve
 from .geo import _bearing, _haversine_nm
 
 _M = 1852.0
@@ -18,6 +20,7 @@ _MEDIA = {"turbohelice": 45, "regional": 48, "narrowbody": 59, "widebody": 99}
 _MEDIA_TIPO = {"A359": 107, "A35K": 107, "B77W": 107, "B77L": 107, "B772": 100, "B744": 107, "B748": 113, "A388": 131, "B752": 63}
 _RADIO = [("ATIS", "ATIS"), ("C", "Autorización"), ("G", "Tierra"), ("T", "Torre"), ("D", "Salida"), ("A", "Aproximación")]
 _memo = {}
+_oficial = {}
 
 
 def _datos(icao):
@@ -32,6 +35,37 @@ def _datos(icao):
     return _memo[icao]
 
 
+def _oficiales():
+    """Las que ya se copiaron de cartas oficiales recientes, en el mismo formato de lnm.seguridad."""
+    if not _oficial:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "msa_oficial.json"), encoding="utf-8") as f:
+            for icao, a in json.load(f).items():
+                if not icao.startswith("_"):
+                    _oficial[icao] = dict(a, msa=[dict({k: c[k] for k in ("de", "lat", "lon", "nm")}, sectores=sorted(
+                        ({"de": (r + 180 + c["var"]) % 360, "ft": ft} for r, ft in c["sectores"]), key=lambda x: x["de"])) for c in a["msa"]])
+    return _oficial
+
+
+def _con_minimas(icao, s):
+    """Escoge de dónde sale la altura mínima: la carta oficial reciente, la base (2018) o, sin ninguna, la
+    cuenta con las montañas. Siempre se dice cuál es, y cuánto mide el cerro más alto de cada sector."""
+    s = dict(s)
+    of = _oficiales().get(icao)
+    if of:
+        s.update(msa=of["msa"], msa_dato="Carta oficial de %d" % of["anio"], msa_dicho="Es de la carta oficial de %d" % of["anio"], msa_corto=str(of["anio"]))
+    elif s["msa"]:
+        s.update(msa_dato="Dato " + _de_anio(s), msa_dicho="Es dato " + _de_anio(s), msa_corto=str(s["anio"] or "sin fecha"))
+    else:
+        s["msa"] = [{"de": "", "lat": s["lat"], "lon": s["lon"], "nm": 25.0, "sectores": [{"de": float(d)} for d in (0, 90, 180, 270)]}]
+        s.update(msa_dato="Calculada con las montañas, no es de una carta",
+                 msa_dicho="La calculé con las montañas, no es de una carta", msa_corto="calculada")
+    rel, s["calculando"] = relieve.de(s["msa"])
+    s["msa"] = [dict(c, sectores=[dict({"ft": (r or {}).get("ft")}, **x, **({"cerro": r["cerro"]} if r else {}))
+                                  for x, r in zip(c["sectores"], rs or [None] * len(c["sectores"]))]) for c, rs in zip(s["msa"], rel)]
+    s["msa"] = [c for c in s["msa"] if all(x["ft"] for x in c["sectores"])]
+    return s
+
+
 def seguridad(icao):
     """Alturas mínimas y esperas (lnm.seguridad), leídas una sola vez."""
     if not _datos(icao):
@@ -39,11 +73,16 @@ def seguridad(icao):
     k = "seguridad " + icao
     if k not in _memo:
         _memo[k] = lnm.seguridad(icao)
-    return _memo[k]
+    return _con_minimas(icao, _memo[k]) if _memo[k] else None        # el relieve puede llegar después
 
 
 def minima(s, lat, lon, pista=None):
-    """La altura mínima del sector donde está ese punto, o None. Con varios círculos: el de tu pista si lo
+    """La altura mínima del sector donde está ese punto, o None."""
+    return (_sector(s, lat, lon, pista) or {}).get("ft")
+
+
+def _sector(s, lat, lon, pista=None):
+    """El sector donde está ese punto, o None. Con varios círculos: el de tu pista si lo
     hay; si no, los del aeropuerto, y de esos el más alto."""
     cs = (s or {}).get("msa") or []
     de_pista = lambda c: re.match(r"^\d\d[LCR]?$", c["de"])
@@ -52,8 +91,8 @@ def minima(s, lat, lon, pista=None):
     for c in cs:
         if _haversine_nm(c["lat"], c["lon"], lat, lon) <= c["nm"]:
             b = _bearing(c["lat"], c["lon"], lat, lon) % 360
-            ft = ([x["ft"] for x in c["sectores"] if x["de"] <= b] or [c["sectores"][-1]["ft"]])[-1]
-            out = max(out or 0, ft)
+            x = ([x for x in c["sectores"] if x["de"] <= b] or c["sectores"])[-1]
+            out = x if not out or x["ft"] > out["ft"] else out
     return out
 
 
@@ -299,12 +338,15 @@ def decir_minima(icao, nombre, lat, lon, pista=None):
     s = seguridad(icao)
     if not s or not s["msa"]:
         return None
-    ft = minima(s, lat, lon, pista) if lat is not None else None
+    x = _sector(s, lat, lon, pista) if lat is not None else None
+    ft = x and x["ft"]
+    dato = s["msa_dicho"]
     todas = [x["ft"] for c in s["msa"] for x in c["sectores"]]
     if ft:
-        return "Aquí la altura mínima es de %s pies. Es el dato %s de %s: por debajo, solo si ves el terreno o sigues la carta." % (_miles(ft), _de_anio(s), nombre)
+        return "Aquí la altura mínima es de %s pies%s. %s: por debajo, solo si ves el terreno o sigues la carta." % (
+            _miles(ft), ", y el cerro más alto de este lado mide %s" % _miles(x["cerro"]) if x.get("cerro") else "", dato)
     rango = "es de %s pies" % _miles(todas[0]) if min(todas) == max(todas) else "va de %s a %s pies, según por dónde llegues" % (_miles(min(todas)), _miles(max(todas)))
-    return "Cerca de %s la altura mínima %s. Es dato %s." % (nombre, rango, _de_anio(s))
+    return "Cerca de %s la altura mínima %s. %s." % (nombre, rango, dato)
 
 
 def escoger_espera(s, texto="", lat=None, lon=None):

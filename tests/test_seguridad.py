@@ -4,9 +4,10 @@ import os
 import sqlite3
 import struct
 
+import numpy as np
 import pytest
 
-from server import lnm, simbrief, tierra
+from server import lnm, relieve, simbrief, tierra
 
 
 def _geo(lat, lon, sectores, radio=25.0):
@@ -55,7 +56,8 @@ def bases(tmp_path, monkeypatch):
     tierra._memo.clear()
 
 
-def test_cada_sector_tiene_su_altura(bases):
+def test_cada_sector_tiene_su_altura(bases, monkeypatch):
+    monkeypatch.setattr(tierra, "_oficiales", lambda: {})
     s = tierra.seguridad("SKRG")
     assert s["elev"] == 6996 and [round(f[2]) % 360 for f in s["finales"]] == [0, 180]
     assert [tierra.minima(s, la, lo) for la, lo in ((6.2, -75.2), (5.8, -75.2), (5.8, -75.6), (6.2, -75.6))] == [12100, 13100, 12600, 12800]
@@ -70,7 +72,8 @@ def test_la_espera_de_tu_juego_manda_sobre_la_de_2018(bases):
     assert tierra.decir_espera(g, s=s).endswith("Es dato de 2018.") and "2018" not in tierra.decir_espera(a, s=s)
 
 
-def test_si_la_base_se_actualiza_el_anio_cambia_solo(bases):
+def test_si_la_base_se_actualiza_el_anio_cambia_solo(bases, monkeypatch):
+    monkeypatch.setattr(tierra, "_oficiales", lambda: {})
     antes = lnm.marca()
     assert "dato de 2018" in tierra.decir_minima("SKRG", "Medellín", 6.2, -75.2)
     p = bases / "little_navmap_navigraph.sqlite"
@@ -131,3 +134,70 @@ def test_el_enlace_lleva_el_vuelo_llenado():
     for x in ("orig=SKRG", "dest=SKCL", "type=A20N", "airline=AV", "fltnum=5034", "altn=SKPE", "pax=150", "units=KGS"):
         assert x in u
     assert "cargo=12.5" in simbrief.enlace(t, "A332", {"alterno": None, "carga_kg": 12500})
+
+
+# ---- De dónde sale la altura: carta oficial, base de 2018 o la cuenta con las montañas ----
+def test_la_carta_oficial_manda_sobre_la_de_2018(bases):
+    s = tierra.seguridad("SKRG")
+    assert s["msa_dato"] == "Carta oficial de 2026" and [c["de"] for c in s["msa"]] == ["RNG"]
+    # Las cifras de la carta ILS Z RWY 01 (AD 2 SKRG-109): al nordeste, sudeste, suroeste y noroeste del RNG
+    assert [tierra.minima(s, la, lo) for la, lo in ((6.2, -75.2), (5.8, -75.2), (5.8, -75.6), (6.2, -75.6))] == [12100, 13100, 12600, 12800]
+    assert "carta oficial de 2026" in tierra.decir_minima("SKRG", "Medellín", 6.2, -75.2)
+
+
+def _terreno():
+    e, n = np.meshgrid(np.arange(-32, 32.1, .25), np.arange(32, -32.1, -.25))
+    pies = np.full(e.shape, 500.0)
+    pies[np.hypot(e - 10, n - 10) < 1] = 9000      # un cerro al nordeste
+    pies[np.hypot(e + 28, n) < 1] = 4000           # otro al oeste, a 28 millas: fuera del círculo, dentro del colchón
+    return pies, np.hypot(e, n), np.degrees(np.arctan2(e, n)) % 360
+
+
+def test_la_minima_calculada_pasa_los_cerros():
+    ne, se, so, no = relieve.por_sector(*_terreno(), 25, [0, 90, 180, 270])
+    assert (ne["cerro"], ne["ft"]) == (9000, 11000)
+    assert (se["cerro"], se["ft"]) == (500, 1500)                              # tierra plana: solo 1.000
+    assert (no["cerro"], no["ft"]) == (500, 6000) and so["ft"] == 6000          # el de afuera también cuenta
+    assert relieve.por_sector(*_terreno(), 25, [0])[0]["ft"] == 11000
+
+
+@pytest.fixture
+def con_relieve(tmp_path, monkeypatch):
+    monkeypatch.setattr(relieve, "ARCHIVO", str(tmp_path / "relieve.json"))
+    monkeypatch.setattr(relieve, "_hechos", None)
+    monkeypatch.setattr(relieve, "_en_curso", {})
+    hilos = []
+    monkeypatch.setattr(relieve.threading, "Thread", lambda target, args, daemon: type("H", (), {"start": lambda self: hilos.append(lambda: target(*args))})())
+    return hilos
+
+
+def test_sin_ninguna_carta_se_calcula_y_se_dice(bases, con_relieve, monkeypatch):
+    (bases / "little_navmap_navigraph.sqlite").unlink()
+    monkeypatch.setattr(tierra, "_oficiales", lambda: {})
+    monkeypatch.setattr(relieve, "_zona", lambda *a: _terreno())
+    s = tierra.seguridad("SKRG")
+    assert s["calculando"] and s["msa"] == []          # mientras tanto, nada inventado
+    assert tierra.decir_minima("SKRG", "Medellín", 6.2, -75.3) is None
+    con_relieve[0]()
+    s = tierra.seguridad("SKRG")
+    assert not s["calculando"] and tierra.minima(s, 6.2, -75.3) == 11000
+    t = tierra.decir_minima("SKRG", "Medellín", 6.2, -75.3)
+    assert "no es de una carta" in t and "9.000" in t
+    monkeypatch.setattr(relieve, "_hechos", None)       # queda guardado para la próxima vez
+    assert tierra.minima(tierra.seguridad("SKRG"), 6.2, -75.3) == 11000 and len(con_relieve) == 1
+
+
+def test_sin_internet_queda_la_cifra_de_la_carta(bases, con_relieve):
+    s = tierra.seguridad("SKRG")
+    con_relieve[0]()                                    # en las pruebas urlopen falla
+    s = tierra.seguridad("SKRG")
+    assert tierra.minima(s, 6.2, -75.2) == 12100 and "cerro" not in s["msa"][0]["sectores"][0]
+    assert len(con_relieve) == 1                        # y no se insiste enseguida
+
+
+def test_un_punto_danado_en_la_costa_no_es_un_cerro():
+    a = np.array([[26, 131, -196, -748, -488, 59, 42], [32, 295, -524, -1899, -1246, 124, 75], [-3, -341, 705, 2454, 1617, 6, 6],
+                  [-45, -1105, 2191, 7723, 5088, 13, 13], [-45, -1151, 2293, 3, 6, 9, -639]], dtype=float)      # Cartagena, tal como llega
+    assert relieve._sin_picos(a).max() < 300
+    sierra = np.array([[16148, 16276, 16496, 16742], [16683, 16742, 16870, 17057]], dtype=float)
+    assert (relieve._sin_picos(sierra) == sierra).all()

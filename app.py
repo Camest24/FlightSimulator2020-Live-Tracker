@@ -61,7 +61,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, servicio, simbrief, voz
+from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, relieve, servicio, simbrief, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2990,6 +2990,7 @@ if __name__ == "__main__":
     if not DEBUG_MODE:
         load_current_flight()
         en_vuelo.ARCHIVO = os.path.join(DATA_DIR, "cabina-en-vuelo.bin")
+        relieve.ARCHIVO = os.path.join(DATA_DIR, "relieve.json")
     threading.Thread(target=(_debug_telemetry_loop if DEBUG_MODE else telemetry_loop), daemon=True).start()
     threading.Thread(target=load_navdata, daemon=True).start()
     # Anuncios de cabina: solo lee `state` una vez por segundo, no toca SimConnect

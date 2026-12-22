@@ -48,7 +48,8 @@ function tieLejos(ps) {
 // ---- Altura mínima del sector (MSA) ----
 const tieRumbo = (a, b, c, d) => (bearingTo(a, b, c, d) + 360) % 360;
 // La del sector donde está ese punto (igual que tierra.minima en el servidor), o null fuera de los círculos
-function tieMinima(s, lat, lon, pista) {
+const tieMinima = (s, lat, lon, pista) => { const x = tieSector(s, lat, lon, pista); return x && x.ft; };
+function tieSector(s, lat, lon, pista) {
   const todos = (s && s.msa) || [], dePista = c => /^\d\d[LCR]?$/.test(c.de);
   let cs = todos.filter(c => pista && c.de === pista);
   if (!cs.length) cs = todos.filter(c => !dePista(c));
@@ -56,7 +57,7 @@ function tieMinima(s, lat, lon, pista) {
   return cs.reduce((max, c) => {
     if (haversineNM(c.lat, c.lon, lat, lon) > c.nm) return max;
     const b = tieRumbo(c.lat, c.lon, lat, lon), x = c.sectores.filter(q => q.de <= b).pop() || c.sectores[c.sectores.length - 1];
-    return Math.max(max || 0, x.ft);
+    return !max || x.ft > max.ft ? x : max;
   }, null);
 }
 // Bajar de esa altura es normal en la final o siguiendo el plan: solo se avisa cuando no hay con qué explicarlo
@@ -137,8 +138,8 @@ function tieDibujarEspera() {
 function tieHtmlSeguridad(d) {
   const s = d.seguridad, t = lastState;
   if (!s || !t || t.on_ground || !cur || (!s.msa.length && !s.esperas.length)) return '';
-  const ft = tieMinima(s, cur.lat, cur.lng, tiePista({ modo: tie.modo, i: tie.i })), todas = [].concat(...s.msa.map(c => c.sectores.map(x => x.ft))), a = Math.min(...todas), b = Math.max(...todas), e = tieEspera();
-  return (todas.length ? '<div class="tie-min"><span>' + (ft ? 'Altura mínima donde vas' : 'Altura mínima al llegar') + '<small>Dato ' + tieAnio(s) + '</small></span><b>' + (ft ? planN(ft) : a === b ? planN(a) : planN(a) + ' a ' + planN(b)) + ' ft</b></div>' : '')
+  const x = tieSector(s, cur.lat, cur.lng, tiePista({ modo: tie.modo, i: tie.i })), ft = x && x.ft, todas = [].concat(...s.msa.map(c => c.sectores.map(x => x.ft))), a = Math.min(...todas), b = Math.max(...todas), e = tieEspera();
+  return (todas.length ? '<div class="tie-min"><span>' + (ft ? 'Altura mínima donde vas' : 'Altura mínima al llegar') + '<small>' + dspEsc((s.msa_dato || 'Dato ' + tieAnio(s)) + (x && x.cerro ? ' · cerro más alto de este lado: ' + planN(x.cerro) + ' ft' : '')) + '</small></span><b>' + (ft ? planN(ft) : a === b ? planN(a) : planN(a) + ' a ' + planN(b)) + ' ft</b></div>' : '')
     + (s.esperas.length ? '<div class="tie-esperas"><small>Si te toca esperar</small><div>' + s.esperas.map(x => '<button type="button" class="' + (x === e ? 'on' : '') + '" data-tie-espera="' + dspEsc(x.id) + '" aria-pressed="' + (x === e) + '">' + dspEsc(x.id) + '</button>').join('') + '</div>'
       + (e ? '<p>' + dspEsc(tieTxtEspera(e)) + (e.vieja ? ' · dato ' + tieAnio(s) : '') + '</p>' : '') + '</div>' : '');
 }
@@ -150,6 +151,7 @@ function tieVigilar() {
   if (!tie || tie.k !== k) { if (tie && tie.modo !== c.modo) tie = null; return tiePedir(c, k); }
   const d = tie.d, ps = d && d.puntos;
   if (!d) return Date.now() - tie.pedido > 60000 ? tiePedir(c, k) : Promise.resolve(false);
+  if (!s.on_ground && d.seguridad && d.seguridad.calculando && Date.now() - tie.pedido > 8000) return tiePedir(c, k);   // el relieve se calcula aparte
   if (!s.on_ground) { if (c.modo === 'llegada') tieVigilarMinima(c, s); tiePintar(); return Promise.resolve(false); }
   if (tieEsperaId) { tieEsperaId = null; tiePintar(); }                  // ya aterrizaste
   if (tie.fin) return Promise.resolve(false);

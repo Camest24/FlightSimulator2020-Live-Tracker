@@ -1,0 +1,7 @@
+{
+  "_como": "Alturas mínimas por sector copiadas de las cartas oficiales (AIP). `sectores` va como en la carta: rumbo magnético HACIA la radioayuda donde empieza cada sector girando a la derecha, y su altura. `var` es la variación de la carta (oeste negativa).",
+  "SKRG": {
+    "anio": 2026, "vigente": "2026-04-16", "carta": "AIP Colombia, AD 2 SKRG-109, ILS Z RWY 01",
+    "msa": [{"de": "RNG", "lat": 5.98056, "lon": -75.41833, "nm": 25, "var": -7, "sectores": [[186, 12100], [276, 13100], [6, 12600], [96, 12800]]}]
+  }
+}
