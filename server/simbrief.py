@@ -14,7 +14,7 @@ import urllib.request
 
 from .core import DATA_DIR
 
-URL = "https://www.simbrief.com/api/xml.fetcher.php?username=%s&json=1"
+URL = "https://www.simbrief.com/api/xml.fetcher.php?%s=%s&json=1"      # usuario, o el número de piloto (Pilot ID)
 CONFIG_FILE = os.path.join(DATA_DIR, "simbrief.json")      # {"usuario", "plan"}
 TIMEOUT_S = 15
 
@@ -27,11 +27,17 @@ def pedir(usuario, abrir=None):
     usuario = str(usuario or "").strip()[:60]
     if not usuario:
         raise SimbriefError("Escribe tu usuario de simBrief.")
-    req = urllib.request.Request(URL % urllib.parse.quote(usuario, safe=""), headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(URL % ("userid" if usuario.isdigit() else "username", urllib.parse.quote(usuario, safe="")), headers={"User-Agent": "Mozilla/5.0"})
     try:
         with (abrir or urllib.request.urlopen)(req, timeout=TIMEOUT_S) as r:
             datos = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
+        try:
+            detalle = e.read().decode("utf-8", "replace")
+        except Exception:
+            detalle = ""
+        if "Unknown UserID" in detalle:              # suele pasar por escribir el nombre que muestra la página
+            raise SimbriefError("simBrief no conoce a «%s». Escribe tu Pilot ID: es un número y sale en simBrief, en Account Settings." % usuario)
         if e.code in (400, 404):
             raise SimbriefError("simBrief no encontró un plan para el usuario %s." % usuario)
         raise SimbriefError("simBrief respondió con error %d." % e.code)
