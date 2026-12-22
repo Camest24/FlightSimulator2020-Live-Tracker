@@ -2132,8 +2132,8 @@ class Pasajeros:
                 }
         return None
 
-    def decir(self, texto, tono, asiento, clave="dilema"):
-        """Comentario directo de un pasajero (dilema o evento raro): sin presupuesto."""
+    def decir(self, texto, tono, asiento, clave="evento"):
+        """Comentario directo de un pasajero (evento raro): sin presupuesto."""
         self.ultimo_id += 1
         nombre = self.nombres.get(asiento)
         c = {"id": self.ultimo_id, "clave": clave, "texto": texto, "tono": tono,

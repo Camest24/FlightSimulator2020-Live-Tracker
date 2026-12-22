@@ -73,14 +73,6 @@ test('nombres: corto en los comentarios y completo al tocar el asiento', () => {
   assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('<b>Laura Ríos</b> · 1A'));
 });
 
-test('dilema pendiente arriba de todo, con un botón por opción', () => {
-  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null, todos: [],
-    dilema: { id: 3, texto: 'Hoy cumple <años>', quedan_s: 250, opciones: [{ id: 'si', texto: 'Saludarla' }, { id: 'no', texto: 'Mejor no' }] } };
-  const h = js('paxHtml(__p)');
-  assert.ok(h.indexOf('pax-dilema') < h.indexOf('pax-humor'));
-  assert.ok(h.includes('data-dilema="3" data-op="si"') && h.includes('quedan 4 min') && !h.includes('<años>'));
-  assert.equal(js('paxHtmlDilema(null)'), '');
-});
 
 test('vuelo de carga: manifiesto y estado de la carga', () => {
   app.ctx.__p = { humor: 75, estado: 'Tranquilos', puntaje: 82, nota: 'B', modo: 'auto', modo_efectivo: 'estandar', resena: null, todos: [],

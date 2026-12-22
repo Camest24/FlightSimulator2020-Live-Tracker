@@ -38,7 +38,6 @@ let paxAsiento = null;         // asiento tocado en el mapa de la cabina
 let paxScroll = { left: 0, top: 0 };   // posición del visor táctil (no volver a la nariz al redibujar)
 let paxTocando = false;        // dedo sobre .pax-visor: pospone el refresco de 2,5 s
 let paxPintarPendiente = false;
-let paxDilemaVisto = null;     // id del último dilema avisado en el globito
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
 
 const PAX_MODOS = [['auto', 'Auto'], ['chill', 'Chill'], ['estandar', 'Estándar'], ['exigente', 'Exigente']];
@@ -354,17 +353,6 @@ function paxHtmlEventoRaro(ev) {
     + '</div>';
 }
 
-// Dilema pendiente (Fase 5): la pregunta y un botón por opción
-function paxHtmlDilema(d) {
-  if (!d) return '';
-  const min = Math.max(0, Math.round((d.quedan_s || 0) / 60));
-  let h = '<div class="pax-dilema"><small>Decisión del capitán' + (min ? ' · quedan ' + min + ' min de vuelo' : '') + '</small>'
-    + '<p>' + paxEsc(d.texto) + '</p><div class="pax-dil-btns">';
-  (d.opciones || []).forEach(o => {
-    h += '<button class="dsp-btn" data-dilema="' + d.id + '" data-op="' + paxEsc(o.id) + '">' + paxEsc(o.texto) + '</button>';
-  });
-  return h + '</div></div>';
-}
 
 // Vuelo de carga (Fase 5): el manifiesto del tramo y cómo va llegando
 function paxHtmlCarga(p) {
@@ -452,7 +440,7 @@ function paxHtmlServicio(s) {
 
 function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
-  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + paxHtmlDilema(p.dilema);
+  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro);
   if (p.resena) h += paxHtmlResena(p.resena);
   if (!p.sin_pasajeros) {
     h += paxHtmlServicio(p.servicio);
@@ -600,12 +588,6 @@ function paxProcesarDatos(p) {
     paxResenaVista = '';
   }
   if (paxDatos && paxDatos.vuelo_n !== p.vuelo_n) paxAsiento = null;   // otro vuelo, otra gente
-  if (p.dilema && p.dilema.id !== paxDilemaVisto) {
-    if (paxDilemaVisto !== null || paxUltimoCom !== null) aeroAviso('Decisión · abre Pasajeros', p.dilema.texto, 12000);
-    paxDilemaVisto = p.dilema.id;
-  }
-  const ab = document.getElementById('aero-btn');
-  if (ab) ab.classList.toggle('dilema', !!p.dilema);
   if (p.perfil_vuelo && typeof bentoSincronizarPerfil === 'function'
       && typeof bentoEstado !== 'undefined' && bentoEstado && bentoEstado.perfil !== p.perfil_vuelo) {
     bentoSincronizarPerfil(p.perfil_vuelo, { sinRecargar: false });
@@ -782,25 +764,6 @@ function paxDesviarAlterno(icao) {
         }).catch(() => {
           if (typeof aeroAviso === 'function') aeroAviso('Servicio a bordo', 'Sin conexión; no se pudo iniciar el servicio.', 3500);
         }).finally(() => { srvBtn.disabled = false; });
-      return;
-    }
-    const dil = e.target.closest && e.target.closest('[data-dilema]');
-    if (dil) {
-      if (dil.disabled) return;
-      dil.disabled = true;
-      fetch('/api/cabina/dilema', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: +dil.dataset.dilema, opcion: dil.dataset.op }) })
-        .then(r => {
-          if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
-            return r && typeof r.json === 'function' ? r.json().catch(() => ({ ok: false, motivo: 'No se pudo enviar la decisión.' })) : { ok: false, motivo: 'No se pudo enviar la decisión.' };
-          }
-          return r.json();
-        }).then(r => {
-          if (!r || !r.ok) aeroAviso('Pasajeros', (r && r.motivo) || 'No se pudo');
-          paxPedir();
-        }).catch(() => {
-          if (typeof aeroAviso === 'function') aeroAviso('Pasajeros', 'Sin conexión; no se envió la decisión.', 3500);
-        }).finally(() => { dil.disabled = false; });
       return;
     }
     const as = e.target.closest && e.target.closest('[data-asiento]');

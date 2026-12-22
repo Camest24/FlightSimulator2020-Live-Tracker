@@ -919,7 +919,7 @@ test('Auditoría completa: sincronización perfil carrera/casual_hermano, .hist-
   }`);
 });
 
-test('Cierre de los 11 huecos UX: Usar como destino, pre-filtro origen, Inspeccionar, Hub completo, cambio piloto, aero-cerrar y dilema', async () => {
+test('Cierre de los 11 huecos UX: Usar como destino, pre-filtro origen, Inspeccionar, Hub completo, cambio piloto y aero-cerrar', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const cabSrc = fs.readFileSync(path.join(__dirname, '..', 'static', 'js', 'cabina.js'), 'utf8');
@@ -1023,7 +1023,7 @@ test('Cierre de los 11 huecos UX: Usar como destino, pre-filtro origen, Inspecci
   const hSavesDet = js('bentoHtmlSavesModal(bentoEstado)');
   assert.ok(hSavesDet.includes('class="bento-slot-detalle"') && hSavesDet.includes('5400 kg') && hSavesDet.includes('data-bento-cerrar-detalle="1"'));
 
-  // 3. Hueco #7, #8, #9 y #11: dspAlCambiarPiloto limpia cachés, aero-cerrar en cabina.js, dilema con .finally() y perfiles.js sincronizado
+  // 3. Hueco #7, #8, #9 y #11: dspAlCambiarPiloto limpia cachés, aero-cerrar en cabina.js y perfiles.js sincronizado
   js(`{
     dspHoja = { totales: { vuelos: 3 } };
     dspOrigen = 'SKBO';
@@ -1037,7 +1037,6 @@ test('Cierre de los 11 huecos UX: Usar como destino, pre-filtro origen, Inspecci
   assert.equal(js('bentoEstado.slotInspeccionado'), null);
   assert.ok(cabSrc.includes("document.addEventListener('aero-cerrar', limpiarAlCerrar)"));
   assert.ok(cabSrc.includes('cabTurnaroundOcultoClave'));
-  assert.ok(paxSrc.includes('.finally(() => { dil.disabled = false; })'));
   assert.ok(pfSrc.includes('dspAlCambiarPiloto'));
 
   // Limpieza

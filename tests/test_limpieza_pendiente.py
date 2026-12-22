@@ -87,3 +87,12 @@ def test_no_queda_la_copia_vieja_del_html():
     # En la PC del usuario la copia se renombró a .bak-prediseno.html: cuentan los dos nombres.
     assert not _existe("templates/index.html.bak-prediseno")
     assert not _existe("templates/index.html.bak-prediseno.html")
+
+
+# ---- Dilemas del capitán (2026-12-21): el usuario los encontró inútiles; se sacaron ----
+def test_no_existen_los_dilemas():
+    assert not _existe("server/dilemas.py") and not _existe("server/datos/dilemas.json")
+    assert not any(r.rule == "/api/cabina/dilema" for r in appmod.app.url_map.iter_rules())
+    with open(os.path.join(RAIZ, "static", "js", "pasajeros.js"), encoding="utf-8") as f:
+        js = f.read()
+    assert "paxHtmlDilema" not in js and "pax-dilema" not in js and "/api/cabina/dilema" not in js
