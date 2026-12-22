@@ -60,7 +60,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, control, copiloto, despacho, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio, simbrief, voz
+from server import aviones, cabina, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio, simbrief, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -284,7 +284,8 @@ def _revisar_fin_de_vuelo(on_ground, gs):
         if not fue_al_aire:
             # Combustible al despegar: con esto el resumen dice cuánto se gastó en el vuelo
             with lock:
-                state["fuel_despegue"] = state.get("fuel_gal")
+                antes = flight_store.reanudado.pop("fuel_despegue", None)     # la app se reinició en vuelo
+                state["fuel_despegue"] = antes if antes is not None else state.get("fuel_gal")
                 state["aterrizaje"] = None
         fue_al_aire = True
         quieto_desde = None
@@ -850,7 +851,10 @@ def telemetry_loop():
                 # recorre mucho más por segundo real, y antes eso disparaba falsos
                 # positivos que reiniciaban el vuelo solos.
                 now_t = time.time()
-                dt = max(0.05, now_t - (last_pos_t or now_t))
+                # Al arrancar en pleno vuelo, el último punto es de antes de cerrar la app: con
+                # dt = 0 el avance normal parecía un teletransporte y borraba todo el rastro
+                reanuda_t = flight_store.reanudado.pop("guardado_t", None)
+                dt = max(0.05, now_t - (last_pos_t or reanuda_t or now_t))
                 last_pos_t = now_t
                 # Si esta lectura puntual de SIMULATION_RATE falló, usamos la última válida
                 # en vez de asumir 1.0 a secas: con sim rate alto (x4, x8...) un solo hueco acá
@@ -2628,6 +2632,7 @@ if __name__ == "__main__":
         logging.getLogger("SimConnect").setLevel(logging.CRITICAL)
     if not DEBUG_MODE:
         load_current_flight()
+        en_vuelo.ARCHIVO = os.path.join(DATA_DIR, "cabina-en-vuelo.bin")
     threading.Thread(target=(_debug_telemetry_loop if DEBUG_MODE else telemetry_loop), daemon=True).start()
     threading.Thread(target=load_navdata, daemon=True).start()
     # Anuncios de cabina: solo lee `state` una vez por segundo, no toca SimConnect

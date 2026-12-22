@@ -1923,12 +1923,16 @@ def resultado_para_archivar():
 def bucle(state, lock, intervalo=INTERVALO):
     """Hilo: una vez por segundo. Los errores se cuentan y se sigue (un texto roto no
     puede tumbar la app)."""
-    from server import permanencia     # acá adentro: permanencia ya importa este módulo
+    from server import en_vuelo, permanencia     # acá adentro: ya importan este módulo
     cargar_modo()
+    en_vuelo.abrir(time.time())
     while True:
         try:
             with lock:
                 muestra = dict(state)
+            if en_vuelo.retomar(muestra, time.time()):      # la app se reinició: esperar al avión
+                time.sleep(intervalo)
+                continue
             # Sin pasarle el despacho: lo relee con el candado tomado, para no pisar un viaje
             # que se haya asignado o cancelado mientras tanto.
             est_desp, _ = sincronizar_plan_msfs(muestra, guardar=True)
@@ -1936,6 +1940,7 @@ def bucle(state, lock, intervalo=INTERVALO):
             procesar(muestra, time.time(), est_desp)
             # Permanencia: con la telemetría de verdad y aunque no haya ningún iPad abierto
             permanencia.actualizar_permanencia(muestra, est_despacho=est_desp)
+            en_vuelo.guardar(muestra, time.time())
         except Exception as e:   # noqa: BLE001 — el hilo no se puede morir
             print("cabina:", e, flush=True)
         time.sleep(intervalo)

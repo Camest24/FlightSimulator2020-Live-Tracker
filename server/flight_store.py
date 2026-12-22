@@ -29,6 +29,9 @@ lock_historial = threading.RLock()
 # ---------------------------------------------------------------------------
 # Persistencia del vuelo
 # ---------------------------------------------------------------------------
+reanudado = {}        # lo que hay que devolverle al vuelo que ya iba en el aire
+
+
 def load_current_flight():
     if not os.path.exists(CURRENT_FILE):
         return
@@ -43,6 +46,10 @@ def load_current_flight():
             state["elapsed_min"] = data.get("elapsed_min", 0)
             # Para no perder la hora de despegue si la app se reinicia en pleno vuelo
             state["despegue"] = data.get("despegue")
+            # Con cuánto combustible despegó, si el reinicio fue hace poco (app._revisar_fin_de_vuelo)
+            if time.time() - (data.get("guardado_t") or 0) < 900:
+                reanudado["fuel_despegue"] = data.get("fuel_despegue")
+                reanudado["guardado_t"] = data["guardado_t"]
     except Exception:
         pass
 
@@ -59,6 +66,8 @@ def save_current_flight():
                 "flight_start": state["flight_start"],
                 "elapsed_min": state["elapsed_min"],
                 "despegue": state.get("despegue"),
+                "fuel_despegue": state.get("fuel_despegue"),
+                "guardado_t": time.time(),
             }
         # A un temporal y después reemplazo: un corte a mitad dejaba el archivo a medias
         archivos.escribir_json(CURRENT_FILE, payload)

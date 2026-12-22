@@ -404,3 +404,17 @@ def test_vuelo_completo_rionegro_bogota_queda_en_el_historial(monkeypatch, reloj
     assert v["fuel_used_gal"] is not None and v["fuel_used_gal"] > 0
     assert v["flight_min"] > 0
     assert core.state["guardado_en"] is not None
+
+
+def test_reiniciar_la_app_en_pleno_vuelo_no_borra_el_rastro(monkeypatch, reloj):
+    """2026-12-22: al volver a abrirla volando a 8x, el avance normal parecía un teletransporte."""
+    from server import flight_store
+    sim = SimFalso(GROUND_VELOCITY=490.0, SIMULATION_RATE=8.0, SIM_ON_GROUND=0)
+    lat, lon = sim.v["PLANE_LATITUDE"], sim.v["PLANE_LONGITUDE"]
+    core.route[:] = [[lat - 0.02 * i, lon, 34000] for i in range(50, 0, -1)]
+    core.state.update(distance_nm=749.0, flight_start=123.0)
+    monkeypatch.setattr(flight_store, "reanudado", {"guardado_t": reloj.t - 20, "fuel_despegue": 3433.0})
+    sim.mover_nm(490 / 3600.0 * 8 * 20, 0)
+    correr(monkeypatch, reloj, sim, 10, _volar_recto(0.1))
+    assert len(core.route) > 50 and core.state["distance_nm"] > 749.0
+    assert core.state["flight_start"] == 123.0 and core.state["fuel_despegue"] == 3433.0
