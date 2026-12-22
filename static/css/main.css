@@ -1395,3 +1395,23 @@
 .metar-fila code{ font:700 12.5px var(--mono); color:#7dd3fc; }
 .metar-fila.on{ background:rgba(251,191,36,0.16); }
 .metar-fila.on code{ color:var(--amber); }
+
+
+/* Ventanitas chicas con el estilo nuevo (VOR, punto de ruta, cabecera de pista; 2026-12-21) */
+.ap-pop.ap-chica .mapboxgl-popup-content{ width:250px; }
+.ap-chica .ap-icao{ font-size:22px; }
+.ap-datos-1{ grid-template-columns:1fr; }
+.ap-t-sep{ margin-top:12px; }
+.ap-pop .pp-actions.una{ grid-template-columns:1fr; }
+.ap-pop .pp-actions.cuatro{ grid-template-columns:repeat(4,1fr); margin-top:4px; }
+.ap-pop .pp-actions .ap-otro{ grid-column:1/-1; display:flex; gap:6px; margin-top:2px; }
+.ap-pop .pp-actions .ap-otro input{ flex:1; width:auto; min-height:36px; }
+
+/* Menú de mantener pulsado: tarjetita con coordenadas, distancia y rumbo (2026-12-21) */
+.lp-menu.lp-card{ display:block; width:240px; padding:12px 14px; background:rgba(16,20,28,0.86); color:var(--text); }
+.lp-coord{ font:600 14px var(--mono); }
+.lp-card .lp-acc{ display:grid; grid-template-columns:1fr auto; gap:6px; margin-top:12px; }
+.lp-card .lp-btn, .lp-card .lp-btn.lp-tp, .lp-card .lp-btn.lp-tp-go, .lp-card .lp-btn.lp-x{ background:rgba(255,255,255,0.08);
+  border:1px solid rgba(255,255,255,0.14); min-height:36px; border-radius:10px; }
+.lp-card .lp-btn.lp-x{ width:40px; padding:0; }
+.lp-card .lp-form{ flex-wrap:wrap; }

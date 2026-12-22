@@ -75,6 +75,17 @@ function updatePlaneIcon(s){
   if(meMarker) meMarker.getElement().innerHTML=mePlaneSVG();
 }
 function popup(html){ return new mapboxgl.Popup({offset:16,closeButton:false}).setHTML(html); }
+// Ventanitas con el estilo nuevo (el de la del aeropuerto, 2026-12-21): .ap-pop + .ap-chica
+function popupChico(html){ return new mapboxgl.Popup({offset:16,closeButton:false,maxWidth:'260px',className:'ap-pop ap-chica'}).setHTML(html); }
+// "6,203° N · 75,512° O" (coma decimal, como el resto de la app en español)
+function fmtCoord(lat,lon){ const f=v=>Math.abs(v).toFixed(3).replace('.',',');
+  return f(lat)+'° '+(lat>=0?'N':'S')+' · '+f(lon)+'° '+(lon>=0?'E':'O'); }
+// Distancia y rumbo magnético desde el avión hasta un punto, como dos datos grandes
+function htmlDesdeAvion(lat,lon){
+  if(typeof cur==='undefined'||!cur) return '';
+  const nm=haversineNM(cur.lat,cur.lng,lat,lon), brg=toMag(bearingTo(cur.lat,cur.lng,lat,lon));
+  return '<div class="ap-datos"><div><div class="ap-t">Desde el avión</div><div class="ap-num">'+(nm<10?nm.toFixed(1).replace('.',','):Math.round(nm))+'<small>NM</small></div></div>'
+    +'<div><div class="ap-t">Rumbo</div><div class="ap-num">'+String(Math.round(brg)%360).padStart(3,'0')+'°</div></div></div>'; }
 function acftEl(cls,svg,hdg){ const el=document.createElement('div'); el.innerHTML=`<div class="acft-inner ${cls}" style="transform:rotate(${hdg}deg)">${svg}</div>`; return el; }
 
 let followMode=true, meMarker=null, meInner=null;

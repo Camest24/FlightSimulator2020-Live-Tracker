@@ -18,8 +18,12 @@ function showPointMenu(lngLat){
   //  - "Torre aquí": giraba el MAPA hacia el avión, y lo que tendría sentido es mover la
   //    cámara del SIM. Eso no hay forma confiable de hacerlo: CameraSetRelative6DOF está
   //    obsoleta y deja la cámara trabada (el experimento camera_jump_to se borró de app.py).
-  el.innerHTML='<button class="lp-btn lp-tp">✈ Teletransportarme</button>'
-    +'<button class="lp-btn lp-x">✕</button>';
+  // Tarjetita con dónde tocaste y a cuánto/qué rumbo queda del avión (2026-12-21): sirve
+  // también para medir sin trazar ruta.
+  el.classList.add('lp-card');
+  el.innerHTML='<div class="ap-t">Punto tocado</div><div class="lp-coord">'+fmtCoord(lngLat.lat,lngLat.lng)+'</div>'
+    +htmlDesdeAvion(lngLat.lat,lngLat.lng)
+    +'<div class="lp-acc"><button class="lp-btn lp-tp">✈ Teletransportarme</button><button class="lp-btn lp-x">✕</button></div>';
   el.querySelector('.lp-tp').onclick=()=>showTeleportForm(el, lngLat);
   el.querySelector('.lp-x').onclick=closePointMenu;
   lpMarker=new mapboxgl.Marker({element:el, anchor:'bottom', offset:[0,-12]}).setLngLat(lngLat).addTo(map);
@@ -177,6 +181,15 @@ function updateFPlan(s){
 // Agregar un punto intermedio tocando el mapa (con una ruta activa).
 // name  = etiqueta del VOR cuando el punto viene del generador de rutas
 // append= respetar el orden dado en vez de reordenar por menor desvío
+function wpPopupHTML(wp){
+  const i=routeWaypoints.indexOf(wp);
+  const titulo=wp.name ? aptEsc(wp.name)+'<small>'+(wp.app?'aproximación':'VOR de la ruta')+'</small>'
+    : 'Punto '+(i>=0?i+1:'')+'<small>de '+routeWaypoints.length+'</small>';
+  return '<div class="ap-cuerpo"><div class="ap-icao">'+titulo+'</div>'
+    +'<div class="ap-nombre">'+(wp.name?'':'Tocado a mano · ')+fmtCoord(wp.lat,wp.lon)+'</div>'
+    +htmlDesdeAvion(wp.lat,wp.lon)
+    +'<div class="pp-actions una"><button class="pp-btn-remove" onclick="removeWaypoint('+wp.id+')">Quitar punto</button></div></div>';
+}
 function addWaypoint(lng,lat,name,append){
   if(!cur||!routeTarget) return;
   const id=++wpId; const el=document.createElement('div'); el.className='wp-mk';
@@ -188,9 +201,10 @@ function addWaypoint(lng,lat,name,append){
   // los dos marcadores quedan pixel a pixel encima uno del otro y es una lotería cuál
   // recibe el click. Lo corremos unos px para que ambos queden clickeables por separado.
   const m=new mapboxgl.Marker({element:el,anchor:'center',offset:name?[9,-9]:[0,0]}).setLngLat([lng,lat])
-    .setPopup(popup('<b>'+(name||'Punto de ruta')+'</b>'+(name?'<br><span class="pp-sub">VOR de la ruta generada</span>':'')
-      +'<div class="pp-actions"><button class="pp-btn-remove" onclick="removeWaypoint('+id+')">Quitar punto</button></div>')).addTo(map);
+    .setPopup(popupChico('')).addTo(map);
   const wp={id:id,lat:lat,lon:lng,marker:m,name:name||null};
+  // Se arma al abrir: el número del punto, la distancia y el rumbo cambian con el vuelo
+  m.getPopup().on('open',()=>m.getPopup().setHTML(wpPopupHTML(wp)));
   if(append){ routeWaypoints.push(wp); return wp; }   // orden ya calculado por el backend
   // Insertar donde MENOS desvía la ruta, para que quede ordenada (sin zigzag), sin importar
   // el orden en que se toquen los puntos. Recorro cada tramo y elijo el de menor detour.
@@ -375,10 +389,17 @@ function aproxPopup(props, coords){
   const icao=props.icao, ri=+props.ri, end=+props.end;
   const r=pistasDe(icao)[ri];
   const hdg=r ? (end===0 ? r.hdg : (r.hdg+180)%360) : null;
-  aproxPop=new mapboxgl.Popup({offset:12,closeButton:false}).setLngLat(coords)
-    .setHTML('<b>'+icao+' · Pista '+props.label+'</b>'
-      +(hdg!=null?'<br><span class="pp-sub">Rumbo '+String(Math.round(hdg)).padStart(3,'0')+'°</span>':'')
-      +'<div class="pp-actions"><button class="pp-btn-route" onclick="aproxKms(this,\''+icao+'\','+ri+','+end+')">Aproximar</button></div>')
+  // Las distancias de aproximación a la vista, sin el paso de tocar "Aproximar" (2026-12-21)
+  const args="'"+icao+"',"+ri+","+end;
+  aproxPop=new mapboxgl.Popup({offset:12,closeButton:false,maxWidth:'260px',className:'ap-pop ap-chica'}).setLngLat(coords)
+    .setHTML('<div class="ap-cuerpo"><div class="ap-icao">Pista '+aptEsc(props.label)+'<small>'+aptEsc(icao)+'</small></div>'
+      +'<div class="ap-datos">'
+      +(hdg!=null?'<div><div class="ap-t">Rumbo</div><div class="ap-num">'+String(Math.round(hdg)%360).padStart(3,'0')+'°</div></div>':'')
+      +(r&&r.len_m?'<div><div class="ap-t">Largo</div><div class="ap-num">'+aptMiles(r.len_m)+'<small>m</small></div></div>':'')+'</div>'
+      +'<div class="ap-t ap-t-sep">Aproximar desde</div>'
+      +'<div class="pp-actions cuatro">'+[10,15,20,30].map(k=>'<button class="pp-btn-route" onclick="aproximar('+args+','+k+')">'+k+' km</button>').join('')
+      +'<div class="ap-otro"><input type="number" class="lp-input" id="ap-km" min="3" max="100" step="1" placeholder="otra">'
+      +'<button class="pp-btn-route" onclick="aproximar('+args+',parseFloat(document.getElementById(\'ap-km\').value))">Crear</button></div></div></div>')
     .addTo(map);
   aproxPop.on('close',()=>{ aproxPop=null; });
 }

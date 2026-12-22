@@ -440,8 +440,10 @@ function renderVors(center){
     if(porVista){ el.dataset.view='1'; el.style.opacity=viewFadeAlpha(); }
     el.innerHTML='<svg width="26" height="26" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5" fill="rgba(34,211,238,0.12)" stroke="#22d3ee" stroke-width="1.6"/><g stroke="#22d3ee" stroke-width="1.6" stroke-linecap="round"><path d="M16 3v3.5M16 25.5v3.5M3 16h3.5M25.5 16h3.5"/></g><circle cx="16" cy="16" r="2.3" fill="#22d3ee"/></svg>';
     quedan.set(clave, new mapboxgl.Marker({element:el,anchor:'center'}).setLngLat([v.lon,v.lat])
-      .setPopup(popup('<b>'+v.id+'</b> · '+v.name+'<br><span class="pp-sub">VOR · '+v.freq+' MHz</span>'
-        +'<div class="pp-actions"><button class="pp-btn-wp" onclick="addNamedWp('+v.lat+','+v.lon+",'"+v.id+"')\">＋ A la ruta</button></div>")).addTo(map)); });
+      .setPopup(popupChico('<div class="ap-cuerpo"><div class="ap-icao">'+aptEsc(v.id)+'<small>VOR</small></div>'
+        +'<div class="ap-nombre">'+aptEsc(v.name)+'</div>'
+        +'<div class="ap-datos ap-datos-1"><div><div class="ap-t">Frecuencia</div><div class="ap-num">'+aptEsc(v.freq)+'<small>MHz</small></div></div></div>'
+        +'<div class="pp-actions una"><button class="pp-btn-wp" onclick="addNamedWp('+v.lat+','+v.lon+",'"+v.id+"')\">＋ Agregar a la ruta</button></div></div>")).addTo(map)); });
   vorPorId.forEach((m,k)=>{ if(!quedan.has(k)) m.remove(); });
   vorPorId.clear(); quedan.forEach((m,k)=>vorPorId.set(k,m));
   vorMarkers=[...quedan.values()];
