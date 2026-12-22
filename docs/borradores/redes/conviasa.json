@@ -1,0 +1,32 @@
+{
+ "aerolinea": "conviasa",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "SVMI": {
+   "SVMG": 3,
+   "SVMC": 3,
+   "SVPR": 3,
+   "SVBC": 2,
+   "SVBM": 2,
+   "SVVA": 2,
+   "SVSA": 2,
+   "SVSO": 2,
+   "SVMT": 2,
+   "SVCU": 1,
+   "SVBI": 1,
+   "SVLF": 1,
+   "SVPM": 2,
+   "SKBO": 2,
+   "MPTO": 2,
+   "MUHA": 3,
+   "MMUN": 2,
+   "MMSM": 2,
+   "MDSD": 1,
+   "SBEG": 1,
+   "SLVR": 2,
+   "TBPB": 1,
+   "OIIE": 1,
+   "UUEE": 1
+  }
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "aerolinea": "viva_air",
+ "_nota": "Red histórica aproximada (últimos años antes del cese en 2023), armada a mano el 2026-12-21. bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "SKRG": {
+   "SKBO": 3,
+   "SKCG": 3,
+   "SKSM": 3,
+   "SKSP": 3,
+   "SKCL": 2,
+   "SKBQ": 2,
+   "SKMR": 2,
+   "SKCC": 2,
+   "KMIA": 3,
+   "KMCO": 2,
+   "MMUN": 3,
+   "MMMX": 2,
+   "MDPC": 2,
+   "SPJC": 3,
+   "SAEZ": 2,
+   "SBGR": 2
+  },
+  "SKBO": {
+   "SKRG": 3,
+   "SKCG": 3,
+   "SKSM": 3,
+   "SKSP": 3,
+   "SKCL": 2,
+   "SKBQ": 2,
+   "SKPE": 2,
+   "SKBG": 2,
+   "SKMR": 2,
+   "KMIA": 2,
+   "MMUN": 2,
+   "SPJC": 3,
+   "SAEZ": 2
+  },
+  "SPJC": {
+   "SPZO": 3,
+   "SPQU": 3,
+   "SPUR": 2,
+   "SPHI": 2,
+   "SPQT": 2,
+   "SPTN": 1,
+   "SKRG": 3,
+   "SKBO": 3
+  }
+ }
+}

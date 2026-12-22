@@ -1,0 +1,50 @@
+{
+ "aerolinea": "alaska",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "KSEA": {
+   "KPDX": 3,
+   "KSFO": 3,
+   "KLAX": 3,
+   "KSAN": 3,
+   "KSJC": 2,
+   "KSMF": 2,
+   "KLAS": 3,
+   "KPHX": 3,
+   "KDEN": 3,
+   "KSLC": 2,
+   "KBOI": 2,
+   "KGEG": 2,
+   "PANC": 3,
+   "PAJN": 2,
+   "PAFA": 2,
+   "PHNL": 3,
+   "PHOG": 2,
+   "KORD": 3,
+   "KDFW": 2,
+   "KJFK": 3,
+   "KBOS": 2,
+   "KDCA": 2,
+   "KMIA": 2,
+   "CYVR": 3,
+   "CYYC": 2,
+   "MMSD": 2,
+   "MMPR": 2,
+   "MMUN": 2
+  },
+  "PANC": {
+   "KSEA": 3,
+   "KPDX": 2,
+   "PAFA": 3,
+   "PAJN": 3,
+   "PAKT": 2,
+   "PABE": 2,
+   "PAOM": 2,
+   "PAOT": 2,
+   "PASC": 2,
+   "PHNL": 2,
+   "KLAX": 2,
+   "KORD": 1
+  }
+ }
+}
