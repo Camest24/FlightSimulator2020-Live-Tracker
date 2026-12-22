@@ -1466,3 +1466,16 @@
 #ajustes .aj-btn.aj-rojo{ background:rgba(239,68,68,0.18); border-color:rgba(239,68,68,0.45); color:#fca5a5; }
 #ajustes .aj-btn.morado{ background:#a855f7; border-color:#a855f7; color:#fff; }
 #ajustes .aj-btn.confirmar{ background:#dc2626; border-color:#dc2626; color:#fff; }
+
+
+/* Historial (2026-12-21): Borrar solo al mantener pulsada la fila; aterrizaje en un chip */
+.hist-item .hist-del{ display:none; width:auto; height:32px; padding:0 12px; font:600 12.5px 'Roboto',sans-serif;
+  border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.18); color:#fca5a5; border-radius:10px; }
+.hist-item.armado{ background:rgba(255,255,255,0.05); border-radius:10px; }
+.hist-item.armado .hist-del{ display:flex; }
+.hist-item.armado .hist-nums{ display:none; }
+.hist-item{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.hist-route{ font-family:'Archivo',sans-serif; font-size:16px; }
+.hist-sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hist-toque{ flex:none; font:600 12px 'Roboto',sans-serif; padding:4px 9px; border-radius:999px; background:rgba(255,255,255,0.08); white-space:nowrap; }
+.hist-nums{ font-family:var(--mono); }

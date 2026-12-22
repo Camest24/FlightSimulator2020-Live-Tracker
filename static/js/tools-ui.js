@@ -178,17 +178,23 @@ function nombreMes(f){
   return t.charAt(0).toUpperCase()+t.slice(1);
 }
 const ICONO_MAPA='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>';
+// Fila rehecha el 2026-12-21: sin la ✕ roja siempre a la vista (se tocaba sin querer en el
+// iPad); para borrar se mantiene pulsada la fila y aparece "Borrar" en su lugar. El
+// aterrizaje va en un chip con su color, y la línea gris ya no se parte en dos.
 function filaHist(f){
   const min=duracionMin(f);
-  const alt=f.max_alt_ft?Math.round(f.max_alt_ft).toLocaleString('en-US')+' ft':'';
+  const extra=f.avion ? String(f.avion).slice(0,34) : (f.max_alt_ft ? 'máx '+fmtFL(f.max_alt_ft) : '');
+  let toque='';
+  if(f.landing_fpm!=null){ const c=calificarAterrizaje(f.landing_fpm);
+    toque='<span class="hist-toque" style="color:'+c.color+'">'+nf(f.landing_fpm)+' '+c.txt+'</span>'; }
   // Toda la fila se toca: con traza la muestra en el mapa, sin traza abre el resumen
   return '<div class="hist-item" data-hist-id="'+f.id+'">'
     +(f.traza?'<span class="hist-ver" title="Ver en el mapa">'+ICONO_MAPA+'</span>':'')
     +'<span class="hist-main"><span class="hist-route">'+rutaTxt(f)+'</span>'
-    +'<span class="hist-sub">'+fmtFecha(f.start_time)+(alt?(' · máx '+alt):'')
-      +(f.landing_fpm!=null?(' · toque '+nf(f.landing_fpm)+' ft/min'):'')+'</span></span>'
-    +'<span class="hist-nums">'+nf(km(f.distance_nm))+' km<span>'+Math.round(f.distance_nm||0)+' NM'+(min!=null?' · '+fmtHm(min):'')+'</span></span>'
-    +'<button type="button" class="hist-del" title="Borrar" data-hist-del="'+f.id+'">✕</button></div>';
+    +'<span class="hist-sub">'+fmtFecha(f.start_time)+(extra?' · '+aptEsc(extra):'')+'</span></span>'
+    +toque
+    +'<span class="hist-nums">'+nf(km(f.distance_nm))+' km<span>'+(min!=null?fmtHm(min):Math.round(f.distance_nm||0)+' NM')+'</span></span>'
+    +'<button type="button" class="hist-del" title="Borrar" data-hist-del="'+f.id+'">Borrar</button></div>';
 }
 function renderHist(){
   const box=document.getElementById('hist-body');
@@ -486,12 +492,30 @@ document.getElementById('traza-txt').onclick=()=>{
   else if(todosVista) encuadrarTodos();
 };
 
-document.getElementById('hist-body').addEventListener('click',e=>{
-  const delBtn=e.target.closest && e.target.closest('[data-hist-del]');
-  if(delBtn){ e.stopPropagation(); delHist(Number(delBtn.dataset.histDel)); return; }
-  const item=e.target.closest && e.target.closest('[data-hist-id]');
-  if(item) abrirVuelo(Number(item.dataset.histId));
-});
+// Mantener pulsada una fila ~0,6 s la "arma": aparece Borrar. El toque que sigue a la
+// pulsación no abre el vuelo; tocar otra fila (o la misma) desarma.
+let histLpTimer=null, histLpHecho=false;
+(function(){
+  const body=document.getElementById('hist-body');
+  const desarmar=()=>body.querySelectorAll('.hist-item.armado').forEach(x=>x.classList.remove('armado'));
+  const empezar=e=>{
+    const item=e.target.closest && e.target.closest('[data-hist-id]'); if(!item || e.target.closest('[data-hist-del]')) return;
+    clearTimeout(histLpTimer); histLpHecho=false;
+    histLpTimer=setTimeout(()=>{ desarmar(); item.classList.add('armado'); histLpHecho=true; }, 600);
+  };
+  const cortar=()=>{ clearTimeout(histLpTimer); histLpTimer=null; };
+  body.addEventListener('touchstart',empezar,{passive:true}); body.addEventListener('mousedown',empezar);
+  ['touchend','touchmove','touchcancel','mouseup','mouseleave'].forEach(ev=>body.addEventListener(ev,cortar,{passive:true}));
+  body.addEventListener('contextmenu',e=>{ if(e.target.closest && e.target.closest('[data-hist-id]')) e.preventDefault(); });
+  body.addEventListener('click',e=>{
+    const delBtn=e.target.closest && e.target.closest('[data-hist-del]');
+    if(delBtn){ e.stopPropagation(); delHist(Number(delBtn.dataset.histDel)); return; }
+    if(histLpHecho){ histLpHecho=false; return; }          // el click que cierra la pulsación larga
+    const item=e.target.closest && e.target.closest('[data-hist-id]');
+    if(body.querySelector('.hist-item.armado')){ desarmar(); return; }
+    if(item) abrirVuelo(Number(item.dataset.histId));
+  });
+})();
 document.querySelectorAll('#hist-modal .hist-tab').forEach(b=>b.addEventListener('click',()=>{ histPestana=b.dataset.tab; pintarHist(); }));
 document.getElementById('hist-todos').onclick=verTodos;
 document.getElementById('btn-hist').onclick=()=>{
