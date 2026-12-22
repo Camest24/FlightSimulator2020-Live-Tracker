@@ -1105,7 +1105,7 @@
 .aero-card{ width:min(94vw,760px); height:auto; max-height:calc(100vh - var(--pila-alto, 120px) - 90px); padding:0; overflow:hidden; display:flex; flex-direction:column; }
 .aero-head{ display:flex; align-items:center; gap:14px; padding:12px 12px 12px 22px; border-bottom:1px solid var(--row-border); flex:none; }
 .aero-titulo{ font:600 17px/1.2 'Archivo',sans-serif; letter-spacing:-0.2px; }
-#aero-piloto{ flex:1; display:flex; justify-content:flex-end; min-width:0; }
+#aero-piloto{ flex:1; display:flex; justify-content:flex-start; min-width:0; }
 #aero-close{ flex:none; width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center;
   cursor:pointer; color:var(--text-dim); font-size:16px; background:rgba(255,255,255,0.06); }
 .aero-quien{ display:flex; align-items:center; gap:10px; padding:4px 14px 4px 4px; border-radius:22px; background:rgba(255,255,255,0.06); min-width:0; }
