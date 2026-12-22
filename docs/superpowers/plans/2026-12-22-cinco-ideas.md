@@ -145,9 +145,9 @@ existe. Interruptor "El copiloto avisa" en Ajustes, prendido por defecto.
 - `server/pasaporte.py`, `armar(historial, perfil, aeropuertos) -> {"sellos", "paises", "continentes"}`. Puro: se calcula del historial y no guarda nada aparte, así que si se borra un vuelo se va su sello.
 - `GET /api/pasaporte`, icono nuevo en `#aero-iconos` y panel del mockup. En la app los países se pintan en el globo de Mapbox, sin cargar otra librería.
 - Cuenta: destino distinto del origen, con aterrizaje guardado, del piloto activo, sin duplicados, sin `casual_hermano` y sin SKMD-SKRG.
-- Aterrizaje de más de 1.500 ft/min: sello rojo de "aterrizaje forzoso", que se ve pero no suma aeropuerto ni país. Si después se aterriza bien ahí, sale el sello normal.
+- Aterrizaje de más de 1.500 ft/min: suma aeropuerto y país como cualquier otro (lo decidió el usuario el 2026-12-22), pero penaliza: el sello queda marcado como "aterrizaje duro" y baja la reputación con la aerolínea. Antes de tocar nada, revisar cuánto castiga ya `carrera.nota_vuelo`, para no cobrarlo dos veces. Un aterrizaje bueno posterior limpia la marca del sello, no la reputación.
 - Al ganar un sello nuevo, aparece en la pantalla de Llegada.
-- Pruebas clave: cada exclusión por separado, forzoso que luego se corrige, aeropuerto que no está en la base, historial vacío.
+- Pruebas clave: cada exclusión por separado, aterrizaje duro que suma y luego se limpia, aeropuerto que no está en la base, historial vacío.
 
 # Etapa 3: Avión con historia
 

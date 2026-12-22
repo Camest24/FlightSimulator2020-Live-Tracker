@@ -1,0 +1,185 @@
+"""Copiloto (server/copiloto.py y /api/copiloto): los números salen de los datos, nunca de la IA."""
+import io
+import json
+import re
+import urllib.request
+
+import pytest
+
+import app as appmod
+from server import cabina, copiloto, flight_store, metar, navdata, pasajeros
+
+RAW = "METAR SKBO 221500Z 31006KT 9999 SCT020 16/09 Q1027 RMK A3033"
+METAR_OK = {"ok": True, "icao": "SKBO", "raw": RAW, "hace_min": 10, "partes": metar.decodificar(RAW)}
+VUELO = {"destino_icao": "SKBO", "destino_nombre": "Bogotá", "nm_restantes": 116, "techo_ft": 22000,
+         "fuente_techo": "estimado", "tod_nm": 39, "tod_min": 9, "tod_dest_nm": 45, "eta_min": 24, "rumbo_mag": 132,
+         "alt": 14200, "ias": 286, "vs": 1500, "on_ground": False, "fuel_gal": 3000, "endurance_min": 200,
+         "vel_sug_kt": 280, "metar": METAR_OK}
+
+
+@pytest.mark.parametrize("frase,que", [
+    ("a que altura me recomiendas ir", "altura"), ("léeme el METAR de esta zona", "metar_cerca"),
+    ("¿Cómo está el clima en Bogotá?", "metar_destino"), ("¿cuándo empiezo a bajar?", "bajar"),
+    ("¿Cómo vamos?", "como_vamos"), ("alcanza el combustible?", "combustible"),
+    ("qué velocidad llevo", "velocidad"), ("cuéntame un chiste", None), ("", None)])
+def test_entender(frase, que):
+    assert copiloto.entender(frase) == que
+
+
+@pytest.mark.parametrize("techo,rumbo,fuente,sale", [
+    (22000, 132, "estimado", 21000), (22000, 270, "estimado", 22000), (35000, 270, "plan", 35000),
+    (35000, 270, "tuyo", 35000), (12400, 90, "estimado", 12000), (24000, None, "estimado", 24000),
+    (42000, 90, "estimado", 41000), (42000, 270, "estimado", 40000), (43000, 270, "estimado", 43000)])
+def test_nivel_recomendado(techo, rumbo, fuente, sale):
+    assert copiloto.nivel_recomendado(techo, rumbo, fuente) == sale
+
+
+@pytest.mark.parametrize("que", ["altura", "bajar", "como_vamos", "combustible", "velocidad", "metar_destino"])
+def test_sin_datos_no_inventa_ningun_numero(que):
+    r = copiloto.responder(que, {})
+    assert r["texto"] and not re.search(r"\d", r["texto"])
+
+
+def test_las_respuestas_usan_los_datos():
+    di = lambda q, **m: copiloto.responder(q, dict(VUELO, **m))["texto"]
+    assert "FL210" in di("altura") and "215 km" in di("altura") and "impar" in di("altura")
+    assert "72 km" in di("bajar") and "9 minutos" in di("bajar")
+    assert di("bajar", tod_nm=None, vs=-1500) == "Ya vamos bajando."
+    assert "Ya toca" in di("bajar", tod_nm=None, vs=0)
+    assert "en tierra" in di("bajar", on_ground=True)
+    assert "14.200 pies" in di("como_vamos") and "Bogotá" in di("como_vamos")
+    assert "sobrados" in di("combustible")
+    assert "justos" in di("combustible", endurance_min=40)
+    assert "alterno" in di("combustible", endurance_min=10)
+    assert "280 nudos" in di("velocidad")
+
+
+def test_metar_leido_y_como_se_dice():
+    r = copiloto.responder("metar_destino", dict(VUELO, metar_nombre="Bogotá"))
+    assert r["raw"] == RAW
+    assert "Viento del noroeste a 6 nudos" in r["texto"] and "2.000 ft" in r["texto"]
+    assert "A3033" not in r["texto"] and "221500Z" not in r["texto"]
+    assert "2000 pies" in r["voz"]
+    assert copiloto.para_voz("Te recomiendo FL210.") == "Te recomiendo nivel 2 1 0."
+
+
+def test_aeropuerto_nombrado():
+    aps = [{"icao": "SKCL", "city": "Cali", "type": "large_airport"},
+           {"icao": "SKBO", "city": "Bogota", "type": "large_airport"},
+           {"icao": "XX01", "city": "Cali", "type": "small_airport"}]
+    assert copiloto.buscar_aeropuerto("el metar de Cali", aps)["icao"] == "SKCL"
+    assert copiloto.buscar_aeropuerto("metar SKBO", aps)["icao"] == "SKBO"
+    assert copiloto.buscar_aeropuerto("léeme el metar", aps) is None
+
+
+# ---- IA ----
+def _ia(monkeypatch, dice, proveedor="gemini"):
+    pedidos = []
+
+    def abrir(req, timeout=None):
+        pedidos.append(json.loads(req.data))
+        if isinstance(dice, Exception):
+            raise dice
+        d = ({"candidates": [{"content": {"parts": [{"text": dice}]}}]} if proveedor == "gemini"
+             else {"choices": [{"message": {"content": dice}}]})
+        return io.BytesIO(json.dumps(d).encode())
+    monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: (proveedor, "clave-secreta"))
+    monkeypatch.setattr(urllib.request, "urlopen", abrir)
+    return pedidos
+
+
+def test_ia_sin_clave_o_con_error(monkeypatch, capsys):
+    monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: (None, None))
+    assert copiloto.preguntar_ia("hola", VUELO) is None
+    _ia(monkeypatch, OSError("falló clave-secreta"))
+    assert copiloto.preguntar_ia("hola", VUELO) is None
+    assert "clave-secreta" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("dice,vale", [
+    ("Tranquilo, capi, faltan 215 km.", True), ("Quedan unos 220 km.", True), ("Sube a FL350.", False),
+    ("Sube a 35.000 pies.", False), ("Hay viento de 45 nudos.", False), ("Bajo 10.000 pies, 250 nudos.", True),
+    ("Sube a treinta mil pies.", False), ("Los flaps dan más sustentación.", True), ("", False)])
+@pytest.mark.parametrize("proveedor", ["gemini", "groq"])
+def test_la_ia_no_puede_inventar_cifras(monkeypatch, dice, vale, proveedor):
+    _ia(monkeypatch, dice, proveedor)
+    assert copiloto.preguntar_ia("¿algo?", VUELO) == (dice if vale else None)
+
+
+def test_la_ia_recuerda_solo_lo_ultimo(monkeypatch):
+    pedidos = _ia(monkeypatch, "Claro.")
+    copiloto.preguntar_ia("¿y eso?", VUELO, [{"de": "copiloto" if i % 2 else "tu", "texto": "t%d" % i} for i in range(20)])
+    c = pedidos[0]["contents"]
+    assert len(c) == 7 and c[0]["role"] == "user" and "HECHOS" in c[-1]["parts"][0]["text"]
+
+
+# ---- Ruta ----
+@pytest.fixture
+def volando(monkeypatch):
+    appmod.state.update(lat=6.1, lon=-75.4, alt=14200, vs=1500, on_ground=False, ias=286)
+    monkeypatch.setitem(navdata.NAV, "airports", [
+        {"icao": "SKBO", "city": "Bogotá", "name": "El Dorado", "type": "large_airport", "lat": 4.7, "lon": -74.1}])
+
+
+GUIA = {k: VUELO[k] for k in ("techo_ft", "fuente_techo", "tod_nm", "tod_min", "eta_min", "nm_restantes", "rumbo_mag")}
+
+
+def _pregunta(cliente, texto, **mas):
+    return cliente.post("/api/copiloto", json=dict({"texto": texto, "guia": dict(GUIA, destino="SKBO")}, **mas))
+
+
+def test_ruta_altura_y_no_toca_a_los_pasajeros(cliente, volando):
+    antes = cabina._pasajeros.humor, list(cabina._pasajeros.comentarios)
+    d = _pregunta(cliente, "¿a qué altura voy?").get_json()
+    assert d["ok"] and d["fuente"] == "datos" and "FL210" in d["texto"]
+    assert (cabina._pasajeros.humor, cabina._pasajeros.comentarios) == antes
+
+
+def test_ruta_metar_del_destino_y_de_aqui(cliente, volando, monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(metar, "por_icao", lambda i: pedidos.append(i) or METAR_OK)
+    monkeypatch.setattr(metar, "cercano", lambda la, lo: pedidos.append((la, lo)) or METAR_OK)
+    assert _pregunta(cliente, "léeme el METAR").get_json()["raw"] == RAW
+    _pregunta(cliente, "METAR de esta zona")
+    assert pedidos == ["SKBO", (6.1, -75.4)]
+
+
+def test_ruta_metar_caido_y_pregunta_rara_sin_ia(cliente, volando, monkeypatch):
+    monkeypatch.setattr(metar, "por_icao", lambda i: {"ok": False, "motivo": "Sin conexión con el servicio del METAR."})
+    assert "Sin conexión" in _pregunta(cliente, "METAR del destino").get_json()["texto"]
+    monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: (None, None))
+    assert _pregunta(cliente, "cuéntame un chiste").get_json()["texto"] == copiloto.NO_SE
+
+
+@pytest.mark.parametrize("cuerpo", [{}, {"texto": "  "}, [], {"texto": None}])
+def test_ruta_sin_pregunta(cliente, cuerpo):
+    assert cliente.post("/api/copiloto", json=cuerpo).status_code == 400
+
+
+def test_ruta_con_guia_rota_no_revienta(cliente, volando):
+    for guia in (None, "x", {"techo_ft": "alto", "tod_nm": [], "destino": 5}):
+        assert _pregunta(cliente, "¿a qué altura voy?", guia=guia).status_code == 200
+
+
+# ---- Quién es ----
+def test_copiloto_del_dia_fijo_y_se_repite_en_un_grupo():
+    dias = ["2026-12-%02d" % d for d in range(1, 31)]
+    nombres = [copiloto.de_hoy("p1", d, [])["nombre"] for d in dias]
+    assert nombres == [copiloto.de_hoy("p1", d, [])["nombre"] for d in dias]
+    assert 4 <= len(set(nombres)) <= copiloto.GRUPO
+    n = nombres[0]
+    h = [{"copiloto": {"nombre": n, "perfil": "p1"}}, {"copiloto": {"nombre": n, "perfil": "p2"}},
+         {"copiloto": {"nombre": n, "perfil": "p1"}, "duplicado": True}, {}, {"copiloto": None}]
+    assert copiloto.de_hoy("p1", dias[0], h)["vuelos_juntos"] == 1
+
+
+@pytest.mark.parametrize("perfil,guarda", [("carrera", True), ("casual_hermano", False)])
+def test_el_vuelo_guarda_con_quien_se_volo(perfil, guarda):
+    cabina._pasajeros.perfil_vuelo = perfil
+    appmod.state.update(flight_start=1797000000.0, max_alt=9000)
+    appmod.route[:] = [[6.0 + i * 0.02, -75.0, 9000] for i in range(20)]
+    try:
+        assert flight_store.archive_flight_to_history()
+    finally:
+        cabina._pasajeros.perfil_vuelo = "carrera"
+    assert bool(flight_store.read_history()[-1].get("copiloto")) is guarda

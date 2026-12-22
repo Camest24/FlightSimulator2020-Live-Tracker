@@ -419,6 +419,15 @@ def archive_flight_to_history():
         from server import cabina
         if cabina._pasajeros.perfil_vuelo == "casual_hermano":
             entry["perfil_vuelo"] = "casual_hermano"    # aunque no haya reseña que lo diga
+        else:
+            # Con qué copiloto se voló, para contar los vuelos juntos. Nunca frena el archivado.
+            try:
+                from server import copiloto
+                pid = perfiles.activo(perfiles.cargar())["id"]
+                dia = time.strftime("%Y-%m-%d", time.localtime(start or end))
+                entry["copiloto"] = {"nombre": copiloto.de_hoy(pid, dia, [])["nombre"], "perfil": pid}
+            except Exception as e:   # noqa: BLE001
+                print("[Copiloto] no se guardó en el vuelo: %s" % e, flush=True)
         res = cabina.resultado_para_archivar()
         if res:
             entry["cabina"] = res

@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, despacho, flight_store, flota, metar, pasajeros, perfiles, permanencia, servicio
+from server import cabina, carrera, copiloto, despacho, flight_store, flota, metar, pasajeros, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2113,6 +2113,53 @@ def api_anuncio_voz():
     except ValueError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 400
     return jsonify({"ok": True, **res, "pasajeros": cabina.resumen_pasajeros()})
+
+
+def _copiloto_de_hoy():
+    pid = perfiles.activo(_perfiles_cargados())["id"]
+    return copiloto.de_hoy(pid, time.strftime("%Y-%m-%d"), read_history())
+
+
+@app.route("/api/copiloto", methods=["GET", "POST"])
+def api_copiloto():
+    """GET: quién es el copiloto hoy. POST: una pregunta; la página manda en `guia` lo que ya
+    calcula (crucero, T/D, llegada). No pasa por la cabina: los pasajeros no se enteran."""
+    if request.method == "GET":
+        return jsonify({"ok": True, **_copiloto_de_hoy()})
+    d = request.get_json(silent=True)
+    d = d if isinstance(d, dict) else {}
+    texto = str(d.get("texto") or "").strip()[:400]
+    if not texto:
+        return jsonify({"ok": False, "motivo": "Pregúntame algo primero."}), 400
+    guia = d.get("guia") if isinstance(d.get("guia"), dict) else {}
+    h = {k: guia.get(k) for k in ("techo_ft", "fuente_techo", "recortado", "tod_nm", "tod_min", "tod_dest_nm",
+                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt")}
+    with lock:
+        h.update({k: state.get(k) for k in ("alt", "ias", "gs", "vs", "on_ground", "fuel_gal", "endurance_min")})
+        h["avion"], lat, lon = state.get("aircraft"), state.get("lat"), state.get("lon")
+    h["fase"] = cabina.cabina.get("fase")
+    por_icao = str(guia.get("destino") or "").strip().upper()
+    ap = next((a for a in NAV["airports"] if a["icao"] == por_icao), None) if por_icao else None
+    h["destino_icao"] = por_icao or None
+    h["destino_nombre"] = ((ap or {}).get("city") or (ap or {}).get("name") or por_icao or None)
+    que = copiloto.entender(texto)
+    if que and que.startswith("metar"):
+        # Fuera de los candados: sale a internet y puede tardar
+        nombrado = copiloto.buscar_aeropuerto(texto, NAV["airports"])
+        if nombrado:
+            h["metar"], h["metar_nombre"] = metar.por_icao(nombrado["icao"]), nombrado.get("city") or nombrado["icao"]
+        elif que == "metar_destino" and por_icao:
+            h["metar"], h["metar_nombre"] = metar.por_icao(por_icao), h["destino_nombre"]
+        else:
+            h["metar"] = metar.cercano(lat, lon)
+    if que:
+        res, fuente = copiloto.responder(que, h), "datos"
+    else:
+        charla = d.get("charla") if isinstance(d.get("charla"), list) else []
+        ia = copiloto.preguntar_ia(texto, h, charla)
+        dicho = ia or copiloto.NO_SE
+        res, fuente = {"texto": dicho, "voz": copiloto.para_voz(dicho), "raw": None}, "ia" if ia else "datos"
+    return jsonify({"ok": True, **res, "fuente": fuente, "intencion": que})
 
 
 @app.route("/api/stt", methods=["POST"])
