@@ -168,6 +168,8 @@ function copPreguntar(texto) {
     .then(r => r.json().catch(() => null).then(d => (r.ok && d && d.ok) ? d : { ok: false, motivo: d && d.motivo }))
     .then(d => {
       if (!d.ok) return fallo(d.motivo || 'El copiloto no pudo contestar. Intenta otra vez.');
+      // Primero se cambia y después se contesta: así dice cómo quedó, no lo que va a intentar
+      if (d.accion === 'pista') return pistaCambiar(d.pista).then(txt => { copEsperando = false; copSumar({ de: 'copiloto', texto: txt }); copPintar(); copDecir(txt); return d; });
       copEsperando = false;
       copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null, confirmar: !!d.confirmar, botones: d.botones || null });
       copPintar();

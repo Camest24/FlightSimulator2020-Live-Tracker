@@ -295,7 +295,8 @@ test('la ruta firmada pasa al mapa una vez en la puerta, y en vuelo solo cambia 
   app.ctx.__p = Object.assign({}, plan, { pista_llegada: '27', puntos: [pt('SALIDA 09', .1), pt('MED', 1.5, .1), pt('BASE 27', 3.2, .08), pt('FINAL 27 · 20 km', 3.2)] });
   await app.js('planAlMapa(__p, planTramo(), true)');
   assert.deepEqual(mapa(), ['MMUN', '27', 20000, ['MED', 'BASE 27', 'FINAL 27 · 20 km']]);
-  assert.match(app.js('planHtmlVuelo()'), /pista <b>09<\/b>.*Cambiar pista/);
+  app.js("pistaAps.MMUN = { icao: 'MMUN', lat: 0, lon: 3, runways: [{ name: '09/27', hdg: 90, len_m: 3000, center: [0, 3] }] }");
+  assert.match(app.js('planHtmlVuelo()'), /Aterrizas por la pista 27.*data-plan="pista-09"/);
 });
 
 // ---- Cartas publicadas (server/lnm.py) ----

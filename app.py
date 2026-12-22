@@ -176,6 +176,26 @@ def _icao_de_modelo_atc(txt):
     return t if re.fullmatch(r"[A-Z][A-Z0-9]{1,4}", t) else None
 
 
+# La librería no trae estas en su lista, pero el sim sí las da: la pista que te asignó su ATC
+SIMVARS_FUERA = {"ATC_RUNWAY_SELECTED": b"bool", "ATC_RUNWAY_HEADING_DEGREES_TRUE": b"degrees", "ATC_RUNWAY_DISTANCE": b"meters"}
+
+
+def _fuera_de_lista(aq, name):
+    if name not in SIMVARS_FUERA:
+        return None
+    propias = aq.__dict__.setdefault("fuera_de_lista", {})      # en aq: al reconectar arranca limpio
+    if name not in propias:
+        propias[name] = Request((name.replace("_", " ").encode(), SIMVARS_FUERA[name]), aq.sm)
+    return propias[name]
+
+
+def _pista_atc(elegida, rumbo, metros):
+    """{rumbo, m} de la pista que dio el ATC del juego, o None. Cuál es la busca la página, que tiene las pistas."""
+    if not elegida or rumbo is None or metros is None or metros <= 0:
+        return None
+    return {"rumbo": round(rumbo % 360, 1), "m": round(metros)}
+
+
 def _leer_sin_esperar(aq, name, cada):
     """Variables lentas (ver SIMVARS_CADA_1S/10S): se manda el pedido y NO se espera la
     respuesta; se devuelve el último valor conocido. La respuesta la deja el hilo de dispatch
@@ -186,7 +206,7 @@ def _leer_sin_esperar(aq, name, cada):
     Usa partes internas de python-simconnect (find, _deff_test, request_data, outData): si se
     actualiza la librería, revisar que sigan igual. El último valor se guarda EN el Request,
     así al reconectar (aq nuevo) arranca limpio solo."""
-    r = aq.find(name)
+    r = aq.find(name) or _fuera_de_lista(aq, name)
     if r is None:
         return None
     if r.outData is not None:              # request_data() lo pone en None al pedir: se guarda antes
@@ -516,6 +536,7 @@ SIMVARS_CADA_3S = (
     "LOCAL_TIME", "ZULU_TIME", "FUEL_TOTAL_QUANTITY",
     "GPS_IS_ACTIVE_FLIGHT_PLAN", "GPS_WP_DISTANCE", "GPS_FLIGHT_PLAN_WP_INDEX",
     "GPS_FLIGHT_PLAN_WP_COUNT", "GPS_WP_NEXT_LAT", "GPS_WP_NEXT_LON", "GPS_WP_PREV_LAT", "GPS_WP_PREV_LON",
+    "ATC_RUNWAY_SELECTED", "ATC_RUNWAY_HEADING_DEGREES_TRUE", "ATC_RUNWAY_DISTANCE",
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
@@ -687,6 +708,7 @@ def telemetry_loop():
                 "taxi": bool(_safe_get(aq, "LIGHT_TAXI")),
             }
             cinturones = _safe_get(aq, "CABIN_SEATBELTS_ALERT_SWITCH")
+            pista_atc = _pista_atc(*(_safe_get(aq, n) for n in SIMVARS_FUERA))
             g_force = _safe_get(aq, "G_FORCE")
             wind_kt = _safe_get(aq, "AMBIENT_WIND_VELOCITY")
             wind_dir = _safe_get(aq, "AMBIENT_WIND_DIRECTION")
@@ -772,6 +794,7 @@ def telemetry_loop():
                 state["magvar"] = magvar
                 state["fplan"] = fplan
                 state["lights"] = lights
+                state["pista_atc"] = pista_atc
                 state["cinturones"] = bool(cinturones) if cinturones is not None else None
                 state["fuel_gal"] = fuel_gal
                 state["fuel_capacity"] = fuel_cap
@@ -2655,6 +2678,11 @@ def api_copiloto():
     texto = str(d.get("texto") or "").strip()[:400]
     if not texto:
         return jsonify({"ok": False, "motivo": "Pregúntame algo primero."}), 400
+    pista = copiloto.pista_asignada(texto)
+    if pista:                            # la ruta la tiene la página: ella cambia la pista y cuenta cómo quedó
+        dice = "Cambio a la pista %s." % pista
+        return jsonify({"ok": True, "raw": None, "fuente": "control", "intencion": "orden", "texto": dice, "voz": dice,
+                        "accion": "pista", "pista": pista})
     sigue = piloto.es_orden(texto)
     if sigue is not None:                # los puntos los tiene la página: ella lo activa o lo suelta
         dice = "Voy." if sigue else "Suelto la ruta."

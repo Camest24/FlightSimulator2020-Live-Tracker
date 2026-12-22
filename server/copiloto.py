@@ -100,6 +100,27 @@ def saber(texto):
     return None
 
 
+_DIGITOS = {d: str(i) for i, d in enumerate("cero uno dos tres cuatro cinco seis siete ocho nueve".split())}
+_DIGITOS.update({"diez": "10", "once": "11", "doce": "12", "trece": "13", "catorce": "14", "quince": "15", "dieciseis": "16", "diecisiete": "17",
+                 "dieciocho": "18", "diecinueve": "19", "veinte": "20", "treinta": "30"})
+_LADOS = {"izquierda": "L", "izq": "L", "left": "L", "l": "L", "derecha": "R", "der": "R", "right": "R", "r": "R", "centro": "C", "central": "C", "c": "C"}
+
+
+def pista_asignada(texto):
+    """«La torre me dio la 02», «cambia a la pista uno nueve»: la pista ("02", "14L"), o None si no es una orden."""
+    t = _norm(texto)
+    if re.search(r"^\W*(que|cual|por que|como|cuando|cuanto|cuantos|hay)\b", t):
+        return None
+    t = " ".join(_DIGITOS.get(p, p) for p in re.sub(r"[^a-z0-9 ]", " ", re.sub(r"(\d)([lrc])\b", r"\1 \2", t)).split())
+    t = re.sub(r"\b(\d) (\d)\b", r"\1\2", t)
+    verbo = r"\b(asign\w+|dieron|dio|dan|cambi\w+|ponme|pon|usa|usar|usamos|vamos|aterriz\w+|llega\w*|toca)\b"
+    m = re.search(verbo + r".*?\bpista (?:a |la |es |por |de |para )*(\d{1,2})\b(?: (\w+))?", t) \
+        or re.search(r"\b(asign\w+|dieron|dio|cambi\w+)\b(?: \w+){0,3}? la (\d{1,2})\b(?: (\w+))?", t)
+    if not m or not 1 <= int(m.group(2)) <= 36 or m.group(3) in ("mil", "pies", "grados", "nudos", "millas", "minutos"):
+        return None
+    return "%02d%s" % (int(m.group(2)), _LADOS.get(m.group(3) or "", ""))
+
+
 def entender(texto):
     """Qué pregunta el piloto, o None si no es de las conocidas (ahí entra la IA)."""
     t = _pregunta(texto)

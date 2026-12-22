@@ -1694,6 +1694,11 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-fila small{ display:block; font-size:11.5px; font-weight:400; color:var(--text-dim); } .plan-fila small.dsp-mal{ color:#fca5a5; }
 .plan-der{ flex:none; text-align:right; font:600 14px var(--mono); }
 .plan-fila .plan-ctl{ padding:3px 8px; } .plan-fila .plan-ctl em{ margin-right:8px; } .plan-fila .plan-tuyo{ width:calc(100% - 16px); margin:4px 8px 0; }
+/* Otra pista en vuelo: todas a un toque; en verde la que dio la torre */
+.pista-caja b{ display:block; font-size:14px; } .pista-caja small{ display:block; font-size:12px; line-height:1.4; opacity:.85; }
+.pista-ops{ display:flex; flex-wrap:wrap; gap:6px; }
+.pista-ops button{ min-width:52px; min-height:44px; padding:0 12px; border-radius:12px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07); color:var(--text); font:600 15px var(--mono); }
+.pista-ops .on{ border-color:var(--amber); background:rgba(251,191,36,.16); } .pista-ops .torre{ border-color:#86efac; background:rgba(134,239,172,.16); }
 /* Piloto automático: el estado a la izquierda, el botón siempre en el mismo sitio */
 .pil-caja{ flex-wrap:nowrap; }
 .pil-caja span{ min-width:0; }

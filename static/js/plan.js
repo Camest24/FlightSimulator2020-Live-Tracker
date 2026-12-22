@@ -19,7 +19,6 @@ let planClima = {}, planAps = {};
 let planCartas = {};         // {salida, llegada}: lo que publica cada aeropuerto (/api/procedimientos)
 let planError = null, planOcupado = false;
 let planRutas = [], planRutaId = null;      // [{id, tit, txt, wps:[{name,lat,lon,alt}], crucero}]
-let planPasoPedido = null;
 
 const planN = x => Math.round(x).toLocaleString('es', { useGrouping: 'always' });
 const planClavePunto = w => (+w.lat).toFixed(3) + ',' + (+w.lon).toFixed(3);
@@ -960,7 +959,6 @@ function planPedir() {
     if (!d) { planD = null; planError = 'Sin conexión con la app.'; planPintar(); return; }
     planRecibir(d); planPintar();
     const t = planTramo();
-    if (planPasoPedido != null) { planPaso = planPasoPedido; planPasoPedido = null; planPintar(); }
     if (!t || !d.datos) return;
     const k = d.clave, si = fn => x => { if (planD && planD.clave === k) { fn(x); planPintar(); } };
     const nada = { ok: false, motivo: 'Sin conexión con la app.' };
@@ -1364,16 +1362,126 @@ function planVigilarViento(t, p) {
   return Promise.all([pedir('/api/metar?icao='), pedir('/api/airport?icao=')]).then(([m, ap]) => {
     const ops = planPistas(ap, planViento(m), (planD && planD.datos && planD.datos.pista_m) || 1500), mia = ops.find(o => o.n === p.pista_llegada);
     if (!mia || mia.frente == null || mia.frente > -5 || !ops[0].mejor || ops[0].n === mia.n) return false;
-    aeroAviso('Plan de vuelo', 'En ' + (t.destino_nombre || t.destino) + ' la ' + mia.n + ' tiene ' + -mia.frente + ' kt de cola. Te conviene la ' + ops[0].n + ': cámbiala en el modo aerolínea.', 12000);
+    aeroAviso('Plan de vuelo', 'En ' + (t.destino_nombre || t.destino) + ' la ' + mia.n + ' tiene ' + -mia.frente + ' kt de cola. Te conviene la ' + ops[0].n + ': tócala en el modo aerolínea.', 12000);
     return true;
   });
 }
-// En vuelo: por dónde vas a aterrizar y el botón para cambiarla
+// ---- Otra pista en pleno vuelo ----
+// La torre te puede dar una distinta a la del plan: se cambia con un toque, por voz, o el aviso sale solo
+// cuando el ATC del juego la asigna (state.pista_atc trae su rumbo y a cuánto está, no su nombre).
+let pistaAps = {}, pistaPidiendo = null, pistaTorre = null, pistaAvisada = null, pistaOcupada = false;
+const pistaFirmado = t => !!(t && t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino);
+const pistaPedir = url => fetch(url).then(r => (r && r.ok ? r.json() : null)).catch(() => null);
+function pistaAp(icao) {
+  if (pistaAps[icao]) return Promise.resolve(pistaAps[icao]);
+  return pistaPedir('/api/airport?icao=' + encodeURIComponent(icao)).then(a => (a && a.runways && a.runways.length ? (pistaAps[icao] = a) : null));
+}
+// Todo lo que hace falta para recalcular el plan sin haber abierto el menú
+function pistaTraerPlan(t) {
+  const listo = () => !!(planD && planD.plan && planD.clave.indexOf(t.origen + '-' + t.destino) >= 0 && ['salida', 'llegada'].every(c => planAps[c] && planAps[c].runways && planCartas[c]));
+  if (listo()) return Promise.resolve(true);
+  return pistaPedir('/api/despacho/plan').then(d => {
+    if (!d || !d.plan) return false;
+    planRecibir(d);
+    return Promise.all([['salida', t.origen], ['llegada', t.destino]].map(([c, icao]) => Promise.all([pistaAp(icao), pistaPedir('/api/procedimientos?icao=' + encodeURIComponent(icao))]).then(([ap, pr]) => {
+      if (planD === d || (planD && planD.clave === d.clave)) { planAps[c] = ap || {}; planCartas[c] = pr || {}; }
+    }))).then(() => { planCartasMemo = new Map(); return listo(); });
+  });
+}
+// De donde estás a la final de esa pista, sin la llegada publicada: así te llevaría la torre
+function pistaDirecta(ap, n, limpiar) {
+  const u = planUmbral(ap, n), elev = parseFloat(ap.elev_ft) || 0;
+  if (!u || !cur) return false;
+  const p = (la, lo, h, m, id) => { const q = dest(la, lo, (h + 360) % 360, m); return { id: id, lat: q[1], lon: q[0] }; };
+  const giro = (a, b) => ((a - b + 540) % 360) - 180;
+  const antes = limpiar ? [] : routeWaypoints.filter(w => !w.app && w.carta !== 'l' && !/^(BASE|FINAL) /.test(w.name || '')).map(w => ({ id: w.name, lat: w.lat, lon: w.lon, alt_ft: w.alt }));
+  const de = antes[antes.length - 1] || { lat: cur.lat, lon: cur.lng }, nm = haversineNM(de.lat, de.lon, u.lat, u.lon);
+  let fin = [20, 10].map(k => p(u.lat, u.lon, u.hdg + 180, k * 1000, 'FINAL ' + n + ' · ' + k + ' km'));
+  if (Math.abs(giro(bearingTo(de.lat, de.lon, u.lat, u.lon), u.hdg)) < 20) fin = fin.filter((f, i) => nm > [20, 10][i] / 1.852 + 1);      // ya vienes alineado: solo lo que queda por delante
+  else {
+    if (nm < 25) fin.shift();
+    const f = fin[0];
+    if (Math.abs(giro(u.hdg, bearingTo(de.lat, de.lon, f.lat, f.lon))) > 110) fin.unshift(p(f.lat, f.lon, u.hdg + (giro(bearingTo(u.lat, u.lon, de.lat, de.lon), u.hdg) > 0 ? 90 : -90), 9000, 'BASE ' + n));
+  }
+  let d = 0, sig = u;
+  for (let i = fin.length - 1; i >= 0; i--) { d += haversineNM(fin[i].lat, fin[i].lon, sig.lat, sig.lon); sig = fin[i]; fin[i].alt_ft = Math.round((elev + 50 + d * 300) / 100) * 100; }
+  const manual = cruceroManual, delPlan = cruceroPlan;
+  pistasCache[ap.icao] = ap.runways;
+  aplicarRuta(ap.icao, u.lat, u.lon, antes.concat(fin));
+  cruceroManual = manual; cruceroPlan = delPlan;
+  routeWaypoints.forEach(w => { if (/^(BASE|FINAL) /.test(w.name || '')) w.app = true; });
+  routeTarget.pista = n; routeTarget.hdg = u.hdg;
+  drawRoute(); syncProgressButton();
+  return true;
+}
+// Devuelve lo que dice el copiloto: qué cambió, o por qué no se pudo
+function pistaCambiar(pide) {
+  const t = planTramo(), s = lastState, firmado = pistaFirmado(t), suelo = !s || s.on_ground !== false, igual = x => String(x).replace(/^0/, '');
+  const icao = suelo ? (t ? t.origen : null) : routeTarget ? routeTarget.icao : firmado ? t.destino : null;
+  if (!icao) return Promise.resolve(suelo ? 'Todavía no tienes un viaje: elige la pista cuando armes el plan.' : 'Primero pon un destino en el mapa.');
+  if (suelo && !firmado) return Promise.resolve('El plan todavía no está firmado: elige la pista en el paso Pistas.');
+  if (pistaOcupada) return Promise.resolve('Espera, todavía estoy cambiando la pista.');
+  pistaOcupada = true;
+  const fin = txt => { pistaOcupada = false; pistaPintar(); return txt; };
+  const nombre = t && icao === t.destino ? t.destino_nombre || icao : t && icao === t.origen ? t.origen_nombre || icao : icao;
+  return pistaAp(icao).then(ap => {
+    if (!ap) return 'No pude leer las pistas de ' + nombre + '. Intenta otra vez.';
+    const ops = planPistas(ap, null, 0).map(o => o.n), iguales = ops.filter(n => igual(n) === igual(pide) || (/\d$/.test(pide) && igual(n).replace(/[LRC]$/, '') === igual(pide)));
+    if (!iguales.length) return 'En ' + nombre + ' no hay pista ' + pide + '. Hay: ' + ops.slice().sort().join(', ') + '.';
+    if (iguales.length > 1) return '¿Cuál de las dos: ' + iguales.sort().join(' o ') + '?';
+    const n = iguales[0], delPlan = firmado && (suelo || icao === t.destino);
+    return (delPlan ? pistaTraerPlan(t).then(si => si && planElegirPista(suelo ? 'salida' : 'llegada', n)) : Promise.resolve(true)).then(ok => {
+      if (!ok) return 'No pude cambiar la pista. Intenta otra vez.';
+      if (suelo) return 'Listo, sales por la ' + n + '. Cámbiala también en el avión.';
+      // De cerca la llegada publicada empieza detrás de ti: se va directo a la final
+      const cerca = cur && haversineNM(cur.lat, cur.lng, ap.lat, ap.lon) < 40;
+      if ((!delPlan || cerca) && !pistaDirecta(ap, n, cerca)) return 'No pude armar la llegada a la ' + n + '.';
+      return 'Listo, llegamos por la ' + n + ' y la ruta del mapa ya cambió. Cámbiala también en el avión.';
+    });
+  }).then(fin, () => fin('No pude cambiar la pista. Intenta otra vez.'));
+}
+// Cuál de las pistas del destino es la que dio la torre: mismo rumbo y a la misma distancia
+function pistaDeTorre(ap, atc) {
+  if (!ap || !atc || !cur) return null;
+  const l = planPistas(ap, null, 0).map(o => { const u = planUmbral(ap, o.n), r = ap.runways[o.i]; return u && { n: o.n, giro: Math.abs(((u.hdg - atc.rumbo + 540) % 360) - 180), m: Math.abs(haversineNM(cur.lat, cur.lng, r.center[0], r.center[1]) * 1852 - atc.m) }; })
+    .filter(x => x && x.giro < 8 && x.m < 2500).sort((a, b) => a.m - b.m);
+  // Dos paralelas que de lejos quedan igual de cerca: mejor callar que decir la que no es
+  return !l.length || (l[1] && l[1].m - l[0].m < 600) ? null : l[0].n;
+}
+function pistaVigilar() {
+  const s = lastState;
+  if (!s || !s.connected || s.on_ground !== false || !routeTarget || !routeTarget.icao || !cur) { pistaTorre = null; return Promise.resolve(false); }
+  const icao = routeTarget.icao;
+  if (!pistaAps[icao]) {
+    if (pistaPidiendo === icao) return Promise.resolve(false);
+    pistaPidiendo = icao;
+    return pistaAp(icao).then(() => { pistaPidiendo = null; pistaPintar(); return false; });
+  }
+  const n = pistaDeTorre(pistaAps[icao], s.pista_atc);
+  if (n !== pistaTorre) { pistaTorre = n; pistaPintar(); }
+  const k = icao + '|' + n;
+  if (!n || !routeTarget.pista || n === routeTarget.pista || pistaAvisada === k || pistaOcupada) return Promise.resolve(false);
+  pistaAvisada = k;
+  const txt = 'La torre te dio la pista ' + n + ' y tu ruta va a la ' + routeTarget.pista + '.';
+  aeroAviso('Otra pista', txt + ' Cámbiala en el botón del avión o pídesela al copiloto.', 14000);
+  copSumar({ de: 'copiloto', texto: txt + ' ¿La cambio?', botones: ['Cambia a la pista ' + n] }); copPintar(); copDecir(txt + ' ¿La cambio?');
+  return Promise.resolve(true);
+}
+function pistaHtmlDentro() {
+  const ap = routeTarget && pistaAps[routeTarget.icao], mia = routeTarget && routeTarget.pista;
+  if (!ap) return '';
+  const otra = pistaTorre && pistaTorre !== mia;
+  return '<span><b>' + (mia ? 'Aterrizas por la pista ' + dspEsc(mia) : '¿Por qué pista llegas?') + '</b><small>' + (otra ? 'La torre te dio la ' + dspEsc(pistaTorre) + ': tócala.' : '¿La torre te dio otra? Tócala.') + '</small></span><span class="pista-ops">'
+    + planPistas(ap, null, 0).map(o => o.n).sort().map(n => '<button type="button" class="' + (n === mia ? 'on' : n === pistaTorre ? 'torre' : '') + '" data-plan="pista-' + dspEsc(n) + '" aria-pressed="' + (n === mia) + '"' + (pistaOcupada ? ' disabled' : '') + '>' + dspEsc(n) + '</button>').join('') + '</span>';
+}
+function pistaPintar() {
+  const h = pistaHtmlDentro();
+  document.querySelectorAll('.pista-caja').forEach(el => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.classList.toggle('hidden', !h); } });
+}
+// En vuelo: por dónde vas a aterrizar y las otras pistas a un toque
 function planHtmlVuelo() {
-  const t = planTramo(), p = t && t.plan;
-  const pil = routeTarget || pilEstado() ? pilHtml() : '';
-  if (!p || !p.firmado || p.par !== t.origen + '-' + t.destino) return pil;
-  return pil + '<div class="dsp-plan-sugerido"><span>Aterrizas por la pista <b>' + dspEsc(p.pista_llegada) + '</b></span><button type="button" class="dsp-btn dsp-sec" data-plan="pista">Cambiar pista</button></div>';
+  const h = pistaHtmlDentro();
+  return (routeTarget || pilEstado() ? pilHtml() : '') + '<div class="dsp-plan-sugerido pista-caja' + (h ? '' : ' hidden') + '" role="status">' + h + '</div>';
 }
 // ---- Piloto automático: sigue la ruta del mapa (server/piloto.py) ----
 // La página solo le pasa los puntos y le avisa si cambian; vuela el servidor. Solo los manda la pantalla
@@ -1540,7 +1648,11 @@ function planAccion(acc) {
     });
   }
   if (acc === 'seguir' || acc === 'soltar') return pilPrender(acc === 'seguir');
-  if (acc === 'pista') { planPasoPedido = 2; aeroPestana('plan'); return Promise.resolve(true); }
+  if (acc.indexOf('pista-') === 0) {
+    if (routeTarget && acc.slice(6) === routeTarget.pista) return Promise.resolve(false);
+    const p = pistaCambiar(acc.slice(6)); pistaPintar();
+    return p.then(txt => { aeroAviso('Pista', txt, 8000); return /^Listo/.test(txt); });
+  }
   if (acc === 'sb-abrir') { planSbEspera = true; return Promise.resolve(true); }       // el enlace se abre solo
   if (acc === 'sb-traer') return planTraerCuentas();
   if (acc === 'revisar') return planEnviar({ valores: planValores });
@@ -1560,6 +1672,7 @@ function planAccion(acc) {
   const modal = document.getElementById('aero-modal');
   if (!modal) return;
   setInterval(planVigilar, 5000);
+  setInterval(pistaVigilar, 5000);
   setInterval(pilVigilar, 1000);
   // El panel ancho es solo del plan: si no, se queda ancho en las otras pantallas
   const salir = () => { planMapaQuitar(); modal.classList.remove('plan-ancho'); };
