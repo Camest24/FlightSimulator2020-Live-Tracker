@@ -800,8 +800,11 @@ test('Paso 4: cabHtmlTurnaround renderiza etapas, contadores, combustible, fin d
   app.ctx.__tr4 = tr;
   const h = js('cabHtmlTurnaround(__tr4)');
   assert.ok(h.includes('Turnaround y despacho') && h.includes('data-etapa="carga_y_pesos"'));
-  assert.ok(h.includes('Bajan: <b>90</b>') && h.includes('Conexión: <b>20</b>') && h.includes('Suben: <b>85</b>') && h.includes('Manifiesto: <b>105</b>'));
-  assert.ok(h.includes('id="cab-tr-fuel"') && h.includes('+1500 kg') && h.includes('estimado'));
+  assert.ok(h.includes('<small>Bajan</small><b>90</b>') && h.includes('<small>Siguen</small><b>20</b>') && h.includes('<small>Suben</small><b>85</b>') && h.includes('<small>A bordo al salir</small><b>105</b>'));
+  assert.ok(h.includes('id="cab-tr-fuel"') && h.includes('+1500 kg') && h.includes('por cargar') && h.includes('estimado'));
+  assert.ok(h.includes('class="aero-sec cab-turnaround"') && h.includes('Etapa 3 de 5') && h.includes('class="cab-tr-paso ok"'));
+  app.ctx.__trMenos = Object.assign({}, tr, { combustible: { combustible_objetivo_kg: 5842, delta_combustible_kg: -12398, peso_estimado_kg: 61942 } });
+  assert.ok(js('cabHtmlTurnaround(__trMenos)').includes('−12.398 kg') && js('cabHtmlTurnaround(__trMenos)').includes('de más a bordo'));
   assert.ok(h.includes('data-cab-tr-avanzar="embarque"') && h.includes('data-cab-tr-despachar="1" disabled'));
 
   // Fin de jornada -> muestra Cerrar turno e Iniciar nuevo día

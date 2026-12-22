@@ -1010,7 +1010,8 @@ function cabHtmlTurnaround(tr) {
   const lst = tr.listas_verificacion || {};
   const esHermano = tr.perfil_vuelo === 'casual_hermano';
 
-  let h = '<div class="cab-turnaround" id="cab-turnaround"><div class="aero-sec-t">Turnaround y despacho</div>';
+  let h = '<div class="aero-sec cab-turnaround" id="cab-turnaround"><div class="aero-sec-t">Turnaround y despacho'
+    + (tr.fin_jornada && !esHermano ? '' : '<em>Etapa ' + (idxAct + 1) + ' de ' + etapas.length + '</em>') + '</div>';
   if (tr.fin_jornada && !esHermano) {
     const rj = tr.resumen_jornada || {};
     h += '<div class="cab-tr-fin"><b>Fin de jornada alcanzado</b>'
@@ -1023,32 +1024,35 @@ function cabHtmlTurnaround(tr) {
     return h;
   }
 
-  h += '<div class="cab-tr-pasos">';
+  // 2026-12-21: rehecho en tarjeta (antes salía sin estilo): pasos numerados con progreso,
+  // cuatro cifras, combustible con lo que falta cargar y los chequeos como chips
+  h += '<ol class="cab-tr-pasos">';
   etapas.forEach((et, i) => {
     const cls = i < idxAct ? ' ok' : (i === idxAct ? ' on' : '');
-    h += '<span class="cab-tr-paso' + cls + '" data-etapa="' + dspEsc(et) + '">' + dspEsc(CAB_ETAPAS_TR_LABELS[et] || et) + '</span>';
+    h += '<li class="cab-tr-paso' + cls + '" data-etapa="' + dspEsc(et) + '"><i>' + (i < idxAct ? '✓' : (i + 1)) + '</i><span>'
+      + dspEsc(CAB_ETAPAS_TR_LABELS[et] || et) + '</span></li>';
   });
-  h += '</div>';
+  h += '</ol>';
 
+  const cifra = (tit, n) => '<div><small>' + tit + '</small><b>' + (n != null ? n : 0) + '</b></div>';
   h += '<div class="cab-tr-contadores">'
-    + '<span>Bajan: <b>' + (pax.pasajeros_desembarcan != null ? pax.pasajeros_desembarcan : 0) + '</b></span>'
-    + '<span>Conexión: <b>' + (pax.pasajeros_conexion != null ? pax.pasajeros_conexion : 0) + '</b></span>'
-    + '<span>Suben: <b>' + (pax.pasajeros_embarcan_nuevos != null ? pax.pasajeros_embarcan_nuevos : 0) + '</b></span>'
-    + '<span>Manifiesto: <b>' + (pax.total_manifiesto_siguiente != null ? pax.total_manifiesto_siguiente : 0) + '</b></span>'
+    + cifra('Bajan', pax.pasajeros_desembarcan) + cifra('Siguen', pax.pasajeros_conexion)
+    + cifra('Suben', pax.pasajeros_embarcan_nuevos) + cifra('A bordo al salir', pax.total_manifiesto_siguiente)
     + '</div>';
 
-  const deltaTxt = comb.delta_combustible_kg != null
-    ? ((comb.delta_combustible_kg >= 0 ? '+' : '') + comb.delta_combustible_kg + ' kg')
-    : 'N/D';
-  h += '<div class="cab-tr-comb">'
-    + '<label>Combustible objetivo (kg): <input id="cab-tr-fuel" type="number" value="' + (comb.combustible_objetivo_kg || 0) + '"></label>'
-    + '<small>Delta: ' + dspEsc(deltaTxt)
-    + (comb.peso_estimado_kg != null ? ' · Peso est.: ' + comb.peso_estimado_kg + ' kg' : '')
-    + (comb.estimado ? ' · estimado' : '') + '</small></div>';
+  const delta = comb.delta_combustible_kg;
+  const kg = n => Math.round(n).toLocaleString('es') + ' kg';
+  const deltaTxt = delta == null ? 'N/D' : ((delta >= 0 ? '+' : '−') + kg(Math.abs(delta)));
+  h += '<div class="cab-tr-comb"><label><small>Combustible para el tramo</small>'
+    + '<span class="cab-tr-input"><input id="cab-tr-fuel" type="number" inputmode="numeric" value="' + (comb.combustible_objetivo_kg || 0) + '"><em>kg</em></span></label>'
+    + '<div class="cab-tr-delta"><b class="' + (delta == null ? '' : delta >= 0 ? 'sube' : 'baja') + '">' + dspEsc(deltaTxt) + '</b><small>'
+    + (delta == null ? '' : delta >= 0 ? 'por cargar' : 'de más a bordo')
+    + (comb.peso_estimado_kg != null ? ' · peso ' + kg(comb.peso_estimado_kg) : '')
+    + (comb.estimado ? ' · estimado' : '') + '</small></div></div>';
 
   h += '<div class="cab-tr-listas">';
   [['puertas_ok', 'Puertas'], ['combustible_ok', 'Combustible'], ['manifiesto_ok', 'Manifiesto'], ['meteorologia_ok', 'Meteorología']].forEach(([k, lbl]) => {
-    h += '<label><input type="checkbox" data-cab-tr-check="' + k + '"' + (lst[k] ? ' checked' : '') + '> ' + lbl + '</label>';
+    h += '<label class="cab-tr-chk"><input type="checkbox" data-cab-tr-check="' + k + '"' + (lst[k] ? ' checked' : '') + '><span>' + lbl + '</span></label>';
   });
   h += '</div>';
 
@@ -1058,7 +1062,7 @@ function cabHtmlTurnaround(tr) {
 
   const sig = cabSiguienteEtapaTr(tr.etapa);
   const puedeDespachar = (tr.etapa === 'listo_despacho' || esHermano);
-  h += '<div class="dsp-acciones">';
+  h += '<div class="dsp-acciones cab-tr-acciones">';
   if (sig) {
     h += '<button type="button" class="dsp-btn dsp-sec" data-cab-tr-avanzar="' + dspEsc(sig) + '">Siguiente etapa: ' + dspEsc(CAB_ETAPAS_TR_LABELS[sig] || sig) + '</button>';
   }

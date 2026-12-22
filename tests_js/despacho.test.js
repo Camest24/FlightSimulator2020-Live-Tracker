@@ -1889,3 +1889,12 @@ test('2026-12-21: el viaje del día en una tarjeta "Tu día", sin el botón Escu
   assert.ok(h.includes('data-acc="cancelar"'));
   assert.ok(!h.includes('data-acc="oir"'));
 });
+
+test('2026-12-21: el turnaround solo sale entre tramos (no antes del primero ni con el viaje terminado)', () => {
+  js(`cabTurnaroundEstado = { etapa: 'llegada_cerrada', pasajeros: {}, combustible: {}, listas_verificacion: {} }; cabTrError = null;`);
+  const tramos = '[{vuelo:"A",origen:"SKRG",destino:"SKCL",estado:"pendiente"},{vuelo:"B",origen:"SKCL",destino:"SKSP",estado:"pendiente"}]';
+  assert.equal(js(`dspHtmlTurnaroundEnViaje({ tramo: 0, viaje: { tramos: ${tramos} } })`), '');
+  assert.ok(js(`dspHtmlTurnaroundEnViaje({ tramo: 1, viaje: { tramos: ${tramos} } })`).includes('Turnaround y despacho'));
+  assert.equal(js(`dspHtmlTurnaroundEnViaje({ tramo: 2, viaje: { tramos: ${tramos} } })`), '');
+  js('cabTurnaroundEstado = null;');
+});

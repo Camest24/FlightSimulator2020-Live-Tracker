@@ -1270,3 +1270,50 @@
 .car-barra{ display:block; height:5px; border-radius:3px; background:rgba(255,255,255,.1); overflow:hidden; margin:2px 0 8px; }
 .car-barra em{ display:block; height:100%; background:#38bdf8; border-radius:3px; }
 .car-req.ok .car-barra em{ background:#4ade80; }
+
+/* ---- Turnaround (2026-12-21): tarjeta con pasos, cifras, combustible y chequeos en chips ---- */
+#aero-modal .cab-turnaround{ margin-top:14px; }
+.cab-tr-pasos{ list-style:none; margin:4px 0 16px; padding:0; display:flex; }
+.cab-tr-paso{ flex:1; position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:11.5px; color:rgba(255,255,255,.45); text-align:center; }
+.cab-tr-paso::before{ content:""; position:absolute; top:13px; left:-50%; width:100%; height:2px; background:rgba(255,255,255,.12); z-index:0; }
+.cab-tr-paso:first-child::before{ display:none; }
+.cab-tr-paso.ok::before, .cab-tr-paso.on::before{ background:#fbbf24; }
+.cab-tr-paso i{ position:relative; z-index:1; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-style:normal; font-weight:700; font-size:12.5px; background:rgba(30,32,38,.95); border:2px solid rgba(255,255,255,.15); }
+.cab-tr-paso.ok{ color:rgba(255,255,255,.75); }
+.cab-tr-paso.ok i{ background:#fbbf24; border-color:#fbbf24; color:#1a1a1a; }
+.cab-tr-paso.on{ color:#fbbf24; font-weight:600; }
+.cab-tr-paso.on i{ border-color:#fbbf24; color:#fbbf24; box-shadow:0 0 0 4px rgba(251,191,36,.15); }
+.cab-tr-contadores{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px; }
+.cab-tr-contadores > div{ background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 12px; }
+.cab-tr-contadores small, .cab-tr-comb small{ display:block; font-size:11px; color:rgba(255,255,255,.55); }
+.cab-tr-contadores b{ font-size:22px; font-variant-numeric:tabular-nums; }
+.cab-tr-comb{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+.cab-tr-input{ display:flex; align-items:center; gap:6px; margin-top:4px; }
+.cab-tr-input input{ width:120px; font:inherit; font-size:18px; font-weight:600; color:#fff; background:rgba(0,0,0,.3);
+  border:1px solid rgba(255,255,255,.15); border-radius:10px; padding:6px 10px; }
+.cab-tr-input input:focus{ outline:none; border-color:#fbbf24; }
+.cab-tr-input em{ font-style:normal; color:rgba(255,255,255,.55); }
+.cab-tr-delta{ text-align:right; }
+.cab-tr-delta b{ font-size:18px; font-variant-numeric:tabular-nums; }
+.cab-tr-delta b.sube{ color:#38bdf8; }
+.cab-tr-delta b.baja{ color:#fbbf24; }
+.cab-tr-listas{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.cab-tr-chk{ cursor:pointer; }
+.cab-tr-chk input{ position:absolute; opacity:0; pointer-events:none; }
+.cab-tr-chk span{ display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:999px; font-size:13.5px;
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); color:rgba(255,255,255,.8); }
+.cab-tr-chk span::before{ content:""; width:14px; height:14px; border-radius:50%; border:2px solid rgba(255,255,255,.35); box-sizing:border-box; }
+.cab-tr-chk input:checked + span{ background:rgba(74,222,128,.14); border-color:rgba(74,222,128,.5); color:#fff; }
+.cab-tr-chk input:checked + span::before{ background:#4ade80; border-color:#4ade80; }
+.cab-tr-acciones{ display:flex; gap:10px; }
+.cab-tr-acciones .dsp-btn{ flex:1; }
+.cab-tr-acciones .dsp-btn:disabled{ opacity:.45; }
+
+/* El panel del modo va debajo de la barra de arriba y encima del dock, no centrado a ciegas */
+#aero-modal{ align-items:flex-start; padding:88px 16px calc(var(--pila-alto, 120px) + 14px); box-sizing:border-box; }
+#aero-modal .aero-card{ max-height:100%; }
+#aero-modal ::-webkit-scrollbar{ width:6px; }
+#aero-modal ::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.18); border-radius:3px; }
+#aero-modal ::-webkit-scrollbar-track{ background:transparent; }

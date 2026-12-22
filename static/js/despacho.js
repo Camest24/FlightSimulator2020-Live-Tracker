@@ -131,7 +131,10 @@ function dspResumenViajeActivo(d) {
   };
 }
 
-function dspHtmlTurnaroundEnViaje() {
+// Solo entre tramos: antes del primero no hay nadie que baje ni avión que despachar
+function dspHtmlTurnaroundEnViaje(est) {
+  const v = est && est.viaje;
+  if (est && (!v || !(est.tramo > 0) || est.tramo >= (v.tramos || []).length)) return '';
   if (typeof cabHtmlTurnaround === 'function' && typeof cabTurnaroundEstado !== 'undefined' && cabTurnaroundEstado) {
     return cabHtmlTurnaround(cabTurnaroundEstado);
   }
@@ -200,7 +203,7 @@ function dspHtmlViajeDia(est, avionAjeno) {
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
       + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
   }
-  h += dspHtmlTurnaroundEnViaje();
+  h += dspHtmlTurnaroundEnViaje(est);
   return h + '</div>';
 }
 
@@ -349,7 +352,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
         + '<span class="dsp-t-sub">' + (hecho ? dspPuntualidad(x) : dspHora(x.std) + ' → ' + dspHora(x.sta) + ' · ' + dspDuracion(x.bloque_min)) + '</span></span>'
         + '<button type="button" class="dsp-chip dsp-ver-ruta" data-ver-ruta="' + i + '">Ver ruta</button></div>';
     });
-    return h + '</div></div>' + dspHtmlTurnaroundEnViaje();
+    return h + '</div></div>' + dspHtmlTurnaroundEnViaje(d && d.estado);
   }
   h += '<div class="aero-sec"><div class="aero-sec-t">¿Qué vuelas hoy?</div><div class="dsp-tipos-viaje">';
   DSP_TIPOS_VIAJE.forEach(([k, txt, sub]) => {
