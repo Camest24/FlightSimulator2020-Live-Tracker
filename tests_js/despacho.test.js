@@ -997,7 +997,8 @@ test('Cierre de los 11 huecos UX: Usar como destino, pre-filtro origen, Inspecci
   assert.ok(hHub11.includes('Carga / Payload (kg)') && !hHub11.includes('Carga de combustible (kg)'));
   assert.ok(hHub11.includes('Iberia') && hHub11.includes('data-bento-acc="entrar-linea"'));
   const hDsp11 = js('dspHtml(dspDatos)');
-  assert.ok(hDsp11.includes('data-acc="guardar-jornada"') && hDsp11.includes('data-acc="abrir-hub"'));
+  // 2026-12-21: sin viaje activo no se muestra Guardar jornada (solo Volver al Hub)
+  assert.ok(!hDsp11.includes('data-acc="guardar-jornada"') && hDsp11.includes('data-acc="abrir-hub"'));
 
   // Inspeccionar slot muestra ficha .bento-slot-detalle sin cerrar modal ni mutar viaje
   js(`{
@@ -1075,7 +1076,7 @@ test('Paso 6: Turnaround en Viaje, Permanencia, Hub unificado, Barra Origen/Dest
   assert.ok(hHubSinViaje.includes('data-bento-perfil="carrera"') && hHubSinViaje.includes('data-bento-perfil="casual_hermano"'));
   assert.ok(hHubSinViaje.includes('data-bento-acc="guardar" disabled title="Sin viaje activo"'));
   const hDspSinViaje = js('dspHtml(dspDatos)');
-  assert.ok(hDspSinViaje.includes('data-acc="guardar-jornada" disabled title="Sin viaje activo"'));
+  assert.ok(!hDspSinViaje.includes('data-acc="guardar-jornada"'));
 
   // 2. Con viaje activo: Guardar jornada habilitado con "Tramo 2/4" en Hub y Viaje, y Turnaround embebido en Viaje
   js(`{

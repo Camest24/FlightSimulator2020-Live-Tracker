@@ -1311,7 +1311,12 @@
 .cab-tr-acciones .dsp-btn:disabled{ opacity:.45; }
 
 /* El panel del modo va debajo de la barra de arriba y encima del dock, no centrado a ciegas */
-#aero-modal{ align-items:flex-start; padding:88px 16px calc(var(--pila-alto, 120px) + 14px); box-sizing:border-box; }
+/* Abajo solo respeta el dock principal (altitud, velocidad, rumbo): la fila de Distancia/Tiempo/
+   Combustible queda tapada mientras el panel está abierto, así cabe todo sin tener que bajar */
+#aero-modal{ align-items:flex-start; padding:84px 16px calc(var(--dock-alto, 114px) + 26px); box-sizing:border-box; }
+#aero-modal .aero-head{ padding-top:8px; padding-bottom:8px; }
+#aero-modal .aero-panel{ padding:14px 20px 16px; }
+#aero-modal .dsp-hub-bar{ margin-top:4px; }
 #aero-modal .aero-card{ max-height:100%; }
 #aero-modal ::-webkit-scrollbar{ width:6px; }
 #aero-modal ::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.18); border-radius:3px; }

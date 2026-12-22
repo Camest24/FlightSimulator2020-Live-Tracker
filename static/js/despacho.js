@@ -289,11 +289,10 @@ function dspHtml(d, error) {
   const gj = dspResumenViajeActivo(d);
   const sugHtml = dspHtmlSugerencias(d);
   return err + sugHtml + dspHtmlViaje(d.estado, d.avion_ajeno) + dspHtmlForm(d)
+    // Guardar jornada solo con un viaje que guardar (deshabilitado era una fila más para bajar)
     + '<div class="dsp-hub-bar">'
-    + '<button type="button" class="dsp-btn dsp-sec" data-acc="guardar-jornada"'
-    + (gj.activo ? '' : ' disabled') + ' title="' + dspEsc(gj.title) + '">'
-    + dspEsc(gj.activo ? gj.texto : 'Guardar jornada (Sin viaje activo)') + '</button>'
-    + '<button type="button" class="dsp-btn dsp-sec" data-acc="abrir-hub">Volver al Hub</button>'
+    + (gj.activo ? '<button type="button" class="dsp-chip" data-acc="guardar-jornada" title="' + dspEsc(gj.title) + '">' + dspEsc(gj.texto) + '</button>' : '')
+    + '<button type="button" class="dsp-chip" data-acc="abrir-hub">Volver al Hub</button>'
     + '</div>'
     + (d.flota.errores && d.flota.errores.length
       ? '<div class="dsp-nota">flota.txt: ' + d.flota.errores.length + ' línea(s) no entendidas — ' + dspEsc(d.flota.errores[0]) + '</div>' : '');
