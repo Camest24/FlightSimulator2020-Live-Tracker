@@ -2595,7 +2595,11 @@ class Pasajeros:
         elif turbulento:
             disp, mot = False, "Suspendido por turbulencia/alerta"
         elif fase != "crucero":
-            disp, mot = False, "No disponible en esta fase"
+            # Que se sepa cuándo (2026-12-21: el usuario no sabía cuándo podía darlo)
+            if fase in (None, "puerta", "rodaje_salida", "despegue", "ascenso"):
+                disp, mot = False, "Empieza al llegar a crucero"
+            else:
+                disp, mot = False, "Ya no: estamos bajando"
         elif dur is None or dur < SERVICIO_DURACION_MIN:
             disp, mot = False, "No disponible en vuelo corto (< 40 min)"
         elif estado == "SUSPENDIDO_TURBULENCIA":

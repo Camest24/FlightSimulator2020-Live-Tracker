@@ -343,7 +343,7 @@ function paxHtmlResena(r) {
 // Desembarque simple en puerta tras llegada normal (bloqueado si no hay parking confirmado)
 function paxHtmlDesembarque(d) {
   if (!d || d.parking_confirmado === false) return '';
-  const btnResp = '<div class="pax-desembarque-resp"><button type="button" class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
+  const btnResp = '<div class="pax-desembarque-resp"><button type="button" class="dsp-chip" data-cab-desembarcar="1">Desembarcar</button></div>';
   const txt = d.completado
     ? ('Desembarque completo · ' + d.inicial + ' pasajeros')
     : ('Desembarcando · ' + d.bajados + ' / ' + d.inicial + ' pasajeros');
@@ -450,15 +450,36 @@ function paxHtmlServicio(s) {
   return h + '</div>';
 }
 
+// ---- El panel según el momento (2026-12-21): En vuelo y Llegada ----
+// En vuelo: la cabina del avión arriba y una fila con ánimo, puntaje y servicio. Sin "Lo que
+// dicen" (los comentarios salen en el globito #aero-aviso) ni Ajustes (van al icono Ajustes).
 function paxHtml(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
+  // Si ya están bajando, es la llegada aunque el detector de fases todavía no lo haya dicho
+  const bajando = p.desembarque && p.desembarque.activo && !p.desembarque.completado;
+  return bajando || (typeof aeroMomentoActual !== 'undefined' && aeroMomentoActual === 'llegada') ? paxHtmlLlegada(p) : paxHtmlVuelo(p);
+}
+
+function paxHtmlAnimo(p) {
+  return '<div class="aero-sec pax-humor"><div class="aero-sec-t">Ánimo a bordo</div><div class="pax-cifra"><b style="color:' + paxColor(p.humor) + '">'
+    + paxEsc(p.estado) + (p.nervios ? ' · nerviosos' : '') + '</b></div>'
+    + '<i><em style="width:' + Math.max(3, p.humor) + '%;background:' + paxColor(p.humor) + '"></em></i></div>';
+}
+function paxHtmlPuntaje(p) {
+  return '<div class="aero-sec pax-puntaje"><div class="aero-sec-t">Puntaje del vuelo</div><div class="pax-cifra"><b>'
+    + p.puntaje + ' · ' + paxEsc(p.nota) + '</b><small>Suavidad, horario y procedimientos</small></div></div>';
+}
+
+function paxHtmlCabinaSec(p) {
+  if (!p.asientos) return '';
+  const totalFilas = paxZonas(p).reduce((a, z) => a + (Number(z.filas) || 0), 0);
+  return '<div class="aero-sec pax-cabina-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + ' · ' + totalFilas
+    + (totalFilas === 1 ? ' fila' : ' filas') + '</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+}
+
+function paxHtmlVuelo(p) {
+  if (!p) return '<div class="hist-empty">Cargando…</div>';
   let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro);
-  if (p.resena) h += paxHtmlResena(p.resena);
-  if (!p.sin_pasajeros) {
-    h += paxHtmlServicio(p.servicio);
-    const desHtml = paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque);
-    h += desHtml || '<div class="pax-desembarque-resp"><button type="button" class="dsp-btn dsp-sec cab-desembarque-btn" data-cab-desembarcar="1">Desembarcar ahora (respaldo)</button></div>';
-  }
   if (p.tramo_encadenado > 0 || (p.numero_tramo && p.numero_tramo >= 2)) {
     const numT = p.numero_tramo || (p.tramo_encadenado + 1);
     const fatPct = p.nivel_fatiga != null ? Math.round(Math.max(0, Math.min(1, p.nivel_fatiga)) * 100) : null;
@@ -482,33 +503,57 @@ function paxHtml(p) {
   if (p.modo_relax_crucero) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
   }
-  // Arriba, lado a lado: cómo van (o la carga) y el puntaje del vuelo
-  h += '<div class="aero-2col">';
   if (p.sin_pasajeros) {
-    h += '<div class="aero-sec">' + paxHtmlCarga(p) + '</div>';
-  } else {
-    h += '<div class="aero-sec pax-humor"><div class="aero-sec-t">Ánimo a bordo</div><div class="pax-cifra"><b style="color:' + paxColor(p.humor) + '">'
-      + paxEsc(p.estado) + (p.nervios ? ' · nerviosos' : '') + '</b></div>'
-      + '<i><em style="width:' + Math.max(3, p.humor) + '%;background:' + paxColor(p.humor) + '"></em></i></div>';
+    return h + '<div class="aero-2col"><div class="aero-sec">' + paxHtmlCarga(p) + '</div>' + paxHtmlPuntaje(p) + '</div>';
   }
-  h += '<div class="aero-sec pax-puntaje"><div class="aero-sec-t">Puntaje del vuelo</div><div class="pax-cifra"><b>'
-    + p.puntaje + ' · ' + paxEsc(p.nota) + '</b><small>Sale de cómo vuelas: suavidad, horario y procedimientos</small></div></div></div>';
-  if (!p.sin_pasajeros) {
-    if (p.asientos) {
-      const totalFilas = paxZonas(p).reduce((a, z) => a + (Number(z.filas) || 0), 0);
-      h += '<div class="aero-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + ' · ' + totalFilas + (totalFilas === 1 ? ' fila' : ' filas') + '</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+  h += paxHtmlCabinaSec(p);
+  return h + '<div class="aero-3col">' + paxHtmlAnimo(p) + paxHtmlPuntaje(p)
+    + '<div class="aero-sec">' + paxHtmlServicio(p.servicio) + '</div></div>';
+}
+
+// Llegada: la reseña en tarjetas (lo mejor y lo peor), el desembarque con un botón normal (antes
+// era gigante) y el siguiente tramo del día.
+function paxHtmlLlegada(p, est) {
+  if (!p) return '<div class="hist-empty">Cargando…</div>';
+  est = est || (typeof dspDatos !== 'undefined' && dspDatos && dspDatos.estado) || {};
+  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro);
+  const r = p.resena;
+  if (r) {
+    const mot = r.motivos || [];
+    const lista = arr => arr.map(m => '<div><span>' + paxEsc(m.motivo) + '</span><b class="' + (m.puntos > 0 ? 'dsp-bien' : 'dsp-mal') + '">'
+      + (m.puntos > 0 ? '+' : '') + String(m.puntos).replace('.', ',') + '</b></div>').join('');
+    h += '<div class="aero-sec pax-resena"><div class="pax-est">' + paxEstrellas(r.estrellas) + '</div>'
+      + '<div class="pax-cifra"><b>' + r.puntaje + ' · ' + paxEsc(r.nota) + '</b></div>'
+      + (r.texto ? '<p>' + paxEsc(r.texto) + '</p>' : '') + '</div>';
+    if (mot.length) {
+      h += '<div class="aero-2col"><div class="aero-sec pax-motivos"><div class="aero-sec-t">Lo mejor</div>'
+        + (lista(mot.filter(m => m.puntos > 0)) || '<div class="pax-vacio">—</div>') + '</div>'
+        + '<div class="aero-sec pax-motivos"><div class="aero-sec-t">Lo peor</div>'
+        + (lista(mot.filter(m => m.puntos < 0)) || '<div class="pax-vacio">Nada</div>') + '</div></div>';
     }
-    const coms = (p.todos || []).slice().reverse();
-    h += '<div class="aero-sec"><div class="aero-sec-t">Lo que dicen</div>';
-    if (!coms.length) h += '<div class="pax-vacio">Todavía nada. Los pasajeros hablan cuando algo pasa.</div>';
-    coms.forEach(c => {
-      h += '<div class="pax-com ' + (c.tono === 'bien' ? 'pax-bien' : 'pax-mal') + '"' + (c.asiento ? ' data-asiento="' + paxEsc(c.asiento) + '"' : '') + '>'
-        + (c.asiento ? '<span class="pax-quien">' + paxBandera(c.pais) + paxEsc(paxCorto(c.nombre) || c.asiento) + (c.nombre ? ' · ' + paxEsc(c.asiento) : '') + '</span>' : '')
-        + '«' + paxEsc(c.texto) + '»</div>';
-    });
-    h += '</div>';
+  } else {
+    h += '<div class="aero-2col">' + (p.sin_pasajeros ? '<div class="aero-sec">' + paxHtmlCarga(p) + '</div>' : paxHtmlAnimo(p))
+      + paxHtmlPuntaje(p) + '</div><div class="pax-vacio">La reseña llega cuando estés en la puerta.</div>';
   }
-  h += '<div class="aero-sec"><div class="aero-sec-t">Ajustes</div>';
+  if (!p.sin_pasajeros && p.desembarque && p.desembarque.activo && !p.desembarque.completado) h += paxHtmlCabinaSec(p);
+  if (!p.sin_pasajeros) {
+    h += paxHtmlDesembarque(p.evacuacion_activa ? null : p.desembarque)
+      || '<div class="pax-desembarque-resp"><button type="button" class="dsp-chip" data-cab-desembarcar="1">Desembarcar</button></div>';
+  }
+  const v = est.viaje, i = est.tramo || 0, sig = v && v.tramos ? v.tramos[i] : null;
+  if (sig) {
+    h += '<div class="aero-sec pax-siguiente"><div class="aero-sec-t">Siguiente tramo</div><div class="pax-siguiente-fila"><b>'
+      + paxEsc(sig.vuelo) + ' → ' + paxEsc(sig.destino) + '</b>'
+      + '<button type="button" class="dsp-btn dsp-prim" data-siguiente-tramo="1">Ver el tramo</button></div></div>';
+  }
+  return h;
+}
+
+// Ajustes de los pasajeros (icono Ajustes, #pax-ajustes): exigencia, perfil de vuelo y pines
+function paxHtmlAjustes(p) {
+  p = p || {};
+  let h = '';
+  h += '<div class="aero-sec-t">Pasajeros</div>';
   h += '<div class="dsp-tiempo pax-modos"><span>Exigencia</span><div class="seg">';
   PAX_MODOS.forEach(([v, txt]) => {
     const auto = v === 'auto' && p.modo === 'auto' ? ' (' + (PAX_MODOS.find(m => m[0] === p.modo_efectivo) || [0, ''])[1] + ')' : '';
@@ -522,12 +567,17 @@ function paxHtml(p) {
     + '</div></div>';
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
-    + '<button type="button" class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div></div>';
+    + '<button type="button" class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div>';
   return h;
 }
 
 // ---- DOM ----
+function paxPintarAjustes() {
+  const aj = document.getElementById('pax-ajustes');
+  if (aj) aj.innerHTML = paxHtmlAjustes(paxDatos);
+}
 function paxPintar(forzar) {
+  if (dspPestana === 'anuncios') paxPintarAjustes();
   const body = document.getElementById('pax-body');
   if (body && aeroAbierto() && dspPestana === 'pasajeros') {
     // Mientras el usuario desliza o hace pinch en el iPad, posponemos el refresco de 2,5 s
@@ -738,7 +788,8 @@ function paxDesviarAlterno(icao) {
   };
   body.addEventListener('touchend', finToque, { passive: true });
   body.addEventListener('touchcancel', finToque, { passive: true });
-  body.addEventListener('click', e => {
+  const alTocar = e => {
+    if (e.target.closest && e.target.closest('[data-siguiente-tramo]')) { aeroPestana('viaje'); return; }
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
     if (m) paxModo(m.dataset.paxModo);
     const pvBtn = e.target.closest && e.target.closest('[data-pax-perfil]');
@@ -786,7 +837,12 @@ function paxDesviarAlterno(icao) {
       if (!aeroPines) aeroQuitarPines();
       paxPintar();
     }
-  });
+  };
+  body.addEventListener('click', alTocar);
+  // Los ajustes de los pasajeros viven en el icono Ajustes (#pax-ajustes, dentro de #cab-body)
+  const aj = document.getElementById('pax-ajustes');
+  if (aj) aj.addEventListener('click', alTocar);
+  document.addEventListener('aero-pestana', e => { if (e.detail === 'anuncios') paxPintarAjustes(); });
   paxPedir();
   // Si cabTimer ya está consultando /api/cabina (con pasajeros incluidos), evita el segundo polling duplicado
   setInterval(() => { if (typeof cabTimer === 'undefined' || !cabTimer) paxPedir(); }, 3500);

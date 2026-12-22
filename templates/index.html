@@ -269,29 +269,14 @@
         <div id="aero-p-carrera" class="aero-panel hidden"></div>
         <div id="pax-body" class="aero-panel hidden"></div>
         <div id="cab-body" class="aero-panel hidden">
+          <!-- Ajustes de los pasajeros: exigencia, perfil y pines (paxHtmlAjustes en pasajeros.js) -->
+          <div id="pax-ajustes" class="aero-sec"></div>
           <div class="aero-sec cab-sw cab-principal">
             <div><b>Anuncios de cabina</b><span>Campanita y voz de la tripulación y del capitán en cada fase del vuelo. Prenderlo también activa el sonido del iPad.</span></div>
             <button type="button" id="btn-anuncios" class="cab-toggle" title="Prender o apagar los anuncios"><i></i></button>
           </div>
-          <!-- Micrófono del capitán arriba para acceso inmediato en iPad (cabHtmlVoz en cabina.js) -->
+          <!-- Voz a la cabina por texto y ajustes de voz (cabHtmlVoz en cabina.js); el micrófono es #aero-mic-btn -->
           <div id="cab-voz" class="aero-sec"></div>
-          <details class="aero-sec cab-detalles">
-            <summary class="aero-sec-t">Probar anuncios manuales</summary>
-            <div class="cab-oir">
-              <div class="cab-grupo"><small>En tierra</small>
-                <button type="button" data-oir="embarque">Bienvenida</button><button type="button" data-oir="seguridad">Seguridad</button>
-                <button type="button" data-oir="rodaje_llegada">Bienvenida destino</button><button type="button" data-oir="llegada">Despedida</button></div>
-              <div class="cab-grupo"><small>Despegue y crucero</small>
-                <button type="button" data-oir="despegue">Despegue</button><button type="button" data-oir="cinturones">Cinturones</button>
-                <button type="button" data-oir="crucero">Crucero</button><button type="button" data-oir="servicio">Servicio a bordo</button>
-                <button type="button" data-oir="capitan_vuelo">Capitán en ruta</button><button type="button" data-oir="frontera">Frontera</button></div>
-              <div class="cab-grupo"><small>Imprevistos</small>
-                <button type="button" data-oir="turbulencia">Turbulencia</button><button type="button" data-oir="turbulencia_fin">Fin turbulencia</button>
-                <button type="button" data-oir="motor_y_al_aire">Motor y al aire</button></div>
-              <div class="cab-grupo"><small>Llegada</small>
-                <button type="button" data-oir="descenso">Descenso</button><button type="button" data-oir="aproximacion">Aproximación</button></div>
-            </div>
-          </details>
           <!-- Aerolínea e idioma a mano, por si la detección falla (cabHtmlManual en cabina.js) -->
           <div id="cab-manual" class="aero-sec"></div>
         </div>

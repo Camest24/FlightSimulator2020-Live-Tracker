@@ -45,13 +45,13 @@ test('micrófono del capitán: HTML con soporte de voz y fallback manual sin voz
   assert.ok(sinVoz.includes('cab-voz-txt') && sinVoz.includes('data-cab-enviar') && !sinVoz.includes('data-cab-mic'));
   assert.ok(sinVoz.includes('no soporta voz'));
 
+  // 2026-12-21: el micrófono del capitán solo es el botón de afuera (#aero-mic-btn), no en el panel
   const conVoz = js(`cabHtmlVoz(true, false, '')`);
-  assert.ok(conVoz.includes('data-cab-mic') && conVoz.includes('Hablar a cabina (ES)') && conVoz.includes('cab-voz-txt'));
+  assert.ok(!conVoz.includes('data-cab-mic') && !conVoz.includes('cab-mic-btn') && conVoz.includes('cab-voz-txt'));
   assert.ok(conVoz.includes('class="dsp-chip on" data-cab-voz-lang="es"') && conVoz.includes('data-cab-voz-lang="en"'));
-  assert.ok(js(`cabHtmlVoz(true, false, '', 'local', 'en')`).includes('Hablar a cabina (EN)'));
   assert.ok(conVoz.includes('class="dsp-chip on" data-cab-voz-modo="local"') && conVoz.includes('data-cab-voz-modo="ia"'));
   assert.ok(js(`cabHtmlVoz(true, false, '', 'ia')`).includes('class="dsp-chip on" data-cab-voz-modo="ia"'));
-  assert.ok(js(`cabHtmlVoz(true, true, 'Escuchando…')`).includes('Detener micrófono'));
+  assert.ok(!js(`cabHtmlVoz(true, true, 'Escuchando…')`).includes('Detener micrófono'));
 
   // CAB_RADIO sigue intacto
   assert.equal(js('CAB_RADIO.activo'), true);
@@ -831,17 +831,14 @@ test('Paso 6: Anuncios reorganizado (<details>, sin desembarque/turnaround) y tu
   const fs = require('node:fs');
   const path = require('node:path');
   const htmlIdx = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
-  const idxVoz = htmlIdx.indexOf('id="cab-voz"');
-  const idxDet = htmlIdx.indexOf('<details class="aero-sec cab-detalles">');
-  assert.ok(idxVoz > 0 && idxDet > idxVoz, 'Probar anuncios manuales debe ir colapsado después de #cab-voz');
-  assert.ok(htmlIdx.includes('<summary class="aero-sec-t">Probar anuncios manuales</summary>'));
+  // 2026-12-21: los anuncios salen solos; se fueron los botones manuales (lo pidió el usuario)
+  assert.ok(htmlIdx.includes('id="cab-voz"') && !htmlIdx.includes('Probar anuncios manuales'));
 
   // En cabHtmlVoz: Hablar + Silenciar arriba, Ajustes de voz/IA colapsado en <details>, sin desembarque ni turnaround
   const hVoz = js('cabHtmlVoz(true, false, "", "local", "es")');
-  const iMic = hVoz.indexOf('id="cab-mic-btn"');
   const iPanic = hVoz.indexOf('id="cab-mute-btn"');
   const iDetVoz = hVoz.indexOf('<details class="cab-detalles-voz">');
-  assert.ok(iMic > 0 && iPanic > iMic && iDetVoz > iPanic, 'Hablar y Silenciar deben aparecer antes de Ajustes de voz/IA');
+  assert.ok(!hVoz.includes('id="cab-mic-btn"') && iPanic > 0 && iDetVoz > iPanic, 'Silenciar antes de Ajustes de voz/IA');
   assert.ok(hVoz.includes('<summary>Ajustes de voz/IA</summary>'));
   assert.ok(!hVoz.includes('data-cab-desembarcar="1"'), 'Desembarcar ahora no debe duplicarse en Anuncios');
   assert.ok(!hVoz.includes('cab-turnaround'), 'Turnaround no debe duplicarse en Anuncios');

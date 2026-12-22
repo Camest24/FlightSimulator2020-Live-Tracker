@@ -12,7 +12,8 @@
 // no al mapa). cabTexto/cabVoz/cabCola son
 // puras para probarlas en Node (tests_js/cabina.test.js).
 
-let cabPrendido = (() => { try { return localStorage.getItem('cabina.anuncios') === '1'; } catch (e) { return false; } })();
+// Encendidos por defecto (2026-12-21, lo pidió el usuario): solo apagados si los apagó a mano
+let cabPrendido = (() => { try { return localStorage.getItem('cabina.anuncios') !== '0'; } catch (e) { return true; } })();
 let cabDesbloqueado = false;
 let cabUltimoId = null;       // null = todavía no se sabe desde dónde (no repetir viejos)
 let cabCola = [];             // anuncios por decir
@@ -931,11 +932,8 @@ function cabHtmlVoz(soporta, escuchando, estado, modo, lang) {
   let h = '<div class="aero-sec-t">Micrófono del capitán</div>';
   // Paso 6: acciones principales arriba (Hablar a cabina + Silenciar) para alcance inmediato en iPad
   h += '<div class="cab-voz-ctrl cab-voz-primarios">';
-  if (soporta) {
-    h += '<button type="button" id="cab-mic-btn" class="dsp-btn dsp-prim' + (escuchando ? ' on' : '')
-      + '" aria-pressed="' + (escuchando ? 'true' : 'false') + '" data-cab-mic="1">'
-      + (escuchando ? '⏹️ Detener micrófono' : '🎙️ Hablar a cabina (' + l.toUpperCase() + ')') + '</button>';
-  }
+  // El micrófono vive solo en el botón de afuera (#aero-mic-btn): el usuario no lo quiere
+  // dentro del panel (2026-12-21)
   h += '<button type="button" id="cab-mute-btn" class="dsp-btn dsp-sec' + (cabMute ? ' on' : '')
     + '" aria-pressed="' + (cabMute ? 'true' : 'false') + '" data-cab-mute="1">'
     + (cabMute ? '🔇 Silenciado' : '🔊 Silenciar todo') + '</button>';

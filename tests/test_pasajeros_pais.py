@@ -65,3 +65,16 @@ def test_modismo_segun_el_pais_del_que_habla():
     assert p._region_modismo_de(a, px.resolver_region_modismo({"pais": "CO"}))["clave"] == "brasil_eeuu"
     p.paises[a] = "co"
     assert p._region_modismo_de(a, None)["clave"] == "colombia"
+
+
+def test_servicio_dice_cuando_empieza():
+    # 2026-12-21: el usuario no sabía cuándo se podía dar el servicio
+    p = px.Pasajeros()
+    p.reiniciar(semilla=1)
+    m = {"lat": 4.7, "lon": -74.1, "on_ground": False, "alt": 9000}
+    p.paso(dict(m, on_ground=True), 0.0, "puerta", ctx={"idioma": "es"})
+    assert "crucero" in p.servicio["motivo"].lower()
+    p.paso(m, 10.0, "ascenso", ctx={"idioma": "es"})
+    assert "crucero" in p.servicio["motivo"].lower()
+    p.paso(m, 20.0, "descenso", ctx={"idioma": "es"})
+    assert "bajando" in p.servicio["motivo"].lower()

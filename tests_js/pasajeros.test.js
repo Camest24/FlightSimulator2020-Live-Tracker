@@ -20,8 +20,9 @@ test('panel en vuelo: humor, puntaje, modo Auto con el efectivo y comentarios', 
   const h = js('paxHtml(__p)');
   assert.match(h, /Tranquilos · nerviosos/);
   assert.match(h, /92 · A/);
-  assert.match(h, /Auto \(Estándar\)/);
-  assert.ok(h.indexOf('Uy, esa curva') < h.indexOf('¡Allá vamos!'));   // lo último arriba
+  // 2026-12-21: sin "Lo que dicen" (los comentarios salen en el globito) ni Ajustes (van al icono)
+  assert.ok(!h.includes('Lo que dicen') && !h.includes('data-pax-modo'));
+  assert.match(js('paxHtmlAjustes(__p)'), /Auto \(Estándar\)/);
 });
 
 test('reseña al final con motivos', () => {
@@ -29,7 +30,9 @@ test('reseña al final con motivos', () => {
     resena: { estrellas: 3, nota: 'C', puntaje: 75, texto: 'Un vuelo normal.', motivos: [
       { motivo: 'Aterrizaje duro (-480 ft/min)', puntos: -20 }, { motivo: 'Llegada a tiempo', puntos: 5 }] },
     todos: [] };
+  js("aeroMomentoActual = 'llegada'");
   const h = js('paxHtml(__p)');
+  js("aeroMomentoActual = 'antes'");
   assert.match(h, /★★★☆☆/);
   assert.match(h, /Aterrizaje duro \(-480 ft\/min\)/);
   assert.match(h, /\+5/);
@@ -42,10 +45,10 @@ test('vuelo de carga', () => {
 
 test('pines en el mapa: interruptor apagado por defecto en la pestaña', () => {
   app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'chill', modo_efectivo: 'chill', resena: null, todos: [] };
-  const h = js('paxHtml(__p)');
+  const h = js('paxHtmlAjustes(__p)');
   assert.ok(h.includes('Pines en el mapa') && h.includes('data-pax-pines') && !h.includes('cab-toggle on'));
   js('aeroPines = true');
-  assert.ok(js('paxHtml(__p)').includes('cab-toggle on'));
+  assert.ok(js('paxHtmlAjustes(__p)').includes('cab-toggle on'));
   js('aeroPines = false');
   js('aeroPin("bien", "hola")');      // apagado: no hace nada (ni rompe sin mapa)
   assert.equal(js('aeroMarcas.length'), 0);
@@ -61,7 +64,6 @@ test('mapa de asientos: colores, libres, el que habla y el tocado', () => {
   assert.ok(h.includes('3 pasajeros') === false && h.includes('<b>1A</b> · Inquieto · de los nerviosos · «Qué curva»'));
   assert.ok(js('paxHtmlAsientos(__p, null)').includes('3 pasajeros a bordo de 12'));
   assert.equal(js('paxHtmlAsientos({ sin_pasajeros: true, asientos: {} })'), '');
-  assert.ok(js('paxHtml(__p)').includes('<span class="pax-quien">1A</span>'));
 });
 
 test('nombres: corto en los comentarios y completo al tocar el asiento', () => {
@@ -69,7 +71,6 @@ test('nombres: corto en los comentarios y completo al tocar el asiento', () => {
   app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
     filas: 1, letras: 'ABCDEF', asientos: { '1A': 0 }, nombres: { '1A': 'Laura Ríos' },
     todos: [{ texto: 'Bien', tono: 'bien', asiento: '1A', nombre: 'Laura Ríos' }] };
-  assert.ok(js('paxHtml(__p)').includes('Laura R. · 1A'));
   assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('<b>Laura Ríos</b> · 1A'));
 });
 
@@ -336,11 +337,13 @@ test('Fase 8: badge compacto de escala cumplida (+35 min) en paxHtml', () => {
   assert.ok(h.includes('Escala cumplida · +35 min'));
 });
 
-test('Paso 6: botón Desembarcar ahora (respaldo) reubicado en Pasajeros junto a la barra de desembarque', () => {
+test('Paso 6 (2026-12-21: en Llegada y como botón normal): Desembarcar junto a la barra de desembarque', () => {
+  js("aeroMomentoActual = 'llegada'");
   const h = js('paxHtml({ humor: 78, estado: "Contentos", puntaje: 92, nota: "A", modo: "auto", modo_efectivo: "estandar", desembarque: { activo: true, parking_confirmado: true, total: 80, desembarcados: 20, progreso: 0.25 }, todos: [] })');
   assert.ok(h.includes('data-cab-desembarcar="1"'));
-  assert.ok(h.includes('Desembarcar ahora (respaldo)'));
-  assert.ok(h.includes('class="pax-desembarque-resp"'));
+  js("aeroMomentoActual = 'antes'");
+  assert.ok(h.includes('class="pax-desembarque-resp"') && h.includes('class="dsp-chip"'));
+  assert.ok(!h.includes('dsp-btn dsp-sec cab-desembarque-btn'));
   // Mantiene intacto el contrato de paxHtmlDesembarque cuando no hay parking confirmado
   const hBloq = js('paxHtmlDesembarque({ activo: true, parking_confirmado: false, progreso: 0.5 })');
   assert.equal(hBloq, '');
@@ -449,4 +452,26 @@ test('paxBandera: imagen por país, nada si no hay bandera; va en la tarjeta del
   app.ctx.__p = { humor: 70, asientos: { '1A': 0 }, nombres: { '1A': 'Lucía Pérez' }, paises: { '1A': 'ar' }, todos: [],
     filas: 1, letras: 'ABCDEF' };
   assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('banderas/ar.svg'));
+});
+
+test('En vuelo: la cabina arriba, servicio con cuándo empieza, sin comentarios ni ajustes', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar',
+    filas: 2, letras: 'ABCDEF', asientos: { '1A': 0 }, cabina: 'Airbus A320', todos: [{ texto: 'hola', tono: 'bien', asiento: '1A' }],
+    servicio: { estado: 'NO_INICIADO', disponible: false, motivo: 'Empieza al llegar a crucero' } };
+  const h = js('paxHtmlVuelo(__p)');
+  assert.ok(h.indexOf('pax-avion') >= 0 && h.indexOf('pax-avion') < h.indexOf('Ánimo a bordo'));
+  assert.ok(h.includes('Empieza al llegar a crucero'));
+  assert.ok(!h.includes('Lo que dicen') && !h.includes('data-pax-modo') && !h.includes('data-cab-desembarcar') && !h.includes('pax-resena'));
+});
+
+test('Llegada: reseña en tarjetas, desembarque normal y siguiente tramo', () => {
+  app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 88, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', todos: [],
+    resena: { estrellas: 4, nota: 'A', puntaje: 88, texto: 'Buen vuelo.', motivos: [
+      { motivo: 'Aterrizaje suave', puntos: 6 }, { motivo: 'Llegada 10 min tarde', puntos: -3 }] } };
+  app.ctx.__est = { tramo: 1, viaje: { tramos: [{ vuelo: 'AV 1', destino: 'SKRG', estado: 'hecho' }, { vuelo: 'AV 2', destino: 'SKCG', estado: 'pendiente' }] } };
+  const h = js('paxHtmlLlegada(__p, __est)');
+  assert.ok(h.includes('★★★★☆') && h.includes('88 · A'));
+  assert.ok(h.includes('Lo mejor') && h.includes('Aterrizaje suave') && h.includes('Lo peor') && h.includes('Llegada 10 min tarde'));
+  assert.ok(h.includes('data-siguiente-tramo') && h.includes('AV 2') && h.includes('SKCG'));
+  assert.ok(!js('paxHtmlLlegada(__p, { tramo: 2, viaje: __est.viaje })').includes('data-siguiente-tramo'));
 });
