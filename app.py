@@ -60,7 +60,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, control, copiloto, despacho, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio, voz
+from server import aviones, cabina, carrera, control, copiloto, despacho, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio, simbrief, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1198,6 +1198,22 @@ def api_msfs_plan():
 
 
 
+
+
+@app.route("/api/simbrief", methods=["GET", "POST"])
+def api_simbrief():
+    """POST: trae el último plan de ese usuario de simBrief para ponerlo en el mapa. GET: el usuario
+    guardado. No toca el viaje del día."""
+    if request.method == "GET":
+        return jsonify({"ok": True, "usuario": simbrief.leer().get("usuario") or ""})
+    d = request.get_json(silent=True)
+    usuario = str((d if isinstance(d, dict) else {}).get("usuario") or "").strip() or simbrief.leer().get("usuario")
+    try:
+        plan = simbrief.convertir(simbrief.pedir(usuario))
+    except simbrief.SimbriefError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    simbrief.guardar(usuario, plan)
+    return jsonify({"ok": True, "plan": plan})
 
 
 @app.route("/api/genroute_awy")

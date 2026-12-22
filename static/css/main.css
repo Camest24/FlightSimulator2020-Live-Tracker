@@ -1399,6 +1399,9 @@
 #ajustes .aj-gt:first-child{ margin-top:0; }
 #ajustes .aj-ruta-g.hidden{ display:none; }
 .aj-fila3{ display:grid; grid-template-columns:1.35fr 1fr 1fr; gap:6px; }
+.aj-sb{ display:grid; grid-template-columns:1fr auto; gap:6px; }
+.aj-sb input{ min-width:0; width:100%; box-sizing:border-box; min-height:38px; padding:0 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.14); background:rgba(0,0,0,0.25); color:inherit; font-family:inherit; font-size:16px; }
+#ajustes .aj-sb .aj-btn{ padding:0 14px; }
 .aj-fila2{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .aj-sr2{ display:flex; align-items:center; justify-content:space-between; gap:4px; padding:4px; border-radius:10px;
   border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); }

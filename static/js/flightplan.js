@@ -151,6 +151,36 @@ setInterval(()=>checkMsfsPlan(false),20000);
   };
 })();
 
+// ---- Plan de simBrief (server/simbrief.py) ----
+// Los mismos puntos que se cargan en el FMC. Reemplaza la ruta del mapa; si algo falla, la deja igual.
+let sbTrayendo=false;
+function traerSimbrief(usuario){
+  if(sbTrayendo) return Promise.resolve(false);
+  if(!cur){ showToast('Entra primero al vuelo en el simulador y después trae la ruta'); return Promise.resolve(false); }
+  sbTrayendo=true;
+  const b=document.getElementById('sb-traer');
+  if(b){ b.disabled=true; b.textContent='Trayendo…'; }
+  return fetch('/api/simbrief',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:usuario||''})})
+    .then(r=>r.json().catch(()=>null)).then(d=>{
+      if(!d || !d.ok){ showToast((d && d.motivo) || 'Cierra y vuelve a abrir la app para usar simBrief'); return false; }
+      const p=d.plan;
+      aplicarRuta(p.destino, p.dest_lat, p.dest_lon, p.waypoints);
+      cruceroPlan=p.crucero_ft||null;
+      drawRoute();
+      syncProgressButton();
+      showToast('simBrief: '+p.origen+' → '+p.destino+' · '+p.waypoints.length+' puntos'
+        +(p.crucero_ft?' · '+fmtFL(p.crucero_ft):'')+(p.airac?' · datos '+p.airac:''));
+      return true;
+    }).catch(()=>{ showToast('Sin conexión con el servidor'); return false; })
+    .then(ok=>{ sbTrayendo=false; if(b){ b.disabled=false; b.textContent='Traer ruta'; } return ok; });
+}
+(function(){
+  const f=document.getElementById('sb-form'), i=document.getElementById('sb-usuario');
+  if(!f || !i) return;
+  fetch('/api/simbrief').then(r=>r.ok?r.json():null).then(d=>{ if(d && d.usuario && !i.value) i.value=d.usuario; }).catch(()=>{});
+  f.addEventListener('submit',e=>{ e.preventDefault(); i.blur(); traerSimbrief(i.value.trim()); });
+})();
+
 // Aviso de hora de llegada: aparece 10s al crear o modificar la ruta
 let etaTimer=null;
 function showToast(msg){

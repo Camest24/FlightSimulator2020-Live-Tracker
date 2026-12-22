@@ -192,6 +192,12 @@
         <button type="button" id="btn-borrar-ruta" class="aj-btn aj-ruta aj-rojo" title="Eliminar la ruta (pide confirmar)"><span>Eliminar ruta</span></button>
       </div>
     </div>
+    <!-- El último plan de simbrief.com al mapa (flightplan.js y server/simbrief.py) -->
+    <div class="aj-gt">simBrief</div>
+    <form id="sb-form" class="aj-sb">
+      <input id="sb-usuario" type="text" maxlength="60" placeholder="Tu usuario" aria-label="Usuario de simBrief" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="submit" id="sb-traer" class="aj-btn">Traer ruta</button>
+    </form>
   </div>
   <div id="layers" class="glass hidden">
     <!-- El selector de mapa base se sacó: solo queda satélite con nombres (ver map-setup.js). -->

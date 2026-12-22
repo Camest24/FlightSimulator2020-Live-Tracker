@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from server import copiloto, flota
+from server import copiloto, flota, simbrief
 
 ARCHIVO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "lecciones.json")
 BOTONES = ["Siguiente", "No me sale", "Atrás", "Salir"]
@@ -23,7 +23,7 @@ _SIN_NOMBRARLO = {"simbrief", "discontinuidad", "directo", "mensajes", "llegada_
                   "velocidades", "indice", "ruta"}
 
 _datos = None
-actual = {"clave": None, "paso": 0}      # en qué paso va; se pierde al reiniciar y no importa
+actual = {"clave": None, "paso": 0, "dictado": None}      # en qué paso va; se pierde al reiniciar y no importa
 
 
 def datos():
@@ -40,13 +40,23 @@ def _llenar(texto, vuelo):
     return texto.replace("{ruta}", ruta).replace("{crucero}", "%d" % round(c / 100) if c else "por ejemplo 350")
 
 
+def _leccion():
+    return actual["dictado"] if actual["clave"] == "dictado" else datos()["lecciones"][actual["clave"]]
+
+
+def _deletrear(t):
+    """OPKET o W9 en letras sueltas: así se pueden ir tecleando mientras se oyen."""
+    return re.sub(r"\b(?=[A-Z0-9]*[A-Z])(?!(?:INIT|RTE|PERF|SID|STAR|MCDU)\b)[A-Z0-9]{2,7}\b", lambda m: ", ".join(m.group(0)), t)
+
+
 def _paso(vuelo, antes=""):
-    lec = datos()["lecciones"][actual["clave"]]
+    lec = _leccion()
     p = lec["pasos"][actual["paso"]]
     haz = _llenar(" ".join(x for x in (p["haz"], p.get("donde"), p.get("duda")) if x), vuelo)
     cab = "Paso %d de %d. " % (actual["paso"] + 1, len(lec["pasos"]))
     # En voz va solo lo que hay que hacer; lo que debe salir se lee en el panel
-    return {"texto": antes + cab + haz + "\nDebe salir: " + p["sale"], "voz": antes + cab + haz, "botones": BOTONES}
+    dicho = _deletrear(haz) if actual["clave"] == "dictado" else haz
+    return {"texto": antes + cab + haz + "\nDebe salir: " + p["sale"], "voz": antes + cab + dicho, "botones": BOTONES}
 
 
 def _abrir(clave, tipo, vuelo):
@@ -59,7 +69,7 @@ def _abrir(clave, tipo, vuelo):
 
 def _seguir(t, vuelo):
     """Lo que se dice en medio de una clase. None = era otra cosa."""
-    pasos = datos()["lecciones"][actual["clave"]]["pasos"]
+    pasos = _leccion()["pasos"]
     n = re.fullmatch(r"(?:ve al |ir al |vamos al |el )?paso (\d{1,2})", t)
     if n:
         if not 1 <= int(n.group(1)) <= len(pasos):
@@ -101,6 +111,14 @@ def responder(texto, tipo, titulo, vuelo):
         r = _seguir(t, vuelo)
         if r:
             return r
+    if re.match(r"(por favor )?(me )?(trae|traeme|traer|carga|cargar|cargame|pon|ponme|actualiza)\b.*\bsimbrief\b", t):
+        return {"texto": "Voy por tu plan de simBrief.", "accion": "simbrief"}
+    if re.search(r"\b(dicta|dictame|dictar|dicte)\b", t) and not re.search(r"\bmetar\b", t):
+        plan = simbrief.leer().get("plan")
+        if not plan:
+            return {"texto": "Todavía no tengo un plan. Tráelo de simBrief en el engranaje, y te lo dicto."}
+        actual.update(clave="dictado", paso=0, dictado={"pasos": simbrief.dictado(plan)})
+        return _paso(vuelo, "Plan de simBrief, %s a %s. " % (plan["origen"], plan["destino"]))
     a320 = tipo in datos()["lecciones"]["mcdu"]["tipos"]
     if re.search(r"\b(prend|encend|enciend|arranc)\w*\b.*\b(cero|frio|apagado|cold)\b|\bcold and dark\b|\bleccion (1|uno)\b", t) \
             and (re.search(r"\b737\b", t) or not tipo or tipo in datos()["lecciones"]["737_frio"]["tipos"]):

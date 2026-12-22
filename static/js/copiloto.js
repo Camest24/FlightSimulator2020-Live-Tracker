@@ -172,6 +172,13 @@ function copPreguntar(texto) {
       copSumar({ de: 'copiloto', texto: d.texto, raw: d.raw || null, confirmar: !!d.confirmar, botones: d.botones || null });
       copPintar();
       copDecir(d.voz || d.texto);
+      if (d.accion === 'simbrief') {
+        traerSimbrief('').then(ok => {
+          copSumar({ de: 'copiloto', texto: ok ? 'Listo, ya está en el mapa. Si quieres te lo dicto para el MCDU.'
+            : 'No pude traerlo. Mira tu usuario de simBrief en el engranaje.', botones: ok ? ['Díctame la ruta'] : null });
+          copPintar();
+        });
+      }
       return d;
     })
     .catch(() => fallo('Sin conexión con el servidor.'));

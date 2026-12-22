@@ -21,6 +21,7 @@ data/jetphotos_cache.json.tmp
 data/flota.txt
 data/despacho.json
 data/cabina.json
+data/simbrief.json
 data/prueba/
 # Guardados de jornada (personales, igual que los perfiles)
 data/saves/
