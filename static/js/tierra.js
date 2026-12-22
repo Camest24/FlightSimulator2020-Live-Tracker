@@ -55,8 +55,11 @@ function tieSector(s, lat, lon, pista) {
   if (!cs.length) cs = todos.filter(c => !dePista(c));
   if (!cs.length) cs = todos;
   return cs.reduce((max, c) => {
-    if (haversineNM(c.lat, c.lon, lat, lon) > c.nm) return max;
-    const b = tieRumbo(c.lat, c.lon, lat, lon), x = c.sectores.filter(q => q.de <= b).pop() || c.sectores[c.sectores.length - 1];
+    const nm = haversineNM(c.lat, c.lon, lat, lon);
+    if (nm > c.nm) return max;
+    const b = tieRumbo(c.lat, c.lon, lat, lon), s0 = c.sectores.filter(q => q.de <= b).pop() || c.sectores[c.sectores.length - 1];
+    // Cerca del centro la carta deja bajar más: anillos [hasta tantas millas, altura]
+    const an = (s0.anillos || []).find(q => nm <= q[0]), x = an ? { de: s0.de, ft: an[1] } : s0;
     return !max || x.ft > max.ft ? x : max;
   }, null);
 }

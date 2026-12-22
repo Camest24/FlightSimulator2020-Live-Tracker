@@ -1,8 +1,10 @@
 """Alturas mínimas, esperas y sentido de las aerovías (lnm.seguridad), con dos bases chiquitas: la del juego y la de 2018."""
+import io
 import math
 import os
 import sqlite3
 import struct
+import urllib.error
 
 import numpy as np
 import pytest
@@ -139,10 +141,10 @@ def test_el_enlace_lleva_el_vuelo_llenado():
 # ---- De dónde sale la altura: carta oficial, base de 2018 o la cuenta con las montañas ----
 def test_la_carta_oficial_manda_sobre_la_de_2018(bases):
     s = tierra.seguridad("SKRG")
-    assert s["msa_dato"] == "Carta oficial de 2026" and [c["de"] for c in s["msa"]] == ["RNG"]
+    assert s["msa_dato"] == "Carta oficial vigente en 2026" and [c["de"] for c in s["msa"]] == ["RNG"]
     # Las cifras de la carta ILS Z RWY 01 (AD 2 SKRG-109): al nordeste, sudeste, suroeste y noroeste del RNG
     assert [tierra.minima(s, la, lo) for la, lo in ((6.2, -75.2), (5.8, -75.2), (5.8, -75.6), (6.2, -75.6))] == [12100, 13100, 12600, 12800]
-    assert "carta oficial de 2026" in tierra.decir_minima("SKRG", "Medellín", 6.2, -75.2)
+    assert "carta oficial, vigente en 2026" in tierra.decir_minima("SKRG", "Medellín", 6.2, -75.2)
 
 
 def _terreno():
@@ -201,3 +203,32 @@ def test_un_punto_danado_en_la_costa_no_es_un_cerro():
     assert relieve._sin_picos(a).max() < 300
     sierra = np.array([[16148, 16276, 16496, 16742], [16683, 16742, 16870, 17057]], dtype=float)
     assert (relieve._sin_picos(sierra) == sierra).all()
+
+
+def test_las_cartas_de_colombia_estan_bien_copiadas():
+    of = tierra._oficiales()
+    assert len(of) == 35
+    for icao, a in of.items():
+        for c in a["msa"]:
+            des = [x["de"] for x in c["sectores"]]
+            assert des == sorted(des) and len(set(des)) == len(des) and -13 <= c["lat"] <= 13, icao
+            for x in c["sectores"]:
+                assert 1500 <= x["ft"] <= 19500 and x["ft"] % 100 == 0, icao
+                assert all(ft < x["ft"] and nm < c["nm"] for nm, ft in x.get("anillos", ())), icao
+
+
+def test_cerca_de_la_radioayuda_la_carta_deja_bajar_mas():
+    cali = {"msa": tierra._oficiales()["SKCL"]["msa"]}
+    assert tierra.minima(cali, 3.40, -76.15) == 16000 and tierra.minima(cali, 3.40, -76.30) == 10600      # al este del CLO, a 15 y a 6 millas
+
+
+def test_simbrief_acepta_el_numero_de_piloto_y_explica_si_no_lo_conoce():
+    urls = []
+
+    def abrir(req, timeout):
+        urls.append(req.full_url)
+        raise urllib.error.HTTPError(req.full_url, 400, "x", {}, io.BytesIO(b'{"fetch":{"status":"Error: Unknown UserID"}}'))
+    for u in ("123456", "Juan Perez"):
+        with pytest.raises(simbrief.SimbriefError, match="Pilot ID"):
+            simbrief.pedir(u, abrir)
+    assert "userid=123456" in urls[0] and "username=Juan%20Perez" in urls[1]

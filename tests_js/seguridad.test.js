@@ -65,3 +65,10 @@ test('un punto dañado del relieve en la costa no sale como cerro', () => {
   app.js('__p(50, 50, 1500)'); assert.equal(app.js('planAltoCerca(__d, 50, 50)'), 1500, 'un cerro de verdad');
   app.js('__p(100, 100, 2354); __p(100, 98, -579)'); assert.equal(app.js('planAltoCerca(__d, 100, 100)'), 0);
 });
+
+test('cerca de la radioayuda vale la altura del anillo', () => {
+  const app = cargarApp();
+  app.js('__s = { msa: [{ de: "CLO", lat: 3, lon: -76, nm: 25, sectores: [{ de: 0, ft: 16000, cerro: 13000, anillos: [[10, 10600]] }] }] }');
+  assert.equal(app.js('tieMinima(__s, 3, -75.75)'), 16000); assert.equal(app.js('tieMinima(__s, 3, -75.9)'), 10600);
+  assert.equal(app.js('tieSector(__s, 3, -75.9).cerro'), undefined, 'ese cerro queda más lejos');
+});

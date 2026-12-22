@@ -39,10 +39,11 @@ def _oficiales():
     """Las que ya se copiaron de cartas oficiales recientes, en el mismo formato de lnm.seguridad."""
     if not _oficial:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "msa_oficial.json"), encoding="utf-8") as f:
-            for icao, a in json.load(f).items():
+            todo = json.load(f)
+            for icao, a in todo.items():
                 if not icao.startswith("_"):
-                    _oficial[icao] = dict(a, msa=[dict({k: c[k] for k in ("de", "lat", "lon", "nm")}, sectores=sorted(
-                        ({"de": (r + 180 + c["var"]) % 360, "ft": ft} for r, ft in c["sectores"]), key=lambda x: x["de"])) for c in a["msa"]])
+                    _oficial[icao] = dict(a, anio=todo["_anio"], msa=[dict({k: c[k] for k in ("de", "lat", "lon", "nm")}, sectores=sorted(
+                        (dict({"de": (x[0] + 180 + c["var"]) % 360, "ft": x[1]}, **({"anillos": x[2]} if len(x) > 2 else {})) for x in c["sectores"]), key=lambda x: x["de"])) for c in a["msa"]])
     return _oficial
 
 
@@ -52,7 +53,7 @@ def _con_minimas(icao, s):
     s = dict(s)
     of = _oficiales().get(icao)
     if of:
-        s.update(msa=of["msa"], msa_dato="Carta oficial de %d" % of["anio"], msa_dicho="Es de la carta oficial de %d" % of["anio"], msa_corto=str(of["anio"]))
+        s.update(msa=of["msa"], msa_dato="Carta oficial vigente en %d" % of["anio"], msa_dicho="Es de la carta oficial, vigente en %d" % of["anio"], msa_corto=str(of["anio"]))
     elif s["msa"]:
         s.update(msa_dato="Dato " + _de_anio(s), msa_dicho="Es dato " + _de_anio(s), msa_corto=str(s["anio"] or "sin fecha"))
     else:
@@ -89,9 +90,14 @@ def _sector(s, lat, lon, pista=None):
     cs = [c for c in cs if pista and c["de"] == pista] or [c for c in cs if not de_pista(c)] or cs
     out = None
     for c in cs:
-        if _haversine_nm(c["lat"], c["lon"], lat, lon) <= c["nm"]:
+        nm = _haversine_nm(c["lat"], c["lon"], lat, lon)
+        if nm <= c["nm"]:
             b = _bearing(c["lat"], c["lon"], lat, lon) % 360
             x = ([x for x in c["sectores"] if x["de"] <= b] or c["sectores"])[-1]
+            for hasta, ft in x.get("anillos", ()):       # cerca del centro la carta deja bajar más; ese cerro queda más lejos
+                if nm <= hasta:
+                    x = {"de": x["de"], "ft": ft}
+                    break
             out = x if not out or x["ft"] > out["ft"] else out
     return out
 
