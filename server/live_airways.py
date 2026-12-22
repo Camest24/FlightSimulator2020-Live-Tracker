@@ -543,6 +543,11 @@ def run(awy, get_pos, data_dir):
     LOTE_MAX = 50
 
     while True:
+        # Con la red entera del juego ya leída del disco, pedirla de a pedazos por SimConnect sobra
+        if awy.get("fuente") == "msfs":
+            STATUS["ultimo_error"] = "no hace falta: aerovías leídas por Little Navmap"
+            time.sleep(60)
+            continue
         dll_path = STATUS["dll_path"]
         if not dll_path:
             dll_path = find_modern_dll(data_dir)

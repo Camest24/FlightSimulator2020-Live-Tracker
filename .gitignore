@@ -50,3 +50,7 @@ data/luces_nasa/
 data/perfiles.json
 data/avatares/
 data/api_keys.env
+
+# Little Navmap y lo de Navigraph: programas y datos de otros, solo en esta PC
+/Navigraph/
+*.sqlite

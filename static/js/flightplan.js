@@ -218,7 +218,7 @@ function updateFPlan(s){
 // append= respetar el orden dado en vez de reordenar por menor desvío
 function wpPopupHTML(wp){
   const i=routeWaypoints.indexOf(wp);
-  const titulo=wp.name ? aptEsc(wp.name)+'<small>'+(wp.app?'aproximación':'VOR de la ruta')+'</small>'
+  const titulo=wp.name ? aptEsc(wp.name)+'<small>'+(wp.app?'aproximación':wp.carta==='s'?'salida publicada':wp.carta?'llegada publicada':'VOR de la ruta')+'</small>'
     : 'Punto '+(i>=0?i+1:'')+'<small>de '+routeWaypoints.length+'</small>';
   return '<div class="ap-cuerpo"><div class="ap-icao">'+titulo+'</div>'
     +'<div class="ap-nombre">'+(wp.name?'':'Tocado a mano · ')+fmtCoord(wp.lat,wp.lon)+'</div>'
@@ -661,7 +661,7 @@ function guardarRuta(){
       if(rutaFirma!==''){ localStorage.removeItem(RUTA_KEY); rutaFirma=''; }
       return;
     }
-    const wps=routeWaypoints.map(w=>({lat:w.lat, lon:w.lon, name:w.name||null, app:!!w.app, alt:w.alt||undefined}));
+    const wps=routeWaypoints.map(w=>({lat:w.lat, lon:w.lon, name:w.name||null, app:!!w.app, carta:w.carta, alt:w.alt||undefined}));
     const firma=JSON.stringify([routeTarget, wps, cruceroPlan, cruceroManual, msfsPlanAuto, progressUserOn]);
     if(firma===rutaFirma) return;
     rutaFirma=firma;
@@ -677,7 +677,7 @@ function restaurarRuta(){
   if(!(Date.now()-d.t < RUTA_VIGENCIA_MS)){ try{ localStorage.removeItem(RUTA_KEY); }catch(e){} return; }
   routeTarget=d.target;
   cruceroPlan=d.crucero||null; cruceroManual=d.cruceroManual||null; msfsPlanAuto=!!d.auto; msfsPlanKey=d.planKey||null;
-  (d.wps||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.name||null, true); if(wp && w.app) wp.app=true; if(wp && w.alt) wp.alt=w.alt; });
+  (d.wps||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.name||null, true); if(wp && w.app) wp.app=true; if(wp && w.carta) wp.carta=w.carta; if(wp && w.alt) wp.alt=w.alt; });
   // "progreso2": con el dock el progreso arranca visible. Lo guardado antes con la clave
   // vieja ("progreso") casi siempre era false porque el panel arrancaba cerrado: se ignora.
   progressUserOn = d.progreso2!==undefined ? !!d.progreso2 : true;

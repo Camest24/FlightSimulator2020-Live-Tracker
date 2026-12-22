@@ -69,6 +69,8 @@ def datos_temporales(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "HISTORY_FILE", historial, raising=False)
     for mod in (core, navdata, appmod):
         monkeypatch.setattr(mod, "DATA_DIR", str(d), raising=False)
+    # La base de Little Navmap de esta PC no entra en las pruebas
+    monkeypatch.setattr(navdata.lnm, "LUGARES", [str(d / "little_navmap_msfs.sqlite")])
     # El despacho de aerolínea (rotación y flota) también va a la carpeta temporal.
     monkeypatch.setattr(despacho, "ESTADO_FILE", str(d / "despacho.json"))
     monkeypatch.setattr(despacho, "FLOTA_FILE", str(d / "flota.txt"))
@@ -94,7 +96,8 @@ def estado_limpio(monkeypatch):
     core.state.update(copy.deepcopy(_STATE_INICIAL))
     core.route.clear()
     navdata.NAV.update({"airports": [], "vors": [], "waypoints": {}, "ready": False})
-    navdata.AWY.update({"graph": {}, "pos": {}, "cells": {}, "ready": False})
+    navdata.AWY.update({"graph": {}, "pos": {}, "cells": {}, "ready": False, "fuente": None})
+    navdata._MSFS.update({"marca": None, "cargando": False})
     navdata.VOR_GRID.update({"built": False, "cells": {}})
     msfs_plan.PLN_CACHE.update({"mtime": None, "data": None})
     for nombre, valor in _GLOBALES_APP.items():

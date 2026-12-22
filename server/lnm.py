@@ -1,0 +1,231 @@
+"""Datos de navegación del propio juego, leídos de la base que arma Little Navmap.
+
+Little Navmap (gratis) lee los archivos de MSFS con «Load Scenery Library» y deja una base SQLite con
+las aerovías, las pistas, los VOR y las salidas, llegadas y aproximaciones publicadas: lo mismo que
+trae la caja del avión. Aquí solo se lee, en modo lectura y abriéndola cada vez, para no estorbarle si
+la está rehaciendo. Sin esa base la app sigue con sus archivos de siempre (navdata.py).
+
+Solo vale little_navmap_msfs.sqlite: la otra que trae el programa (little_navmap_navigraph.sqlite) es
+de 2018 y no es del juego.
+"""
+import glob
+import math
+import os
+import pathlib
+import re
+import sqlite3
+
+from .geo import _bearing, _haversine_nm
+
+_NOMBRE = "little_navmap_msfs.sqlite"
+_RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Instalado normal, o en modo portátil dentro de la carpeta que el usuario dejó en el proyecto
+LUGARES = [os.path.join(os.environ.get("APPDATA") or "", "ABarthel", "little_navmap_db", _NOMBRE),
+           os.path.join(_RAIZ, "Navigraph", "**", "Little Navmap Settings", "**", _NOMBRE)]
+
+
+def archivo():
+    """Dónde está la base del juego, o None si todavía no la ha creado."""
+    for lugar in LUGARES:
+        for p in glob.glob(lugar, recursive=True):
+            if os.path.isfile(p):
+                return p
+    return None
+
+
+def marca():
+    """Cambia cuando la base se rehace (o se mueve). None sin base."""
+    p = archivo()
+    try:
+        return (p, os.path.getmtime(p)) if p else None
+    except OSError:
+        return None
+
+
+def _leer(*consultas):
+    """Una lista de filas por consulta, o None si no hay base o no se deja leer."""
+    p = archivo()
+    if not p:
+        return None
+    try:
+        con = sqlite3.connect(pathlib.Path(p).as_uri() + "?mode=ro", uri=True, timeout=2)
+        try:
+            return [con.execute(sql, args).fetchall() for sql, args in consultas]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+
+
+def aerovias():
+    """[(id, lat, lon, id, lat, lon, aerovía, sentido)]. Sentido: N los dos, F solo de ida, B solo de vuelta."""
+    r = _leer(("select a.ident, w.from_laty, w.from_lonx, b.ident, w.to_laty, w.to_lonx, w.airway_name, w.direction"
+               " from airway w join waypoint a on a.waypoint_id = w.from_waypoint_id"
+               " join waypoint b on b.waypoint_id = w.to_waypoint_id", ()))
+    return r[0] if r else []
+
+
+def vors():
+    r = _leer(("select ident, name, laty, lonx, frequency from vor where dme_only = 0 and type not like 'T%'", ()))
+    return [{"id": i, "name": (n or "").title(), "lat": la, "lon": lo, "freq": "%.2f" % (f / 1000.0)}
+            for i, n, la, lo, f in (r[0] if r else ()) if i and f]
+
+
+def pistas():
+    """{ICAO: [pista]} con la forma de navdata: las del juego, que son donde de verdad se aterriza."""
+    r = _leer(("select a.ident, p.name, s.name, r.primary_laty, r.primary_lonx, r.secondary_laty, r.secondary_lonx,"
+               " r.length, r.width from runway r join airport a on a.airport_id = r.airport_id"
+               " join runway_end p on p.runway_end_id = r.primary_end_id"
+               " join runway_end s on s.runway_end_id = r.secondary_end_id", ()))
+    out = {}
+    for icao, a, b, la1, lo1, la2, lo2, largo, ancho in r[0] if r else ():
+        if None in (la1, lo1, la2, lo2) or not largo:
+            continue
+        out.setdefault(icao, []).append({
+            "center": [(la1 + la2) / 2, (lo1 + lo2) / 2], "hdg": round(_bearing(la1, lo1, la2, lo2), 1),
+            "len_m": round(largo * 0.3048), "wid_m": round(ancho * 0.3048) if ancho else 45, "name": "%s/%s" % (a, b)})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Salidas (SID), llegadas (STAR) y aproximaciones
+# ---------------------------------------------------------------------------
+_TIPOS = {"VORDME": "VOR", "NDBDME": "NDB", "GPS": "RNAV", "RNP": "RNAV"}
+_SIN_USO = {"TCN", "TACAN"}               # militares: un avión de aerolínea no las lleva
+_ESPERAS = {"HA", "HF", "HM", "PI"}       # hipódromos y virajes de procedimiento: el punto ya está puesto
+
+_COLS = "is_missed, type, alt_descriptor, fix_type, fix_ident, fix_laty, fix_lonx, altitude1, altitude2," \
+        " speed_limit, speed_limit_type, turn_direction, recommended_fix_laty, recommended_fix_lonx"
+
+
+def _desde(lat, lon, rumbo, nm):
+    d, r, la = nm / 3440.065, math.radians(rumbo), math.radians(lat)
+    la2 = math.asin(math.sin(la) * math.cos(d) + math.cos(la) * math.sin(d) * math.cos(r))
+    lo2 = math.radians(lon) + math.atan2(math.sin(r) * math.sin(d) * math.cos(la), math.cos(d) - math.sin(la) * math.sin(la2))
+    return math.degrees(la2), (math.degrees(lo2) + 540) % 360 - 180
+
+
+def _arco(a, b, centro, giro):
+    """Puntos de un arco DME cada 30°. En línea recta se cortaría por dentro, donde nadie midió los cerros."""
+    r = _haversine_nm(centro[0], centro[1], b[0], b[1])
+    de, al = _bearing(centro[0], centro[1], a[0], a[1]), _bearing(centro[0], centro[1], b[0], b[1])
+    vuelta = (al - de) % 360 if giro == "R" else -((de - al) % 360)
+    n = int(abs(vuelta) // 30)
+    return [_desde(centro[0], centro[1], (de + vuelta * i / (n + 1)) % 360, r) for i in range(1, n + 1)]
+
+
+def _puntos(filas):
+    """Los puntos de un procedimiento, con su altura mínima y máxima y su velocidad. Los tramos sin punto
+    («sube por el rumbo 006 hasta 7.430») no tienen dónde dibujarse y se saltan."""
+    out = []
+    for perdida, tipo, desc, ftipo, ident, la, lo, a1, a2, kt, kt_tipo, giro, cla, clo in filas:
+        if perdida:
+            break                        # de aquí en adelante es la aproximación frustrada
+        if not ident or la is None or lo is None or ftipo == "R" or tipo in _ESPERAS:
+            continue
+        p = {"id": ident, "lat": round(la, 5), "lon": round(lo, 5)}
+        a1, a2 = int(a1 or 0), int(a2 or 0)
+        if a1 > 0:
+            if desc in ("+", "A"):
+                p["min"] = a1
+            if desc in ("-", "A"):
+                p["max"] = a1
+            if desc == "B":
+                p["max"] = max(a1, a2)
+                if a2 > 0:
+                    p["min"] = min(a1, a2)
+        if kt and kt_tipo != "+":
+            p["kt"] = int(kt)
+        if tipo == "AF" and out and cla is not None:
+            out += [{"id": "ARCO", "lat": round(x[0], 5), "lon": round(x[1], 5)}
+                    for x in _arco((out[-1]["lat"], out[-1]["lon"]), (la, lo), (cla, clo), giro)]
+        _sumar(out, p)
+    return out
+
+
+def _sumar(lista, p):
+    """El mismo punto dos veces seguidas (sobrevolarlo y salir por él) es uno solo, con las dos condiciones."""
+    if lista and lista[-1]["id"] == p["id"] and abs(lista[-1]["lat"] - p["lat"]) < .01:
+        q = dict(lista[-1])
+        if p.get("min") or q.get("min"):
+            q["min"] = max(p.get("min", 0), q.get("min", 0))
+        for k in ("max", "kt"):
+            if p.get(k) or q.get(k):
+                q[k] = min(p.get(k) or 10**6, q.get(k) or 10**6)
+        lista[-1] = q
+    else:
+        lista.append(p)
+
+
+def _juntar(a, b):
+    out = list(a)
+    for p in b:
+        _sumar(out, p)
+    return out
+
+
+def _nombre(corto, puntos):
+    """La base guarda seis letras: DABI1A es la DABID 1A de la carta."""
+    m = re.match(r"^([A-Z]{4})(\d[A-Z]?)$", corto or "")
+    for p in puntos if m else ():
+        if len(p["id"]) == 5 and p["id"].startswith(m.group(1)):
+            return p["id"] + " " + m.group(2)
+    m = re.match(r"^([A-Z]+)(\d[A-Z]?)$", corto or "")
+    return " ".join(m.groups()) if m else corto
+
+
+def _pistas_de(arinc):
+    """RW01 → 01; RW13B → las paralelas 13; ALL → [] (sirve para todas). None si no es de pista."""
+    if arinc == "ALL":
+        return []
+    m = re.match(r"^RW(\d\d)([LRCBT]?)$", arinc or "")
+    if not m:
+        return None
+    return [m.group(1) + x for x in ("L", "R", "C")] if m.group(2) == "B" else [m.group(1) + m.group(2).replace("T", "")]
+
+
+def procedimientos(icao):
+    """{salidas, llegadas, aproximaciones} de un aeropuerto, o None sin base o sin ese aeropuerto. Cada una:
+    {nombre, pistas, puntos}; con transición lleva «trans» y los puntos ya vienen pegados en orden."""
+    de = "from approach where airport_ident = ?"
+    r = _leer(("select approach_id, arinc_name, type, suffix, fix_ident, runway_name " + de, (icao,)),
+              ("select approach_id, " + _COLS + " from approach_leg where approach_id in (select approach_id " + de + ")"
+               " order by approach_leg_id", (icao,)),
+              ("select t.transition_id, t.approach_id, t.fix_ident from transition t where t.approach_id in (select approach_id " + de + ")", (icao,)),
+              ("select transition_id, 0, " + _COLS.split(", ", 1)[1] + " from transition_leg where transition_id in (select transition_id"
+               " from transition where approach_id in (select approach_id " + de + ")) order by transition_leg_id", (icao,)),
+              ("select loc_runway_name, ident, frequency, loc_heading, mag_var from ils where loc_airport_ident = ?", (icao,)),
+              ("select 1 from airport where ident = ?", (icao,)))
+    if not r or not r[5]:
+        return None
+    legs, tlegs, trans = {}, {}, {}
+    for f in r[1]:
+        legs.setdefault(f[0], []).append(f[1:])
+    for f in r[3]:
+        tlegs.setdefault(f[0], []).append(f[1:])
+    for t, a, fijo in r[2]:
+        trans.setdefault(a, []).append((fijo, _puntos(tlegs.get(t, ()))))
+    ils = {f[0]: {"id": f[1], "frec": "%.2f" % (f[2] / 1000.0), "curso": round((f[3] or 0) - (f[4] or 0)) % 360 or 360}
+           for f in r[4] if f[0] and f[2]}
+    out = {"salidas": [], "llegadas": [], "aproximaciones": []}
+    for a, arinc, tipo, suf, fijo, pista in r[0]:
+        ps, ts, del_nombre = _puntos(legs.get(a, ())), trans.get(a, []), _pistas_de(arinc)
+        carta = suf in ("A", "D") and del_nombre is not None       # una circular «VOR A» también dice A
+        if carta:
+            q = {"nombre": _nombre(fijo, ps + [x for t in ts for x in t[1]]), "pistas": del_nombre}
+            lista = out["salidas" if suf == "D" else "llegadas"]
+        elif pista and tipo not in _SIN_USO:
+            t = _TIPOS.get(tipo, tipo)
+            q = {"nombre": " ".join(x for x in (t, suf if suf in ("U", "V", "W", "X", "Y", "Z") else "", pista) if x), "pistas": [pista], "tipo": t}
+            if t in ("ILS", "LOC") and pista in ils:
+                q["ils"] = ils[pista]
+            lista = out["aproximaciones"]
+        else:
+            continue
+        # Una salida acaba en su transición; una llegada y una aproximación empiezan por ella
+        for f, puntos in [(None, ps)] + [(f, _juntar(ps, x) if suf == "D" and carta else _juntar(x, ps)) for f, x in ts if x]:
+            if puntos:
+                lista.append(dict(q, puntos=puntos, **({"trans": f} if f else {})))
+    for v in out.values():
+        v.sort(key=lambda x: (x["nombre"], x.get("trans") or ""))
+    return out

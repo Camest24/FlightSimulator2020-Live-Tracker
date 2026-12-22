@@ -297,3 +297,51 @@ test('la ruta firmada pasa al mapa una vez en la puerta, y en vuelo solo cambia 
   assert.deepEqual(mapa(), ['MMUN', '27', 20000, ['MED', 'BASE 27', 'FINAL 27 · 20 km']]);
   assert.match(app.js('planHtmlVuelo()'), /pista <b>09<\/b>.*Cambiar pista/);
 });
+
+// ---- Cartas publicadas (server/lnm.py) ----
+const CARTAS = `planCartas = {
+  salida: { ok: true, aproximaciones: [], llegadas: [], salidas: [
+    { nombre: 'NORTE 1A', pistas: ['09'], puntos: [{ id: 'NN', lat: .9, lon: .3, min: 9000 }] },
+    { nombre: 'ESTE 1A', pistas: ['09'], puntos: [{ id: 'E1', lat: 0, lon: .15, min: 6000, kt: 200 }, { id: 'A', lat: 0, lon: .8, min: 9000 }] }] },
+  llegada: { ok: true, salidas: [], llegadas: [{ nombre: 'CICLO 1B', pistas: [], puntos: [{ id: 'C', lat: 0, lon: 2, max: 12000 }, { id: 'IF09', lat: 0, lon: 2.7, min: 4000 }] }],
+    aproximaciones: [{ nombre: 'ILS 09', tipo: 'ILS', pistas: ['09'], ils: { id: 'X', frec: '110.90', curso: 90 }, puntos: [{ id: 'IF09', lat: 0, lon: 2.7, min: 4000 }, { id: 'FF09', lat: 0, lon: 2.86, min: 2500 }, { id: 'MAP', lat: 0, lon: 2.985 }] }] } };
+  planCartasMemo = new Map();`;
+
+test('con cartas, la salida, la llegada y la aproximación publicadas reemplazan nuestros puntos', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(APS); app.js(R3); app.js(CARTAS);
+  app.js("planD.plan.pista_salida = '09'; planD.plan.pista_llegada = '09'");
+  assert.deepEqual(ids(app), ['E1', 'A', 'C', 'IF09', 'FF09'], 'A y C son de la ruta y de la carta: van una vez; el MAP está pegado a la pista');
+  const c = JSON.parse(app.js('JSON.stringify(planCalcular().puntos)'));
+  assert.ok(c[0].ft >= 6000 && c[0].kt <= 200, 'altura mínima y velocidad de la carta');
+  assert.ok(c[2].ft <= 12000 && c[3].ft >= 4000);
+  assert.ok(c.every(p => !p.mal), JSON.stringify(c.map(p => p.mal)));
+  assert.equal(app.js('planTextoRuta()').replace(/ (DCT|W1) /, ' x '), 'ESTE1A A x C CICLO1B');
+  assert.match(app.js("planTxtPista('llegada', '09')"), /ILS en 110\.90, curso 090/);
+  // La otra pista no tiene nada publicado: vuelve lo nuestro
+  assert.ok(ids(app, "{ llegada: '27', salida: '27' }").some(x => /^SALIDA 27/.test(x)));
+});
+
+test('la carta se elige a mano, también ninguna, y se guarda sin romper la firma', async () => {
+  const app = cargarApp();
+  conPlan(app); app.js(APS); app.js(R3); app.js(CARTAS);
+  app.js("planD.plan.pista_salida = '09'; planD.plan.pista_llegada = '09'; planD.plan.firmado = true; __c = []; planEnviar = x => { __c.push(x); return Promise.resolve(false); }");
+  await app.js("planElegirCarta('sal', 'NORTE 1A')");
+  assert.equal(ids(app)[1], 'NN', 'primero derecho y luego gira');
+  assert.match(ids(app)[0], /^SALIDA 09/);
+  const g = JSON.parse(app.js('JSON.stringify(__c[0])'));
+  assert.equal(g.cambio_pista, true); assert.equal(g.cartas.sal, 'NORTE 1A'); assert.equal(g.puntos[1].proc, 's');
+  await app.js("planElegirCarta('sal', 'no')"); await app.js("planElegirCarta('star', 'no')"); await app.js("planElegirCarta('app', 'no')");
+  assert.deepEqual(ids(app).filter(x => !/^(SALIDA|FINAL)/.test(x)), ['A', 'C']);
+  assert.match(app.js("planHtmlCartas('salida', '09')"), /value="no" selected/);
+});
+
+test('al reabrir, los puntos de la carta los pone la carta y no se repiten', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(APS); app.js(R3); app.js(CARTAS);
+  app.js("planD.plan.pista_salida = '09'; planD.plan.pista_llegada = '09'");
+  const antes = ids(app);
+  app.js("__p = planPuntosGuardar().puntos; __d = Object.assign({}, planD, { clave: 'otra', plan: { pista_salida: '09', pista_llegada: '09', puntos: __p } }); __a = planAps; __k = planCartas; planRecibir(__d); planAps = __a; planCartas = __k");
+  assert.deepEqual(ids(app), antes);
+  assert.equal(app.js("planRutaElegida().wps.map(w => w.name).join()"), 'A,C');
+});

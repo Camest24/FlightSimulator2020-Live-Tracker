@@ -205,3 +205,8 @@ def test_los_puntos_movidos_a_mano_quedan_marcados():
     p = {"id": "BASE 02", "lat": 3.4, "lon": -76.3, "ft": 6000, "kt": 210}
     assert plan_vuelo._limpiar_puntos([dict(p, mio=True), p])[0]["mio"] is True
     assert "mio" not in plan_vuelo._limpiar_puntos([dict(p, mio=False)])[0]
+
+
+def test_los_puntos_de_una_carta_se_reconocen_al_reabrir():
+    p = {"id": "MRN", "lat": 6.18, "lon": -75.32, "ft": 11000, "kt": 185}
+    assert [q.get("proc") for q in plan_vuelo._limpiar_puntos([dict(p, proc="s"), dict(p, proc="l"), dict(p, proc="x"), p])] == ["s", "l", None, None]

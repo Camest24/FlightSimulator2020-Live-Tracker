@@ -9,9 +9,11 @@ import csv
 import heapq
 import math
 import os
+import threading
 import urllib.request
 import urllib.parse
 
+from . import lnm
 from .core import DATA_DIR
 from .geo import _haversine_nm, _bearing
 
@@ -158,8 +160,14 @@ def load_navdata():
                         "freq": freq,
                     })
 
+        # Con la base de Little Navmap, las pistas y los VOR del propio juego mandan: el número, el
+        # sitio y la frecuencia son los que ves en el avión
+        del_juego = lnm.pistas()
+        for a in airports:
+            a["runways"] = del_juego.get(a["icao"]) or a["runways"]
         NAV["airports"] = airports
-        NAV["vors"] = vors
+        NAV["vors"] = lnm.vors() or vors
+        VOR_GRID["built"] = False
         NAV["ready"] = True
     except Exception:
         NAV["ready"] = False
@@ -171,15 +179,59 @@ def load_navdata():
 # ---------------------------------------------------------------------------
 # Red de aerovías
 # ---------------------------------------------------------------------------
-AWY = {"graph": {}, "pos": {}, "cells": {}, "ready": False}
+# "fuente": "msfs" si salió de la base de Little Navmap (el ciclo del juego); None con el archivo de 2012
+AWY = {"graph": {}, "pos": {}, "cells": {}, "ready": False, "fuente": None}
+_MSFS = {"marca": None, "cargando": False}
 
 
 def _awy_key(ident, lat, lon):
     return "%s@%.2f,%.2f" % (ident, lat, lon)
 
 
+def _armar_red(tramos):
+    """La red navegable, de (id, lat, lon, id, lat, lon, aerovía, sentido N/F/B)."""
+    graph, pos = {}, {}
+    for ida, la1, lo1, idb, la2, lo2, awy, sentido in tramos:
+        a, b = _awy_key(ida, la1, lo1), _awy_key(idb, la2, lo2)
+        pos.setdefault(a, (ida, la1, lo1))
+        pos.setdefault(b, (idb, la2, lo2))
+        d = _haversine_nm(la1, lo1, la2, lo2)
+        if d <= 0 or d > 600:
+            continue
+        if sentido != "B":
+            graph.setdefault(a, []).append((b, d, awy))
+        if sentido != "F":
+            graph.setdefault(b, []).append((a, d, awy))
+    cells = {}          # índice por celdas de 1 grado, para encontrar el punto más cercano
+    for k, (_id, la, lo) in pos.items():
+        cells.setdefault((int(math.floor(la)), _celda_lon(lo)), []).append(k)
+    return graph, pos, cells
+
+
+def refrescar_msfs():
+    """Si Little Navmap terminó de leer el juego con la app ya abierta, se carga sin reiniciar."""
+    m = lnm.marca()
+    if not m or m == _MSFS["marca"] or _MSFS["cargando"] or not NAV["ready"]:
+        return
+    _MSFS["cargando"] = True
+
+    def cargar():
+        try:
+            load_navdata()
+        finally:
+            _MSFS["cargando"] = False
+    threading.Thread(target=cargar, daemon=True).start()
+
+
 def load_airways():
-    """Descarga (una vez) el archivo de aerovías y arma la red navegable."""
+    """Arma la red de aerovías: la del juego si Little Navmap ya la leyó, o el archivo de 2012, que se
+    descarga una vez."""
+    marca = lnm.marca()
+    red = _armar_red(lnm.aerovias()) if marca else None
+    if red and len(red[0]) > 100:
+        AWY["graph"], AWY["pos"], AWY["cells"] = red
+        AWY["ready"], AWY["fuente"], _MSFS["marca"] = True, "msfs", marca
+        return
     path = os.path.join(DATA_DIR, "airways.dat")
     if not (os.path.exists(path) and os.path.getsize(path) > 500000):
         try:
@@ -193,7 +245,7 @@ def load_airways():
     if not os.path.exists(path):
         return
     try:
-        graph, pos = {}, {}
+        tramos = []
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             for line in f:
                 p = line.split()
@@ -204,22 +256,10 @@ def load_airways():
                     la2, lo2 = float(p[4]), float(p[5])
                 except ValueError:
                     continue
-                a, b = _awy_key(p[0], la1, lo1), _awy_key(p[3], la2, lo2)
-                pos.setdefault(a, (p[0], la1, lo1))
-                pos.setdefault(b, (p[3], la2, lo2))
-                d = _haversine_nm(la1, lo1, la2, lo2)
-                if d <= 0 or d > 600:
-                    continue
-                awy = p[9]
-                graph.setdefault(a, []).append((b, d, awy))
-                graph.setdefault(b, []).append((a, d, awy))   # las volamos en los dos sentidos
-
-        cells = {}          # índice por celdas de 1 grado, para encontrar el punto más cercano
-        for k, (_id, la, lo) in pos.items():
-            cells.setdefault((int(math.floor(la)), _celda_lon(lo)), []).append(k)
-
-        AWY["graph"], AWY["pos"], AWY["cells"] = graph, pos, cells
-        AWY["ready"] = len(graph) > 100
+                tramos.append((p[0], la1, lo1, p[3], la2, lo2, p[9], "N"))   # las volamos en los dos sentidos
+        AWY["graph"], AWY["pos"], AWY["cells"] = _armar_red(tramos)
+        AWY["ready"] = len(AWY["graph"]) > 100
+        AWY["fuente"] = None
     except Exception:
         AWY["ready"] = False
 

@@ -55,7 +55,8 @@ except Exception:
 from server.core import DATA_DIR, state, route, MAX_ROUTE_POINTS, lock, sim_lock
 from server.geo import _haversine_nm, _flat_distance
 from server.msfs_plan import read_msfs_plan
-from server.navdata import NAV, AWY, load_navdata, route_by_airways, aerovias_entre
+from server import lnm
+from server.navdata import NAV, AWY, load_navdata, refrescar_msfs, route_by_airways, aerovias_entre
 from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _comprimir
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
@@ -1233,6 +1234,15 @@ def api_aerovias():
         return jsonify({"ok": False, "reason": "bad_params"})
     red = aerovias_entre(lat, lon, dlat, dlon)
     return jsonify(dict(red, ok=True) if red else {"ok": False, "reason": "sin_aerovias"})
+
+
+@app.route("/api/procedimientos")
+def api_procedimientos():
+    """Las salidas, llegadas y aproximaciones publicadas de un aeropuerto (server/lnm.py). Con ok false y
+    `falta` si Little Navmap todavía no ha leído el juego."""
+    refrescar_msfs()
+    p = lnm.procedimientos((request.args.get("icao") or "").strip().upper())
+    return jsonify(dict(p, ok=True) if p else {"ok": False, "falta": lnm.archivo() is None})
 
 
 @app.route("/api/genroute_awy")

@@ -258,6 +258,8 @@ def _limpiar_puntos(puntos):
                  "ft": int(p["ft"]), "kt": int(p["kt"]), "tuyo": bool(p.get("tuyo"))}
             if p.get("mio"):             # lo moviste a mano en el mapa: al reabrir no lo recoloca la app
                 q["mio"] = True
+            if p.get("proc") in ("s", "l"):   # de la salida (SID) o la llegada publicada, no de la ruta
+                q["proc"] = p["proc"]
             if p.get("alt"):             # la altura que traía la ruta del juego o de simBrief
                 q["alt"] = int(p["alt"])
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
@@ -303,6 +305,8 @@ def guardar(est, cambios, d):
                 p["pista_" + k] = x
     if cambios.get("puntos") is not None:
         p["puntos"] = _limpiar_puntos(cambios["puntos"])
+    if isinstance(cambios.get("cartas"), dict):     # las cartas elegidas a mano; vacía = la que escoja la app
+        p["cartas"] = {k: str(v)[:40] for k, v in cambios["cartas"].items() if k in ("sal", "star", "app") and v}
     if cambios.get("crucero") is not None:
         c = _entero(cambios["crucero"])
         if c is None or not 1000 <= c <= 60000:

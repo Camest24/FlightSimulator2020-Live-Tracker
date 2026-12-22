@@ -1652,6 +1652,10 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-lateral{ height:var(--alto); display:flex; flex-direction:column; gap:10px; } .plan-lateral>.dsp-btn{ flex:none; min-height:42px; width:100%; }
 .plan-rollo{ flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:14px; }
 .plan-lado .aero-sec-t{ margin-bottom:7px; } .plan-lado .plan-nota{ margin:6px 0 0; font-size:12.5px; }
+.plan-carta{ display:flex; align-items:center; gap:8px; margin-top:6px; padding-left:11px; border-radius:12px; background:rgba(255,255,255,.07); font-size:11.5px; color:var(--text-dim); }
+.plan-carta span{ flex:0 0 74px; }
+.plan-carta select{ flex:1 1 auto; min-width:0; height:40px; padding:0 8px 0 0; border:0; background:none; color:var(--text); font:600 13px var(--mono); text-overflow:ellipsis; }
+.plan-carta select option{ color:#0f172a; }
 .plan-cabs{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .plan-op em{ margin-left:8px; font-style:normal; font-size:11.5px; color:#4ade80; }
 /* Alturas: el mismo marco, con el vuelo visto de lado */
