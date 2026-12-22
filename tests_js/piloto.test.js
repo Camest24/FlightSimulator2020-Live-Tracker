@@ -51,6 +51,18 @@ test('quita del mapa los puntos volados y pasa los cambios una sola vez', async 
   assert.equal(app.ctx.__env.length, n, 'otra pantalla no le cambia la ruta');
 });
 
+test('lo que mueves en el avión sale como tuyo, con el botón para volver a la ruta', async () => {
+  const app = montar(PLAN);
+  await app.js('pilPrender(true)');
+  assert.equal(app.ctx.__env[0][1].destino, 'MMUN');
+  app.js("lastState.piloto = { estado: 'sigue', a: 'MED', n: 6, texto: 'Moviste el rumbo', alturas: false, tuyo: ['rumbo'], hechos: [] }");
+  assert.match(app.js('pilHtmlDentro()'), /son tuyos.*data-plan="seguir".*Volver a la ruta.*data-plan="soltar"/);
+  app.js("lastState.piloto.tuyo = ['alt']");
+  assert.match(app.js('pilHtmlDentro()'), /la altura es tuya.*Volver a la ruta/);
+  app.js("lastState.piloto.tuyo = []");
+  assert.doesNotMatch(app.js('pilHtmlDentro()'), /Volver a la ruta/);
+});
+
 test('si falla no se da por activado, y si la app se reinicia lo dice', async () => {
   const app = montar(PLAN);
   app.ctx.__resp = { ok: false, motivo: 'Primero abre el vuelo en MSFS.' };

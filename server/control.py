@@ -341,6 +341,11 @@ class Estandar:
             if "vel" in o:                      # FLC agarra la velocidad que lleva y pisaría la pedida
                 self.m.enviar("AP_SPD_VAR_SET", o["vel"])
 
+    def sigue_rumbo(self):
+        """¿Está en modo rumbo? False = el piloto puso otro modo (NAV, LOC, aproximación). None = no se ve."""
+        v = copiloto._num(self.m.leer("AUTOPILOT_HEADING_LOCK"))
+        return None if v is None else bool(v)
+
     def se_mueve(self):
         """¿Quedó en un modo que persigue la altura? Los aviones chicos no tienen FLC."""
         return bool(copiloto._num(self.m.leer("AUTOPILOT_FLIGHT_LEVEL_CHANGE"))
@@ -371,6 +376,10 @@ class FlyByWire(Estandar):
         if o.get("mover") and "vs" not in o:
             self.m.enviar("A32NX.FCU_ALT_PULL")
 
+    def sigue_rumbo(self):
+        v = copiloto._num(self.m.leer("L:A32NX_FMA_LATERAL_MODE"))
+        return None if v is None else int(v) in (10, 11)          # HDG y TRACK
+
     def se_mueve(self):
         return True
 
@@ -395,6 +404,10 @@ class Pmdg737(Estandar):
             return {k: None for k in ("ap", "alt", "rumbo", "vel", "vs")}
         return dict(d, ap=bool(d["cmd_a"] or d["cmd_b"]), vel=None if d["vel_apagada"] else d["vel"],
                     vs=None if d["vs_apagada"] else d["vs"])
+
+    def sigue_rumbo(self):
+        d = self.m.pmdg()
+        return bool(d["hdg_sel"]) if d and d.get("hdg_sel") is not None else None
 
     def valores(self, o):
         if "alt" in o:

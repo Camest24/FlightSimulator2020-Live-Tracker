@@ -2622,7 +2622,8 @@ def _paso_piloto(t=None):
 
 def _bucle_piloto():
     while True:
-        time.sleep(1)
+        # Con el tiempo acelerado se piensa más seguido: a 16x, un segundo son 16 de vuelo
+        time.sleep(1 / max(1, min(4, state.get("sim_rate") or 1)))
         try:
             _paso_piloto()
         except Exception as e:
@@ -2648,6 +2649,12 @@ def api_piloto():
         cru = float(cru) if isinstance(cru, (int, float)) and not isinstance(cru, bool) and 1000 <= cru <= 60000 else None
         if not puntos:
             return no("Primero pon una ruta en el mapa.", 400)
+        icao = str(d.get("destino") or "").upper()      # con la elevación de la pista baja también en la final
+        pista = icao and next((a for a in NAV.get("airports") or [] if a.get("icao") == icao), None)
+        try:
+            puntos[-1]["elev"] = float(pista["elev_ft"])
+        except (TypeError, ValueError, KeyError):
+            pass
         if d.get("prender") is None:
             if s is None:
                 return no("El piloto automático no está siguiendo ninguna ruta.")
@@ -2660,7 +2667,7 @@ def api_piloto():
             return no("Primero abre el vuelo en MSFS.")
         if s is None:
             _piloto["mando"] = _Mando()
-        _piloto["s"] = s = piloto.Seguidor(puntos, cru, h, _piloto["mando"])
+        _piloto["s"] = s = piloto.Seguidor(puntos, cru, h, _piloto["mando"], s.g.hechos if s else ())
         with lock:
             state["piloto"] = None
         return jsonify({"ok": True, "piloto": _publicar_piloto(

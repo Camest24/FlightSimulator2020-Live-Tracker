@@ -18,6 +18,7 @@ el historial de verdad). La flota (data/flota.txt) se copia ahí si existe.
 import math
 import os
 import random
+import re
 import shutil
 import socket
 import sys
@@ -155,7 +156,7 @@ class AvionPrueba:
         self.cinturones = None        # None = el avión no expone la señal (se usan los 10.000 ft)
         self.titulo, self.icao_tipo, self.mtow = "Airbus A320 Neo", "A20N", 174000.0
         self.cat_kt, self.crucero_ft = 450.0, 30000.0
-        self.origen = self.destino = None
+        self.origen = self.destino = self.rumbo_dep = None
         self.fuel = 6000.0
         self.camino = []              # puntos (lat, lon) del rodaje en tierra
         self.pista_dep = self.pista_arr = None   # cabeceras (lat, lon, rumbo, largo_nm)
@@ -191,6 +192,9 @@ class AvionPrueba:
             return None
         self.origen = buscar_aeropuerto(t["origen"])
         self.destino = buscar_aeropuerto(t["destino"])
+        plan = t.get("plan") or {}
+        m = re.match(r"\d+", str(plan.get("pista_salida") or "")) if plan.get("firmado") else None
+        self.rumbo_dep = int(m.group()) * 10.0 if m else None       # la pista que firmaste, no la que más le guste al avión
         return t
 
     def colocar(self, ap):
@@ -203,7 +207,7 @@ class AvionPrueba:
         self.camino, self.pista_arr = [], None
         # Con pista: en la plataforma, a 0,15 NM del medio de la pista más larga (antes
         # aparecía en el centro del aeropuerto y rodaba derecho a cualquier lado)
-        self.pista_dep = cabecera(ap, self.hdg) if ap is self.origen else None
+        self.pista_dep = cabecera(ap, self.hdg if self.rumbo_dep is None else self.rumbo_dep) if ap is self.origen else None
         r = ap.get("pista")
         if r:
             lado = (r["hdg"] + 90) % 360
@@ -346,7 +350,12 @@ class AvionPrueba:
                 obj = -max(800.0, min(3000.0, (self.alt - self.destino["elev"] - 3000) / minutos))
             self.vs = acercar(self.vs, obj, 300)
             self.gs = acercar(self.gs, 300.0 if self.alt > 10000 else 230.0, 3)
-            if self.destino and (self.alt <= self.destino["elev"] + 3000 or (dd is not None and dd < 12)):
+            # Con el piloto automático siguiendo la ruta, el avión no se va por su cuenta: lo entrega a 3 NM
+            # (y pasar alto por encima del aeropuerto, camino a la otra cabecera, no es llegar)
+            guiado = (self.ap["on"] and self.ap["hdg_on"] and dd is not None
+                      and (dd > 3.4 or self.alt > self.destino["elev"] + 3000))
+            if self.destino and not guiado and (self.alt <= self.destino["elev"] + 3000 or (dd is not None and dd < 12)):
+                self.pista_arr = cabecera(self.destino, self.hdg) if dd is not None and dd < 6 else self.pista_arr
                 self.poner_modo("aproximar")
         elif m == "aproximar":
             self.gs = acercar(self.gs, 140.0, 3)
@@ -471,7 +480,7 @@ class AvionPrueba:
             "LIGHT_STROBE": 0 if self.en_tierra and self.gs < 30 else 1,
             "FUEL_TOTAL_QUANTITY": self.fuel,
             "AUTOPILOT_MASTER": int(self.ap["on"]), "AUTOPILOT_ALTITUDE_LOCK_VAR": self.ap["alt"],
-            "AUTOPILOT_HEADING_LOCK_DIR": self.ap["hdg"], "AUTOPILOT_AIRSPEED_HOLD_VAR": self.ap["vel"],
+            "AUTOPILOT_HEADING_LOCK_DIR": self.ap["hdg"], "AUTOPILOT_HEADING_LOCK": int(self.ap["hdg_on"]), "AUTOPILOT_AIRSPEED_HOLD_VAR": self.ap["vel"],
             "AUTOPILOT_VERTICAL_HOLD_VAR": self.ap["vs"], "AUTOPILOT_FLIGHT_LEVEL_CHANGE": int(self.ap["flc"]),
             "AUTOPILOT_VERTICAL_HOLD": int(self.ap["vs_on"]),
         })
@@ -797,7 +806,14 @@ PANEL_JS = r"""
       .catch(() => {}).then(() => location.reload());
   }
   document.getElementById('prb-tuto-otra').onclick = empezarDeCero;
-  if (paso === null) { empezarDeCero(); return; }   // primera vez en este iPad
+  if (paso === null) {   // primera vez en este navegador
+    // Con un viaje ya pedido no se empieza de cero: abrir la prueba en otro navegador borraba el viaje firmado
+    fetch('/api/despacho').then(r => r.ok ? r.json() : null).then(d => {
+      if (d && d.estado && !d.estado.viaje) { empezarDeCero(); return; }
+      if (d && d.estado) guardar('fin');
+    }).catch(() => {});
+    return;
+  }
   paso = paso === 'fin' ? 'fin' : (+paso || 0);
 
   let marcado = null, pintado = null;

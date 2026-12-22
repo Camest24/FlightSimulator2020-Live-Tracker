@@ -1502,7 +1502,7 @@ function pilRuta() {
   }
   const puntos = routeWaypoints.map(w => Object.assign({ id: w.name || 'el punto', lat: w.lat, lon: w.lon, ft: null }, alturas[planClavePunto(w)]));
   puntos.push({ id: 'la pista' + (routeTarget.pista ? ' ' + routeTarget.pista : ''), lat: routeTarget.lat, lon: routeTarget.lon, ft: null });
-  return { puntos: puntos, crucero: vale ? cruceroManual || p.crucero : null };
+  return { puntos: puntos, destino: routeTarget.icao || null, crucero: vale ? cruceroManual || p.crucero : null };
 }
 function pilPedir(cuerpo) {
   return fetch('/api/piloto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
@@ -1560,13 +1560,16 @@ function pilVigilar() {
 }
 function pilHtmlDentro() {
   const p = pilEstado(), n = x => (+x).toLocaleString('es', { useGrouping: 'always' });
+  const tuyo = (p && p.tuyo) || [];     // lo que moviste en el avión: se respeta hasta «Volver a la ruta»
   let txt = pilMotivo || 'Sigue la ruta del mapa girando el rumbo y la altura. La velocidad, los flaps y el tren son tuyos.';
   if (p && p.estado === 'armado') txt = 'Listo. Despega tú y a 1.000 pies del suelo tomo la ruta.';
+  else if (tuyo.indexOf('rumbo') >= 0) txt = 'El rumbo y la altura son tuyos: no los toco. Sigo pendiente de la ruta por si quieres volver.';
   else if (p) {
     const alt = lastState.alt, mov = p.alt == null || alt == null ? '' : Math.abs(p.alt - alt) < 250 ? ' · ' + n(p.alt) + ' ft' : (p.alt > alt ? ' · subiendo a ' : ' · bajando a ') + n(p.alt) + ' ft';
     txt = 'Voy a ' + p.a + (p.nm != null ? ', a ' + n(Math.round(km(p.nm))) + ' km' : '') + (p.rumbo ? ' · rumbo ' + String(p.rumbo).padStart(3, '0') : '') + (p.alturas ? mov : ' · la altura es tuya');
   }
-  return '<span><b>Piloto automático</b><small>' + dspEsc(txt) + '</small></span><button type="button" class="dsp-btn ' + (p ? 'dsp-sec' : 'dsp-prim') + '" data-plan="' + (p ? 'soltar' : 'seguir') + '"'
+  return '<span><b>Piloto automático</b><small>' + dspEsc(txt) + '</small></span>' + (tuyo.length ? '<button type="button" class="dsp-btn dsp-prim" data-plan="seguir"' + (pilOcupado ? ' disabled' : '') + '>Volver a la ruta</button>' : '')
+    + '<button type="button" class="dsp-btn ' + (p ? 'dsp-sec' : 'dsp-prim') + '" data-plan="' + (p ? 'soltar' : 'seguir') + '"'
     + (pilOcupado ? ' disabled' : '') + '>' + (p ? 'Soltar' : 'Activar') + '</button>';
 }
 function pilHtml() { return '<div class="dsp-plan-sugerido pil-caja" role="status">' + pilHtmlDentro() + '</div>'; }

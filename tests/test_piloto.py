@@ -166,11 +166,60 @@ def test_si_mueves_el_panel_mandas_tu():
         av = Avion(0.0, 0.0)
         s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
         dichos, _ = _volar(av, s, cuando + 30, lambda t, a: a.ap.update(hdg=200) if t == cuando else None)
-        assert "Moviste el rumbo" in dichos[-1] and av.ap["hdg"] == 200, cuando
+        assert "Moviste el rumbo" in dichos[-1] and av.ap["hdg"] == 200 and not s.fin, cuando
     av = Avion(0.0, 0.0)
     s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
     dichos, _ = _volar(av, s, 120, lambda t, a: a.ap.update(on=0) if t == 60 else None)
     assert "el avión es tuyo" in dichos[-1] and s.fin and not av.ap["on"]
+
+
+def test_lo_que_mueves_queda_tuyo_hasta_volver_a_la_ruta():
+    av, pts = Avion(0.0, 0.0), piloto.limpiar(_ruta())
+    s = piloto.Seguidor(pts, 16000.0, av.h(), av)
+    _volar(av, s, 90, lambda t, a: a.ap.update(hdg=130, alt=9000) if t == 60 else None)
+    assert s.resumen(av.h())["tuyo"] == ["rumbo"] and av.ap["on"]
+    # Ni el paso del tiempo ni una ruta nueva le quitan lo suyo
+    s.cambiar_ruta(pts, 15000.0, av.h())
+    dichos = [s.paso(av.h(), 90.0 + i) for i in range(300) if not av.volar()]
+    assert not any(dichos) and (av.ap["hdg"], av.ap["alt"]) == (130, 9000) and not s.fin
+    # «Volver a la ruta»: se activa otra vez y sigue donde iba
+    s = piloto.Seguidor(pts, 16000.0, av.h(), av, s.g.hechos)
+    dichos, _ = _volar(av, s)
+    assert s.fin and "La pista está al frente" in dichos[-1], dichos
+
+
+def test_el_ritmo_de_bajada_que_pones_no_se_pisa():
+    av, puesto = Avion(0.0, 0.0), []
+    s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
+
+    def mueve(t, a):
+        if s.g.bajando and not puesto and a.alt < 14500:
+            a.ap["vs"] = -900
+            puesto.append(t)
+        elif puesto and t < puesto[0] + 120:
+            assert a.ap["vs"] == -900, t - puesto[0]
+    dichos, _ = _volar(av, s, 4000, mueve)
+    assert puesto and sum("Cambiaste el ritmo" in x for x in dichos) == 1, dichos
+
+
+def test_si_pones_otro_modo_no_te_lo_quita():
+    av = Avion(0.0, 0.0)
+    leer, av.leer = av.leer, lambda n: av.ap["hdgon"] if n == "AUTOPILOT_HEADING_LOCK" else leer(n)
+    s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
+    dichos, _ = _volar(av, s, 90, lambda t, a: a.ap.update(hdgon=0) if t == 60 else None)
+    assert "Cambiaste el modo" in dichos[-1] and not s.fin and not av.ap["hdgon"]
+
+
+@pytest.mark.parametrize("elev", [0.0, 900.0])
+def test_en_la_final_sigue_bajando_y_entrega_a_mil_pies(elev):
+    pts = piloto.limpiar(_ruta())
+    del pts[4]
+    pts[3]["ft"] = 2600.0 + elev                  # el último punto con altura, a 11 millas: como en Cali
+    pts[-1]["elev"] = elev
+    av = Avion(0.0, 0.0, suelo=elev)
+    s = piloto.Seguidor(pts, 16000.0, av.h(), av)
+    dichos, _ = _volar(av, s)
+    assert "La pista está al frente" in dichos[-1] and av.alt - elev == pytest.approx(1000, abs=250)
 
 
 def test_terreno_pausa_y_teletransporte():
@@ -209,6 +258,9 @@ def test_empezar_a_mitad_de_la_ruta():
     g = piloto.Guia(pts, 16000, {"lat": lat, "lon": lon})
     assert g.meta["id"] == "B"
     assert piloto.Guia(pts, 16000, {"lat": 0, "lon": -.2}).meta["id"] == "A"
+    # Volver desde 20 millas al lado de la ruta: al punto que seguía, no al primero
+    lat, lon = _mover(lat, lon, 120, 20)
+    assert piloto.Guia(pts, 16000, {"lat": lat, "lon": lon}, g.hechos).meta["id"] == "B"
 
 
 def test_limpiar_y_ordenes_por_voz():
@@ -232,7 +284,10 @@ def test_rutas_de_la_app(monkeypatch):
     for k, v in Avion(0.0, 0.0).h().items():
         monkeypatch.setitem(appmod.state, k, v)
     assert post(prender=True, puntos=_ruta(), control=False).status_code == 409
-    d = post(prender=True, puntos=_ruta(), crucero=16000).get_json()
+    monkeypatch.setitem(appmod.NAV, "airports", [{"icao": "SKCL", "elev_ft": "3162"}])
+    assert post(prender=True, puntos=_ruta(), crucero=16000, destino="XXXX").get_json()["ok"]
+    d = post(prender=True, puntos=_ruta(), crucero=16000, destino="SKCL").get_json()
+    assert appmod._piloto["s"].g.p[-1]["elev"] == 3162
     assert d["ok"] and d["piloto"]["estado"] == "armado"
     appmod._paso_piloto(0)
     assert ("AUTOPILOT_ON", 0) in sim.eventos and appmod.state["piloto"]["estado"] == "enganchando"
