@@ -291,6 +291,10 @@ _ENTRADAS = {"directa": "Entrada directa: pasa el punto y vira de una vez.",
              "gota": "Entrada en gota: pasa el punto, aléjate con 30 grados hacia el lado de la espera un minuto y vira para volver."}
 
 
+def _de_anio(s):
+    return "de %d" % s["anio"] if s.get("anio") else "de una carta sin fecha"
+
+
 def decir_minima(icao, nombre, lat, lon, pista=None):
     s = seguridad(icao)
     if not s or not s["msa"]:
@@ -298,9 +302,9 @@ def decir_minima(icao, nombre, lat, lon, pista=None):
     ft = minima(s, lat, lon, pista) if lat is not None else None
     todas = [x["ft"] for c in s["msa"] for x in c["sectores"]]
     if ft:
-        return "Aquí la altura mínima es de %s pies. Es la carta de 2018 de %s: por debajo, solo si ves el terreno o sigues la carta." % (_miles(ft), nombre)
+        return "Aquí la altura mínima es de %s pies. Es el dato %s de %s: por debajo, solo si ves el terreno o sigues la carta." % (_miles(ft), _de_anio(s), nombre)
     rango = "es de %s pies" % _miles(todas[0]) if min(todas) == max(todas) else "va de %s a %s pies, según por dónde llegues" % (_miles(min(todas)), _miles(max(todas)))
-    return "Cerca de %s la altura mínima %s. Es dato de 2018." % (nombre, rango)
+    return "Cerca de %s la altura mínima %s. Es dato %s." % (nombre, rango, _de_anio(s))
 
 
 def escoger_espera(s, texto="", lat=None, lon=None):
@@ -310,10 +314,10 @@ def escoger_espera(s, texto="", lat=None, lon=None):
     return (dichas or sorted(es, key=lambda e: _haversine_nm(lat, lon, e["lat"], e["lon"]) if lat is not None else 0) or [None])[0]
 
 
-def decir_espera(e, lat=None, lon=None):
+def decir_espera(e, lat=None, lon=None, s=None):
     largo = "%s millas" % ("%g" % e["nm"]).replace(".", ",") if e["nm"] else "un minuto" if e["min"] == 1 else "%s minutos" % ("%g" % e["min"]).replace(".", ",")
     t = "Espera en %s: rumbo %03d hacia el punto, virajes a la %s, tramos de %s" % (e["id"], e["rumbo"], "izquierda" if e["giro"] == "L" else "derecha", largo)
     t += (", a %s pies o más" % _miles(e["ft"]) if e["ft"] else "") + (", a %d nudos máximo" % e["kt"] if e["kt"] else "") + "."
     if lat is not None and _haversine_nm(lat, lon, e["lat"], e["lon"]) > .5:
         t += " " + _ENTRADAS[entrada(e, _bearing(lat, lon, e["lat"], e["lon"]))]
-    return t + (" Es dato de 2018." if e["vieja"] else "")
+    return t + (" Es dato %s." % _de_anio(s or {}) if e["vieja"] else "")

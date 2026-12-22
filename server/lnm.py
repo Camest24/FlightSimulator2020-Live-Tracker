@@ -39,7 +39,8 @@ def marca():
     """Cambia cuando la base se rehace (o se mueve). None sin base."""
     p = archivo()
     try:
-        return (p, os.path.getmtime(p)) if p else None
+        q = archivo_2018()
+        return (p, os.path.getmtime(p)) + ((os.path.getmtime(q),) if q else ()) if p else None
     except OSError:
         return None
 
@@ -49,6 +50,14 @@ def archivo_2018():
     p = archivo()
     q = p and os.path.join(os.path.dirname(p), "little_navmap_navigraph.sqlite")
     return q if q and os.path.isfile(q) else None
+
+
+def anio_2018():
+    """El año del ciclo de esa base («1801» → 2018). Con una suscripción a Navigraph, su instalador la reemplaza
+    por la del mes y aquí sale el año nuevo. None sin base o sin ciclo."""
+    r = _leer(("select airac_cycle from metadata", ()), base=archivo_2018)
+    m = re.match(r"^(\d\d)(0[1-9]|1[0-4])$", str(r[0][0][0])) if r and r[0] else None
+    return 2000 + int(m.group(1)) if m else None
 
 
 def _leer(*consultas, base=archivo):
@@ -393,4 +402,4 @@ def seguridad(icao):
     for ident, la, lo, rumbo, giro, minutos, nm, ft, kt, mv in v[1]:
         if ident and None not in (la, lo, rumbo):
             poner(ident, la, lo, rumbo, giro, minutos, nm, ft, kt, True, mv if mv is not None else var)
-    return {"elev": int(ap[3] or 0), "finales": finales, "msa": msa, "esperas": sorted(esperas.values(), key=lambda e: e["id"])}
+    return {"anio": anio_2018(), "elev": int(ap[3] or 0), "finales": finales, "msa": msa, "esperas": sorted(esperas.values(), key=lambda e: e["id"])}

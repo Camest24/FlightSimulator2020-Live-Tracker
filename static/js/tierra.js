@@ -87,6 +87,7 @@ function tieVigilarMinima(c, s) {
   const txt = 'Vas bajo: aquí la altura mínima es de ' + planN(ft) + ' pies. Sube, o confirma que ves el terreno.';
   aeroAviso('Altura mínima', txt, 12000); copDecir(txt);
 }
+const tieAnio = s => (s && s.anio ? 'de ' + s.anio : 'sin fecha');
 // ---- Esperas ----
 const tieEsperas = () => (tie && tie.d && tie.d.seguridad && tie.d.seguridad.esperas) || [];
 const tieEspera = () => tieEsperas().find(e => e.id === tieEsperaId) || null;
@@ -137,9 +138,9 @@ function tieHtmlSeguridad(d) {
   const s = d.seguridad, t = lastState;
   if (!s || !t || t.on_ground || !cur || (!s.msa.length && !s.esperas.length)) return '';
   const ft = tieMinima(s, cur.lat, cur.lng, tiePista({ modo: tie.modo, i: tie.i })), todas = [].concat(...s.msa.map(c => c.sectores.map(x => x.ft))), a = Math.min(...todas), b = Math.max(...todas), e = tieEspera();
-  return (todas.length ? '<div class="tie-min"><span>' + (ft ? 'Altura mínima donde vas' : 'Altura mínima al llegar') + '<small>Carta de 2018</small></span><b>' + (ft ? planN(ft) : a === b ? planN(a) : planN(a) + ' a ' + planN(b)) + ' ft</b></div>' : '')
+  return (todas.length ? '<div class="tie-min"><span>' + (ft ? 'Altura mínima donde vas' : 'Altura mínima al llegar') + '<small>Dato ' + tieAnio(s) + '</small></span><b>' + (ft ? planN(ft) : a === b ? planN(a) : planN(a) + ' a ' + planN(b)) + ' ft</b></div>' : '')
     + (s.esperas.length ? '<div class="tie-esperas"><small>Si te toca esperar</small><div>' + s.esperas.map(x => '<button type="button" class="' + (x === e ? 'on' : '') + '" data-tie-espera="' + dspEsc(x.id) + '" aria-pressed="' + (x === e) + '">' + dspEsc(x.id) + '</button>').join('') + '</div>'
-      + (e ? '<p>' + dspEsc(tieTxtEspera(e)) + (e.vieja ? ' · dato de 2018' : '') + '</p>' : '') + '</div>' : '');
+      + (e ? '<p>' + dspEsc(tieTxtEspera(e)) + (e.vieja ? ' · dato ' + tieAnio(s) : '') + '</p>' : '') + '</div>' : '');
 }
 // Cada 3 s y casi siempre sin pedir nada: solo al cambiar de momento, de pista, o si te sales de la línea
 function tieVigilar() {

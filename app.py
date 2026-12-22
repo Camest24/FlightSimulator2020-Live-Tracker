@@ -1292,8 +1292,9 @@ def _copiloto_tierra(texto, destino):
         nombre = (tramo or {}).get("destino_nombre") or (pasaporte.ciudad(ap) if ap else icao)
         if que == "minima":
             return tierra.decir_minima(icao, nombre, lat, lon, plan_vuelo.del_tramo(tramo).get("pista_llegada"))
-        e = tierra.escoger_espera(tierra.seguridad(icao), t, lat, lon)
-        return (tierra.decir_espera(e, None if suelo else lat, lon), e) if e else None
+        seg = tierra.seguridad(icao)
+        e = tierra.escoger_espera(seg, t, lat, lon)
+        return (tierra.decir_espera(e, None if suelo else lat, lon, seg), e) if e else None
     if not tramo:
         return None
     if que == "frustrada":

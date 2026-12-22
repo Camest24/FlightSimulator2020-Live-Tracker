@@ -470,7 +470,7 @@ function planPerfilSvg(c, W, H) {
     if (otro) s += '<line class="perf-mal" x1="' + f(e.x(otro[0])) + '" y1="' + f(e.y(otro[1])) + '" x2="' + f(e.x(nm)) + '" y2="' + f(e.y(p.ft)) + '"/>';
   });
   const cerca = planSueloCerca(c);
-  // Altura mínima de cada aeropuerto, por donde pasa la ruta (carta de 2018)
+  // Altura mínima de cada aeropuerto, por donde pasa la ruta (el año lo dice la etiqueta)
   const min = planMinimas(c);
   min.forEach(m => { s += '<path class="perf-min" d="' + m.pts.map((q, i) => (i ? 'L' : 'M') + f(e.x(q[0])) + ',' + f(e.y(q[1]))).join('') + '"/>'; });
   if (cerca) s += '<path class="perf-mal" d="M' + cerca.tramo.map(q => f(e.x(q)) + ',' + f(e.y(planAlturaEn(n.nodos, q)))).join('L') + '"/>';
@@ -519,7 +519,7 @@ function planPerfilSvg(c, W, H) {
     for (const [q, dy] of [[a, -7], [z, -7], [a, 15], [z, 15]]) {
       const x = Math.max(e.x0 + w / 2, Math.min(e.x1 - w / 2, e.x(q[0]))), y = e.y(q[1]) + dy, b = [x - w / 2, x + w / 2, y - 12, y + 3];
       if (b[2] < 4 || choca(b, cajas.concat(nudos, linea))) continue;
-      cajas.push(b); s += '<text class="perf-min-t" text-anchor="middle" x="' + f(x) + '" y="' + f(y) + '">Mínima ' + planN(q[1]) + ' ft · 2018</text>';
+      cajas.push(b); s += '<text class="perf-min-t" text-anchor="middle" x="' + f(x) + '" y="' + f(y) + '">Mínima ' + planN(q[1]) + ' ft' + (m.anio ? ' · ' + m.anio : '') + '</text>';
       break;
     }
   });
@@ -552,7 +552,7 @@ function planMinimas(c) {
     }
     // En escalón: la altura cambia de golpe al pasar de un sector a otro
     pts = pts.reduce((l, p) => { const u = l[l.length - 1]; if (u && u[1] !== p[1]) l.push([p[0], u[1]]); l.push(p); return l; }, []);
-    if (pts.length > 1) out.push({ fin: cual === 'llegada', pts: pts });
+    if (pts.length > 1) out.push({ fin: cual === 'llegada', pts: pts, anio: seg.anio });
   });
   return out;
 }

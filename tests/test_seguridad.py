@@ -1,5 +1,6 @@
 """Alturas mínimas, esperas y sentido de las aerovías (lnm.seguridad), con dos bases chiquitas: la del juego y la de 2018."""
 import math
+import os
 import sqlite3
 import struct
 
@@ -40,9 +41,10 @@ def bases(tmp_path, monkeypatch):
                   ("approach_leg", (1, "TF", "BBB", "SK", 8.0, None, None, 3, 9000, None)),
                   ("airway", ("W9", 2, 1, 5.0, -75.4, 6.0, -75.4, "\x00")), ("airway", ("W9", 2, 3, 5.0, -75.4, 4.0, -75.4, "\x00"))])
     crear("little_navmap_navigraph.sqlite", comun + """
+        create table metadata(airac_cycle text);
         create table airport_msa(airport_ident text, nav_ident text, laty real, lonx real, radius real, geometry blob);
         create table holding(airport_ident text, nav_ident text, laty real, lonx real, course real, turn_direction text, leg_time real, leg_length real, minimum_altitude real, speed_limit int, mag_var real);
-        """, w + [("airport_msa", ("SKRG", "RNG", 6.0, -75.4, 25.0, _geo(6.0, -75.4, [(0, 12100), (90, 13100), (180, 12600), (270, 12800)]))),
+        """, w + [("metadata", ("1801",)), ("airport_msa", ("SKRG", "RNG", 6.0, -75.4, 25.0, _geo(6.0, -75.4, [(0, 12100), (90, 13100), (180, 12600), (270, 12800)]))),
                   ("airport_msa", ("SKRG", "01", 6.15, -75.42, 25.0, _geo(6.15, -75.42, [(0, 12000)]))),
                   ("holding", ("SKRG", "AAA", 6.0, -75.4, 200.0, "R", 1.0, None, 5000, 200, -8.0)), ("holding", ("SKRG", "GEMLI", 5.87, -75.42, 6.0, "L", 1.0, None, 12000, 230, -8.0)),
                   ("airway", ("W9", 1, 2, 6.0, -75.4, 5.0, -75.4, "F"))])
@@ -64,7 +66,20 @@ def test_la_espera_de_tu_juego_manda_sobre_la_de_2018(bases):
     a, g = tierra.seguridad("SKRG")["esperas"]
     assert (a["id"], a["rumbo"], a["cierto"], a["giro"], a["ft"], a["vieja"]) == ("AAA", 8, 0.0, "L", 11000, False)
     assert (g["id"], g["cierto"], g["vieja"]) == ("GEMLI", 358.0, True)
-    assert tierra.decir_espera(g).endswith("Es dato de 2018.") and "2018" not in tierra.decir_espera(a)
+    s = tierra.seguridad("SKRG")
+    assert tierra.decir_espera(g, s=s).endswith("Es dato de 2018.") and "2018" not in tierra.decir_espera(a, s=s)
+
+
+def test_si_la_base_se_actualiza_el_anio_cambia_solo(bases):
+    antes = lnm.marca()
+    assert "dato de 2018" in tierra.decir_minima("SKRG", "Medellín", 6.2, -75.2)
+    p = bases / "little_navmap_navigraph.sqlite"
+    con = sqlite3.connect(p)
+    con.execute("update metadata set airac_cycle = '2613'")
+    con.commit()
+    con.close()
+    os.utime(p, (1, 1))
+    assert lnm.marca() != antes and "dato de 2026" in tierra.decir_minima("SKRG", "Medellín", 6.2, -75.2)
 
 
 def test_sin_la_base_de_2018_no_hay_minimas_ni_se_rompe(bases):

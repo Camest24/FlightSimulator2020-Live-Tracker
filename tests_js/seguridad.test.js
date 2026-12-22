@@ -7,7 +7,7 @@ function volando(app, lat, lng, alt, extra) {
   app.js(`dspDatos = { estado: { tramo: 0, viaje: { tramos: [{ vuelo: 'AV1', origen: 'SKCL', destino: 'SKRG', origen_lat: 3, origen_lon: -76, destino_lat: 6, destino_lon: -75, plan: null }] } } };
     __voz = []; aeroAviso = () => {}; copDecir = x => __voz.push(x); cur = { lat: ${lat}, lng: ${lng} };
     lastState = Object.assign({ connected: true, on_ground: false, gs: 250, alt: ${alt}, vs: -500 }, ${JSON.stringify(extra || {})});
-    tie = { modo: 'llegada', i: 0, d: { seguridad: { elev: 7000, finales: [[6, -75, 0]], msa: [{ de: 'RNG', lat: 6, lon: -75, nm: 25, sectores: [{ de: 0, ft: 12000 }, { de: 180, ft: 13000 }] }],
+    tie = { modo: 'llegada', i: 0, d: { seguridad: { anio: 2018, elev: 7000, finales: [[6, -75, 0]], msa: [{ de: 'RNG', lat: 6, lon: -75, nm: 25, sectores: [{ de: 0, ft: 12000 }, { de: 180, ft: 13000 }] }],
       esperas: [{ id: 'GEMLI', lat: 5.8, lon: -75, rumbo: 6, cierto: 0, giro: 'L', min: 1, nm: null, ft: 12000, kt: 230, vieja: true }] } } };
     __c = { modo: 'llegada', i: 0 }; __mirar = n => { for (let i = 0; i < n; i++) tieVigilarMinima(__c, lastState); return __voz.length; };`);
 }
