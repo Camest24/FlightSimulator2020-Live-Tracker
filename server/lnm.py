@@ -5,8 +5,9 @@ las aerovías, las pistas, los VOR y las salidas, llegadas y aproximaciones publ
 trae la caja del avión. Aquí solo se lee, en modo lectura y abriéndola cada vez, para no estorbarle si
 la está rehaciendo. Sin esa base la app sigue con sus archivos de siempre (navdata.py).
 
-Solo vale little_navmap_msfs.sqlite: la otra que trae el programa (little_navmap_navigraph.sqlite) es
-de 2018 y no es del juego.
+La que manda es little_navmap_msfs.sqlite. La otra que trae el programa (little_navmap_navigraph.sqlite) es
+de 2018: solo se usa para lo que el juego no trae (alturas mínimas por sector, esperas y el sentido de las
+aerovías) y la app siempre dice que ese dato es de 2018. De ahí no salen cartas ni puntos.
 """
 import glob
 import math
@@ -14,6 +15,7 @@ import os
 import pathlib
 import re
 import sqlite3
+import struct
 
 from .geo import _bearing, _haversine_nm
 
@@ -42,9 +44,16 @@ def marca():
         return None
 
 
-def _leer(*consultas):
-    """Una lista de filas por consulta, o None si no hay base o no se deja leer."""
+def archivo_2018():
+    """La base vieja, que Little Navmap deja al lado de la del juego. None si no está."""
     p = archivo()
+    q = p and os.path.join(os.path.dirname(p), "little_navmap_navigraph.sqlite")
+    return q if q and os.path.isfile(q) else None
+
+
+def _leer(*consultas, base=archivo):
+    """Una lista de filas por consulta, o None si no hay base o no se deja leer."""
+    p = base()
     if not p:
         return None
     try:
@@ -62,7 +71,16 @@ def aerovias():
     r = _leer(("select a.ident, w.from_laty, w.from_lonx, b.ident, w.to_laty, w.to_lonx, w.airway_name, w.direction"
                " from airway w join waypoint a on a.waypoint_id = w.from_waypoint_id"
                " join waypoint b on b.waypoint_id = w.to_waypoint_id", ()))
-    return r[0] if r else []
+    if not r:
+        return []
+    # MSFS no dice cuáles son de un solo sentido. Si el mismo tramo de la misma aerovía ya existía en 2018,
+    # vale el de entonces; uno nuevo o cambiado queda de los dos sentidos.
+    viejo = {}
+    for awy, a, b, s in (_leer(("select w.airway_name, a.ident, b.ident, w.direction from airway w"
+                                " join waypoint a on a.waypoint_id = w.from_waypoint_id join waypoint b on b.waypoint_id = w.to_waypoint_id"
+                                " where w.direction in ('F', 'B')", ()), base=archivo_2018) or [()])[0]:
+        viejo[(awy, a, b)], viejo[(awy, b, a)] = s, "B" if s == "F" else "F"
+    return [f if f[7] in ("F", "B", "N") else f[:7] + (viejo.get((f[6], f[0], f[3]), "N"),) for f in r[0]]
 
 
 def vors():
@@ -230,6 +248,18 @@ def _pistas_de(arinc):
     return [m.group(1) + x for x in ("L", "R", "C")] if m.group(2) == "B" else [m.group(1) + m.group(2).replace("T", "")]
 
 
+def _lugares(nombres):
+    """{nombre: [(región, aeropuerto, lat, lon)]} de puntos, VOR y NDB."""
+    nombres, lugares = sorted(nombres), {}
+    for i in range(0, len(nombres), 900):            # SQLite no acepta más de 999 en una pregunta
+        n = nombres[i:i + 900]
+        for filas in _leer(*[("select ident, region, airport_ident, laty, lonx from %s where ident in (%s)"
+                              % (t, ",".join("?" * len(n))), n) for t in ("waypoint", "vor", "ndb")]) or ():
+            for f in filas:
+                lugares.setdefault(f[0], []).append(f[1:])
+    return lugares
+
+
 def procedimientos(icao):
     """{salidas, llegadas, aproximaciones} de un aeropuerto, o None sin base o sin ese aeropuerto. Cada una:
     {nombre, pistas, puntos}; con transición lleva «trans» y los puntos ya vienen pegados en orden."""
@@ -246,14 +276,8 @@ def procedimientos(icao):
                " on e.runway_end_id in (r.primary_end_id, r.secondary_end_id) where a.ident = ?", (icao,)))
     if not r or not r[5]:
         return None
-    ap, lugares = r[5][0], {}
-    nombres = sorted({n for f in r[1] + r[3] for n in (f[5], f[17]) if n})
-    for i in range(0, len(nombres), 900):            # SQLite no acepta más de 999 en una pregunta
-        n = nombres[i:i + 900]
-        for filas in _leer(*[("select ident, region, airport_ident, laty, lonx from %s where ident in (%s)"
-                              % (t, ",".join("?" * len(n))), n) for t in ("waypoint", "vor", "ndb")]) or ():
-            for f in filas:
-                lugares.setdefault(f[0], []).append(f[1:])
+    ap = r[5][0]
+    lugares = _lugares({n for f in r[1] + r[3] for n in (f[5], f[17]) if n})
     legs, tlegs, trans = {}, {}, {}
     for f in r[1]:
         legs.setdefault(f[0], []).append(_ubicar(f[1:], lugares, ap))
@@ -304,3 +328,69 @@ def por_tierra(icao):
     if not r or not r[4]:
         return None
     return {"puestos": r[0], "calles": r[1], "radio": r[2], "cabeceras": {n: (la, lo) for n, la, lo in r[3]}, "sitio": r[4][0]}
+
+
+# ---------------------------------------------------------------------------
+# Alturas mínimas por sector (MSA) y esperas (las usa server/tierra.py)
+# ---------------------------------------------------------------------------
+def _sectores(g, lat, lon):
+    """[{de, ft}] en orden: cada sector va, girando a la derecha, desde el rumbo «de» (visto desde el centro)
+    hasta el del siguiente. La geometría trae el dibujo del círculo, cuántos sectores hay y, por cada uno,
+    rumbo de carta, altura, dónde empieza en el borde y dónde va el letrero."""
+    try:
+        n = struct.unpack_from(">H", g, 0)[0]
+        i = 2 + 8 * n
+        k, out = g[i], []
+        for s in range(k):
+            _r, ft, lo, la, _x, _y = struct.unpack_from(">6f", g, i + 1 + 24 * s)
+            if not 100 <= ft <= 40000:
+                return []
+            out.append({"de": round(_bearing(lat, lon, la, lo) if k > 1 else 0.0, 1), "ft": int(round(ft))})
+        return sorted(out, key=lambda x: x["de"])
+    except (struct.error, IndexError, TypeError):
+        return []
+
+
+def seguridad(icao):
+    """{elev, finales, msa, esperas} de un aeropuerto, o None. `msa` y las esperas con `vieja` son de 2018;
+    las demás esperas son las de las cartas de tu juego. `rumbo` magnético y `cierto` para dibujar."""
+    r = _leer(("select laty, lonx, mag_var, altitude from airport where ident = ?", (icao,)),
+              ("select p.name, s.name, r.primary_laty, r.primary_lonx, r.secondary_laty, r.secondary_lonx from runway r"
+               " join airport a on a.airport_id = r.airport_id join runway_end p on p.runway_end_id = r.primary_end_id"
+               " join runway_end s on s.runway_end_id = r.secondary_end_id where a.ident = ?", (icao,)),
+              ("select distinct l.fix_ident, l.fix_region, l.course, l.turn_direction, l.time, l.distance, l.altitude1, l.speed_limit"
+               " from approach_leg l join approach a on a.approach_id = l.approach_id where a.airport_ident = ?"
+               " and l.type in ('HM', 'HF', 'HA') and l.course > 0 and l.fix_ident is not null", (icao,)))
+    if not r or not r[0]:
+        return None
+    ap = r[0][0]
+    var = ap[2] or 0
+    finales = []
+    for a, b, la1, lo1, la2, lo2 in r[1]:
+        if None not in (la1, lo1, la2, lo2):
+            finales += [[la1, lo1, round(_bearing(la1, lo1, la2, lo2), 1)], [la2, lo2, round(_bearing(la2, lo2, la1, lo1), 1)]]
+    esperas = {}
+
+    def poner(ident, la, lo, rumbo, giro, minutos, nm, ft, kt, vieja, mv):
+        e = esperas.get(ident)
+        if e:                                        # varias cartas esperan en el mismo punto: la altura más alta
+            if e["vieja"] == vieja:
+                e["ft"] = max(e["ft"], int(ft or 0))
+            return
+        esperas[ident] = {"id": ident, "lat": round(la, 5), "lon": round(lo, 5), "rumbo": round(rumbo) % 360 or 360,
+                          "cierto": round((rumbo + mv) % 360, 1), "giro": "L" if giro == "L" else "R",
+                          "min": minutos or (None if nm else 1.0), "nm": nm or None, "ft": int(ft or 0), "kt": int(kt or 0), "vieja": vieja}
+    lugares = _lugares({f[0] for f in r[2]})
+    for ident, region, rumbo, giro, minutos, nm, ft, kt in r[2]:
+        f = _ubicar([0, "HM", None, "W", ident, None, None] + [None] * 7 + [region, None, None, None], lugares, ap)
+        if f[5] is not None:
+            poner(ident, f[5], f[6], rumbo, giro, minutos, nm, ft, kt, False, var)
+    v = _leer(("select nav_ident, laty, lonx, radius, geometry from airport_msa where airport_ident = ?", (icao,)),
+              ("select nav_ident, laty, lonx, course, turn_direction, leg_time, leg_length, minimum_altitude, speed_limit, mag_var"
+               " from holding where airport_ident = ?", (icao,)), base=archivo_2018) or [(), ()]
+    msa = [{"de": n or "", "lat": round(la, 5), "lon": round(lo, 5), "nm": rad, "sectores": s}
+           for n, la, lo, rad, g in v[0] for s in [_sectores(g, la, lo)] if s and rad]
+    for ident, la, lo, rumbo, giro, minutos, nm, ft, kt, mv in v[1]:
+        if ident and None not in (la, lo, rumbo):
+            poner(ident, la, lo, rumbo, giro, minutos, nm, ft, kt, True, mv if mv is not None else var)
+    return {"elev": int(ap[3] or 0), "finales": finales, "msa": msa, "esperas": sorted(esperas.values(), key=lambda e: e["id"])}

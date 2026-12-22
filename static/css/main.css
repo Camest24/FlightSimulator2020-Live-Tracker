@@ -1652,6 +1652,16 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-lateral{ height:var(--alto); display:flex; flex-direction:column; gap:10px; } .plan-lateral>.dsp-btn{ flex:none; min-height:42px; width:100%; }
 .plan-rollo{ flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:14px; }
 .plan-lado .aero-sec-t{ margin-bottom:7px; } .plan-lado .plan-nota{ margin:6px 0 0; font-size:12.5px; }
+.tie-min{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:9px; padding:8px 12px; border-radius:11px; background:rgba(255,255,255,.07); font-size:14px; }
+.tie-min small, .tie-esperas small{ display:block; font-size:11px; color:var(--text-dim); } .tie-min b{ font:600 15px var(--mono); white-space:nowrap; }
+.tie-esperas{ margin-top:10px; } .tie-esperas>div{ display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; } .tie-esperas p{ margin:8px 0 0; font-size:13.5px; line-height:1.45; }
+.tie-esperas button{ min-height:36px; padding:0 13px; border-radius:18px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); color:var(--text); font:600 13px var(--mono); }
+.tie-esperas button.on{ border-color:#c4b5fd; background:rgba(196,181,253,.18); color:#ede9fe; }
+.perf-min{ fill:none; stroke:#fcd34d; stroke-width:1.5; stroke-dasharray:3 5; opacity:.75; } #plan-perfil .perf-min-t{ fill:#fde68a; paint-order:stroke; stroke:#18232f; stroke-width:5px; font-size:11px; opacity:.9; }
+.plan-sb{ margin-top:12px; } .plan-sb table{ width:100%; border-collapse:collapse; font-size:14px; } .plan-sb th{ text-align:left; font-weight:500; } .plan-sb td{ text-align:right; font-family:var(--mono); font-size:13px; }
+.plan-sb th, .plan-sb td{ padding:6px 4px; border-bottom:1px solid rgba(255,255,255,.08); } .plan-sb tr:first-child td{ font-family:inherit; font-size:12px; color:var(--text-dim); } .plan-sb .dsp-ojo{ color:#fcd34d; }
+.plan-sb-pie{ display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; } .plan-sb-pie a{ text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+.plan-sb-usuario{ width:100%; box-sizing:border-box; min-height:44px; margin:0 0 10px; padding:0 14px; border-radius:12px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07); color:var(--text); font:inherit; font-size:16px; }
 .tie-caja.hidden{ display:none; }
 .tie-dice{ margin:4px 0 0; font-size:14.5px; line-height:1.4; }
 .tie-radio{ display:grid; grid-template-columns:repeat(auto-fit, minmax(108px, 1fr)); gap:6px; margin-top:9px; }

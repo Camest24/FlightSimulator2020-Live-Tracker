@@ -470,6 +470,9 @@ function planPerfilSvg(c, W, H) {
     if (otro) s += '<line class="perf-mal" x1="' + f(e.x(otro[0])) + '" y1="' + f(e.y(otro[1])) + '" x2="' + f(e.x(nm)) + '" y2="' + f(e.y(p.ft)) + '"/>';
   });
   const cerca = planSueloCerca(c);
+  // Altura mínima de cada aeropuerto, por donde pasa la ruta (carta de 2018)
+  const min = planMinimas(c);
+  min.forEach(m => { s += '<path class="perf-min" d="' + m.pts.map((q, i) => (i ? 'L' : 'M') + f(e.x(q[0])) + ',' + f(e.y(q[1]))).join('') + '"/>'; });
   if (cerca) s += '<path class="perf-mal" d="M' + cerca.tramo.map(q => f(e.x(q)) + ',' + f(e.y(planAlturaEn(n.nodos, q)))).join('L') + '"/>';
   s += '</g>';
 
@@ -509,6 +512,17 @@ function planPerfilSvg(c, W, H) {
     if (x) s += '<text class="perf-lento-t" text-anchor="middle" x="' + f(x) + '" y="' + f(y + 17) + '">' + txt + '</text>';
   }
   s += extra.join('');
+  min.forEach(m => {
+    const v = m.pts.filter(q => q[0] >= e.a && q[0] <= e.b), a = v[0], z = v[v.length - 1], w = 132;
+    if (!a || e.x(z[0]) - e.x(a[0]) < 40) return;
+    // En la punta que quede libre, encima o debajo de la raya
+    for (const [q, dy] of [[a, -7], [z, -7], [a, 15], [z, 15]]) {
+      const x = Math.max(e.x0 + w / 2, Math.min(e.x1 - w / 2, e.x(q[0]))), y = e.y(q[1]) + dy, b = [x - w / 2, x + w / 2, y - 12, y + 3];
+      if (b[2] < 4 || choca(b, cajas.concat(nudos, linea))) continue;
+      cajas.push(b); s += '<text class="perf-min-t" text-anchor="middle" x="' + f(x) + '" y="' + f(y) + '">Mínima ' + planN(q[1]) + ' ft · 2018</text>';
+      break;
+    }
+  });
   lista.forEach(q => {
     const on = q.k === planPunto;
     s += '<g class="perf-p' + (on ? ' on' : '') + (q.p.mal ? ' mal' : '') + '" data-pf="' + q.k + '"><circle class="perf-dedo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="22"/>' + (on ? '<circle class="perf-halo" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="14"/>' : '') + '<circle class="perf-punto" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="' + (on ? 8 : 6.5) + '" fill="' + planColorEn(cs, q.nm / c.total) + '"/>' + (letras[q.k] || '') + '</g>';
@@ -517,6 +531,30 @@ function planPerfilSvg(c, W, H) {
   if (planPerfilVista !== 'baja') s += pie(e.x0, 'start', t.origen, planPistaElegida('salida'), n.eS);
   if (planPerfilVista !== 'sube') s += pie(e.x1, 'end', t.destino, planPistaElegida('llegada'), n.eL);
   return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + s + '</svg>';
+}
+// [{fin, pts: [[milla, pies]]}]: la altura mínima del sector en cada pedazo de la ruta cerca de los dos aeropuertos
+function planMinimas(c) {
+  const cam = planTerrenoCamino(c), out = [];
+  ['salida', 'llegada'].forEach(cual => {
+    const seg = planCartas[cual] && planCartas[cual].seguridad;
+    if (!seg || !seg.msa || !seg.msa.length) return;
+    let d = 0, pts = [];
+    for (let i = 1; i < cam.length; i++) {
+      const a = cam[i - 1], b = cam[i], nm = haversineNM(a.lat, a.lon, b.lat, b.lon), n = Math.max(1, Math.ceil(nm));
+      // Tramos largos en crucero: no hace falta mirarlos milla por milla
+      for (let k = 0; k < n; k++) {
+        const x = d + nm * k / n;
+        if (cual === 'salida' ? x > 60 : c.total - x > 60) continue;
+        const ft = tieMinima(seg, a.lat + (b.lat - a.lat) * k / n, a.lon + (b.lon - a.lon) * k / n, planPistaElegida(cual));
+        if (ft) pts.push([x, ft]);
+      }
+      d += nm;
+    }
+    // En escalón: la altura cambia de golpe al pasar de un sector a otro
+    pts = pts.reduce((l, p) => { const u = l[l.length - 1]; if (u && u[1] !== p[1]) l.push([p[0], u[1]]); l.push(p); return l; }, []);
+    if (pts.length > 1) out.push({ fin: cual === 'llegada', pts: pts });
+  });
+  return out;
 }
 // ---- El terreno debajo de la ruta ----
 // Relieve mundial abierto (mosaicos «terrarium» de AWS, sin clave): el color de cada píxel es la altura. Se lee
@@ -585,7 +623,7 @@ function planTxtAlturas(c) {
   const malo = c.puntos.find(p => p.mal), s = planSueloCerca(c);
   if (s) return '<b class="dsp-mal">' + (s.libre < 0 ? 'Hay una montaña en tu camino' : 'Pasas a solo ' + planN(Math.max(100, Math.round(s.libre / 100) * 100)) + ' ft del suelo') + ', a ' + planN(km(s.falta)) + ' km de la pista.</b> Sube el punto de al lado.';
   if (malo) return '<b class="dsp-mal">' + dspEsc(planCorto(malo.id)) + ': ' + malo.mal + '.</b> Arrástralo hasta que se quite el rojo.';
-  return 'Arrastra un punto para subirlo o bajarlo.' + (planTerrenoDe(c) ? '' : planTerreno.falla ? ' No pude traer las montañas: compáralas tú.' : '');
+  return 'Arrastra un punto para subirlo o bajarlo.' + (planMinimas(c).length ? ' Bajo la raya amarilla, solo siguiendo la carta.' : '') + (planTerrenoDe(c) ? '' : planTerreno.falla ? ' No pude traer las montañas: compáralas tú.' : '');
 }
 function planNotaAlturas() { const n = document.getElementById('plan-alt-nota'), c = n && planCalcular(); if (c) n.innerHTML = planTxtAlturas(c); }
 // Se dibuja a la medida real del hueco: estirado, las letras saldrían deformes
@@ -772,6 +810,52 @@ function planHtmlAlturas() {
         ctl(k, 'ft', 500, p.ft, 'ft') + ctl(k, 'kt', 10, p.kt, 'kt') + (p.tuyo ? '<button type="button" class="plan-tuyo" data-plan-auto="' + k + '">Volver a lo sugerido</button>' : ''));
     }).join('') + '</div><p class="plan-nota" id="plan-alt-nota" role="status">' + planTxtAlturas(c) + '</p><button type="button" class="dsp-btn dsp-prim" data-plan-paso="4">Sigue: Firmar</button></div></div>';
 }
+// ---- Tus cuentas contra las de simBrief ----
+// simBrief no calcula nada por su cuenta: hay que pedirle el plan de este vuelo. El enlace lo abre ya llenado.
+let planSbEspera = false, planSbOcupado = false, planSbError = '';
+function planHtmlContraSb() {
+  const sb = planD.simbrief, v = planD.plan && planD.plan.valores;
+  if (!sb || !(planD.revision && planD.revision.todo_bien)) return '';
+  const c = sb.cuentas, err = planSbError ? '<div class="dsp-error">' + dspEsc(planSbError) + '</div>' : '';
+  const traer = '<button type="button" class="dsp-btn dsp-sec" data-plan="sb-traer"' + (planSbOcupado ? ' disabled' : '') + '>' + (planSbOcupado ? 'Trayendo…' : c ? 'Actualizar' : 'Ya lo generé') + '</button>';
+  if (!c) {
+    return '<div class="aero-sec plan-sb"><div class="aero-sec-t">Compárate con simBrief</div><p class="plan-nota">Abre simBrief con este vuelo ya llenado, toca «Generate» y vuelve. Aquí ves tus cuentas al lado de las suyas.</p>' + err
+      + (sb.usuario ? '' : '<input class="plan-sb-usuario" autocomplete="off" autocapitalize="off" maxlength="60" placeholder="Tu usuario de simBrief" aria-label="Tu usuario de simBrief">')
+      + '<div class="plan-sb-pie"><a class="dsp-btn dsp-sec" href="' + dspEsc(sb.enlace) + '" target="_blank" rel="noopener" data-plan="sb-abrir">Abrir simBrief</a>' + traer + '</div></div>';
+  }
+  const fila = ([k, nom]) => {
+    if (c[k] == null || v[k] == null) return '';
+    const d = v[k] - c[k], cerca = Math.abs(d) <= Math.max(50, c[k] * .1);
+    return '<tr><th>' + nom + '</th><td>' + planN(v[k]) + '</td><td>' + planN(c[k]) + '</td><td class="' + (cerca ? 'dsp-bien' : 'dsp-ojo') + '">' + (d ? (d > 0 ? '+' : '−') + planN(Math.abs(d)) : 'igual') + '</td></tr>';
+  };
+  return '<div class="aero-sec plan-sb"><div class="aero-sec-t">Tus cuentas contra simBrief<em>en kg</em></div>' + err + '<table><tr><td></td><td>Tú</td><td>simBrief</td><td>Diferencia</td></tr>' + PLAN_COMBUSTIBLE.concat(PLAN_PESOS).map(fila).join('') + '</table><p class="plan-nota">' + dspEsc(planTxtContraSb(v, c)) + '</p>'
+    + '<div class="plan-sb-pie">' + (planD.plan.firmado ? '' : '<button type="button" class="dsp-btn dsp-sec" data-plan-ruta="simbrief">Usar también su ruta</button>') + traer + '</div></div>';
+}
+// La razón más probable de la diferencia, en una frase
+function planTxtContraSb(v, c) {
+  const d = planD.datos, dt = v.tot - c.tot, r = Math.abs(dt) / c.tot;
+  if (d.alterno && c.alterno && d.alterno.icao !== c.alterno) return 'simBrief usó otro alterno, ' + c.alterno + ', y tú ' + d.alterno.icao + '. Por eso cambia el combustible.';
+  if (c.zfw && Math.abs(v.zfw - c.zfw) > c.zfw * .03) return 'El peso sin combustible no es igual: simBrief conoce el peso vacío de su avión y le pone otra carga por pasajero.';
+  if (r <= .1) return 'Muy cerca de un despacho de verdad. Lo que falta es el viento, que simBrief sí cuenta.';
+  return 'Llevas ' + planN(Math.abs(dt)) + ' kg ' + (dt > 0 ? 'más' : 'menos') + '. simBrief cuenta el viento de hoy y su propia ruta; tú usas cifras típicas del avión.';
+}
+function planTraerCuentas(callado) {
+  if (planSbOcupado || !planD) return Promise.resolve(false);
+  const i = document.querySelector('.plan-sb-usuario'), usuario = i ? i.value.trim() : '', t = planTramo(), clave = planD.clave;
+  if (!(planD.simbrief && planD.simbrief.usuario) && !usuario) { if (!callado) { planSbError = 'Escribe tu usuario de simBrief.'; planPintar(); } return Promise.resolve(false); }
+  planSbOcupado = true; planSbError = '';
+  const fin = (e, ok) => { planSbOcupado = false; planSbError = callado ? '' : e; planPintar(); return ok; };
+  return fetch('/api/simbrief', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: usuario }) }).then(r => r.json().catch(() => null)).then(d => {
+    const p = d && d.ok && d.plan;
+    if (!planD || planD.clave !== clave) { planSbOcupado = false; return false; }
+    if (!p) return fin((d && d.motivo) || 'No pude traer el plan de simBrief.', false);
+    planD.simbrief.usuario = true;
+    if (p.origen !== t.origen || p.destino !== t.destino) return fin('Tu último plan de simBrief es ' + p.origen + ' → ' + p.destino + '. Genera el de este vuelo y vuelve a tocar.', false);
+    if (!p.cuentas) return fin('Ese plan de simBrief no trae el combustible ni los pesos.', false);
+    planD.simbrief.cuentas = p.cuentas; planSbEspera = false;
+    return fin('', true);
+  }).catch(() => fin('Sin conexión con la app.', false));
+}
 function planHtmlFirmar() {
   const v = dspDatos.estado.viaje, t = planTramo(), p = planD.plan || {}, c = planCalcular(), d = planD.datos;
   const bien = planD.revision && planD.revision.todo_bien, fir = !!p.firmado;
@@ -790,7 +874,7 @@ function planHtmlFirmar() {
   const falta = [bien ? null : 'el peso', planPistaElegida('salida') && planPistaElegida('llegada') ? null : 'las pistas'].filter(Boolean);
   return planHtmlHoja(v, 'Plan de vuelo', t.vuelo + ' · ' + t.origen + ' → ' + t.destino, h) + '<p class="plan-nota">'
     + (fir ? '<b class="dsp-bien">Plan firmado.</b> ' + (cargado ? planTxtCargado(cargado) : 'Cuando el avión esté en la puerta le pongo ' + planN(p.valores.tot) + ' kg de combustible y ' + planN(d.carga_kg) + ' kg de carga, y la ruta pasa al mapa.')
-      : falta.length ? 'Te falta ' + falta.join(' y ') + '.' : c ? 'Todo listo para firmar.' : 'Puedes firmar sin ruta, pero el plan queda sin alturas.') + '</p>';
+      : falta.length ? 'Te falta ' + falta.join(' y ') + '.' : c ? 'Todo listo para firmar.' : 'Puedes firmar sin ruta, pero el plan queda sin alturas.') + '</p>' + planHtmlContraSb();
 }
 function planEsAncho() { return planPaso === 2 || (planPaso === 3 && !!planCalcular()); }
 function planHtml() {
@@ -839,6 +923,7 @@ const planTxtPuntos = ids => !ids.length ? 'Directa, sin puntos' : ids.length > 
 function planRecibir(d) {
   const otro = !planD || planD.clave !== d.clave;
   planD = d;
+  if (otro) { planSbEspera = false; planSbError = ''; }
   if (d.plan && d.plan.valores) planValores = Object.fromEntries(Object.entries(d.plan.valores).filter(e => e[1] != null).map(e => [e[0], planN(e[1])]));
   else if (otro) planValores = {};
   if (otro) {
@@ -1451,6 +1536,8 @@ function planAccion(acc) {
   }
   if (acc === 'seguir' || acc === 'soltar') return pilPrender(acc === 'seguir');
   if (acc === 'pista') { planPasoPedido = 2; aeroPestana('plan'); return Promise.resolve(true); }
+  if (acc === 'sb-abrir') { planSbEspera = true; return Promise.resolve(true); }       // el enlace se abre solo
+  if (acc === 'sb-traer') return planTraerCuentas();
   if (acc === 'revisar') return planEnviar({ valores: planValores });
   if (acc === 'cargar') return planEnviar({}, false, true).then(ok => { if (ok) dspPedir('/api/despacho'); return ok; });
   if (acc === 'respuesta') return planEnviar({ respuesta: true });
@@ -1473,6 +1560,8 @@ function planAccion(acc) {
   const salir = () => { planMapaQuitar(); modal.classList.remove('plan-ancho'); };
   document.addEventListener('aero-pestana', e => { if (e.detail === 'plan') planPedir(); else salir(); });
   document.addEventListener('aero-cerrar', salir);
+  // Al volver de simBrief se traen solas; si todavía no lo generó, queda el botón
+  document.addEventListener('visibilitychange', () => { if (planSbEspera && document.visibilityState === 'visible' && dspPestana === 'plan') planTraerCuentas(true); });
   modal.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-plan],[data-plan-paso],[data-plan-pista],[data-plan-ruta],[data-plan-vista],[data-plan-perfil],[data-plan-pto],[data-plan-mas],[data-plan-auto]');
     const plan = document.getElementById('aero-p-plan');

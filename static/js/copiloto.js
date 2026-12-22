@@ -173,6 +173,7 @@ function copPreguntar(texto) {
       copPintar();
       copDecir(d.voz || d.texto);
       if (d.accion === 'piloto_on' || d.accion === 'piloto_off') pilPrender(d.accion === 'piloto_on');
+      if (d.accion === 'espera' && tieEsperaId !== d.espera) tieVerEspera(d.espera);
       if (d.accion === 'simbrief') {
         traerSimbrief('').then(ok => {
           copSumar({ de: 'copiloto', texto: ok ? 'Listo, ya está en el mapa. Si quieres te lo dicto para el MCDU.'

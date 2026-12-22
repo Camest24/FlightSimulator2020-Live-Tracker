@@ -10,7 +10,7 @@ import random
 import re
 
 from . import flota, lnm
-from .geo import _haversine_nm
+from .geo import _bearing, _haversine_nm
 
 _M = 1852.0
 # Media envergadura en pies: el mismo dato que MSFS guarda en cada puesto (su radio)
@@ -30,6 +30,38 @@ def _datos(icao):
     if icao not in _memo:
         _memo[icao] = lnm.por_tierra(icao)
     return _memo[icao]
+
+
+def seguridad(icao):
+    """Alturas mínimas y esperas (lnm.seguridad), leídas una sola vez."""
+    if not _datos(icao):
+        return None
+    k = "seguridad " + icao
+    if k not in _memo:
+        _memo[k] = lnm.seguridad(icao)
+    return _memo[k]
+
+
+def minima(s, lat, lon, pista=None):
+    """La altura mínima del sector donde está ese punto, o None. Con varios círculos: el de tu pista si lo
+    hay; si no, los del aeropuerto, y de esos el más alto."""
+    cs = (s or {}).get("msa") or []
+    de_pista = lambda c: re.match(r"^\d\d[LCR]?$", c["de"])
+    cs = [c for c in cs if pista and c["de"] == pista] or [c for c in cs if not de_pista(c)] or cs
+    out = None
+    for c in cs:
+        if _haversine_nm(c["lat"], c["lon"], lat, lon) <= c["nm"]:
+            b = _bearing(c["lat"], c["lon"], lat, lon) % 360
+            ft = ([x["ft"] for x in c["sectores"] if x["de"] <= b] or [c["sectores"][-1]["ft"]])[-1]
+            out = max(out or 0, ft)
+    return out
+
+
+def entrada(e, rumbo):
+    """Cómo se entra a una espera llegando al punto con ese rumbo (cierto): directa, paralela o en gota."""
+    d = (e["cierto"] + 180 - rumbo + 180) % 360 - 180        # dónde queda la pierna de alejamiento
+    d = d if e["giro"] == "R" else -d
+    return "gota" if 0 <= d <= 70 else "paralela" if -110 <= d < 0 else "directa"
 
 
 def _m(a, b):
@@ -197,7 +229,7 @@ def de_tramo(viaje, i, modo, lat=None, lon=None):
         a_donde = "la pista %s" % p.get("pista_salida")
     else:
         g = puerta(icao, viaje.get("tipo"), bool(t.get("carga")), "%s|%s|%s" % (t.get("vuelo"), t.get("std"), t["origen"]))
-        out.update(puesto=g and g["nombre"], sitio=g and list(g["sitio"]), frustrada=frustrada(icao, p.get("aprox")))
+        out.update(seguridad=seguridad(icao), puesto=g and g["nombre"], sitio=g and list(g["sitio"]), frustrada=frustrada(icao, p.get("aprox")))
         r = rodaje(icao, (lat, lon), puesto=g) if lat is not None and g else None
         a_donde = g and (g["nombre"][0].lower() + g["nombre"][1:])
         a_donde = a_donde and ("la " if a_donde.startswith("puerta") else "el ") + a_donde
@@ -209,8 +241,14 @@ def de_tramo(viaje, i, modo, lat=None, lon=None):
 # ---- Lo que dice el copiloto ----
 def que_pregunta(texto):
     """radio, rodaje, frustrada o None. `texto` ya normalizado (copiloto._pregunta)."""
-    if re.search(r"\b(que (es|son|significa)|para que)\b", texto):
+    if re.search(r"\b(que (es|son|significa)|para que)\b", texto) and not re.search(r"\bcual\b", texto):
         return None
+    if re.search(r"\baltura (minima|segura)|\bminima segura|\bmsa\b", texto):
+        return "minima"
+    if re.search(r"\bpasajer\w+|\bconexion\b", texto) is None and re.search(
+            r"\b(donde|como)\b.*\b(espero|espera|esperar|esperamos|holding|sostener|sostenemos)\b"
+            r"|\b(haz|hagamos|dibuja\w*|muestra\w*|ponme|pon|entra|entremos)\b.*\b(la|una|el|en) (espera|holding)\b|\bpatron de espera\b", texto):
+        return "espera"
     if re.search(r"\bfrecuencias?\b|\b(cual|dame|pasame|dime)\b.*\b(atis|torre|tierra)\b", texto):
         return "radio"
     if re.search(r"\bfrustrad\w+\b|\bal aire\b|\bgo ?around\b", texto) \
@@ -245,3 +283,37 @@ def decir_rodaje(r, a_donde):
         return None
     por = " por " + _lista(r["calles"]) if r["calles"] else ", las calles no tienen nombre en el juego: sigue la línea del mapa"
     return "Rueda%s hasta %s." % (por, a_donde) if r["calles"] else "Vas hasta %s%s." % (a_donde, por)
+
+
+_miles = lambda ft: "{:,}".format(int(ft)).replace(",", ".")
+_ENTRADAS = {"directa": "Entrada directa: pasa el punto y vira de una vez.",
+             "paralela": "Entrada paralela: pasa el punto, aléjate en paralelo un minuto y vuelve virando hacia el lado de la espera.",
+             "gota": "Entrada en gota: pasa el punto, aléjate con 30 grados hacia el lado de la espera un minuto y vira para volver."}
+
+
+def decir_minima(icao, nombre, lat, lon, pista=None):
+    s = seguridad(icao)
+    if not s or not s["msa"]:
+        return None
+    ft = minima(s, lat, lon, pista) if lat is not None else None
+    todas = [x["ft"] for c in s["msa"] for x in c["sectores"]]
+    if ft:
+        return "Aquí la altura mínima es de %s pies. Es la carta de 2018 de %s: por debajo, solo si ves el terreno o sigues la carta." % (_miles(ft), nombre)
+    rango = "es de %s pies" % _miles(todas[0]) if min(todas) == max(todas) else "va de %s a %s pies, según por dónde llegues" % (_miles(min(todas)), _miles(max(todas)))
+    return "Cerca de %s la altura mínima %s. Es dato de 2018." % (nombre, rango)
+
+
+def escoger_espera(s, texto="", lat=None, lon=None):
+    """La que nombró; si no, la más cercana al avión."""
+    es = (s or {}).get("esperas") or []
+    dichas = [e for e in es if re.search(r"\b%s\b" % re.escape(e["id"].lower()), texto)]
+    return (dichas or sorted(es, key=lambda e: _haversine_nm(lat, lon, e["lat"], e["lon"]) if lat is not None else 0) or [None])[0]
+
+
+def decir_espera(e, lat=None, lon=None):
+    largo = "%s millas" % ("%g" % e["nm"]).replace(".", ",") if e["nm"] else "un minuto" if e["min"] == 1 else "%s minutos" % ("%g" % e["min"]).replace(".", ",")
+    t = "Espera en %s: rumbo %03d hacia el punto, virajes a la %s, tramos de %s" % (e["id"], e["rumbo"], "izquierda" if e["giro"] == "L" else "derecha", largo)
+    t += (", a %s pies o más" % _miles(e["ft"]) if e["ft"] else "") + (", a %d nudos máximo" % e["kt"] if e["kt"] else "") + "."
+    if lat is not None and _haversine_nm(lat, lon, e["lat"], e["lon"]) > .5:
+        t += " " + _ENTRADAS[entrada(e, _bearing(lat, lon, e["lat"], e["lon"]))]
+    return t + (" Es dato de 2018." if e["vieja"] else "")

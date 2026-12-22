@@ -1241,8 +1241,9 @@ def api_procedimientos():
     """Las salidas, llegadas y aproximaciones publicadas de un aeropuerto (server/lnm.py). Con ok false y
     `falta` si Little Navmap todavía no ha leído el juego."""
     refrescar_msfs()
-    p = lnm.procedimientos((request.args.get("icao") or "").strip().upper())
-    return jsonify(dict(p, ok=True) if p else {"ok": False, "falta": lnm.archivo() is None})
+    icao = (request.args.get("icao") or "").strip().upper()
+    p = lnm.procedimientos(icao)
+    return jsonify(dict(p, ok=True, seguridad=tierra.seguridad(icao)) if p else {"ok": False, "falta": lnm.archivo() is None})
 
 
 @app.route("/api/tierra")
@@ -1267,7 +1268,8 @@ def _tierra(v, i, modo):
 
 
 def _copiloto_tierra(texto, destino):
-    """Radio, rodaje, puerta y frustrada para el copiloto. None si no preguntó eso o el juego no lo trae."""
+    """Radio, rodaje, puerta, frustrada, altura mínima y esperas para el copiloto: el texto, o (texto, espera
+    para dibujar). None si no preguntó eso o no hay datos."""
     t = copiloto._pregunta(texto)
     que = tierra.que_pregunta(t)
     if not que or lnm.archivo() is None:
@@ -1283,6 +1285,15 @@ def _copiloto_tierra(texto, destino):
         ap = copiloto.buscar_aeropuerto(texto, NAV["airports"]) or aqui \
             or next((a for a in NAV["airports"] if a["icao"] == destino), None)
         return tierra.decir_radio(t, ap["icao"], pasaporte.ciudad(ap)) if ap else None
+    if que in ("minima", "espera"):
+        # En tierra se pregunta por el destino igual que en el aire: es para donde se va
+        icao = tramo["destino"] if tramo else destino
+        ap = next((a for a in NAV["airports"] if a["icao"] == icao), None)
+        nombre = (tramo or {}).get("destino_nombre") or (pasaporte.ciudad(ap) if ap else icao)
+        if que == "minima":
+            return tierra.decir_minima(icao, nombre, lat, lon, plan_vuelo.del_tramo(tramo).get("pista_llegada"))
+        e = tierra.escoger_espera(tierra.seguridad(icao), t, lat, lon)
+        return (tierra.decir_espera(e, None if suelo else lat, lon), e) if e else None
     if not tramo:
         return None
     if que == "frustrada":
@@ -1679,7 +1690,9 @@ def _plan_respuesta(error=None):
     out = {"ok": error is None, "clave": plan_vuelo.clave(est), "datos": d, "plan": plan,
            "ayudas": plan_vuelo.ayudas(d) if d else None,
            "revision": plan_vuelo.revisar(d, plan["valores"]) if d and plan.get("valores") else None,
-           "copiloto": _copiloto_de_hoy(est)["nombre"]}
+           "copiloto": _copiloto_de_hoy(est)["nombre"],
+           "simbrief": {"enlace": simbrief.enlace(t, est["viaje"].get("tipo"), d), "usuario": bool(simbrief.leer().get("usuario")),
+                        "cuentas": simbrief.cuentas_de(simbrief.leer().get("plan"), t)} if t and d else None}
     if error is not None:
         return jsonify(dict(out, motivo=str(error))), error.codigo
     return jsonify(out)
@@ -2676,7 +2689,8 @@ def api_copiloto():
     # Lo que trae el juego de cada aeropuerto; sin la base de Little Navmap sigue lo de siempre
     campo = _copiloto_tierra(texto, por_icao)
     if campo:
-        return jsonify({"ok": True, "texto": campo, "voz": copiloto.para_voz(campo), "raw": None, "fuente": "datos", "intencion": "tierra"})
+        campo, espera = campo if isinstance(campo, tuple) else (campo, None)
+        return jsonify({**({"accion": "espera", "espera": espera["id"]} if espera else {}), "ok": True, "texto": campo, "voz": copiloto.para_voz(campo), "raw": None, "fuente": "datos", "intencion": "tierra"})
     # Lo escrito a mano va primero: "¿cuándo bajo el tren?" no pregunta por el descenso
     sabe = copiloto.saber(texto)
     if sabe:

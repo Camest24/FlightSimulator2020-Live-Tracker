@@ -6,6 +6,8 @@ el viaje del día: solo la ruta y la altura. Sale a internet únicamente cuando 
 el nombre de usuario que escribió el piloto (la API pública no pide clave)."""
 import json
 import os
+import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -74,7 +76,49 @@ def convertir(ofp):
             "pista_salida": texto(o.get("plan_rwy")), "pista_llegada": texto(d.get("plan_rwy")),
             "vuelo": texto(g.get("icao_airline")) + texto(g.get("flight_number")),
             "indice": texto(g.get("costindex")), "crucero_ft": _num(g.get("initial_altitude")),
-            "airac": texto(_dic(ofp.get("params")).get("airac")), "waypoints": puntos}
+            "airac": texto(_dic(ofp.get("params")).get("airac")), "waypoints": puntos, "cuentas": _cuentas(ofp)}
+
+
+def _cuentas(ofp):
+    """El combustible y los pesos que calculó simBrief, en kilos y con los nombres de plan_vuelo.CASILLAS.
+    None si el plan no los trae: no se completa nada a ojo."""
+    f, w, p = _dic(ofp.get("fuel")), _dic(ofp.get("weights")), _dic(ofp.get("params"))
+    a = ofp.get("alternate")
+    a = _dic(a[0] if isinstance(a, list) and a else a)
+    k = .45359237 if str(p.get("units") or "").lower().startswith("lb") else 1.0
+    v = {"viaje": f.get("enroute_burn"), "impr": f.get("contingency"), "alt": f.get("alternate_burn"), "res": f.get("reserve"),
+         "tot": f.get("plan_ramp"), "zfw": w.get("est_zfw"), "tow": w.get("est_tow"), "ldw": w.get("est_ldw")}
+    v = {q: _num(x) for q, x in v.items()}
+    if not v["viaje"] or not v["tot"] or not v["zfw"]:
+        return None
+    alt = a.get("icao_code")
+    return dict({q: None if x is None else int(round(x * k)) for q, x in v.items()},
+                alterno=alt.upper() if isinstance(alt, str) else None, pax=int(_num(w.get("pax_count")) or 0),
+                hecho=int(_num(p.get("time_generated")) or 0))
+
+
+def cuentas_de(plan, t, ahora=None):
+    """Las cuentas del plan guardado si son de este tramo y de hoy: una de otra semana llevaba otro viento."""
+    c = _dic(plan).get("cuentas")
+    if not c or (plan.get("origen"), plan.get("destino")) != (t.get("origen"), t.get("destino")):
+        return None
+    return c if (ahora or time.time()) - (c.get("hecho") or 0) < 36 * 3600 else None
+
+
+def enlace(t, tipo, d):
+    """La página de simBrief con este vuelo ya llenado («dispatch redirect», sin clave): el usuario entra con
+    su cuenta y toca Generate. Van los mismos pasajeros y alterno, para que las cuentas se puedan comparar."""
+    m = re.match(r"^\s*([A-Za-z0-9]{2,3}?)\s*(\d+)\s*$", str(t.get("vuelo") or ""))
+    q = {"type": tipo, "orig": t["origen"], "dest": t["destino"], "units": "KGS"}
+    if m:
+        q["airline"], q["fltnum"] = m.group(1).upper(), m.group(2)
+    if d.get("alterno"):
+        q["altn"] = d["alterno"]["icao"]
+    if d.get("pax") is not None:
+        q["pax"] = d["pax"]
+    else:
+        q["pax"], q["cargo"] = 0, "%.1f" % (d["carga_kg"] / 1000.0)       # simBrief la pide en miles
+    return "https://dispatch.simbrief.com/options/custom?" + urllib.parse.urlencode(q)
 
 
 def leer():

@@ -3,6 +3,7 @@
 // al llegar, de la pista a tu puerta. Sin la base de Little Navmap aquí no aparece nada.
 let tie = null;              // {k, modo, i, d, dicho, fin, pedido}
 let tieOcupado = false;
+let tieEsperaId = null;      // la espera dibujada en el mapa
 
 // Qué toca ahora: rodar a la pista, ir llegando o rodar a la puerta
 function tieContexto() {
@@ -44,15 +45,113 @@ function tieLejos(ps) {
   }
   return { m: min, en: en };
 }
+// ---- Altura mínima del sector (MSA) ----
+const tieRumbo = (a, b, c, d) => (bearingTo(a, b, c, d) + 360) % 360;
+// La del sector donde está ese punto (igual que tierra.minima en el servidor), o null fuera de los círculos
+function tieMinima(s, lat, lon, pista) {
+  const todos = (s && s.msa) || [], dePista = c => /^\d\d[LCR]?$/.test(c.de);
+  let cs = todos.filter(c => pista && c.de === pista);
+  if (!cs.length) cs = todos.filter(c => !dePista(c));
+  if (!cs.length) cs = todos;
+  return cs.reduce((max, c) => {
+    if (haversineNM(c.lat, c.lon, lat, lon) > c.nm) return max;
+    const b = tieRumbo(c.lat, c.lon, lat, lon), x = c.sectores.filter(q => q.de <= b).pop() || c.sectores[c.sectores.length - 1];
+    return Math.max(max || 0, x.ft);
+  }, null);
+}
+// Bajar de esa altura es normal en la final o siguiendo el plan: solo se avisa cuando no hay con qué explicarlo
+function tieBajoConRazon(d, t, s) {
+  const seg = d.seguridad, alt = s.alt, xy = (la, lo) => [(lo - cur.lng) * 60 * Math.cos(cur.lat * Math.PI / 180), (la - cur.lat) * 60];
+  if ((s.vs || 0) > 300) return true;                                    // ya vas subiendo
+  if (seg.finales.some(f => {
+    const nm = haversineNM(cur.lat, cur.lng, f[0], f[1]);
+    if (nm < 5) return true;                                             // en el circuito, viendo la pista
+    const x = Math.abs(((tieRumbo(cur.lat, cur.lng, f[0], f[1]) - f[2] + 540) % 360) - 180);
+    return nm < 15 && x < 10 && alt >= seg.elev + nm * 250 - 300;
+  })) return true;
+  const p = t.plan && t.plan.par === t.origen + '-' + t.destino && t.plan.puntos;
+  for (let i = 1; p && i < p.length; i++) {
+    const a = xy(p[i - 1].lat, p[i - 1].lon), b = xy(p[i].lat, p[i].lon), dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+    const k = l ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / l)) : 0;
+    if (Math.hypot(a[0] + k * dx, a[1] + k * dy) < 3 && alt >= p[i - 1].ft + (p[i].ft - p[i - 1].ft) * k - 500) return true;
+  }
+  return false;
+}
+function tieVigilarMinima(c, s) {
+  const d = tie.d, t = dspDatos.estado.viaje.tramos[c.i], ft = d.seguridad && tieMinima(d.seguridad, cur.lat, cur.lng, tiePista(c));
+  if (!ft || s.alt == null || s.alt >= ft - 200 || tieBajoConRazon(d, t, s)) { tie.bajo = 0; return; }
+  tie.bajo = (tie.bajo || 0) + 1;
+  // Dos lecturas seguidas, y como mucho un aviso cada tres minutos
+  if (tie.bajo < 2 || Date.now() - (tie.avisoMin || 0) < 180000) return;
+  tie.avisoMin = Date.now();
+  const txt = 'Vas bajo: aquí la altura mínima es de ' + planN(ft) + ' pies. Sube, o confirma que ves el terreno.';
+  aeroAviso('Altura mínima', txt, 12000); copDecir(txt);
+}
+// ---- Esperas ----
+const tieEsperas = () => (tie && tie.d && tie.d.seguridad && tie.d.seguridad.esperas) || [];
+const tieEspera = () => tieEsperas().find(e => e.id === tieEsperaId) || null;
+const tieMover = (la, lo, rumbo, nm) => [la + nm * Math.cos(rumbo * Math.PI / 180) / 60, lo + nm * Math.sin(rumbo * Math.PI / 180) / 60 / Math.cos(la * Math.PI / 180)];
+// El hipódromo a su medida real: dos medias vueltas con 25° de banqueo y dos tramos rectos
+function tieHipodromo(e) {
+  const kt = (e.kt || 210) * (1 + (e.ft || 8000) / 1000 * .017), r = kt * kt / (11.26 * Math.tan(25 * Math.PI / 180)) / 6076, largo = e.nm || kt * (e.min || 1) / 60;
+  const lado = e.giro === 'L' ? -1 : 1, fuera = e.cierto + 180, arco = (la, lo, de) => { const o = [], c = tieMover(la, lo, de + 90 * lado, r); for (let i = 0; i <= 12; i++) o.push(tieMover(c[0], c[1], de - 90 * lado + 15 * i * lado, r)); return o; };
+  const a = arco(e.lat, e.lon, e.cierto), f = tieMover(a[12][0], a[12][1], fuera, largo);
+  return a.concat(arco(f[0], f[1], fuera), [[e.lat, e.lon]]);
+}
+function tieEntrada(e) {
+  if (!cur || !lastState || lastState.on_ground || haversineNM(cur.lat, cur.lng, e.lat, e.lon) < .5) return '';
+  const x = ((e.cierto + 180 - tieRumbo(cur.lat, cur.lng, e.lat, e.lon) + 540) % 360) - 180, d = e.giro === 'L' ? -x : x;
+  return d >= 0 && d <= 70 ? 'Entras en gota' : d >= -110 && d < 0 ? 'Entras en paralelo' : 'Entras directo';
+}
+function tieTxtEspera(e) {
+  const largo = e.nm ? String(e.nm).replace('.', ',') + ' millas' : (e.min === 1 ? '1 minuto' : String(e.min).replace('.', ',') + ' minutos');
+  return ['Rumbo ' + String(e.rumbo).padStart(3, '0'), 'virajes a la ' + (e.giro === 'L' ? 'izquierda' : 'derecha'), 'tramos de ' + largo, e.ft ? 'a ' + planN(e.ft) + ' ft o más' : '', e.kt ? 'máximo ' + e.kt + ' kt' : '', tieEntrada(e).toLowerCase()].filter(Boolean).join(' · ');
+}
+function tieVerEspera(id) {
+  tieEsperaId = tieEsperaId === id ? null : id;
+  tiePintar();
+  const e = tieEspera();
+  if (e && typeof map !== 'undefined' && map && map.fitBounds) {
+    const ps = tieHipodromo(e).concat(cur && haversineNM(cur.lat, cur.lng, e.lat, e.lon) < 80 ? [[cur.lat, cur.lng]] : []), la = ps.map(p => p[0]), lo = ps.map(p => p[1]);
+    unfollow(); map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: 140, maxZoom: 11, duration: 900 });
+  }
+}
+function tieDibujarEspera() {
+  if (typeof map === 'undefined' || !map || !map.getSource) return;
+  const e = tieEspera();
+  try {
+    if (!map.getSource('espera')) {
+      if (!e) return;
+      map.addSource('espera', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({ id: 'espera-sombra', type: 'line', source: 'espera', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#1e1b4b', 'line-opacity': .55, 'line-width': 9, 'line-blur': 4 } });
+      map.addLayer({ id: 'espera', type: 'line', source: 'espera', filter: ['==', '$type', 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#c4b5fd', 'line-width': 3 } });
+      map.addLayer({ id: 'espera-pt', type: 'circle', source: 'espera', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#c4b5fd', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'espera-txt', type: 'symbol', source: 'espera', filter: ['==', '$type', 'Point'], layout: { 'text-field': ['get', 'n'], 'text-size': 13, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#ede9fe', 'text-halo-color': '#1e1b4b', 'text-halo-width': 1.5 } });
+    }
+    map.getSource('espera').setData({ type: 'FeatureCollection', features: !e ? [] : [
+      { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tieHipodromo(e).map(p => [p[1], p[0]]) } },
+      { type: 'Feature', properties: { n: e.id }, geometry: { type: 'Point', coordinates: [e.lon, e.lat] } }] });
+  } catch (x) { /* el mapa todavía está cargando: se dibuja en la próxima vuelta */ }
+}
+function tieHtmlSeguridad(d) {
+  const s = d.seguridad, t = lastState;
+  if (!s || !t || t.on_ground || !cur || (!s.msa.length && !s.esperas.length)) return '';
+  const ft = tieMinima(s, cur.lat, cur.lng, tiePista({ modo: tie.modo, i: tie.i })), todas = [].concat(...s.msa.map(c => c.sectores.map(x => x.ft))), a = Math.min(...todas), b = Math.max(...todas), e = tieEspera();
+  return (todas.length ? '<div class="tie-min"><span>' + (ft ? 'Altura mínima donde vas' : 'Altura mínima al llegar') + '<small>Carta de 2018</small></span><b>' + (ft ? planN(ft) : a === b ? planN(a) : planN(a) + ' a ' + planN(b)) + ' ft</b></div>' : '')
+    + (s.esperas.length ? '<div class="tie-esperas"><small>Si te toca esperar</small><div>' + s.esperas.map(x => '<button type="button" class="' + (x === e ? 'on' : '') + '" data-tie-espera="' + dspEsc(x.id) + '" aria-pressed="' + (x === e) + '">' + dspEsc(x.id) + '</button>').join('') + '</div>'
+      + (e ? '<p>' + dspEsc(tieTxtEspera(e)) + (e.vieja ? ' · dato de 2018' : '') + '</p>' : '') + '</div>' : '');
+}
 // Cada 3 s y casi siempre sin pedir nada: solo al cambiar de momento, de pista, o si te sales de la línea
 function tieVigilar() {
   const c = tieContexto(), s = lastState;
-  if (!c) { if (tie) { tie = null; tiePintar(); } return Promise.resolve(false); }
+  if (!c) { tieEsperaId = null; if (tie) { tie = null; tiePintar(); } return Promise.resolve(false); }
   const k = [c.modo, c.i, dspDatos.estado.viaje.tramos[c.i].vuelo, tiePista(c), s.on_ground ? 'suelo' : 'aire'].join('|');
   if (!tie || tie.k !== k) { if (tie && tie.modo !== c.modo) tie = null; return tiePedir(c, k); }
   const d = tie.d, ps = d && d.puntos;
   if (!d) return Date.now() - tie.pedido > 60000 ? tiePedir(c, k) : Promise.resolve(false);
-  if (!s.on_ground || tie.fin) return Promise.resolve(false);
+  if (!s.on_ground) { if (c.modo === 'llegada') tieVigilarMinima(c, s); tiePintar(); return Promise.resolve(false); }
+  if (tieEsperaId) { tieEsperaId = null; tiePintar(); }                  // ya aterrizaste
+  if (tie.fin) return Promise.resolve(false);
   const gs = s.gs || 0;
   // A la puerta: ya no hay nada que mostrar
   if (c.modo === 'llegada' && d.sitio && gs < 1 && haversineNM(cur.lat, cur.lng, d.sitio[0], d.sitio[1]) * 1852 < 45) { tie.fin = true; tiePintar(); return Promise.resolve(true); }
@@ -89,7 +188,8 @@ function tieHtmlDentro(modo) {
   return '<div class="aero-sec-t">' + dspEsc(modo === 'salida' ? d.puesto || 'En ' + d.nombre : 'Llegas a ' + (d.puesto || d.nombre)) + '<em>' + dspEsc(d.puesto && modo === 'salida' ? d.nombre : km) + '</em></div>'
     + '<p class="tie-dice">' + dspEsc(txt) + '</p>'
     + (d.radio && d.radio.length ? '<div class="tie-radio">' + d.radio.map(r => '<span><small>' + dspEsc(r.que) + '</small><b>' + dspEsc(r.frec.slice(0, 2).join(' · ')) + '</b></span>').join('') + '</div>' : '')
-    + (d.frustrada && lastState && !lastState.on_ground ? '<p class="plan-nota"><b>Si te vas al aire:</b> ' + dspEsc(d.frustrada) + '</p>' : '');
+    + (d.frustrada && lastState && !lastState.on_ground ? '<p class="plan-nota"><b>Si te vas al aire:</b> ' + dspEsc(d.frustrada) + '</p>' : '')
+    + (modo === 'llegada' ? tieHtmlSeguridad(d) : '');
 }
 // Vacío también se deja el hueco: los datos llegan después de pintar la pantalla
 function tieHtml(modo) { const h = tieHtmlDentro(modo); return '<div class="aero-sec tie-caja' + (h ? '' : ' hidden') + '" data-tie="' + modo + '">' + h + '</div>'; }
@@ -99,6 +199,7 @@ function tiePintar() {
     if (el.dataset.h === h) return;
     el.dataset.h = h; el.innerHTML = h; el.classList.toggle('hidden', !h);
   });
-  tieDibujar();
+  tieDibujar(); tieDibujarEspera();
 }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tie-espera]'); if (b) tieVerEspera(b.dataset.tieEspera); });
 setInterval(tieVigilar, 3000);
