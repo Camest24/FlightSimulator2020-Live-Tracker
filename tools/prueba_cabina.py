@@ -789,6 +789,50 @@ PANEL_JS = r"""
 """
 
 
+# Marco de iPad para mirar la app desde el Simple Browser de VS Code (o cualquier ventana):
+# la app adentro de un iframe del tamaño exacto del iPad horizontal, achicado para que
+# entre. Así se ve siempre lo mismo que en el iPad, sin devtools. Solo en el modo de prueba.
+IPAD_HTML = """<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>iPad · MSFS Live</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0f16;color:#cbd5e1;font:13px system-ui,sans-serif;overflow:hidden}
+  #barra{height:38px;display:flex;align-items:center;gap:8px;padding:0 12px}
+  #barra button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:5px 10px;cursor:pointer;font:inherit}
+  #barra button.on{background:#fbbf24;color:#111;border-color:#fbbf24}
+  #barra span{margin-left:auto;opacity:.6}
+  #zona{position:absolute;top:38px;left:0;right:0;bottom:0}
+  #ipad{position:absolute;left:50%;top:50%;transform-origin:0 0;border:0;border-radius:18px;
+    box-shadow:0 0 0 10px #1f2937,0 20px 60px rgba(0,0,0,.6);background:#000}
+</style></head><body>
+<div id="barra">
+  <button data-t="1180x820" class="on">iPad 1180×820</button>
+  <button data-t="1180x760">Safari 1180×760</button>
+  <button id="recargar">↻ Recargar</button>
+  <span id="info"></span>
+</div>
+<div id="zona"><iframe id="ipad" src="/" allow="autoplay; microphone"></iframe></div>
+<script>
+  const f = document.getElementById('ipad'), zona = document.getElementById('zona');
+  let w = 1180, h = 820;
+  function ajustar() {
+    const esc = Math.min((zona.clientWidth - 40) / w, (zona.clientHeight - 40) / h, 1);
+    f.style.width = w + 'px'; f.style.height = h + 'px';
+    f.style.transform = 'scale(' + esc + ') translate(-50%,-50%)';
+    document.getElementById('info').textContent = w + '×' + h + ' al ' + Math.round(esc * 100) + '%';
+  }
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+    [w, h] = b.dataset.t.split('x').map(Number);
+    document.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b));
+    try { localStorage.setItem('prb-ipad', b.dataset.t); } catch (e) {}
+    ajustar();
+  });
+  document.getElementById('recargar').onclick = () => f.contentWindow.location.reload();
+  try { const g = localStorage.getItem('prb-ipad'); const b = g && document.querySelector('[data-t="' + g + '"]'); if (b) b.click(); } catch (e) {}
+  addEventListener('resize', ajustar); ajustar();
+</script></body></html>
+"""
+
+
 def instalar_rutas(avion):
     flask_app = appmod.app
 
@@ -801,6 +845,10 @@ def instalar_rutas(avion):
         d = request.get_json(silent=True) or {}
         motivo = avion.accion(d.get("accion"), d.get("valor"))
         return jsonify({"ok": motivo is None, "motivo": motivo})
+
+    @flask_app.route("/ipad")
+    def prueba_ipad():
+        return Response(IPAD_HTML, mimetype="text/html")
 
     @flask_app.route("/prueba/panel.js")
     def prueba_panel():
