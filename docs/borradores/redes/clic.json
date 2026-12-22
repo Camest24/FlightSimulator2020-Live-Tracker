@@ -1,0 +1,59 @@
+{
+ "aerolinea": "clic",
+ "_nota": "Red aproximada (ex EasyFly, regional colombiana con hubs en SKBO, SKMD/SKRG y SKCL), armada a mano el 2026-12-21. bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "SKBO": {
+   "SKPE": 3,
+   "SKMZ": 3,
+   "SKAR": 3,
+   "SKNV": 3,
+   "SKPP": 3,
+   "SKYP": 3,
+   "SKBG": 2,
+   "SKCC": 2,
+   "SKFL": 2,
+   "SKEJ": 2,
+   "SKIB": 2,
+   "SKMR": 2,
+   "SKCZ": 2,
+   "SKUI": 2,
+   "SKPS": 2,
+   "SKTM": 1,
+   "SKAS": 1,
+   "SKVP": 1,
+   "SKMD": 2
+  },
+  "SKMD": {
+   "SKPE": 3,
+   "SKMZ": 3,
+   "SKAR": 2,
+   "SKUI": 3,
+   "SKMR": 3,
+   "SKBG": 3,
+   "SKCC": 2,
+   "SKAP": 2,
+   "SKCL": 2,
+   "SKCZ": 2,
+   "SKNQ": 2,
+   "SKBS": 2,
+   "SKBO": 2
+  },
+  "SKRG": {
+   "SKCG": 2,
+   "SKBG": 2,
+   "SKCC": 2,
+   "SKCL": 2,
+   "SKPE": 2,
+   "SKMR": 2
+  },
+  "SKCL": {
+   "SKPP": 2,
+   "SKPS": 2,
+   "SKCO": 2,
+   "SKGP": 2,
+   "SKNV": 2,
+   "SKMD": 2,
+   "SKRG": 2
+  }
+ }
+}

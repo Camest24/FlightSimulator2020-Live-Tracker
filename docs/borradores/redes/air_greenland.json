@@ -1,0 +1,30 @@
+{
+ "aerolinea": "air_greenland",
+ "_nota": "Red aproximada de Air Greenland (hubs BGGH Nuuk y BGSF Kangerlussuaq), armada a mano el 2026-12-21. bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "BGGH": {
+   "EKCH": 3,
+   "BGSF": 3,
+   "BGJN": 3,
+   "BGSS": 3,
+   "BGAA": 2,
+   "BGBW": 2,
+   "BGKK": 2,
+   "BGMQ": 2,
+   "BGPT": 2,
+   "BIKF": 2
+  },
+  "BGSF": {
+   "EKCH": 3,
+   "BGGH": 3,
+   "BGJN": 3,
+   "BGSS": 3,
+   "BGAA": 2,
+   "BGBW": 2,
+   "BGMQ": 2,
+   "BGUK": 2,
+   "BGUQ": 2,
+   "BGQQ": 1
+  }
+ }
+}
