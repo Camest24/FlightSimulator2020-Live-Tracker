@@ -557,6 +557,9 @@ class AvionPrueba:
 PANEL_JS = r"""
 (function(){
   const css = `
+  .prb-sec summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+  .prb-sec summary::-webkit-details-marker{display:none}
+  .prb-sec summary::after{content:'▾';opacity:.6} .prb-sec[open] summary::after{content:'▴'}
   #prb{color:var(--text);font-size:12.5px}
   #prb .prb-est{font:500 12px var(--mono);color:#7dd3fc;margin:8px 0 6px;line-height:1.45}
   #prb .prb-t{font-size:11px;color:var(--text-dim);margin:9px 0 4px}
@@ -567,17 +570,13 @@ PANEL_JS = r"""
   #prb button.prb-go{background:var(--amber);color:#1a1204;width:100%;height:40px;font-size:13.5px}
   #prb .prb-msg{color:#fca5a5;margin-top:6px;min-height:0}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-  // Icono "Prueba" en la cabecera del panel del modo aerolínea (botón de la esquina): nada
-  // suelto sobre el mapa.
-  const tabs = document.getElementById('aero-iconos'), panel = document.getElementById('aero-modal');
-  if (!tabs || !panel) return;
-  const tab = document.createElement('button');
-  tab.type = 'button'; tab.className = 'aero-ico'; tab.dataset.acc = 'pestana'; tab.dataset.p = 'prueba';
-  tab.dataset.vista = 'prueba'; tab.title = 'Prueba'; tab.textContent = '🧪';
-  tabs.appendChild(tab);
-  const d = document.createElement('div'); d.id = 'aero-p-prueba'; d.className = 'aero-panel hidden';
+  // Controles del avión de prueba: sección plegable al final de Ajustes (2026-12-21: el usuario
+  // no quiere un icono propio en la cabecera del panel; nada suelto sobre el mapa).
+  const ajustes = document.getElementById('cab-body');
+  if (!ajustes) return;
+  const d = document.createElement('details'); d.id = 'aero-p-prueba'; d.className = 'aero-sec prb-sec';
   const B = (acc, txt, val) => '<button data-a="'+acc+'"'+(val!=null?' data-v="'+val+'"':'')+'>'+txt+'</button>';
-  d.innerHTML = '<div id="prb">'
+  d.innerHTML = '<summary class="aero-sec-t">Avión de prueba</summary><div id="prb">'
     + '<div class="prb-est" id="prb-est">…</div>'
     + '<div class="prb-t">Cómo aterrizar</div><div class="prb-g" id="prb-toques">'
     + B('toque','Suave','suave')+B('toque','Firme','firme')+B('toque','Duro','duro')+B('toque','Rebote','rebote')+B('toque','Al aire','motor_y_al_aire')+'</div>'
@@ -596,7 +595,7 @@ PANEL_JS = r"""
     + '<div class="prb-t">Tutorial</div><div class="prb-g">'
     + '<button id="prb-tuto-otra">↺ Empezar de cero con el tutorial</button></div>'
     + '<div class="prb-msg" id="prb-msg"></div></div>';
-  (panel.querySelector('.aero-contenido') || panel.querySelector('.aero-card')).appendChild(d);
+  ajustes.appendChild(d);
   d.querySelector('[data-a=auto]').classList.add('prb-go');
   const msg = t => { document.getElementById('prb-msg').textContent = t || ''; };
   d.addEventListener('click', e => {
@@ -662,10 +661,16 @@ PANEL_JS = r"""
   let vuelosAhora = null;
   let faseVieja = null;      // fase que quedó del vuelo anterior: no cuenta hasta que cambie
   // Pasajeros es el momento en vuelo (sin icono: se llega con Volver); Anuncios vive en Ajustes
-  const ICONO = { anuncios: 'ajustes', viaje: 'viaje', hoja: 'hoja', prueba: 'prueba', carrera: 'carrera' };
+  // El avión de prueba vive en Ajustes (dspPestana 'anuncios'), plegado en #aero-p-prueba
+  const ICONO = { anuncios: 'ajustes', prueba: 'ajustes', viaje: 'viaje', hoja: 'hoja', carrera: 'carrera' };
   const pest = p => ICONO[p] ? '#aero-iconos [data-vista="' + ICONO[p] + '"]' : '#aero-volver';
   const abierto = () => typeof aeroAbierto === 'function' && aeroAbierto();
-  const enPest = p => abierto() && dspPestana === p;
+  const enPest = p => {
+    if (p !== 'prueba') return abierto() && dspPestana === p;
+    const sec = document.getElementById('aero-p-prueba');
+    if (abierto() && dspPestana === 'anuncios' && sec && !sec.open) sec.open = true;   // el tutorial la despliega
+    return abierto() && dspPestana === 'anuncios';
+  };
   const conViaje = () => !!(dspDatos && dspDatos.estado && dspDatos.estado.viaje);
   const fase = n => faseMax >= ORDEN.indexOf(n);
 
@@ -674,7 +679,7 @@ PANEL_JS = r"""
       x: 'Te muestro cómo se usa en un día cualquiera, de principio a fin. Todo el modo vive en el avioncito de la esquina (el que está marcado). Tócalo.',
       marca: () => '#aero-btn', listo: abierto },
     { t: 'Prende los anuncios',
-      x: 'Ve a la pestaña <b>Anuncios</b> y prende el interruptor. Ese toque también activa el sonido del iPad (Safari lo pide). Si quieres, toca <b>Bienvenida</b> para oír cómo suena.',
+      x: 'Ve a <b>Ajustes</b> (el solcito de arriba) y toca el interruptor de <b>Anuncios de cabina</b> (viene prendido: si lo ves encendido, tócalo dos veces). Ese toque activa el sonido del iPad, que Safari pide.',
       marca: () => enPest('anuncios') ? '#btn-anuncios' : (abierto() ? pest('anuncios') : '#aero-btn'),
       listo: () => typeof cabPrendido !== 'undefined' && cabPrendido },
     { t: 'Pide tu viaje del día',
@@ -685,27 +690,27 @@ PANEL_JS = r"""
       x: 'En un vuelo de verdad, ahora abres MSFS con el avión y la librea que dice la tarjeta, en el aeropuerto de salida. Con <b>Ruta</b> te dibuja el camino en el mapa.<br>Aquí no hay juego: el avión de prueba hace de MSFS.',
       boton: 'Entendido' },
     { t: 'Despega (de mentira)',
-      x: 'Pestaña <b>🧪 Prueba</b>: toca <b>16x</b> para que vaya rápido y después <b>▶ Volar el tramo del despacho</b>. Con el juego, esto lo harías tú volando.',
+      x: 'En <b>Ajustes</b>, abajo, <b>Avión de prueba</b>: toca <b>16x</b> para que vaya rápido y después <b>▶ Volar el tramo del despacho</b>. Con el juego, esto lo harías tú volando.',
       marca: () => enPest('prueba') ? (ultimo && ultimo.rate < 16 ? '#prb-rates [data-v="16"]' : '#prb [data-a="auto"]') : (abierto() ? pest('prueba') : '#aero-btn'),
       listo: () => ultimo && ultimo.auto, alListo: () => { faseMax = 0; faseVieja = ultimo && ultimo.fase_cabina; } },
     { t: 'Embarque y rodaje',
       x: 'Cierra el panel con la <b>✕</b> y mira el mapa. En la puerta suena la bienvenida y, al rodar, la demostración de seguridad. Los subtítulos salen en el globito de arriba (tocarlo corta el anuncio).<br>Mientras suena un anuncio el avión va a 1x, para que no se adelante a la voz.',
       marca: () => abierto() ? '#aero-close' : null, listo: () => fase('ascenso') },
     { t: 'En el aire',
-      x: 'Despegaste. A los 10.000 ft suena lo de los cinturones. El <b>puntito</b> del avioncito es el humor de los pasajeros: abre la pestaña <b>Pasajeros</b> y mira cómo van.',
+      x: 'Despegaste. A los 10.000 ft suena lo de los cinturones. El <b>puntito</b> del avioncito es el humor de los pasajeros: con el panel abierto ves la cabina y cómo van (si estás en otra sección, toca <b>‹</b>).',
       marca: () => enPest('pasajeros') ? null : (abierto() ? pest('pasajeros') : '#aero-btn'), listo: () => fase('crucero') },
     { t: 'Crucero',
-      x: 'Ahora viene el servicio a bordo y el capitán cuenta por dónde van y a qué hora llegan.<br>Haz algo mal a propósito: en <b>🧪 Prueba</b> toca <b>Turbulencia</b> o <b>Curva 50°</b> y mira en <b>Pasajeros</b> cómo se quejan.',
+      x: 'Ahora viene el servicio a bordo y el capitán cuenta por dónde van y a qué hora llegan.<br>Haz algo mal a propósito: en <b>Ajustes → Avión de prueba</b> toca <b>Turbulencia</b> o <b>Curva 50°</b> y mira en <b>Pasajeros</b> cómo se quejan.',
       marca: () => abierto() && !enPest('prueba') && !enPest('pasajeros') ? pest('prueba') : null, listo: () => fase('descenso') },
     { t: 'Descenso y aterrizaje',
-      x: 'Anuncio de descenso, después el de aproximación, y el avión aterriza solo con el tipo de toque elegido en Prueba (Suave por defecto). Los pasajeros califican ese aterrizaje.',
+      x: 'Anuncio de descenso, después el de aproximación, y el avión aterriza solo con el tipo de toque elegido en Avión de prueba (Suave por defecto). Los pasajeros califican ese aterrizaje.',
       listo: () => fase('llegada') },
     { t: 'En la puerta: la reseña',
-      x: 'Llegaste. En <b>Pasajeros</b> está la reseña del vuelo: estrellas, nota (D a S+) y por qué. Unos 45 segundos después de quedar quieto, la app guarda el vuelo.',
+      x: 'Llegaste. En el panel (momento Llegada) está la reseña del vuelo: estrellas, nota (D a S+) y por qué. Unos 45 segundos después de quedar quieto, la app guarda el vuelo.',
       marca: () => enPest('pasajeros') ? null : (abierto() ? pest('pasajeros') : '#aero-btn'),
       listo: () => vuelosBase !== null && vuelosAhora > vuelosBase },
     { t: 'Hoja de servicio',
-      x: 'El vuelo quedó en tu <b>Hoja de servicio</b>: horas, puntualidad, racha y rango. El despacho ya te puso en el destino: el próximo tramo del viaje sale de ahí.<br>Eso es todo. Para repetir: Prueba → ↺ Empezar de cero.',
+      x: 'El vuelo quedó en tu <b>Hoja de servicio</b>: horas, puntualidad, racha y rango. El despacho ya te puso en el destino: el próximo tramo del viaje sale de ahí.<br>Eso es todo. Para repetir: Ajustes → Avión de prueba → ↺ Empezar de cero.',
       marca: () => enPest('hoja') ? null : (abierto() ? pest('hoja') : '#aero-btn'), boton: 'Terminar' },
   ];
 
