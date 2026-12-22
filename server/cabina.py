@@ -277,6 +277,7 @@ def contexto(estado_sim, est_despacho=None):
                    callsign=v.get("callsign") or t.get("vuelo"),
                    llegada=hora_txt(t.get("sta")), nm=t.get("nm"),
                    sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"),
+                   tipo_viaje=v.get("tipo_viaje"),
                    motivo_asignacion=t.get("motivo_asignacion") or v.get("motivo_asignacion"),
                    equipo_tipico=t.get("equipo_tipico"),
                    tipo_ruta_catalogo=t.get("tipo_ruta_catalogo"),
@@ -316,6 +317,8 @@ def contexto(estado_sim, est_despacho=None):
     ctx["estilo"] = info.get("estilo", "completo" if ctx["slug"] else "*")
     if flota.es_carguero(estado_sim.get("aircraft") or "", estado_sim.get("atc_airline") or ""):
         ctx["estilo"] = "carga"     # un 747 de carga no lleva pasajeros, sea de quien sea
+    if ctx.get("tipo_viaje") == "carga":
+        ctx["estilo"] = "carga"     # viaje de carga (2026-12-21): sin pasajeros, con manifiesto
     pais = info.get("pais", "CO")
     if ctx["idioma"] == "es":
         ctx["voz"] = "es-ES" if pais == "ES" else "es-MX"   # Mónica / Paulina en el iPad

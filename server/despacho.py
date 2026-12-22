@@ -893,6 +893,10 @@ def _redondear5(seg):
 
 
 ALCANCES = (None, "nacional", "internacional")
+# Tipos de viaje (2026-12-21): aerolínea (la red, lo de siempre), chárter (un tramo al destino
+# que elige el usuario, sin red), carga (manifiesto en cada tramo, sin pasajeros, aunque la
+# aerolínea sea de pasajeros) y libre (no arma viaje: es el vuelo_libre de /api/despacho).
+TIPOS_VIAJE = ("aerolinea", "charter", "carga", "libre")
 _ALCANCE_TXT = {"nacional": "nacionales", "internacional": "internacionales"}
 
 
@@ -903,7 +907,7 @@ def _pais(ap):
 
 def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
                   hora_sim=None, buscar_ap=aeropuerto, respaldo=None, alcance=None,
-                  modo="dia_normal", destino=None, recientes=(), tipo_dia=None):
+                  modo="dia_normal", destino=None, recientes=(), tipo_dia=None, con_carga=False):
     """Arma el viaje del día. Devuelve un dict; si no se puede, DespachoError con el motivo.
 
     flota:     resumen de server/flota.resumen() ({slug: {"nombre", "tipos": {ICAO: [libreas]}}})
@@ -915,6 +919,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
     modo:      "vuelo_rapido" (1 tramo) o "dia_normal" (jornada variable realista).
     recientes: tipos de día de los últimos días (para no repetir tres veces seguidas).
     tipo_dia:  forzar uno de TIPOS_DIA (si no, se sortea).
+    con_carga: manifiesto de carga en cada tramo aunque la aerolínea sea de pasajeros.
     Misma semilla (y mismos datos) = mismo viaje."""
     modo_norm = (modo or "dia_normal").strip().lower()
     if modo_norm not in MODOS_JORNADA:
@@ -1088,7 +1093,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
             "tipo_ruta_catalogo": ev_asig["tipo_ruta_catalogo"],
             "pack_audio_aerolinea": ev_asig["pack_audio_aerolinea"],
         }
-        if AEROLINEAS.get(slug, {}).get("estilo") == "carga":
+        if con_carga or AEROLINEAS.get(slug, {}).get("estilo") == "carga":
             c = rnd.choice(CARGA["tipos"])
             lo, hi = CARGA["toneladas"].get(TIPOS[tipo]["categoria"], [5, 15])
             tramo["carga"] = {"tipo": c["id"], "nombre": c["es"], "nombre_en": c["en"],
@@ -1180,7 +1185,8 @@ def viaje_activo(est):
 
 
 def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=None,
-            buscar_ap=aeropuerto, respaldo=None, alcance=None, modo="dia_normal", destino=None):
+            buscar_ap=aeropuerto, respaldo=None, alcance=None, modo="dia_normal", destino=None,
+            tipo_viaje="aerolinea"):
     """Pide un viaje nuevo. Si hay uno a medias, cuenta como "cambio" (LIMITE_CAMBIOS por
     día). Devuelve el estado nuevo (no lo guarda); DespachoError si no se puede."""
     est = dict(est)
@@ -1192,9 +1198,20 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
                             "(o cancélalo).")
     if alcance not in ALCANCES:
         raise DespachoError("Alcance desconocido: %s." % alcance)
+    tipo_viaje = tipo_viaje or "aerolinea"
+    if tipo_viaje not in TIPOS_VIAJE:
+        raise DespachoError("Tipo de viaje desconocido: %s." % tipo_viaje)
+    if tipo_viaje == "libre":
+        raise DespachoError("El vuelo libre no arma viaje: se activa aparte (vuelo_libre).")
+    if tipo_viaje == "charter":
+        if not (destino or "").strip():
+            raise DespachoError("El chárter necesita un destino: elige a dónde vas.")
+        modo = "vuelo_rapido"   # un tramo, al destino del usuario
     viaje = generar_viaje(slug, posicion, flota, semilla, minutos=minutos, hora_sim=hora_sim,
                           buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance, modo=modo,
-                          destino=destino, recientes=est.get("tipos_dia_recientes") or ())
+                          destino=destino, recientes=est.get("tipos_dia_recientes") or (),
+                          con_carga=tipo_viaje == "carga")
+    viaje["tipo_viaje"] = tipo_viaje
     if viaje.get("tipo_dia"):
         est["tipos_dia_recientes"] = (list(est.get("tipos_dia_recientes") or []) + [viaje["tipo_dia"]])[-2:]
     if not viaje["tramos"]:

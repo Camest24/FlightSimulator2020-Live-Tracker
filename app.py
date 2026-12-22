@@ -1433,7 +1433,8 @@ def api_despacho_asignar():
                 random.randrange(1, 10 ** 9), minutos=minutos, hora_sim=hora,
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
                 respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]),
-                alcance=alcance, modo=modo, destino=destino)
+                alcance=alcance, modo=modo, destino=destino,
+                tipo_viaje=(datos.get("tipo_viaje") or "aerolinea").strip().lower())
             despacho.anotar_pesos(est, datos.get("combustible_objetivo_kg"), datos.get("peso_carga_kg"))
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "codigo": "no_asignable", "motivo": str(e)})
