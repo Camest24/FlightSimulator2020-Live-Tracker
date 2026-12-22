@@ -811,11 +811,8 @@ function estadoTabla(p,nm,filas){
   if(s.alt==null || !nm) return '<div class="td-msg">Esperando datos del vuelo.</div>';
   const dist='<div class="td-dist"><b>'+nm+'</b><span>NM al destino<br>'+nf(km(nm))+' km</span></div>';
   if(s.on_ground) return dist+'<div class="td-msg">En tierra. La tabla se sigue sola en cuanto despegues.</div>';
-  if(nm>filas[0]){
-    const vn=calcVnav(nm);
-    const cuando=(vn && vn.todMin!=null) ? ('Empezás a bajar en <b>'+fmtMin(vn.todMin)+'</b>.') : '';
-    return dist+'<div class="td-msg">Todavía en crucero. La tabla arranca a <b>'+filas[0]+' NM</b>. '+cuando+'</div>';
-  }
+  // En crucero, cuándo bajar ya lo dice la caja "Ahora" (ahoraTabla): acá solo la distancia
+  if(nm>filas[0]) return dist;
   const ideal=altEnNm(nm), dif=s.alt-ideal;
   let em;
   if(dif>600) em='<em class="alto">+'+nf(Math.round(dif/100)*100)+' alto</em>';
@@ -844,26 +841,81 @@ function estadoTabla(p,nm,filas){
   return h;
 }
 
-// Perfil dibujado: la senda 3:1 de la tabla (de izquierda = lejos a derecha = pista) y tu
-// avión encima, en el color de cómo vas. SVG a mano: son 4 elementos, no vale Chart.js.
-function graficoTabla(nm,filas){
+// Lo primero que se lee al abrir la tabla: qué hacer en este momento, en una frase.
+function ahoraTabla(p,nm,filas,vn){
+  const s=lastState||{};
+  if(s.alt==null || !nm || s.on_ground) return '';
+  let cls='ok', t, sub;
+  if(nm>filas[0]){
+    if(vn && vn.tod!=null){
+      t = vn.todMin<1 ? 'Empieza a bajar ya' : 'Empieza a bajar en '+fmtMin(vn.todMin);
+      sub = 'dentro de '+Math.round(vn.tod)+' NM · a '+Math.round(vn.todDest)+' NM del destino';
+      if(vn.todMin<3) cls='aviso';
+    } else if(s.vs!=null && s.vs<-500){
+      t='Ya vienes bajando'; sub='la tabla arranca a '+filas[0]+' NM';
+    } else {
+      t='Mantén el crucero'; sub='la tabla arranca a '+filas[0]+' NM';
+    }
+  } else if(nm<1){
+    t='En final'; sub='sigue la senda ILS · VAPP '+p.vapp;
+  } else {
+    const dif=s.alt-altEnNm(nm);
+    if(dif>600){ t='Baja más rápido'; sub='vas '+nf(Math.round(dif/100)*100)+' ft por encima de la senda'; cls='alto'; }
+    else if(dif<-1500){ t='Nivela un momento'; sub='vas '+nf(Math.round(-dif/100)*100)+' ft por debajo: deja que la senda te alcance'; cls='bajo'; }
+    else { t='Sigue así'; sub='vas en la senda'; }
+  }
+  return '<div class="td-ahora '+cls+'"><span>Ahora</span><b>'+t+'</b><small>'+sub+'</small></div>';
+}
+// Tres datos fijos del descenso debajo del perfil (antes iban apretados en el subtítulo)
+function datosTabla(vn){
+  // Bajando, vn.techo es la altura que llevás: el crucero real es lo más alto que subiste
+  const s=lastState||{};
+  const cru=cruceroManual || cruceroPlan || (vn && vn.tod!=null && vn.techo) || s.max_alt || (vn && vn.techo);
+  return '<div><span>Crucero</span><b>'+(cru?fmtFL(cru):'--')+'</b></div>'
+    +'<div><span>Pista</span><b>'+((routeTarget&&routeTarget.pista)||'--')+'</b></div>'
+    +'<div><span>Elev.</span><b>'+nf(Math.round(destElevFt()))+' ft</b></div>';
+}
+
+// Perfil dibujado: crucero, T/D y la senda 3:1 de la tabla (de izquierda = lejos a
+// derecha = pista) con tu avión encima, en el color de cómo vas. SVG a mano: son pocos
+// elementos, no vale Chart.js. En crucero el dibujo se estira hasta donde estás, así se ve
+// cuánto falta para el T/D (antes el avión no aparecía hasta entrar a la tabla).
+function graficoTabla(nm,filas,vn){
   const svg=document.getElementById('td-graf'); if(!svg) return;
-  const s=lastState||{}, W=260, H=120, px=10, top=16, bot=18;
-  const maxD=filas[0], elev=destElevFt();
-  const maxA=Math.max(altEnNm(maxD), s.alt||0);
+  const s=lastState||{}, W=280, H=150, px=10, top=18, bot=18;
+  const enAire=s.alt!=null && nm>0 && !s.on_ground;
+  const maxD=(enAire && nm>filas[0]) ? Math.min(Math.ceil(nm*1.08), filas[0]*2) : filas[0];
+  const elev=destElevFt();
+  // Con el T/D todavía adelante se dibuja el tramo de crucero; si ya se está bajando, el
+  // T/D quedó atrás y solo cuenta la senda.
+  const conTd=!!(vn && vn.tod!=null && vn.techo);
+  const techo=conTd ? vn.techo : altEnNm(maxD);
+  const ideal=d=>Math.min(techo, altEnNm(d));
+  const tdD=(vn && vn.todDest!=null) ? vn.todDest : (techo-elev)/300;
+  const maxA=Math.max(ideal(maxD), enAire?s.alt:0);
   const x=d=>px+(1-Math.min(d,maxD)/maxD)*(W-2*px);
   const y=a=>H-bot-(Math.max(elev,Math.min(a,maxA))-elev)/Math.max(1,maxA-elev)*(H-top-bot);
-  const x0=x(maxD), y0=y(altEnNm(maxD)), x1=x(0), y1=y(elev);
+  const pts=[[x(maxD),y(ideal(maxD))]];
+  const hayTd = conTd && tdD>0.5 && tdD<maxD-0.5;
+  if(hayTd) pts.push([x(tdD),y(techo)]);
+  pts.push([x(0),y(elev)]);
+  const linea=pts.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ');
   let h='<defs><linearGradient id="tdg" x1="0" y1="0" x2="0" y2="1">'
     +'<stop offset="0" stop-color="#7dd3fc" stop-opacity="0.32"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></linearGradient></defs>'
-    +'<path d="M'+x0+','+y0+' L'+x1+','+y1+' L'+x1+','+(H-bot)+' L'+x0+','+(H-bot)+'Z" fill="url(#tdg)"/>'
+    +'<path d="'+linea+' L'+x(0)+','+(H-bot)+' L'+x(maxD)+','+(H-bot)+'Z" fill="url(#tdg)"/>'
     +'<line x1="'+px+'" y1="'+(H-bot)+'" x2="'+(W-px)+'" y2="'+(H-bot)+'" stroke="rgba(255,255,255,0.15)"/>'
-    +'<line x1="'+x0+'" y1="'+y0+'" x2="'+x1+'" y2="'+y1+'" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>'
-    +'<text x="'+px+'" y="11">'+fmtFL(altEnNm(maxD))+'</text>'
+    +'<path d="'+linea+'" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+    +'<text x="'+px+'" y="12">'+fmtFL(ideal(maxD))+'</text>'
     +'<text x="'+px+'" y="'+(H-5)+'">'+maxD+' NM</text>'
     +'<text x="'+(W-px)+'" y="'+(H-5)+'" text-anchor="end">'+((routeTarget&&routeTarget.icao)||'')+'</text>';
-  if(s.alt!=null && nm>0 && !s.on_ground){
-    const dif=s.alt-altEnNm(nm);
+  if(hayTd){
+    const tx=x(tdD), ty=y(techo);
+    h+='<line x1="'+tx+'" y1="'+ty+'" x2="'+tx+'" y2="'+(H-bot)+'" stroke="#fbbf24" stroke-opacity="0.45" stroke-dasharray="3 3"/>'
+      +'<circle cx="'+tx+'" cy="'+ty+'" r="3.5" fill="#fbbf24"/>'
+      +'<text class="td-td" x="'+tx+'" y="'+Math.max(10,ty-6)+'" text-anchor="middle">T/D</text>';
+  }
+  if(enAire){
+    const dif=s.alt-ideal(nm);
     const col= dif>600 ? '#fb923c' : (dif<-1500 ? '#7dd3fc' : '#4ade80');
     const ax=x(nm), ay=y(s.alt);
     h+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ax+'" y2="'+(H-bot)+'" stroke="'+col+'" stroke-opacity="0.5" stroke-dasharray="2 3"/>'
@@ -882,12 +934,14 @@ function updateTablaDescenso(nmLeft){
   if(!routeTarget){
     document.getElementById('td-sub').textContent='Sin destino';
     pie.innerHTML='<div class="td-msg">Poné un aeropuerto de destino para ver la tabla.</div>';
-    body.innerHTML=''; body.dataset.firma=''; return;
+    body.innerHTML=''; body.dataset.firma='';
+    const datos=document.getElementById('td-datos'); if(datos) datos.innerHTML='';
+    document.getElementById('td-graf').innerHTML=''; return;
   }
   const p=perfilActivo();
   const elev=destElevFt();
-  document.getElementById('td-sub').textContent=routeTarget.icao
-    +(routeTarget.pista?' · pista '+routeTarget.pista:'')+' · elev '+nf(Math.round(elev))+' ft · 300 ft por NM';
+  // Pista y elevación van ahora en los tres datos de abajo del perfil (datosTabla)
+  document.getElementById('td-sub').textContent=routeTarget.icao+' · senda 3:1 · 300 ft por NM';
 
   // Hay una fila por milla, así que la activa es exactamente la milla que falta.
   const nm=Math.round(nmLeft||0);
@@ -935,8 +989,11 @@ function updateTablaDescenso(nmLeft){
     }
   }
 
-  pie.innerHTML=estadoTabla(p,nm,filas);
-  graficoTabla(nm,filas);
+  const vn=nm>0 ? calcVnav(nm) : null;
+  pie.innerHTML=ahoraTabla(p,nm,filas,vn)+estadoTabla(p,nm,filas);
+  graficoTabla(nm,filas,vn);
+  const datos=document.getElementById('td-datos');
+  if(datos) datos.innerHTML=datosTabla(vn);
 }
 
 // Abrir la tabla completa manteniendo pulsada la fila de altura o la de velocidad, que

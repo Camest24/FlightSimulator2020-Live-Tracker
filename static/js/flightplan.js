@@ -522,7 +522,7 @@ function fmtHuso(seg){
     if(base!=null){
       const secs=Math.round(base);
       document.getElementById('tm-h').value=Math.floor(secs/3600)%24;
-      document.getElementById('tm-m').value=Math.floor((secs%3600)/60);
+      document.getElementById('tm-m').value=String(Math.floor((secs%3600)/60)).padStart(2,'0');
     }
     txt('tm-title', huso!=null ? 'Hora local del avión ('+fmtHuso(huso)+')' : 'Hora del simulador (Zulu/UTC)');
     modal.classList.remove('hidden');

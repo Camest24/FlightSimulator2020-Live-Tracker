@@ -697,6 +697,9 @@ function avisarGuardado(s){
   if(primera) return;
   fetch('/api/history').then(r=>r.json()).then(list=>{
     const f=(list||[]).reduce((a,b)=>(!a||b.id>a.id)?b:a, null);
+    // Un vuelo del modo aerolínea ya tiene su reseña en la Llegada del panel: el resumen
+    // encima taparía eso y repetiría lo mismo.
+    if(f && f.despacho) return;
     if(f) mostrarResumen(f); else showToast('Vuelo guardado en el historial ✓');
   }).catch(()=>showToast('Vuelo guardado en el historial ✓'));
 }
@@ -713,14 +716,25 @@ function mostrarResumen(f, titulo){
   ];
   let html='<div class="rs-ruta">'+(f.from_icao||'----')+'<i>→</i>'+(f.to_icao||'----')+'</div>'
     +'<div class="rs-nombres">'+(f.from_name||'')+(f.to_name?' → '+f.to_name:'')
-    +(f.avion?'<br>'+f.avion:'')+'</div><div class="rs-grid">';
-  celdas.forEach(c=>{ html+='<div><span>'+c[0]+'</span><b>'+c[1]+'</b><small>'+c[2]+'</small></div>'; });
+    +(f.avion?'<br>'+f.avion:'')+'</div>';
+  // El aterrizaje arriba y grande: es lo primero que uno quiere saber al parar
   if(f.landing_fpm!=null){
     const c=calificarAterrizaje(f.landing_fpm);
-    html+='<div class="rs-aterrizaje"><span>Aterrizaje</span><b style="color:'+c.color+'">'+nf(f.landing_fpm)
-      +' ft/min</b><small>'+c.txt+'</small></div>';
+    html+='<div class="rs-toque" style="--rs-c:'+c.color+'"><div><span>Aterrizaje</span><small>'+c.txt+'</small></div>'
+      +'<b>'+nf(Math.abs(Math.round(f.landing_fpm)))+'<i>ft/min</i></b></div>';
   }
-  document.getElementById('rs-body').innerHTML=html+'</div>';
+  html+='<div class="rs-grid">';
+  celdas.forEach(c=>{ html+='<div><span>'+c[0]+'</span><b>'+c[1]+'</b><small>'+c[2]+'</small></div>'; });
+  html+='</div><div class="rs-acc">'
+    +(f.traza&&f.id!=null?'<button class="vb vb-prim" data-rs="traza">Ver la traza en el mapa</button>':'')
+    +'<button class="vb" data-rs="hist">Historial</button></div>';
+  const body=document.getElementById('rs-body');
+  body.innerHTML=html;
+  body.querySelectorAll('[data-rs]').forEach(b=>b.addEventListener('click',()=>{
+    document.getElementById('resumen-modal').classList.add('hidden');
+    if(b.dataset.rs==='traza') verTraza(f.id);
+    else document.getElementById('btn-hist').click();
+  }));
   document.getElementById('rs-titulo').textContent=titulo||'Vuelo terminado';
   document.getElementById('resumen-modal').classList.remove('hidden');
 }
