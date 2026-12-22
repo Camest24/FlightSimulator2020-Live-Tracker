@@ -573,7 +573,10 @@ def telemetry_loop():
             if lat is None or lon is None:
                 # Conectado pero sin posición válida: menú principal, pantalla de carga
                 # o transición entre vuelos. NO tiramos la conexión ni marcamos
-                # desconectado; simplemente esperamos a que haya datos.
+                # desconectado; simplemente esperamos a que haya datos. Se avisa, porque el
+                # resto de `state` se queda con el último vuelo y la cabina seguía hablando.
+                with lock:
+                    state["sin_posicion"] = True
                 time.sleep(1)
                 continue
 
@@ -709,6 +712,7 @@ def telemetry_loop():
 
             with lock:
                 state["connected"] = True
+                state["sin_posicion"] = False
                 state["lat"] = lat
                 state["lon"] = lon
                 state["alt"] = alt

@@ -763,3 +763,47 @@ def test_ronda3_desvio_no_se_revierte_se_registra_en_bitacora_y_no_recrea_en_pue
     cabina._pasajeros.desvio = {"desvio": True, "destino_original": "Cali", "destino_alterno": "SKPE", "nombre_alterno": "Pereira"}
     ctx = cabina.contexto({"fplan": {"from_icao": "SKRG", "to_icao": "SKCL"}}, {})
     assert ctx["destino"] == "Pereira" and ctx["destino_icao"] == "SKPE"
+
+
+# ----------------------------------------------------------------------------
+# La bienvenida solo cuando de verdad se embarca (2026-12-22: sonaba en el menú)
+# ----------------------------------------------------------------------------
+PARADO = {"lat": 21.04, "lon": -86.87, "alt": 20, "agl": 0, "gs": 0, "vs": 0, "on_ground": True, "sim_rate": 1}
+DOS_TRAMOS = {"viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tramos": [
+    {"vuelo": "AV 1", "origen": "SKRG", "destino": "MMUN", "estado": "hecho"},
+    {"vuelo": "AV 2", "origen": "MMUN", "destino": "SKBO", "estado": "pendiente"}]}, "tramo": 1}
+
+
+def _parado(desde, hasta, est=None, **mas):
+    return claves([a for t in range(desde, hasta) for a in cabina.procesar(dict(PARADO, **mas), float(t), est or {})])
+
+
+def test_en_el_menu_no_suena_la_bienvenida():
+    assert _parado(0, 10) == []
+    assert _parado(10, 300, sin_posicion=True) == []
+    assert _parado(300, 325) == []                      # al volver cuenta de nuevo
+    assert _parado(325, 345) == ["embarque"]
+
+
+def test_del_menu_a_otro_aeropuerto_cercano_es_otro_vuelo():
+    _parado(0, 40)
+    _parado(40, 640, sin_posicion=True)                 # diez minutos eligiendo el vuelo
+    assert _parado(640, 680, lat=20.0) == ["embarque"]
+
+
+def _recien_llegado():
+    cabina._detector.fase, cabina._detector.desde = "rodaje_llegada", 0.0
+    cabina._vuelo.update(embarque=True, fase_desde=0.0)
+
+
+def test_parado_tras_aterrizar_sin_otro_tramo_no_hay_bienvenida():
+    _recien_llegado()
+    assert "embarque" not in _parado(0, 900)
+    assert cabina._detector.fase == "puerta"
+    _parado(900, 910, sin_posicion=True)                # salió al menú y cargó otro vuelo ahí mismo
+    assert _parado(910, 950) == ["embarque"]
+
+
+def test_en_la_escala_si_hay_bienvenida_al_tramo_siguiente():
+    _recien_llegado()
+    assert "embarque" in _parado(0, 1800, DOS_TRAMOS)

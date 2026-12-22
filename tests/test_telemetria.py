@@ -127,6 +127,13 @@ def test_en_el_menu_sin_posicion_no_se_da_por_desconectado(monkeypatch, reloj):
     correr(monkeypatch, reloj, sim, 20)
     assert core.state["connected"] is True
     assert sim.conexiones == 1                          # no reconectó
+    assert core.state["sin_posicion"] is True           # y la cabina sabe que no hay avión
+
+
+def test_al_cargar_un_vuelo_deja_de_estar_sin_posicion(monkeypatch, reloj):
+    core.state["sin_posicion"] = True
+    correr(monkeypatch, reloj, SimFalso(), 2)
+    assert core.state["sin_posicion"] is False
 
 
 @pytest.mark.parametrize("fallos", [1, 2, 3, 4])

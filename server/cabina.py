@@ -79,6 +79,7 @@ _pasajeros = pasajeros.Pasajeros()
 _resultado = {"resena": None, "archivado": False}   # la reseña del último vuelo, para el historial
 _vuelo = {"embarque": False, "cinturones": False, "fase_desde": None,
           "en_pista": False, "bienvenida_aire": False,   # vuelo empezado en la pista
+          "ya_llego": False,     # parado en la puerta donde terminó el vuelo (ver _toca_bienvenida)
           "senal": None, "senal_vista": False}   # señal de cinturones del avión (ver senal_cinturones)
 # Elegidos a mano en la pestaña Anuncios ("por si la detección falla"). La aerolínea a mano
 # solo vale sin viaje del despacho (el despacho sabe con quién vuelas); el idioma, siempre.
@@ -861,9 +862,27 @@ def vuelo_especial(estado_sim, est_despacho, ctx=None):
     return _especial["valor"]
 
 
+def _toca_bienvenida(est_despacho):
+    """Parado en la puerta donde acaba de llegar no se embarca a nadie, salvo que haya otro tramo.
+    Antes, tres minutos después de cualquier aterrizaje sonaba "bienvenidos a bordo" (2026-12-22)."""
+    if not _vuelo.get("ya_llego") or _vuelo.get("renovada"):
+        return True
+    with lock_cabina:
+        bajando = _pasajeros.desembarque
+    return _sigue_la_jornada(est_despacho) and (not bajando or bool(bajando.get("completado")))
+
+
 def procesar(muestra, t, est_despacho=None):
     """Una vuelta: muestra de `state` -> detector -> anuncios nuevos. Devuelve la lista
     de anuncios agregados (para las pruebas)."""
+    if (muestra or {}).get("sin_posicion"):
+        # En el menú `state` se queda con el último vuelo: el avión seguía "en la puerta" y a los
+        # 30 s sonaba la bienvenida. Al volver a un avión empieza a contar de nuevo.
+        _detector.paso(dict(muestra, pausado=True), t)
+        _vuelo["ya_llego"] = False
+        if _vuelo["fase_desde"] is not None:
+            _vuelo["fase_desde"] = _detector.t_sim
+        return []
     if (muestra or {}).get("fplan") and est_despacho is not None:
         est_despacho, _ = sincronizar_plan_msfs(muestra, est_despacho, guardar=False)
     at = muestra.get("aterrizaje") or {}
@@ -880,6 +899,11 @@ def procesar(muestra, t, est_despacho=None):
         cabina["fase"] = _detector.fase
     if _detector.fase != fase_antes:
         _invalidar_anuncios_fase(_detector.fase)
+    for e in eventos:
+        if e["evento"] == "salto":
+            _vuelo["ya_llego"] = False           # apareció en otro lado: es otro vuelo
+        elif e["evento"] == "fase" and e["fase"] != "puerta":
+            _vuelo["ya_llego"] = e["fase"] == "llegada"
     claves = claves_de_eventos(eventos, _detector.t_sim)
     claves += senal_cinturones(muestra.get("cinturones"), not muestra.get("on_ground"), _detector.fase)
     if _vuelo.get("en_pista") and "cinturones" in claves and not _vuelo.get("bienvenida_aire"):
@@ -891,7 +915,8 @@ def procesar(muestra, t, est_despacho=None):
            for e in eventos):
         _crucero.reiniciar()
     if (_detector.fase == "puerta" and not _vuelo["embarque"] and _vuelo["fase_desde"] is not None
-            and _detector.t_sim - _vuelo["fase_desde"] >= T_EMBARQUE):   # segundos de sim
+            and _detector.t_sim - _vuelo["fase_desde"] >= T_EMBARQUE     # segundos de sim
+            and _toca_bienvenida(est_despacho)):
         _vuelo["embarque"] = True
         claves.append("embarque")
     # Guardas declarativas por fase/altitud/VS: descarta cualquier anuncio fuera de ventana
@@ -981,7 +1006,7 @@ def cambiar_piloto():
     _turnaround.clear()
     _turnaround.update(_turnaround_vacio())
     _tramo_volado.update(viaje=None, indice=None)
-    _vuelo.update(renovada=False, reinicio_pendiente=False, restaurada=False, recargar=True)
+    _vuelo.update(renovada=False, reinicio_pendiente=False, restaurada=False, recargar=True, ya_llego=False)
     _especial["clave"] = None        # cada piloto tiene sus destinos conocidos
     with lock_cabina:
         _pasajeros.reiniciar()
@@ -998,7 +1023,7 @@ def reiniciar():
     _pasajeros.modo = "auto"
     _resultado.update(resena=None, archivado=False)
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False,
-                  en_pista=False, bienvenida_aire=False)
+                  en_pista=False, bienvenida_aire=False, ya_llego=False)
     manual.update(aerolinea=None, idioma=None)
     _msfs_auto.update(cand=None, hits=0, sin_plan=0)
     _vuelo["avion"] = None

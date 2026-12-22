@@ -45,6 +45,7 @@ state = {
     "sim_rate": None,     # velocidad de simulación (1x, 2x, 4x...)
     "local_time": None,   # hora local del sim, en segundos desde medianoche
     "zulu_time": None,    # hora UTC del sim (s desde medianoche): local − zulu = huso horario
+    "sin_posicion": None,  # menú o pantalla de carga: lat/lon y lo demás son los del último vuelo
     "pausado": None,      # ¿el simulador avisó que está en pausa? (para el tiempo de vuelo)
     "reloj_sim": None,    # último valor del reloj del sim: si no avanza, está congelado
     "magvar": None,       # declinación magnética: los instrumentos del avión son magnéticos

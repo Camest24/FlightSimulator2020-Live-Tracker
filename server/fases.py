@@ -149,7 +149,11 @@ class DetectorFases:
         eventos = []
         lat, lon = _num(muestra.get("lat")), _num(muestra.get("lon"))
         if lat is None or lon is None or _bool(muestra.get("pausado")):
-            return eventos         # menú, pantalla de carga o pausa: no cuenta
+            # Menú, pantalla de carga o pausa: no cuenta. La hora sí corre: si no, tras un rato
+            # en el menú aparecer en otro aeropuerto parecía haber volado hasta allá.
+            if self.ultimo_t is not None:
+                self.ultimo_t = t
+            return eventos
         alt = _num(muestra.get("alt"), 0.0)
         m = {
             "alt": alt,
