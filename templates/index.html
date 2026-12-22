@@ -160,27 +160,35 @@
     <button type="button" class="tool-btn" id="btn-msfsplan" title="Traer el plan de vuelo del mapa de MSFS"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></button>
   </div>
   <div id="ajustes" class="glass hidden">
-    <!-- Sim rate (antes en el estante del dock): el botón muestra el valor y al tocarlo
-         despliega abajo la fila − / + (aj-sr). -->
-    <button type="button" id="btn-simrate" class="btn-sq aj-btn" title="Velocidad de simulación"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 19a10 10 0 1 1 17.4 0"/><path d="M12 14l4-5"/></svg><span>Sim rate <b id="aj-sr-val">1×</b></span></button>
-    <button type="button" id="btn-status" class="btn-sq aj-btn" title="Luces del avión"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6l.1.6h5.2l.1-.6c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3z"/></svg><span>Luces</span></button>
-    <button type="button" id="btn-time" class="btn-sq aj-btn" title="Hora del simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Hora</span></button>
-    <!-- Centrado automático: volver solo al avión a los 5 s de soltarlo con el dedo
-         (ver geo-utils.js). A veces molesta y se quiere mirar el mapa tranquilo. -->
-    <button type="button" id="btn-autocentro" class="btn-sq aj-btn" title="Volver solo al avión a los 5 s de mover el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Centrado automático</span></button>
-    <!-- Zoom automático según la fase del vuelo (ver telemetry.js) -->
-    <button type="button" id="btn-zoomauto" class="btn-sq aj-btn" title="Acercar en tierra y alejar en crucero, solo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg><span>Zoom automático</span></button>
+    <!-- Rehecho el 2026-12-21 en tres grupos: Simulador (sim rate con − / + a la vista, Luces
+         y Hora abren su ventana), Mapa (interruptores que se ven como interruptores; la clase
+         "on" la ponen geo-utils.js, telemetry.js y tools-ui.js) y Ruta (solo con ruta). -->
+    <div class="aj-gt">Simulador</div>
+    <div class="aj-fila3">
+      <div class="aj-sr2" title="Velocidad de simulación">
+        <button type="button" id="sr-minus" title="Bajar velocidad de simulación">−</button>
+        <b id="v-simrate">1×</b>
+        <button type="button" id="sr-plus" title="Subir velocidad de simulación">+</button>
+      </div>
+      <button type="button" id="btn-status" class="aj-btn aj-abre" title="Luces del avión">Luces ›</button>
+      <button type="button" id="btn-time" class="aj-btn aj-abre" title="Hora del simulador">Hora ›</button>
+    </div>
+    <div class="aj-gt">Mapa</div>
+    <!-- Centrado automático: volver solo al avión a los 5 s de soltarlo con el dedo (geo-utils.js) -->
+    <button type="button" id="btn-autocentro" class="aj-btn aj-sw" title="Volver solo al avión a los 5 s de mover el mapa"><span>Centrado automático</span><i></i></button>
+    <!-- Zoom automático según la fase del vuelo (telemetry.js) -->
+    <button type="button" id="btn-zoomauto" class="aj-btn aj-sw" title="Acercar en tierra y alejar en crucero, solo"><span>Zoom automático</span><i></i></button>
     <!-- Noche real: donde es de noche en el sim, el mapa se oscurece y se prenden las luces
-         de las ciudades, como el globo de MSFS (ver map-setup.js y server/noche.py) -->
-    <button type="button" id="btn-noche" class="btn-sq aj-btn" title="Oscurecer el mapa y prender las luces de las ciudades donde es de noche en el simulador"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span>Noche real</span></button>
+         de las ciudades, como el globo de MSFS (map-setup.js y server/noche.py) -->
+    <button type="button" id="btn-noche" class="aj-btn aj-sw" title="Oscurecer el mapa y prender las luces de las ciudades donde es de noche en el simulador"><span>Noche real</span><i></i></button>
     <!-- Con ruta: agregar puntos tocando el mapa, y borrar la ruta (dos toques: el primero
-         pide confirmar). Sin ruta quedan apagados. -->
-    <button type="button" id="btn-agregar-puntos" class="btn-sq aj-btn aj-ruta" title="Agregar puntos a la ruta tocando el mapa"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg><span>Añadir puntos</span></button>
-    <button type="button" id="btn-borrar-ruta" class="btn-sq aj-btn aj-ruta" title="Eliminar la ruta (pide confirmar)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Eliminar ruta</span></button>
-    <div class="aj-sr hidden" id="aj-sr">
-      <button type="button" id="sr-minus" title="Bajar velocidad de simulación">−</button>
-      <span class="aj-sr-v"><span>Sim rate</span><b id="v-simrate">1×</b></span>
-      <button type="button" id="sr-plus" title="Subir velocidad de simulación">+</button>
+         pide confirmar). Sin ruta el grupo no se muestra. -->
+    <div class="aj-ruta-g">
+      <div class="aj-gt">Ruta</div>
+      <div class="aj-fila2">
+        <button type="button" id="btn-agregar-puntos" class="aj-btn aj-ruta" title="Agregar puntos a la ruta tocando el mapa"><span>Añadir puntos</span></button>
+        <button type="button" id="btn-borrar-ruta" class="aj-btn aj-ruta aj-rojo" title="Eliminar la ruta (pide confirmar)"><span>Eliminar ruta</span></button>
+      </div>
     </div>
   </div>
   <div id="layers" class="glass hidden">
@@ -190,7 +198,7 @@
          el destino elegido, pensado para planear rutas a mano sin perder la referencia. -->
     <div class="toggle-opt"><span class="tico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span><span class="name">Grids<small>Coordenadas y eje de la pista de destino</small></span><span class="sw-toggle" id="tg-grids"></span></div>
     <!-- Radio en opciones de un toque (antes − y +, de 20 en 20; 2026-12-21) -->
-    <div class="rad-t">Aeropuertos y VOR a la redonda <span id="rad-val">60 NM · 111 km</span></div>
+    <div class="rad-t">Aeropuertos y VOR <span id="rad-val">60 NM · 111 km</span></div>
     <div class="rad-opts"><button type="button" data-rad="30">30</button><button type="button" data-rad="60" class="on">60</button><button type="button" data-rad="120">120</button><button type="button" data-rad="200">200</button></div>
   </div>
 </div>

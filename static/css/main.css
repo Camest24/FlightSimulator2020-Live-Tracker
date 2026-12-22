@@ -1438,3 +1438,31 @@
 .sp-chips{ display:flex; flex-wrap:wrap; gap:6px; padding:2px 11px 8px; }
 .sp-chip{ font:600 12.5px 'Roboto',sans-serif; color:var(--text); padding:6px 11px; border-radius:999px; border:1px solid rgba(255,255,255,0.14);
   background:rgba(255,255,255,0.08); cursor:pointer; }
+
+
+/* Engranaje en tres grupos (2026-12-21). #ajustes deja de ser una fila de cuadrados. */
+#ajustes{ display:block; width:330px; padding:12px 14px; background:rgba(16,20,28,0.86); }
+#toolbar[data-orient="v"] #ajustes{ width:330px; }
+#ajustes .aj-gt{ font:700 10.5px 'Archivo',sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); margin:12px 2px 6px; }
+#ajustes .aj-gt:first-child{ margin-top:0; }
+#ajustes .aj-ruta-g.hidden{ display:none; }
+.aj-fila3{ display:grid; grid-template-columns:1.35fr 1fr 1fr; gap:6px; }
+.aj-fila2{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.aj-sr2{ display:flex; align-items:center; justify-content:space-between; gap:4px; padding:4px; border-radius:10px;
+  border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); }
+.aj-sr2 button{ width:34px; height:30px; border:none; border-radius:8px; background:rgba(255,255,255,0.12); color:var(--text);
+  font:500 18px 'Roboto',sans-serif; cursor:pointer; touch-action:manipulation; }
+.aj-sr2 b, .aj-sr2 #v-simrate{ font:700 16px var(--mono); color:var(--text); }
+#ajustes .aj-btn{ width:auto; height:auto; min-height:38px; display:flex; align-items:center; justify-content:center; gap:8px;
+  padding:6px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08);
+  color:var(--text); font:600 12.5px 'Roboto',sans-serif; box-shadow:none; flex-direction:row; cursor:pointer; touch-action:manipulation; }
+#ajustes .aj-btn.aj-sw{ width:100%; justify-content:space-between; background:none; border:none; border-bottom:1px solid var(--row-border);
+  border-radius:0; padding:9px 2px; font-weight:500; font-size:14px; }
+#ajustes .aj-btn.aj-sw i{ width:40px; height:24px; border-radius:12px; background:rgba(120,130,145,0.5); position:relative; flex:none; transition:background .2s; }
+#ajustes .aj-btn.aj-sw i::after{ content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
+#ajustes .aj-btn.aj-sw.on i{ background:var(--amber); }
+#ajustes .aj-btn.aj-sw.on i::after{ transform:translateX(16px); }
+#ajustes .aj-btn.aj-rojo{ background:rgba(239,68,68,0.18); border-color:rgba(239,68,68,0.45); color:#fca5a5; }
+#ajustes .aj-btn.morado{ background:#a855f7; border-color:#a855f7; color:#fff; }
+#ajustes .aj-btn.confirmar{ background:#dc2626; border-color:#dc2626; color:#fff; }

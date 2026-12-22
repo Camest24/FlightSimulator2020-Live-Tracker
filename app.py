@@ -1074,7 +1074,9 @@ def api_search():
         if q in ic or q in nm or q in city:
             score = 0 if ic == q else (1 if ic.startswith(q) else (2 if nm.startswith(q) or city.startswith(q) else 3))
             matches.append((score, a))
-    matches.sort(key=lambda x: x[0])
+    # A igual parecido, primero los grandes: "bog" daba pistas de EE. UU. antes que El Dorado
+    tam = {"large_airport": 0, "medium_airport": 1, "small_airport": 2}
+    matches.sort(key=lambda x: (x[0], tam.get(x[1].get("type"), 3)))
     return jsonify([a for _, a in matches[:20]])
 
 

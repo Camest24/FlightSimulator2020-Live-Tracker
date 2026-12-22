@@ -345,3 +345,12 @@ def test_buscar_tambien_por_ciudad(cliente, monkeypatch):
         {"icao": "SKBO", "name": "El Dorado International Airport", "city": "Bogotá", "lat": 4.7, "lon": -74.1},
         {"icao": "SKRG", "name": "Jose Maria Córdova", "city": "Medellín", "lat": 6.2, "lon": -75.4}])
     assert [a["icao"] for a in cliente.get("/api/search?q=bog").get_json()] == ["SKBO"]
+
+
+def test_buscar_pone_primero_los_grandes(cliente, monkeypatch):
+    import app as appmod
+    monkeypatch.setitem(appmod.NAV, "ready", True)
+    monkeypatch.setitem(appmod.NAV, "airports", [
+        {"icao": "14P", "name": "Boggs Field", "city": "Spencer", "type": "small_airport", "lat": 38, "lon": -81},
+        {"icao": "SKBO", "name": "El Dorado International Airport", "city": "Bogotá", "type": "large_airport", "lat": 4.7, "lon": -74.1}])
+    assert cliente.get("/api/search?q=bog").get_json()[0]["icao"] == "SKBO"

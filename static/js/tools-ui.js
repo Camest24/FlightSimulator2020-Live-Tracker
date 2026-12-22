@@ -27,6 +27,8 @@
     menu.classList.toggle('hidden',!on); btn.classList.toggle('active',on);
     if(!on){ borrarNormal(); simRate(false); return; }
     menu.querySelectorAll('.aj-ruta').forEach(b=>b.disabled=!routeTarget);
+    // Sin ruta, el grupo Ruta ni se muestra (antes quedaban dos botones apagados)
+    const g=menu.querySelector('.aj-ruta-g'); if(g) g.classList.toggle('hidden',!routeTarget);
   }
   if(borrar) borrar.addEventListener('click',()=>{
     if(!routeTarget) return;
