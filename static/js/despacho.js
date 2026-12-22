@@ -203,7 +203,8 @@ function dspHtmlViajeDia(est, avionAjeno) {
       + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
       + '</div>'
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
-      + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>';
+      + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>'
+      + dspHtmlCabinaAntes();
   }
   h += dspHtmlTurnaroundEnViaje(est);
   return h + '</div>';

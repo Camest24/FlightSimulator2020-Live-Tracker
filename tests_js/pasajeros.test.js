@@ -486,3 +486,12 @@ test('El avión con asientos se ve también antes de salir y en toda la llegada'
   assert.equal(js('dspHtmlCabinaAntes()'), '');
   js('paxDatos = null');
 });
+
+test('El icono Viaje también muestra el avión mientras hay tramo pendiente', () => {
+  js("paxDatos = { cabina: 'A320', asientos: [{ id: '1A', fila: 1, letra: 'A', humor: 70 }] }");
+  app.ctx.__e = { tramo: 0, viaje: { aerolinea: 'avianca', tipo_nombre: 'A320', tramos: [{ vuelo: 'AV 1', origen: 'SKBO', destino: 'SKCG', estado: 'pendiente', dist_nm: 354, bloque_min: 75 }] } };
+  assert.ok(js('dspHtmlViajeDia(__e)').includes('pax-cabina-sec'));
+  app.ctx.__e.tramo = 1;
+  assert.ok(!js('dspHtmlViajeDia(__e)').includes('pax-cabina-sec'));
+  js('paxDatos = null');
+});

@@ -616,7 +616,7 @@ function paxPintar(forzar) {
 // refresca solo ese recuadro, para ver el embarque sin rehacer el resto del panel.
 function paxPintarCabinaAntes() {
   const db = document.getElementById('desp-body');
-  if (!db || !paxDatos || paxTocando || !aeroAbierto() || dspPestana !== 'viaje' || aeroVista !== 'momento') return;
+  if (!db || !paxDatos || paxTocando || !aeroAbierto() || dspPestana !== 'viaje') return;
   const sec = db.querySelector('.pax-cabina-sec');
   if (!sec) return;
   const visor = sec.querySelector('.pax-visor');
