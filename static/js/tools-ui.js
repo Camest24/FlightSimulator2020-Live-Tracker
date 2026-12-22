@@ -550,7 +550,7 @@ function handleState(s){
       updateFPlan(s);       // plan de vuelo del sim (línea magenta)
       if(!document.getElementById('status-modal').classList.contains('hidden')) renderStatus(s);
       sampleGraph(s);
-      fetch('/api/route').then(r=>r.json()).then(d=>handleRoute(d.route||[])).catch(()=>{});
+      pedirRuta();
       maybeFetchNav(s.lat,s.lon);
       maybeFetchDestNav();          // aeropuertos y VOR alrededor del destino
       if(routeTarget) drawRoute();
@@ -559,6 +559,21 @@ function handleState(s){
       avisarGuardado(s);
     }
   }catch(e){ console.error('render:', e); }   // un hipo de dibujado no debe marcar "desconectado"
+}
+// Solo los puntos nuevos (ver api_route en app.py) y nunca dos pedidos a la vez: la ruta
+// entera cada segundo apilaba pedidos y dejaba los botones sin conexión libre.
+let rutaEnCurso = false;
+function pedirRuta(){
+  if(rutaEnCurso) return;
+  rutaEnCurso = true;
+  const ult = lastRoute.length ? lastRoute[lastRoute.length-1] : null;
+  const url = ult ? '/api/route?n='+lastRoute.length+'&lat='+ult[0]+'&lon='+ult[1] : '/api/route';
+  fetch(url).then(r=>r.json()).then(d=>{
+    const nuevos = d.route||[];
+    if(d.desde>0 && d.desde===lastRoute.length){
+      if(nuevos.length) handleRoute(lastRoute.concat(nuevos));   // sin puntos nuevos no se redibuja
+    } else handleRoute(nuevos);
+  }).catch(()=>{}).finally(()=>{ rutaEnCurso = false; });
 }
 function handleRoute(r){
   lastRoute=r||[];

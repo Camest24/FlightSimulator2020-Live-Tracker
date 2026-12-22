@@ -990,8 +990,23 @@ def api_state():
 
 @app.route("/api/route")
 def api_route():
+    # La página pide la ruta 1 vez por segundo. Mandarla entera (hasta 6000 puntos, ~160 KB)
+    # apilaba pedidos en Wi-Fi lenta y llenaba las conexiones del navegador: los botones
+    # quedaban esperando y la app parecía trabada. Ahora la página dice cuántos puntos tiene
+    # (n) y cuál es el último (lat, lon); si ese punto sigue en el mismo lugar se mandan solo
+    # los nuevos. Si la ruta se reinició o se adelgazó, el punto ya no coincide y va entera.
+    # Se copia con el candado y se arma el JSON afuera, para no frenar la telemetría.
+    try:
+        n = int(request.args.get("n", 0))
+        ult = (float(request.args["lat"]), float(request.args["lon"])) if n > 0 else None
+    except (KeyError, TypeError, ValueError):
+        n, ult = 0, None
     with lock:
-        return jsonify({"route": route})
+        if ult and 0 < n <= len(route) and (route[n - 1][0], route[n - 1][1]) == ult:
+            desde, puntos = n, [list(p) for p in route[n:]]
+        else:
+            desde, puntos = 0, [list(p) for p in route]
+    return jsonify({"route": puntos, "desde": desde})
 
 
 @app.route("/api/teleport", methods=["POST"])

@@ -311,8 +311,12 @@ function cabCambiarFase(nuevaFase) {
 
 let cabPedirSeq = 0;
 let cabPedirAplicado = 0;
+// El reloj de 2,5 s no larga otro pedido si el anterior sigue en el aire: en Wi-Fi lenta se
+// apilaban y ocupaban las conexiones que necesitan los botones (la app parecía trabada).
+let cabPedirEnCurso = false;
 function cabPedir() {
   const seq = ++cabPedirSeq;
+  cabPedirEnCurso = true;
   const qs = [];
   if (cabUltimoId != null) qs.push('desde=' + cabUltimoId);
   if (typeof paxUltimoCom !== 'undefined' && paxUltimoCom != null) qs.push('desde_com=' + paxUltimoCom);
@@ -341,14 +345,14 @@ function cabPedir() {
       cabCola = cabEncolar(cabCola, d.anuncios, d.ahora, d.fase || cabFaseActual);
       cabSiguiente();
     }
-  }).catch(() => {});
+  }).catch(() => {}).finally(() => { cabPedirEnCurso = false; });
 }
 
 function cabArrancar() {
   if (cabTimer) return;
   cabUltimoId = null;
   cabPedir();
-  cabTimer = setInterval(cabPedir, 2500);
+  cabTimer = setInterval(() => { if (!cabPedirEnCurso) cabPedir(); }, 2500);
 }
 function cabParar() {
   if (cabTimer) clearInterval(cabTimer);

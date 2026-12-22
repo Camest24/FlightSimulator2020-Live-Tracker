@@ -324,3 +324,15 @@ def test_el_boton_de_tren_baja_el_tren(cliente, monkeypatch):
     conectar_sin_bucle(monkeypatch, sim)
     assert cliente.post("/api/gear").get_json()["ok"] is True
     assert any(n == "GEAR_DOWN" for n, _v in sim.eventos)
+
+
+def test_ruta_manda_solo_los_puntos_nuevos(cliente):
+    import app as appmod
+    with appmod.lock:
+        appmod.route[:] = [[4.0, -74.0, 1000.0], [4.1, -74.1, 2000.0], [4.2, -74.2, 3000.0]]
+    d = cliente.get("/api/route?n=2&lat=4.1&lon=-74.1").get_json()
+    assert d["desde"] == 2 and d["route"] == [[4.2, -74.2, 3000.0]]
+    # El último punto de la página ya no está ahí (ruta reiniciada o adelgazada): va entera
+    d = cliente.get("/api/route?n=2&lat=9.9&lon=-74.1").get_json()
+    assert d["desde"] == 0 and len(d["route"]) == 3
+    assert cliente.get("/api/route?n=abc").get_json()["desde"] == 0
