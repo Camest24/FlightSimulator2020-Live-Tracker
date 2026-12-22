@@ -1354,7 +1354,9 @@
    elevación y pistas como números grandes, botones de ruta discretos de un solo color. Los
    menús que reemplazan los botones (pistas, teletransporte) usan las mismas clases pp-btn-*
    y toman este estilo. Solo dentro de .ap-pop: las otras ventanitas siguen igual. */
-.ap-pop .mapboxgl-popup-content{ padding:0; overflow:hidden; width:300px; }
+/* Fondo casi opaco: el vidrio de 40% depende del desenfoque, y a veces el navegador no lo
+   aplica sobre el mapa (sobre todo al moverlo): quedaba el texto flotando sobre la foto. */
+.ap-pop .mapboxgl-popup-content{ padding:0; overflow:hidden; width:300px; background:rgba(16,20,28,0.86); }
 .ap-pop .ap-foto{ display:block; width:100%; height:120px; object-fit:cover; }
 .ap-cuerpo{ padding:12px 14px; }
 .ap-icao{ font:700 24px/1 'Archivo',sans-serif; letter-spacing:-.3px; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
