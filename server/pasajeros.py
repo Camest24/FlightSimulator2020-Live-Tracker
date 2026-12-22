@@ -64,6 +64,10 @@ REGIONES_AEROLINEA = [
 _REGIONES_RE = [(r, re.compile(r"\b(?:%s)\b" % pal)) for r, pal in REGIONES_AEROLINEA]
 
 
+PROB_RECURRENTES = 0.5     # en la mitad de los vuelos vuelve alguien conocido: más seguido cansa
+FPM_LO_RECUERDA = 400      # desde "duro" en el resumen del vuelo (calificarAterrizaje)
+
+
 def extraer_recurrentes(historial, aerolinea_slug, rng=None, max_n=2, prob=0.30):
     """Selecciona 1-2 pasajeros conocidos de vuelos previos en la misma aerolínea.
     Exclusión mutua estricta: JAMÁS reaparece un pasajero fallecido en vuelos previos."""
@@ -85,7 +89,7 @@ def extraer_recurrentes(historial, aerolinea_slug, rng=None, max_n=2, prob=0.30)
                     fallecidos.add(m["nombre"])
 
     candidatos = []
-    vistos = set()
+    vistos = {}               # nombre -> su ficha (el vuelo más reciente manda; los demás suman)
     for v in reversed(historial):
         if not isinstance(v, dict):
             continue
@@ -101,9 +105,11 @@ def extraer_recurrentes(historial, aerolinea_slug, rng=None, max_n=2, prob=0.30)
             if not isinstance(m, dict):
                 continue
             nom = (m.get("nombre") or "").strip()
-            if not nom or nom in fallecidos or nom in vistos:
+            if not nom or nom in fallecidos:
                 continue
-            vistos.add(nom)
+            if nom in vistos:
+                vistos[nom]["vuelos_previos"] += 1
+                continue
             candidatos.append({
                 "nombre": nom,
                 "perfil": m.get("perfil"),
@@ -114,7 +120,11 @@ def extraer_recurrentes(historial, aerolinea_slug, rng=None, max_n=2, prob=0.30)
                 "ultimo_destino": v.get("to_icao"),
                 "ultima_satisfaccion": sat,
                 "hubo_incidente": hubo_inc,
+                "ultimo_fpm": _num(v.get("landing_fpm")),
+                "pais": m.get("pais"),
+                "vuelos_previos": 1,
             })
+            vistos[nom] = candidatos[-1]
     if not candidatos:
         return []
     r = rng or random.Random()
@@ -1785,6 +1795,9 @@ class Pasajeros:
         self._hito_ult_t = None
         self.desvio = None
         self.recurrentes = {}        # asiento -> {nombre, recurrente, ultimo_vuelo, ultimo_destino, ultima_satisfaccion, hubo_incidente}
+        # Se buscan una vez por embarque (cabina._traer_recurrentes); _bautizar lo vuelve a abrir
+        self.recurrentes_buscados = True
+        self.recurrentes_dichos = {}  # momento del vuelo -> asiento que ya habló
         self.memoria_asientos = {}   # asiento -> {malas, buenas, ultimo_tono, ultima_clave}
         self.memoria_anuncios = []   # últimos MEMORIA_ANUNCIOS_MAX anuncios del piloto
         self.hechos_confirmados = [] # hechos estructurados del vuelo (estatus, roles, promesas, último emisor)
@@ -1895,6 +1908,8 @@ class Pasajeros:
         """Nombre para cada pasajero, según la región de la aerolínea (REGIONES_AEROLINEA):
         el 85 % de ahí y el 15 % de otra al azar; con "default", cada uno de cualquiera.
         Con la misma semilla, los mismos nombres; nunca dos iguales en un vuelo."""
+        self.recurrentes, self.recurrentes_dichos = {}, {}      # gente nueva a bordo
+        self.recurrentes_buscados = False
         rng = random.Random(self._rng.random())
         regiones = sorted(NOMBRES)
         usados = set()
@@ -2499,7 +2514,7 @@ class Pasajeros:
             asiento_dup = next((a for a, n in self.nombres.items() if n == nombre), None)
             if asiento_dup and asiento_dup in self.recurrentes:
                 continue
-            asiento = asiento_dup if (asiento_dup and asiento_dup in asientos_disp) else asientos_disp[0]
+            asiento = asiento_dup if (asiento_dup and asiento_dup in asientos_disp) else self._rng.choice(asientos_disp)
             asientos_disp.remove(asiento)
             if asiento_dup is None and nombre in nombres_en_uso:
                 continue
@@ -2511,10 +2526,30 @@ class Pasajeros:
                 self.edades[asiento] = rec["edad"]
             if rec.get("genero") in ("F", "M"):
                 self.generos[asiento] = rec["genero"]
+            if rec.get("pais"):
+                self.paises[asiento] = rec["pais"]
+            # Lo que vivió contigo le cambia el carácter: llega confiado o llega con miedo
+            self.asientos[asiento] = 10 if self._recuerda_bien(rec) else -12
             info = dict(rec, recurrente=True, asiento=asiento)
             self.recurrentes[asiento] = info
             asignados.append(info)
         return asignados
+
+    @staticmethod
+    def _recuerda_bien(rec):
+        sat, fpm = rec.get("ultima_satisfaccion"), rec.get("ultimo_fpm")
+        return not (rec.get("hubo_incidente") or (sat is not None and sat < 55)
+                    or (fpm is not None and abs(fpm) >= FPM_LO_RECUERDA))
+
+    def recurrente_que_habla(self, momento):
+        """Uno al subir ("tierra") y otro en crucero: un comentario por momento."""
+        if momento in self.recurrentes_dichos:
+            return None
+        callados = [a for a in sorted(self.recurrentes) if a not in self.recurrentes_dichos.values()]
+        if not callados:
+            return None
+        self.recurrentes_dichos[momento] = callados[0]
+        return self.comentario_recurrente(callados[0])
 
     def comentario_recurrente(self, asiento=None):
         """Genera un comentario de pasajero recurrente referenciando su vuelo anterior."""
@@ -2522,22 +2557,40 @@ class Pasajeros:
             return None
         a = asiento if (asiento in self.recurrentes) else sorted(self.recurrentes)[0]
         rec = self.recurrentes[a]
-        dest = rec.get("ultimo_destino") or "el vuelo anterior"
-        if rec.get("hubo_incidente") or (rec.get("ultima_satisfaccion") is not None and rec["ultima_satisfaccion"] < 55):
-            txt = f"Todavía me acuerdo del susto y el retraso de la vez pasada hacia {dest}, ojalá hoy salga todo tranquilo."
-            tono = "mal"
+        en = self.idioma == "en"
+        dest = rec.get("ultimo_destino_ciudad") or rec.get("ultimo_destino") or ("last time" if en else "la otra vez")
+        fpm = rec.get("ultimo_fpm")
+        tono = "bien" if self._recuerda_bien(rec) else "mal"
+        if tono == "mal" and fpm is not None and abs(fpm) >= FPM_LO_RECUERDA:
+            txts = ([f"My back still remembers that landing in {dest}. Gently today, please.",
+                     f"Same captain as the {dest} flight? I'm tightening my belt already."] if en else
+                    [f"Mi espalda todavía se acuerda del aterrizaje en {dest}. Hoy suavecito, por favor.",
+                     f"¿Es el mismo capitán del vuelo a {dest}? Ya me voy apretando el cinturón."])
+        elif tono == "mal":
+            txts = ([f"I still remember how the {dest} flight went. Hoping for a quiet one today.",
+                     f"After {dest} I said never again, and here I am."] if en else
+                    [f"Todavía me acuerdo de lo que pasamos en el vuelo a {dest}, ojalá hoy salga todo tranquilo.",
+                     f"Después de lo de {dest} dije que no volvía, y mírame aquí."])
+        elif int(rec.get("vuelos_previos") or 1) >= 2:
+            n = int(rec["vuelos_previos"]) + 1
+            txts = ([f"Flight number {n} with this captain. The one to {dest} was lovely."] if en else
+                    [f"Con este ya van {n} vuelos con este capitán. El de {dest} estuvo muy bueno."])
         else:
-            txt = f"Otra vez volando con esta aerolínea, ojalá hoy lleguemos tan puntual y suave como a {dest}."
-            tono = "bien"
+            txts = ([f"I flew to {dest} with this same captain. Great flight, glad to be back.",
+                     f"Oh, the captain from the {dest} flight! We're in good hands."] if en else
+                    [f"Yo volé a {dest} con este mismo capitán. Muy buen vuelo, por eso repito.",
+                     f"¡Ah, el capitán del vuelo a {dest}! Vamos en buenas manos."])
+        txt = self._rng.choice(txts)
         return self.decir(txt, tono, a, clave="recurrente_vip")
 
-    def registrar_desvio(self, destino_original, icao_alterno, nombre_alterno, t=None):
+    def registrar_desvio(self, destino_original, icao_alterno, nombre_alterno, t=None, motivo=None):
         """Registra desvío a aeropuerto alterno sin borrar pasajeros ni memoria corta."""
         self.desvio = {
             "desvio": True,
             "destino_original": destino_original,
             "destino_alterno": icao_alterno,
             "nombre_alterno": nombre_alterno or icao_alterno,
+            "motivo": motivo,
         }
         self._registrar_memoria_anuncio(f"Desvío a {nombre_alterno or icao_alterno} ({icao_alterno})", "desvio_emergencia")
         if self.sin_pasajeros or not self.asientos:
@@ -2545,8 +2598,30 @@ class Pasajeros:
         todos = sorted(self.asientos)
         compat = [a for a in todos if self.perfiles.get(a) in ("nervioso", "medico", "frecuente", "familia")]
         asiento = self._rng.choice(compat or todos)
-        txt = f"Nos desviamos a {nombre_alterno or icao_alterno}, qué tranquilidad bajar cuanto antes."
+        lugar, en = nombre_alterno or icao_alterno, self.idioma == "en"
+        if self.estado_emergencia == "NORMAL" and not self.evento_raro:
+            # Decisión del capitán, sin emergencia: fastidia, pero con un porqué se entiende
+            porque = {"clima": ("por el clima", "because of the weather"),
+                      "combustible": ("por combustible", "for fuel"),
+                      "tecnico": ("por una revisión técnica", "for a technical check")}.get(motivo)
+            if en:
+                txt = f"So we're going to {lugar} {porque[1]}. Fine, safety first." if porque else f"{lugar}? That's not where I was going..."
+            else:
+                txt = f"Entonces vamos a {lugar} {porque[0]}. Bueno, primero la seguridad." if porque else f"¿A {lugar}? Pero si yo no iba para allá..."
+            return self.decir(txt, "mal", asiento, clave="desvio_capitan")
+        txt = (f"We're diverting to {lugar}. What a relief to land soon." if en
+               else f"Nos desviamos a {lugar}, qué tranquilidad bajar cuanto antes.")
         return self.decir(txt, "mal", asiento, clave="emerg_desvio")
+
+    def cancelar_desvio(self, nombre_destino):
+        """El capitán vuelve al destino original."""
+        self.desvio = None
+        self._registrar_memoria_anuncio(f"Desvío cancelado, seguimos a {nombre_destino}", "desvio_cancelado")
+        if self.sin_pasajeros or not self.asientos:
+            return None
+        txt = (f"Back to {nombre_destino} after all. Good." if self.idioma == "en"
+               else f"Al final sí vamos a {nombre_destino}. Menos mal.")
+        return self.decir(txt, "bien", self._rng.choice(sorted(self.asientos)), clave="desvio_cancelado")
 
     def _paso_servicio(self, fase, dt, t, muestra, ctx, vivos):
         """Evalúa disponibilidad, progreso y suspensión automática del servicio a bordo."""
@@ -3752,7 +3827,7 @@ class Pasajeros:
                       "categoria_ruta_previa")
     _DEL_EMBARQUE = ("tipo", "hora_salida", "por_peso", "perfiles", "edades", "generos", "asientos",
                      "nombres", "paises", "asientos_conexion", "proporcion_conexion", "sin_pasajeros", "carga",
-                     "categoria", "idioma")
+                     "categoria", "idioma", "recurrentes", "recurrentes_buscados", "recurrentes_dichos")
 
     def nuevo_tramo(self, renovada=False, t=None):
         """Arranca otro tramo de la misma jornada: puntaje, reseña y memoria corta de cero, pero
@@ -3778,6 +3853,9 @@ class Pasajeros:
         n_total = max(0, int(total_manifiesto_siguiente or 0))
         n_conex = max(0, min(n_total, int(pasajeros_conexion or 0)))
         self.asientos = self._llenar(n=n_total)
+        # Gente nueva, nombres nuevos: con los de antes, quien subía en la escala se llamaba
+        # como el que acababa de bajarse de ese asiento (o no tenía nombre)
+        self.nombres, self.paises, self.recurrentes = {}, {}, {}
         self.asientos_conexion = list(self.asientos)[:n_conex]
         self.proporcion_conexion = round(n_conex / n_total, 2) if n_total else 0.0
         self.humor = HUMOR_BASE
@@ -3869,8 +3947,10 @@ class Pasajeros:
         motivos = sorted(self.puntos, key=lambda x: x[2])
         muestra_pax = [
             {"asiento": a, "nombre": self.nombres.get(a), "perfil": self.perfiles.get(a),
-             "edad": self.edades.get(a), "genero": self.generos.get(a)}
-            for a in sorted(self.asientos)[:6] if self.nombres.get(a)
+             "edad": self.edades.get(a), "genero": self.generos.get(a), "pais": self.paises.get(a)}
+            # Los conocidos primero: así siguen volviendo en vuelos futuros
+            for a in (sorted(self.recurrentes) + [x for x in sorted(self.asientos) if x not in self.recurrentes])[:6]
+            if self.nombres.get(a)
         ]
         n_fall = int((self.consecuencias or {}).get("fallecidos") or 0)
         fallecidos_nombres = [self.nombres[a] for a in sorted(self.asientos)[:n_fall] if self.nombres.get(a)] if n_fall > 0 else []

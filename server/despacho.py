@@ -1735,7 +1735,10 @@ def al_archivar(est, vuelo):
     est["completados"] = (est.get("completados") or [])[-199:] + [dict(
         info, origen=t["origen"], destino=vuelo.get("to_icao") or t["destino"],
         fpm=vuelo.get("landing_fpm"), id=vuelo.get("id"))]
-    if llego:
+    # Aterrizar en el alterno elegido también es "llegar", pero el tramo que sigue sale del
+    # destino original, donde el avión no está: el resto del día se cancela igual.
+    sigue = v["tramos"][i + 1] if i + 1 < len(v["tramos"]) else None
+    if llego and not (sigue and t.get("desvio_emergencia") and not _mismo_aeropuerto(sigue["origen"], t["destino"])):
         est["posicion"] = t["destino"]
         est["tramo"] = i + 1
     else:

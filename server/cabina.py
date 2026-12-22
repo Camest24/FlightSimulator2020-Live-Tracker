@@ -874,6 +874,7 @@ def procesar(muestra, t, est_despacho=None):
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
+    _traer_recurrentes(ctx, _detector.fase)
     if not claves and not vivos:
         return []
     nuevos = []
@@ -1686,7 +1687,7 @@ def alternos_cercanos(lat, lon, gs_kt=None, excluir_icao=None, limite=3):
     return cand[:limite]
 
 
-def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
+def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True, motivo=None):
     """Confirma desvío a un aeropuerto alterno real: actualiza destino/contexto sin reiniciar
     pasajeros ni memoria corta, purga anuncios obsoletos y registra el desvío."""
     cod = (icao or "").strip().upper()
@@ -1703,6 +1704,8 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
             return None, base
         t = base["viaje"]["tramos"][base.get("tramo", 0)]
         dest_orig = t.get("destino_original") or t.get("destino")
+        # Para poder arrepentirse (cancelar_desvio): lo del destino tal como estaba
+        t.setdefault("antes_desvio", {k: t.get(k) for k in ("destino", "destino_nombre", "destino_lat", "destino_lon")})
         t["destino_original"] = dest_orig
         t["destino"] = cod
         t["destino_nombre"] = nombre_alt
@@ -1723,7 +1726,7 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
     with lock_cabina:
         for a in cabina["anuncios"]:
             a["obsoleto"] = True
-        reac = _pasajeros.registrar_desvio(dest_orig, cod, nombre_alt, t=time.time())
+        reac = _pasajeros.registrar_desvio(dest_orig, cod, nombre_alt, t=time.time(), motivo=motivo)
         ctx = contexto(estado_sim or {}, base)
         ctx["destino"] = nombre_alt
         ctx["destino_icao"] = cod
@@ -1741,8 +1744,79 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True):
         }
     aviso_plan = f"Desvío activo a {nombre_alt} ({cod}). Recuerda actualizar el destino en el plan/FMC de MSFS 2020."
     return {"icao": cod, "nombre": nombre_alt, "destino_original": dest_orig,
+            "lat": ap.get("lat"), "lon": ap.get("lon"),
             "aviso_plan": aviso_plan,
             "contexto": dict(cabina["contexto"]), "reaccion": reac, "estado_despacho": base}
+
+
+def cancelar_desvio():
+    """Vuelve al destino original (se despejó el clima, o fue un toque equivocado)."""
+    with lock_cabina:
+        desv = dict(_pasajeros.desvio or {})
+    destino = {}
+
+    def volver(est):
+        if not despacho.viaje_activo(est):
+            return None, None
+        base = json.loads(json.dumps(est))
+        t = base["viaje"]["tramos"][base.get("tramo", 0)]
+        if not t.get("desvio_emergencia"):
+            return None, None
+        antes = t.pop("antes_desvio", None) or {"destino": t.get("destino_original")}
+        t.update(antes)
+        t.pop("desvio_emergencia", None)
+        t.pop("destino_original", None)
+        destino.update(icao=t["destino"], nombre=t.get("destino_nombre"),
+                       lat=t.get("destino_lat"), lon=t.get("destino_lon"))
+        return base, None
+
+    despacho.mutar(volver)
+    if not destino:
+        if not desv.get("desvio"):
+            raise ValueError("No hay ningún desvío activo.")
+        # Vuelo sin viaje asignado: el destino vuelve a salir del plan de MSFS
+        destino.update(icao=desv.get("destino_original"), nombre=desv.get("destino_original"), lat=None, lon=None)
+    ap = _aeropuerto_por_icao(destino["icao"] or "") or despacho.aeropuerto(destino["icao"] or "") or {}
+    destino["nombre"] = destino["nombre"] or ap.get("city") or ap.get("ciudad") or destino["icao"] or "el destino"
+    for k in ("lat", "lon"):
+        destino[k] = ap.get(k) if destino[k] is None else destino[k]
+    with lock_cabina:
+        reac = _pasajeros.cancelar_desvio(destino["nombre"])
+        cabina["contexto"] = dict(cabina["contexto"] or {}, destino=destino["nombre"], destino_icao=destino["icao"],
+                                  desvio=False, destino_original=None)
+    return dict(destino, reaccion=reac)
+
+
+def _traer_recurrentes(ctx, fase):
+    """Pasajeros que ya volaron contigo en esta aerolínea y vuelven a subir. Una vez por
+    embarque; el historial se lee fuera del candado. Va en el hilo de `bucle`."""
+    slug = ctx.get("slug")
+    with lock_cabina:
+        p = _pasajeros
+        if (p.recurrentes_buscados or not p.nombres or p.sin_pasajeros or p.toco or not slug
+                or p.perfil_vuelo == "casual_hermano"):
+            buscar = False
+        else:
+            buscar = p.recurrentes_buscados = True
+            gente = p.nombres
+    if buscar:
+        from server import flight_store, perfiles     # flight_store importa este módulo
+        datos = perfiles.cargar()
+        pid = perfiles.activo(datos)["id"]
+        hist = [v for v in flight_store.read_history()
+                if perfiles.es_del_perfil(v.get("despacho"), pid, datos.get("primero"))]
+        lista = pasajeros.extraer_recurrentes(hist, slug, prob=pasajeros.PROB_RECURRENTES)
+        for r in lista:
+            ap = despacho.aeropuerto(r.get("ultimo_destino") or "") or _aeropuerto_por_icao(r.get("ultimo_destino") or "") or {}
+            r["ultimo_destino_ciudad"] = ap.get("ciudad") or ap.get("city")
+        with lock_cabina:
+            if p.nombres is gente:          # nadie cambió el embarque mientras se leía
+                p.inyectar_recurrentes(lista)
+    momento = ("tierra" if fase == "rodaje_salida" or (fase == "puerta" and _vuelo["embarque"])
+               else "crucero" if fase == "crucero" else None)
+    if momento:
+        with lock_cabina:
+            _pasajeros.recurrente_que_habla(momento)
 
 
 def iniciar_servicio():

@@ -268,14 +268,14 @@ function paxHtmlAsientos(p, elegido) {
       if (mem.buenas) memPartes.push(mem.buenas + (mem.buenas === 1 ? ' reacción positiva' : ' reacciones positivas'));
     }
     const rec = p.recurrentes && p.recurrentes[elegido];
-    if (rec && rec.ultimo_destino) memPartes.push('Vuelo previo a ' + rec.ultimo_destino);
+    if (rec && rec.ultimo_destino) memPartes.push('Voló contigo a ' + (rec.ultimo_destino_ciudad || rec.ultimo_destino));
     const hechosAs = (p.hechos_confirmados || []).filter(hc => hc && hc.asiento === elegido && hc.valor);
     hechosAs.forEach(hc => {
       memPartes.push((hc.tipo === 'estatus' ? 'Estatus: ' : '') + hc.valor);
     });
     if (fuera[elegido]) memPartes.push('Ya desembarcó');
     const memTxt = memPartes.join(' · ');
-    const vipBadge = rec ? '<span class="pax-vip-badge">VIP · Recurrente</span>' : '';
+    const vipBadge = rec ? '<span class="pax-vip-badge">Ya voló contigo</span>' : '';
     const cab = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>')
       + paxBandera(p.paises && p.paises[elegido], true) + vipBadge;
     const det = paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
@@ -391,7 +391,8 @@ function paxHtmlEmergencia(p) {
     PRECAUCION: '⚠️ Precaución en cabina',
     EMERGENCIA_ACTIVA: '🚨 Emergencia activa',
     EVACUACION_IMPACTO: '🆘 Impacto / Evacuación',
-  }[est] || ('⚠️ ' + (est || 'Emergencia'));
+    NORMAL: '✈️ Desvío',
+  }[est] || (est ? '⚠️ ' + est : desv ? '✈️ Desvío' : '⚠️ Emergencia');
   const sevCls = est === 'EVACUACION_IMPACTO' ? ' crit' : (est === 'EMERGENCIA_ACTIVA' ? ' alerta' : '');
   const ultAl = p && p.ultima_alerta;
   let h = '<div class="pax-emergencia' + sevCls + '"><small>' + paxEsc(etq) + '</small>';
@@ -405,6 +406,7 @@ function paxHtmlEmergencia(p) {
     h += '<div class="pax-desvio-activo">✈️ Desviando a <b>' + paxEsc(desv.destino_alterno)
       + '</b> · ' + paxEsc(desv.nombre_alterno || '') + origTxt
       + '<small> · Actualiza el destino en MSFS 2020</small></div>';
+    if (paxEnElAire()) h += '<button type="button" class="vb pax-desv-volver" data-pax-desvio="volver">Volver al destino original</button>';
   }
   if (alts.length) {
     h += '<div class="pax-alternos"><span class="pax-alt-tit">Aeropuertos alternos cercanos:</span><div class="pax-alt-btns">';
@@ -424,6 +426,57 @@ function paxHtmlEmergencia(p) {
       + '</div>';
   }
   return h + '</div>';
+}
+
+// Desvío por decisión del capitán (2026-12-22): antes los alternos solo salían en una
+// emergencia. Dos toques (elegir y confirmar), porque cambia el destino del viaje.
+const PAX_MOTIVOS_DESVIO = [['clima', 'Clima'], ['combustible', 'Combustible'], ['tecnico', 'Técnico'], ['', 'Otro']];
+let paxDesv = { abierto: false, lista: null, motivo: 'clima', elegido: null };
+function paxEnElAire() { return typeof lastState !== 'undefined' && !!lastState && lastState.on_ground === false; }
+function paxHtmlDesvio(p) {
+  if (!paxEnElAire() || !p || p.desvio || (p.alternos && p.alternos.length)) return '';
+  if (!paxDesv.abierto) {
+    return '<button type="button" class="vb pax-desv-abrir" data-pax-desvio="abrir">Desviar a otro aeropuerto</button>';
+  }
+  let h = '<div class="aero-sec pax-desv"><div class="aero-sec-t">Desviar a otro aeropuerto</div>';
+  if (!paxDesv.lista) h += '<div class="hist-empty">Buscando aeropuertos cerca…</div>';
+  else if (!paxDesv.lista.length) h += '<div class="hist-empty">No encontré aeropuertos cerca.</div>';
+  else {
+    h += '<div class="seg pax-desv-mot">' + PAX_MOTIVOS_DESVIO.map(([v, t]) =>
+      '<button type="button" class="dsp-chip' + (paxDesv.motivo === v ? ' on' : '') + '" data-pax-desvio-motivo="' + v + '">' + t + '</button>').join('') + '</div>';
+    h += '<div class="pax-alt-btns">' + paxDesv.lista.map(a =>
+      '<button type="button" class="vb pax-alt-btn' + (paxDesv.elegido === a.icao ? ' on' : '') + '" data-pax-desvio-elegir="' + paxEsc(a.icao) + '">'
+      + '<b>' + paxEsc(a.icao) + '</b> ' + paxEsc(a.nombre) + '<small>' + Math.round(a.distancia_nm) + ' NM · '
+      + String(a.rumbo_deg).padStart(3, '0') + '° · ~' + a.eta_min + ' min</small></button>').join('') + '</div>';
+  }
+  h += '<div class="pax-desv-acc"><button type="button" class="vb" data-pax-desvio="cerrar">Cancelar</button>'
+    + (paxDesv.elegido ? '<button type="button" class="vb vb-prim" data-pax-desviar="' + paxEsc(paxDesv.elegido) + '" data-motivo="'
+      + paxEsc(paxDesv.motivo) + '">Desviar a ' + paxEsc(paxDesv.elegido) + '</button>' : '') + '</div>';
+  return h + '</div>';
+}
+function paxDesvioAccion(que) {
+  if (que === 'volver') return paxVolverDelDesvio();
+  paxDesv = { abierto: que === 'abrir', lista: null, motivo: paxDesv.motivo, elegido: null };
+  paxPintar(true);
+  if (que !== 'abrir') return Promise.resolve();
+  return fetch('/api/cabina/alternos').then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(d => { paxDesv.lista = d.alternos || []; paxPintar(true); })
+    .catch(() => { paxDesv.abierto = false; paxPintar(true); aeroAviso('Desvío', 'Sin conexión: no se cambió nada', 3500); });
+}
+function paxVolverDelDesvio() {
+  return fetch('/api/cabina/desvio_cancelar', { method: 'POST' }).then(r => r.json()).then(r => {
+    if (!r || !r.ok) { aeroAviso('Desvío', (r && r.motivo) || 'No se pudo volver al destino', 4000); return; }
+    paxPedirAplicado = ++paxPedirSeq;
+    paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros);
+    paxPintar(true);
+    paxRutaDirecta(r);
+    aeroAviso('Desvío cancelado', 'Seguimos a ' + r.nombre + '. Revisa también el plan en MSFS.', 5000);
+  }).catch(() => aeroAviso('Desvío', 'Sin conexión: no se cambió nada', 3500));
+}
+// La línea del mapa sigue al destino nuevo, sin los puntos de la ruta vieja
+function paxRutaDirecta(d) {
+  if (d.lat == null || d.lon == null || typeof aplicarRuta !== 'function') return;
+  aplicarRuta(d.icao, d.lat, d.lon, []);
 }
 
 // Servicio a bordo interactivo (Fase 1): visible en crucero en vuelos >= 40 min
@@ -506,11 +559,13 @@ function paxHtmlVuelo(p) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
   }
   if (p.sin_pasajeros) {
-    return h + '<div class="aero-2col"><div class="aero-sec">' + paxHtmlCarga(p) + '</div>' + paxHtmlPuntaje(p) + '</div>';
+    return h + paxHtmlDesvio(p) + '<div class="aero-2col"><div class="aero-sec">' + paxHtmlCarga(p) + '</div>' + paxHtmlPuntaje(p) + '</div>';
   }
   // La cabina a la izquierda y ánimo, puntaje y servicio en columna a la derecha: todo a la
   // vista sin bajar (2026-12-21; abajo quedaban fuera de la pantalla del iPad)
-  const datos = paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio);
+  // Cerrado es un botón en el hueco de la columna derecha; abierto, la lista va arriba a lo ancho
+  if (paxDesv.abierto) h += paxHtmlDesvio(p);
+  const datos = paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio) + (paxDesv.abierto ? '' : paxHtmlDesvio(p));
   const cab = paxHtmlCabinaSec(p);
   return h + (cab ? '<div class="pax-vuelo-grid">' + cab + '<div class="pax-vuelo-datos">' + datos + '</div></div>'
     : '<div class="aero-3col">' + datos + '</div>');
@@ -556,6 +611,13 @@ function paxHtmlLlegada(p, est) {
 }
 
 // Ajustes de los pasajeros (icono Ajustes, #pax-ajustes): exigencia, perfil de vuelo y pines
+const PAX_ORDENES_VOZ = [
+  ['Pueden desembarcar', 'Abre puertas y empieza el desembarque'],
+  ['Cabina vacía', 'Da por terminado el desembarque'],
+  ['Cancela eso', 'Frena un desembarque recién pedido'],
+  ['Cómo van los pasajeros', 'Te cuenta el ánimo y los cinturones'],
+  ['Cuántos vuelos faltan', 'Te dice cómo va tu día'],
+];
 function paxHtmlAjustes(p) {
   p = p || {};
   let h = '';
@@ -574,6 +636,10 @@ function paxHtmlAjustes(p) {
   h += '<div class="cab-sw pax-pines"><div><b>Pines en el mapa</b><span>Marca dónde dijeron cada cosa los pasajeros y la tripulación. '
     + 'Tócalos para leerlos.</span></div>'
     + '<button type="button" class="cab-toggle' + (aeroPines ? ' on' : '') + '" data-pax-pines="1" title="Prender o apagar los pines"><i></i></button></div>';
+  // Las órdenes por voz ya funcionaban, pero nada decía cuáles eran (comandos_voz.txt)
+  h += '<div class="aero-sec-t">Órdenes con el micrófono</div><div class="pax-voz-ay">'
+    + PAX_ORDENES_VOZ.map(([f, q]) => '<div><b>«' + f + '»</b><span>' + q + '</span></div>').join('')
+    + '</div><small class="pax-voz-nota">Lo demás que digas lo oyen los pasajeros como anuncio del capitán.</small>';
   return h;
 }
 
@@ -766,12 +832,12 @@ function paxCambiarPerfilVuelo(perfil) {
   });
 }
 
-function paxDesviarAlterno(icao) {
+function paxDesviarAlterno(icao, motivo) {
   const cod = String(icao || '').trim().toUpperCase();
   if (!cod) return Promise.resolve({ ok: false, motivo: 'Indica un alterno.' });
   return fetch('/api/cabina/desviar', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ icao: cod }),
+    body: JSON.stringify(motivo ? { icao: cod, motivo } : { icao: cod }),
   }).then(r => {
     if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
       return r && typeof r.json === 'function'
@@ -784,6 +850,8 @@ function paxDesviarAlterno(icao) {
       if (typeof aeroAviso === 'function') aeroAviso('Desvío', (r && r.motivo) || 'No se pudo desviar', 4000);
       return r || { ok: false };
     }
+    paxDesv = { abierto: false, lista: null, motivo: 'clima', elegido: null };
+    paxRutaDirecta(r);
     if (r.pasajeros) {
       paxPedirAplicado = ++paxPedirSeq;
       paxDatos = Object.assign({}, paxDatos || {}, r.pasajeros);
@@ -853,11 +921,19 @@ function paxDesviarAlterno(icao) {
       if (typeof cabForzarDesembarque === 'function') cabForzarDesembarque();
       return;
     }
+    const desvBtn = e.target.closest && e.target.closest('[data-pax-desvio],[data-pax-desvio-elegir],[data-pax-desvio-motivo]');
+    if (desvBtn) {
+      const d = desvBtn.dataset;
+      if (d.paxDesvio) { paxDesvioAccion(d.paxDesvio); return; }
+      if (d.paxDesvioElegir) paxDesv.elegido = d.paxDesvioElegir; else paxDesv.motivo = d.paxDesvioMotivo;
+      paxPintar(true);
+      return;
+    }
     const altBtn = e.target.closest && e.target.closest('[data-pax-desviar]');
     if (altBtn) {
       if (altBtn.disabled) return;
       altBtn.disabled = true;
-      paxDesviarAlterno(altBtn.dataset.paxDesviar).finally(() => { altBtn.disabled = false; });
+      paxDesviarAlterno(altBtn.dataset.paxDesviar, altBtn.dataset.motivo).finally(() => { altBtn.disabled = false; });
       return;
     }
     const srvBtn = e.target.closest && e.target.closest('[data-pax-servicio]');

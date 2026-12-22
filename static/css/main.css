@@ -1483,13 +1483,16 @@
 #ajustes .aj-btn{ width:auto; height:auto; min-height:38px; display:flex; align-items:center; justify-content:center; gap:8px;
   padding:6px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08);
   color:var(--text); font:600 12.5px 'Roboto',sans-serif; box-shadow:none; flex-direction:row; cursor:pointer; touch-action:manipulation; }
-#ajustes .aj-btn.aj-sw{ width:100%; justify-content:space-between; background:none; border:none; border-bottom:1px solid var(--row-border);
-  border-radius:0; padding:9px 2px; font-weight:500; font-size:14px; }
-#ajustes .aj-btn.aj-sw i{ width:40px; height:24px; border-radius:12px; background:rgba(120,130,145,0.5); position:relative; flex:none; transition:background .2s; }
-#ajustes .aj-btn.aj-sw i::after{ content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff;
+/* Los tres en una fila (dibujo del usuario, 2026-12-22): uno por renglón dejaba el menú muy alto */
+#ajustes .aj-sws{ display:flex; justify-content:space-between; gap:8px; }
+#toolbar[data-orient="v"] #ajustes .aj-sws{ flex-direction:column; gap:0; }
+#ajustes .aj-btn.aj-sw{ width:auto; justify-content:space-between; gap:6px; background:none; border:none;
+  border-radius:0; padding:9px 2px; font-weight:500; font-size:12.5px; white-space:nowrap; }
+#ajustes .aj-btn.aj-sw i{ width:36px; height:22px; border-radius:11px; background:rgba(120,130,145,0.5); position:relative; flex:none; transition:background .2s; }
+#ajustes .aj-btn.aj-sw i::after{ content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff;
   box-shadow:0 1px 3px rgba(0,0,0,0.4); transition:transform .2s; }
 #ajustes .aj-btn.aj-sw.on i{ background:var(--amber); }
-#ajustes .aj-btn.aj-sw.on i::after{ transform:translateX(16px); }
+#ajustes .aj-btn.aj-sw.on i::after{ transform:translateX(14px); }
 #ajustes .aj-btn.aj-rojo{ background:rgba(239,68,68,0.18); border-color:rgba(239,68,68,0.45); color:#fca5a5; }
 #ajustes .aj-btn.morado{ background:#a855f7; border-color:#a855f7; color:#fff; }
 #ajustes .aj-btn.confirmar{ background:#dc2626; border-color:#dc2626; color:#fff; }
@@ -1552,3 +1555,17 @@
 .tm-dos{ font:700 36px var(--mono); color:var(--text-dim); }
 .tm-presets{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; margin-top:10px; }
 .tm-presets .vb{ font-size:12px; padding:6px 4px; }
+
+/* Desvío elegido por el capitán y ayuda de órdenes por voz (2026-12-22) */
+.pax-desv-abrir{ width:100%; }
+.pax-desv{ margin-bottom:10px; }
+.pax-desv-mot{ margin-bottom:8px; }
+.pax-desv .pax-alt-btns{ display:grid; grid-template-columns:1fr 1fr; }
+.pax-desv .pax-alt-btn small{ display:block; font-weight:500; color:var(--text-dim); margin-top:2px; }
+.pax-desv .pax-alt-btn.on{ border-color:var(--amber); background:rgba(251,191,36,0.18); }
+.pax-desv-acc{ display:flex; gap:8px; margin-top:10px; }
+.pax-desv-acc .vb{ flex:1; }
+.pax-voz-ay{ display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; }
+.pax-voz-ay b{ display:block; font-size:13px; }
+.pax-voz-ay span, .pax-voz-nota{ font-size:11.5px; color:var(--text-dim); }
+.pax-voz-nota{ display:block; margin-top:8px; }

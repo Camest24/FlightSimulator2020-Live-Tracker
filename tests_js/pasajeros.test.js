@@ -195,7 +195,7 @@ test('Fase 1: paxHtmlServicio renderiza estados disponibles, progreso, suspendid
   assert.ok(susp.includes('pax-servicio susp') && susp.includes('Reanudar servicio'));
 });
 
-test('Fase 5: badge discreto VIP · Recurrente en mapa y tarjeta de asiento', () => {
+test('Fase 5: badge discreto Ya voló contigo en mapa y tarjeta de asiento', () => {
   app.ctx.__pVip = {
     humor: 80, estado: 'Contentos', puntaje: 96, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
     filas: 2, letras: 'ABCDEF', asientos: { '1A': 8 },
@@ -205,8 +205,8 @@ test('Fase 5: badge discreto VIP · Recurrente en mapa y tarjeta de asiento', ()
   };
   const h = js('paxHtmlAsientos(__pVip, "1A", 1)');
   assert.ok(h.includes('pax-ocupado sel vip'));
-  assert.ok(h.includes('pax-vip-badge') && h.includes('VIP · Recurrente'));
-  assert.ok(h.includes('Vuelo previo a SKCG'));
+  assert.ok(h.includes('pax-vip-badge') && h.includes('Ya voló contigo'));
+  assert.ok(h.includes('Voló contigo a SKCG'));
 });
 
 test('Fase 7: paxHtmlEmergencia renderiza botones táctiles de alternos cercanos y estado de desvío', () => {
@@ -494,4 +494,24 @@ test('El icono Viaje también muestra el avión mientras hay tramo pendiente', (
   app.ctx.__e.tramo = 1;
   assert.ok(!js('dspHtmlViajeDia(__e)').includes('pax-cabina-sec'));
   js('paxDatos = null');
+});
+
+test('desvío del capitán: solo en el aire, elegir y confirmar por separado', () => {
+  app.ctx.__p = { alternos: [] };
+  js('lastState = { on_ground: true }');
+  assert.equal(js('paxHtmlDesvio(__p)'), '');
+  js('lastState = { on_ground: false }');
+  assert.match(js('paxHtmlDesvio(__p)'), /data-pax-desvio="abrir"/);
+  js("paxDesv = { abierto: true, motivo: 'clima', elegido: null, lista: [{ icao: 'SKPE', nombre: 'Pereira', distancia_nm: 42.4, rumbo_deg: 95, eta_min: 11 }] }");
+  let h = js('paxHtmlDesvio(__p)');
+  assert.ok(h.includes('data-pax-desvio-elegir="SKPE"') && !h.includes('data-pax-desviar='));
+  js("paxDesv.elegido = 'SKPE'");
+  h = js('paxHtmlDesvio(__p)');
+  assert.ok(h.includes('data-pax-desviar="SKPE" data-motivo="clima"'));
+  // Con el desvío puesto se ofrece volver, no desviarse otra vez
+  app.ctx.__p = { estado_emergencia: 'NORMAL', desvio: { destino_alterno: 'SKPE', destino_original: 'SKCL' } };
+  assert.equal(js('paxHtmlDesvio(__p)'), '');
+  h = js('paxHtmlEmergencia(__p)');
+  assert.ok(h.includes('data-pax-desvio="volver"') && !h.includes('⚠️'));
+  js("paxDesv = { abierto: false, lista: null, motivo: 'clima', elegido: null }; lastState = null");
 });

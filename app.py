@@ -1830,7 +1830,8 @@ def api_cabina_alternos():
     """Devuelve 2-3 aeropuertos alternos cercanos reales desde navdata (Fase 7)."""
     with lock:
         est = dict(state)
-    alts = cabina.alternos_cercanos(est.get("lat"), est.get("lon"), est.get("gs"))
+    alts = cabina.alternos_cercanos(est.get("lat"), est.get("lon"), est.get("gs"), limite=4,
+                                    excluir_icao=(cabina.cabina.get("contexto") or {}).get("destino_icao"))
     return jsonify({"ok": True, "alternos": alts})
 
 
@@ -1844,13 +1845,24 @@ def api_cabina_desviar():
     with lock:
         est = dict(state)
     try:
-        res = cabina.desviar_a_alterno(icao, estado_sim=est)
+        res = cabina.desviar_a_alterno(icao, estado_sim=est, motivo=d.get("motivo"))
     except ValueError as e:
         return jsonify({"ok": False, "motivo": str(e)}), 400
     return jsonify({"ok": True, "icao": res["icao"], "nombre": res["nombre"],
+                    "lat": res["lat"], "lon": res["lon"],
                     "destino_original": res["destino_original"], "aviso_plan": res.get("aviso_plan"),
                     "contexto": res["contexto"], "reaccion": res["reaccion"],
                     "pasajeros": cabina.resumen_pasajeros()})
+
+
+@app.route("/api/cabina/desvio_cancelar", methods=["POST"])
+def api_cabina_desvio_cancelar():
+    """Vuelve al destino original del vuelo."""
+    try:
+        res = cabina.cancelar_desvio()
+    except ValueError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, **res, "pasajeros": cabina.resumen_pasajeros()})
 
 
 @app.route("/api/cabina/tono", methods=["POST"])
