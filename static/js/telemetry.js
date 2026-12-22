@@ -492,8 +492,10 @@ function aptPopupHTML(a){
     +'<div><div class="ap-t">'+(pistas.length>1?'Pistas':'Pista')+'</div><div class="ap-pistas">'+pistasHtml+'</div></div></div>'
     +dist+'<div class="pp-actions"></div></div>';
 }
-function rebuildAptActions(a){   // rellena los botones al abrir el popup (evita estados pegados)
-  const box=document.querySelector('.mapboxgl-popup-content .pp-actions'); if(!box) return;
+function rebuildAptActions(a,raiz){   // rellena los botones al abrir el popup (evita estados pegados)
+  // Dentro de SU ventanita: buscando en todo el documento, con otra abierta (la cabecera de
+  // una pista) los botones caían en esa y la del aeropuerto quedaba sin ellos.
+  const box=(raiz||document).querySelector('.mapboxgl-popup-content .pp-actions'); if(!box) return;
   // Solo cuenta como "ruta activa" si ya tiene pista elegida. Un destino que llegó solo
   // (plan de MSFS detectado automáticamente) queda con pista:null, centrado en la torre;
   // si contara como activo acá, el botón pasaría a "Quitar ruta" y ya no se podría abrir
@@ -512,7 +514,7 @@ function aptMarker(a,byView){
   const m=new mapboxgl.Marker({element:el,anchor:'bottom'}).setLngLat([a.lon,a.lat]).setPopup(new mapboxgl.Popup({offset:16,closeButton:false,maxWidth:'300px',className:'ap-pop'}).setHTML(aptPopupHTML(a))).addTo(map);
   // Al abrir se rearma el contenido: el marcador ahora vive mucho (se reutiliza) y la
   // distancia al avión que tenía de cuando se creó ya no sirve.
-  m.getPopup().on('open',()=>{ m.getPopup().setHTML(aptPopupHTML(a)); rebuildAptActions(a); });
+  m.getPopup().on('open',()=>{ m.getPopup().setHTML(aptPopupHTML(a)); rebuildAptActions(a, m.getPopup().getElement()); });
   return m;
 }
 // Marcadores de aeropuerto ya puestos, por ICAO. Redibujar antes los borraba TODOS y los
