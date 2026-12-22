@@ -60,7 +60,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, pmdg, servicio, simbrief, voz
+from server import aviones, cabina, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, plan_vuelo, pmdg, servicio, simbrief, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1399,6 +1399,7 @@ def _despacho_respuesta(est=None, **extra):
         "posicion_detectada": cerca["icao"] if cerca else None,
         "hora_sim": hora,
         "vuelo_libre": bool(est.get("vuelo_libre")),
+        "copiloto": _copiloto_de_hoy()["nombre"],      # sale en el papel de la asignación
         "especial": cabina.vuelo_especial(avion, est),
         # Lo que pide Operaciones para el tramo que sigue; en vuelo no se muestra
         "imprevisto": imprevistos.vigente(est) if en_tierra is not False else None,
@@ -1564,6 +1565,44 @@ def api_despacho_imprevisto():
     if est is None:
         return jsonify({"ok": False, "codigo": "vencido", "motivo": "Eso ya no aplica a tu viaje."}), 409
     return _despacho_respuesta(est)
+
+
+def _plan_datos(est):
+    aps = NAV.get("airports") or ()
+    indice = despacho.indice_nav(aps)
+    return plan_vuelo.datos(est, lambda i: despacho.aeropuerto(i, indice), plan_vuelo.candidatos_alterno(aps))
+
+
+@app.route("/api/despacho/plan", methods=["GET", "POST"])
+def api_despacho_plan():
+    """Plan de vuelo del tramo que toca (server/plan_vuelo.py). POST: `{clave, valores, pistas,
+    puntos, crucero, respuesta, firmar}` guarda lo que venga; `{papel: true}` firma la asignación."""
+    error = None
+    if request.method == "POST":
+        c = request.get_json(silent=True)
+        if not isinstance(c, dict):
+            return jsonify({"ok": False, "motivo": "Falta el plan."}), 400
+
+        def cambiar(est):
+            if c.get("papel"):
+                return plan_vuelo.firmar_papel(est), None
+            if c.get("clave") != plan_vuelo.clave(est):
+                raise plan_vuelo.PlanError("Ese ya no es el vuelo que toca.", 409)
+            return plan_vuelo.guardar(est, c, _plan_datos(est)), None
+        try:
+            despacho.mutar(cambiar)
+        except plan_vuelo.PlanError as e:
+            error = e
+    with despacho.lock_despacho:
+        est = despacho.cargar()
+    t, d = plan_vuelo.tramo_actual(est), _plan_datos(est)
+    plan = plan_vuelo.del_tramo(t)
+    out = {"ok": error is None, "clave": plan_vuelo.clave(est), "datos": d, "plan": plan,
+           "revision": plan_vuelo.revisar(d, plan["valores"]) if d and plan.get("valores") else None,
+           "copiloto": _copiloto_de_hoy()["nombre"]}
+    if error is not None:
+        return jsonify(dict(out, motivo=str(error))), error.codigo
+    return jsonify(out)
 
 
 @app.route("/api/despacho/cancelar", methods=["POST"])

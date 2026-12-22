@@ -1051,6 +1051,8 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
         raise DespachoError("No salió ningún tramo desde %s." % posicion)
     if cambio:
         est["cambios_usados"] = est.get("cambios_usados", 0) + 1
+    # El papel de la asignación (plan.js): se firma antes de preparar el primer vuelo. No impide volar.
+    viaje["papel"] = {"numero": semilla % 9000 + 1000, "firmado": False}
     est.update(aerolinea=slug, posicion=viaje["tramos"][0]["origen"], viaje=viaje, tramo=0)
     est.pop("planes_descartados", None)
     est.pop("vuelo_libre", None)
@@ -1564,6 +1566,10 @@ def al_archivar(est, vuelo):
         info["destino_original"] = t["destino_original"]
     t["estado"] = "desviado" if fue_desvio else "hecho"
     t["retraso_min"], t["a_tiempo"] = retraso, a_tiempo
+    from . import plan_vuelo                 # plan_vuelo importa este módulo
+    contra = None if fue_desvio else plan_vuelo.comparar(t, vuelo)
+    if contra:
+        t["plan_contra"] = contra
     est["completados"] = (est.get("completados") or [])[-199:] + [dict(
         info, origen=t["origen"], destino=vuelo.get("to_icao") or t["destino"],
         fpm=vuelo.get("landing_fpm"), id=vuelo.get("id"))]

@@ -584,6 +584,7 @@ function paxHtmlLlegada(p, est) {
     h += '<div class="aero-2col">' + (p.sin_pasajeros ? '<div class="aero-sec">' + paxHtmlCarga(p) + '</div>' : paxHtmlAnimo(p))
       + paxHtmlPuntaje(p) + '</div><div class="pax-vacio">La reseña llega cuando estés en la puerta.</div>';
   }
+  if (typeof planHtmlContra === 'function') h += planHtmlContra(est);
   // El avión se ve toda la llegada, no solo mientras desembarcan (el usuario lo extrañaba)
   if (!p.sin_pasajeros) h += paxHtmlCabinaSec(p);
   if (!p.sin_pasajeros) {

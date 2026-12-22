@@ -67,6 +67,7 @@ def convertir(ofp):
         if la is None or lo is None or f.get("type") == "apt" or ident in ("", "TOC", "TOD", origen, destino):
             continue
         puntos.append({"id": ident, "lat": la, "lon": lo, "via": str(f.get("via_airway") or "DCT").upper(),
+                       "alt_ft": _num(f.get("altitude_feet")),
                        "sid_star": str(f.get("is_sid_star")) == "1"})
     texto = lambda v: v.strip() if isinstance(v, str) else ""  # noqa: E731
     return {"origen": origen, "destino": destino, "dest_lat": lat, "dest_lon": lon,

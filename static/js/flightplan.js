@@ -123,7 +123,12 @@ function checkMsfsPlan(manual){
     (p.waypoints||[]).forEach(function(f){
       if(f.lat==null || f.lon==null) return;
       if(f.id===p.departure || f.id===p.destination) return;   // los extremos ya están
-      if(addNamedWp(f.lat, f.lon, f.id||'PUNTO', true)) metidos++;
+      if(addNamedWp(f.lat, f.lon, f.id||'PUNTO', true)){
+        metidos++;
+        // La altura que trae el juego para ese punto: la usa el plan de vuelo (plan.js)
+        const w=f.alt_ft && routeWaypoints.find(x=>x.lat===f.lat && x.lon===f.lon);
+        if(w) w.alt=f.alt_ft;
+      }
     });
 
     drawRoute();
@@ -253,7 +258,7 @@ function aplicarRuta(icao, lat, lon, pts){
   clearRoute();
   routeTarget={lat:lat, lon:lon, icao:icao};
   msfsPlanAuto=false; cruceroPlan=null;
-  (pts||[]).forEach(w=>addWaypoint(w.lon, w.lat, w.id, true));
+  (pts||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.id, true); if(wp && w.alt_ft) wp.alt=w.alt_ft; });
   drawRoute();
 }
 function cerrarOpciones(){ document.getElementById('opts-modal').classList.add('hidden'); }
@@ -656,7 +661,7 @@ function guardarRuta(){
       if(rutaFirma!==''){ localStorage.removeItem(RUTA_KEY); rutaFirma=''; }
       return;
     }
-    const wps=routeWaypoints.map(w=>({lat:w.lat, lon:w.lon, name:w.name||null, app:!!w.app}));
+    const wps=routeWaypoints.map(w=>({lat:w.lat, lon:w.lon, name:w.name||null, app:!!w.app, alt:w.alt||undefined}));
     const firma=JSON.stringify([routeTarget, wps, cruceroPlan, cruceroManual, msfsPlanAuto, progressUserOn]);
     if(firma===rutaFirma) return;
     rutaFirma=firma;
@@ -672,7 +677,7 @@ function restaurarRuta(){
   if(!(Date.now()-d.t < RUTA_VIGENCIA_MS)){ try{ localStorage.removeItem(RUTA_KEY); }catch(e){} return; }
   routeTarget=d.target;
   cruceroPlan=d.crucero||null; cruceroManual=d.cruceroManual||null; msfsPlanAuto=!!d.auto; msfsPlanKey=d.planKey||null;
-  (d.wps||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.name||null, true); if(wp && w.app) wp.app=true; });
+  (d.wps||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.name||null, true); if(wp && w.app) wp.app=true; if(wp && w.alt) wp.alt=w.alt; });
   // "progreso2": con el dock el progreso arranca visible. Lo guardado antes con la clave
   // vieja ("progreso") casi siempre era false porque el panel arrancaba cerrado: se ignora.
   progressUserOn = d.progreso2!==undefined ? !!d.progreso2 : true;

@@ -1065,7 +1065,7 @@
 .aero-ico[data-vista="prueba"]{ border:1px dashed rgba(255,255,255,0.16); font-size:17px; }
 #aero-volver{ flex:none; width:38px; height:38px; margin-left:-10px; border:0; border-radius:12px; background:rgba(255,255,255,0.06); color:inherit; font-size:24px; line-height:1; }
 #aero-modal .aero-panel{ flex:1; min-height:0; overflow-y:auto; margin:0; padding:18px 22px 24px; }
-#aero-modal .aero-panel.hidden{ display:none; }
+#aero-modal .aero-panel.hidden, #aero-volver.hidden{ display:none; }
 
 /* Tarjetas de sección */
 .aero-sec{ background:rgba(255,255,255,0.045); border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:14px 16px; margin-bottom:14px; }
@@ -1571,3 +1571,58 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 /* El día se complica (imprevistos.py, 2026-12-22) */
 .dsp-imprevisto{ border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.12); }
 .dsp-imprevisto > b{ font-size:16px; } .dsp-imprevisto p{ margin:4px 0 12px; font-size:13px; line-height:1.45; color:var(--text-dim); }
+
+/* ---- Papel de la asignación y plan de vuelo (plan.js, 2026-12-22) ---- */
+.plan-papel{ background:#fff; color:#1b1b1b; border-radius:14px; padding:18px 24px; margin-bottom:14px; box-shadow:0 14px 34px rgba(0,0,0,.4); }
+.plan-papel-m{ display:flex; align-items:center; gap:14px; padding-bottom:12px; }
+.plan-papel-m .aero-logo-gen{ color:var(--al); font-size:22px; font-weight:800; }
+.plan-papel-m .aero-logo.grande{ height:34px; }
+.plan-papel-m > span:not(.aero-logo-gen){ border-left:1.5px solid #c9c9c9; padding-left:14px; color:#6f6f6f; font-size:15px; }
+.plan-papel-m em{ margin-left:auto; font:500 12px var(--mono); color:#6f6f6f; }
+.plan-papel h3{ font-size:20px; text-align:center; margin:0 0 5px; }
+.plan-papel p{ text-align:center; color:#555; font-size:14px; line-height:1.45; margin:0 auto 14px; max-width:520px; }
+.plan-vue{ border-radius:14px; padding:10px 16px; margin-bottom:9px; box-shadow:0 2px 12px rgba(0,0,0,.14); }
+.plan-vue.gris{ background:#f1f1f1; box-shadow:none; }
+.plan-vue .a{ display:flex; align-items:center; gap:9px; font-size:13px; color:#555; }
+.plan-vue .a b{ font-size:17px; color:var(--al); }
+.plan-vue .a i{ margin-left:auto; font-style:normal; font-weight:700; font-size:12px; border:1.5px solid #17a34a; color:#12803a; border-radius:7px; padding:4px 10px; }
+.plan-vue.gris .a i{ border-color:#e8590c; color:#b93f0b; }
+.plan-vue .h{ display:flex; align-items:center; gap:18px; margin-top:5px; }
+.plan-vue .h div{ font-size:16px; color:#444; } .plan-vue .h div:last-child{ text-align:right; }
+.plan-vue .h div b{ display:block; font-size:24px; color:#1b1b1b; line-height:1.1; } .plan-vue .h small{ display:block; font-size:12px; color:#666; }
+.plan-vue .h > span{ position:relative; flex:1; text-align:center; color:#666; font-size:13.5px; border-top:2px dotted #8a8a8a; padding-top:11px; }
+.plan-vue .h > span em{ position:absolute; top:-12px; left:50%; transform:translateX(-50%); font-style:normal; font-size:19px; line-height:20px; padding:0 9px; background:#fff; color:#444; }
+.plan-vue.gris .h > span em{ background:#f1f1f1; }
+.plan-firma{ display:flex; justify-content:space-between; align-items:flex-end; margin-top:10px; font-size:12.5px; color:#666; }
+.plan-firma i{ display:block; min-width:200px; height:38px; border-bottom:1.5px solid #1b1b1b; margin-bottom:3px; font:600 30px/36px 'Snell Roundhand','Segoe Script','Bradley Hand',cursive; color:#1d3f94; }
+.plan-papel table{ width:100%; border-collapse:collapse; margin-bottom:6px; table-layout:fixed; }
+.plan-papel th, .plan-papel td{ text-align:left; padding:6px 5px; border-bottom:1px solid #e3e3e3; }
+.plan-papel th{ font-size:12px; color:#666; } .plan-papel td{ font:500 13.5px/1.35 var(--mono); }
+.plan-cab{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px; font-size:17px; } .plan-cab small{ font-size:13px; color:var(--text-dim); }
+.plan-pasos{ display:flex; gap:6px; margin-bottom:12px; }
+.plan-pasos button{ flex:1; min-height:42px; border:0; border-radius:12px; background:rgba(255,255,255,.07); color:var(--text-dim); font:600 13px inherit; font-family:inherit; }
+.plan-pasos .ya{ color:#4ade80; } .plan-pasos .on{ background:var(--amber); color:#1a1204; }
+.plan-datos{ display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; color:var(--text-dim); } .plan-datos b{ color:var(--text); white-space:nowrap; }
+.plan-cas{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:52px; border-top:1px solid rgba(255,255,255,.08); font-size:14.5px; }
+.plan-cas small{ display:block; font-size:12px; line-height:1.25; color:var(--text-dim); }
+.plan-cas input{ flex:none; width:104px; height:40px; border-radius:11px; border:1.5px solid rgba(255,255,255,.22); background:rgba(0,0,0,.28); color:#fff; font:600 16px var(--mono); text-align:right; padding:0 10px; }
+.plan-cas.bien input{ border-color:#4ade80; } .plan-cas.bien small{ color:#4ade80; }
+.plan-cas.mal input{ border-color:#f87171; } .plan-cas.mal small{ color:#fca5a5; }
+.plan-nota{ font-size:13.5px; line-height:1.45; color:var(--text-dim); margin:8px 0 10px; }
+.plan-pista, .plan-op{ display:flex; align-items:center; gap:12px; width:100%; min-height:50px; margin-top:7px; padding:7px 12px; border-radius:12px; border:1.5px solid transparent; background:rgba(255,255,255,.07); color:var(--text); font-family:inherit; text-align:left; }
+.plan-pista b{ font:700 19px var(--mono); min-width:46px; } .plan-pista span{ flex:1; font-size:13.5px; }
+.plan-pista small, .plan-op small{ display:block; font-size:12px; color:var(--text-dim); } .plan-pista em{ font-style:normal; font-size:11.5px; font-weight:700; color:#4ade80; }
+.plan-pista.on, .plan-op.on{ border-color:var(--amber); background:rgba(251,191,36,.13); }
+.plan-op{ flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; } .plan-op b{ font-size:14.5px; }
+.plan-svg{ display:block; width:100%; } .plan-svg polyline{ fill:none; stroke:#7dd3fc; stroke-width:3; stroke-linejoin:round; } .plan-svg polyline.mal{ stroke:#f87171; }
+.plan-svg circle{ fill:var(--amber); } .plan-svg circle.tod{ fill:#7dd3fc; } .plan-svg circle.mal{ fill:#f87171; }
+.plan-svg text{ font:600 12px var(--mono); fill:var(--text); } .plan-svg text.km{ fill:var(--text-dim); }
+.plan-pt{ display:grid; grid-template-columns:1fr 216px 192px; gap:12px; align-items:center; padding:5px 0; border-top:1px solid rgba(255,255,255,.08); } .plan-pt:first-child{ border-top:0; }
+.plan-pt > span:first-child{ display:flex; flex-wrap:wrap; align-items:center; gap:1px 8px; min-width:0; font-size:14.5px; } .plan-pt small{ font-size:12px; color:var(--text-dim); }
+.plan-pt i{ font-style:normal; font-size:10.5px; font-weight:700; color:var(--text-dim); }
+.plan-tuyo{ border:0; border-radius:7px; min-height:30px; padding:0 8px; background:rgba(251,191,36,.2); color:var(--amber); font:700 11px inherit; font-family:inherit; }
+.plan-ctl{ display:flex; align-items:center; gap:5px; } .plan-ctl button{ flex:none; width:42px; height:40px; border:0; border-radius:11px; background:rgba(255,255,255,.12); color:var(--text); font-size:19px; }
+.plan-ctl input{ flex:1; min-width:0; width:0; height:40px; border:0; border-radius:9px; background:none; color:var(--text); font:600 16px var(--mono); text-align:right; padding:0; } .plan-ctl input:focus{ background:rgba(0,0,0,.35); }
+.plan-ctl em{ margin-right:16px; font-style:normal; font-size:12px; color:var(--text-dim); }
+.plan-contra{ display:flex; justify-content:space-between; gap:12px; font-size:14px; }
+#aero-p-plan .dsp-acciones{ margin-top:4px; }

@@ -57,6 +57,15 @@ def _parse_world_position(txt):
         return None
 
 
+def _altura_pln(txt):
+    """La tercera parte de WorldPosition ("+002500.00"): la altura del punto en pies, o None."""
+    try:
+        v = float((txt or "").split(",")[2])
+    except (IndexError, ValueError):
+        return None
+    return int(round(v)) if 0 < v <= 60000 else None
+
+
 PLN_CACHE = {"mtime": None, "data": None}
 
 
@@ -110,6 +119,7 @@ def read_msfs_plan():
                 "type": tipo,
                 "lat": round(ll[0], 6),
                 "lon": round(ll[1], 6),
+                "alt_ft": _altura_pln(pos.text),
             })
 
         dep_id, dest_id = txt("DepartureID"), txt("DestinationID")

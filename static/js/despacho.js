@@ -347,6 +347,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
   if (!d || !d.flota || !d.flota.existe || !d.flota.aerolineas.length) return dspHtml(d, error);
   const est = d.estado || {}, v = est.viaje, actual = est.tramo || 0;
   let h = (error ? '<div class="dsp-error">' + dspEsc(error) + '</div>' : '') + dspHtmlSugerencias(d) + dspHtmlImprevisto(d);
+  if (planHayPapel(est)) return h + planHtmlPapel(d);     // asignación sin firmar (plan.js)
   if (v && actual < v.tramos.length) {
     const t = v.tramos[actual];
     const librea = v.librea ? dspEsc(v.librea) : 'cualquier librea';
@@ -362,7 +363,9 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + '<div class="dsp-antes-linea"><span>' + dspEsc(t.vuelo) + '</span><i></i><small>' + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</small></div>'
       + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'
       + (t.carga ? '<div class="dsp-nota">📦 ' + dspEsc(t.carga.nombre) + ' · ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t</div>' : '')
-      + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-prim" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button></div>'
+      + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">Trazar ruta a ' + dspEsc(t.destino) + '</button>'
+      + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
+      + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button></div>'
       + '</div>';
     const linea = [DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
       'Tramo ' + (actual + 1) + ' de ' + v.tramos.length];
@@ -587,7 +590,7 @@ function aeroAviso(titulo, texto, ms) {
 let aeroVista = 'momento';        // 'momento' o el icono abierto: viaje | hoja | carrera | ajustes | prueba
 let aeroMomentoActual = 'antes';  // antes | vuelo | llegada
 const AERO_MOMENTOS = { antes: 'Antes de salir', vuelo: 'En vuelo', llegada: 'Llegada' };
-const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', metar: 'METAR', pasaporte: 'Pasaporte', ajustes: 'Ajustes', prueba: 'Prueba' };
+const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', metar: 'METAR', plan: 'Plan de vuelo', pasaporte: 'Pasaporte', ajustes: 'Ajustes', prueba: 'Prueba' };
 const AERO_FASES_VUELO = ['despegue', 'ascenso', 'crucero', 'descenso', 'aproximacion', 'aterrizaje'];
 function aeroMomento(fase) {
   if (AERO_FASES_VUELO.indexOf(fase) >= 0) return 'vuelo';
