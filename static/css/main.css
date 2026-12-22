@@ -1599,7 +1599,7 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-papel th, .plan-papel td{ text-align:left; padding:6px 5px; border-bottom:1px solid #e3e3e3; }
 .plan-papel th{ font-size:12px; color:#666; } .plan-papel td{ font:500 13.5px/1.35 var(--mono); }
 .plan-cab{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px; font-size:17px; } .plan-cab small{ font-size:13px; color:var(--text-dim); }
-.plan-pasos{ display:flex; gap:6px; margin-bottom:12px; }
+.plan-pasos{ display:flex; gap:6px; margin-bottom:12px; } .plan-pasos b{ align-self:center; margin-right:12px; font-size:15px; line-height:1.2; white-space:nowrap; } .plan-pasos b small{ display:block; font-size:12px; font-weight:500; color:var(--text-dim); }
 .plan-pasos button{ flex:1; min-height:42px; border:0; border-radius:12px; background:rgba(255,255,255,.07); color:var(--text-dim); font:600 13px inherit; font-family:inherit; }
 .plan-pasos .ya{ color:#4ade80; } .plan-pasos .on{ background:var(--amber); color:#1a1204; }
 .plan-datos{ display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; color:var(--text-dim); } .plan-datos b{ color:var(--text); white-space:nowrap; }
@@ -1611,11 +1611,11 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .plan-cas.bien input{ border-color:#4ade80; } .plan-cas.bien small{ color:#4ade80; }
 .plan-cas.mal input{ border-color:#f87171; } .plan-cas.mal small{ color:#fca5a5; }
 .plan-nota{ font-size:13.5px; line-height:1.45; color:var(--text-dim); margin:8px 0 10px; }
-.plan-pista, .plan-op{ display:flex; align-items:center; gap:12px; width:100%; min-height:50px; margin-top:7px; padding:7px 12px; border-radius:12px; border:1.5px solid transparent; background:rgba(255,255,255,.07); color:var(--text); font-family:inherit; text-align:left; }
-.plan-pista b{ font:700 19px var(--mono); min-width:46px; } .plan-pista span{ flex:1; font-size:13.5px; }
-.plan-pista small, .plan-op small{ display:block; font-size:12px; color:var(--text-dim); } .plan-pista em{ font-style:normal; font-size:11.5px; font-weight:700; color:#4ade80; }
+.plan-pista, .plan-op{ display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; width:100%; min-height:48px; padding:6px 11px; border-radius:12px; border:1.5px solid transparent; background:rgba(255,255,255,.07); color:var(--text); font-family:inherit; text-align:left; }
+.plan-op{ margin-top:6px; } .plan-pista b{ font:700 17px var(--mono); }
+.plan-pista small, .plan-op small{ font-size:11.5px; line-height:1.3; color:var(--text-dim); }
 .plan-pista.on, .plan-op.on{ border-color:var(--amber); background:rgba(251,191,36,.13); }
-.plan-op{ flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; } .plan-op b{ font-size:14.5px; }
+.plan-op b{ font-size:13.5px; }
 .plan-svg{ display:block; width:100%; } .plan-svg polyline{ fill:none; stroke:#7dd3fc; stroke-width:3; stroke-linejoin:round; } .plan-svg polyline.mal{ stroke:#f87171; }
 .plan-svg circle{ fill:var(--amber); } .plan-svg circle.tod{ fill:#7dd3fc; } .plan-svg circle.mal{ fill:#f87171; }
 .plan-llegada polyline{ stroke:rgba(255,255,255,.22); stroke-width:2; stroke-dasharray:5 5; } .plan-llegada .on polyline{ stroke:#7dd3fc; stroke-width:3; stroke-dasharray:none; }
@@ -1632,21 +1632,28 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 #aero-p-plan .dsp-acciones{ margin-top:4px; }
 #plan-pie{ display:flex; flex:1; gap:inherit; }
 #plan-pie:empty{ display:none; }
-/* El mapa del plan: chico junto a las pistas, grande al cambiar la ruta */
-.plan-fila{ display:flex; gap:7px; align-items:stretch; } .plan-fila .plan-pista{ flex:1; min-width:0; width:auto; }
-.plan-ruta-btn{ flex:none; width:58px; margin-top:7px; border:0; border-radius:12px; background:rgba(168,85,247,.28); color:#fff; font:600 12px inherit; font-family:inherit; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
-.plan-ruta-btn svg{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
-.plan-mapa-sec{ display:flex; flex-direction:column; } .plan-mapa-sec .plan-nota{ margin-bottom:0; }
-.plan-mapa-sec .aero-sec-t em{ display:flex; gap:6px; }
-.plan-mapa{ position:relative; height:300px; border-radius:12px; overflow:hidden; background:#0b2540; touch-action:none; }
+/* Pistas: el mapa manda y todo lo demás flota encima o va en una columna angosta */
+#aero-modal.plan-ancho .aero-card{ width:min(96vw,1140px); }
+.plan-editor{ --alto:clamp(300px, calc(100vh - var(--pila-alto,120px) - 184px), 720px); display:grid; grid-template-columns:minmax(0,1fr) 262px; gap:14px; }
+.plan-marco{ position:relative; min-width:0; }
+.plan-mapa{ position:relative; height:var(--alto); border-radius:16px; overflow:hidden; background:#0b2540; touch-action:none; }
 .plan-mapa-gl{ position:absolute; inset:0; }
-#aero-modal.plan-ancho .aero-card{ width:min(96vw,1120px); }
-.plan-editor{ display:grid; grid-template-columns:minmax(0,1fr) 270px; gap:12px; align-items:start; } .plan-editor>.aero-sec{ margin:0; }
-.plan-editor .plan-mapa{ height:clamp(240px, calc(100vh - var(--pila-alto,120px) - 272px), 620px); }
-.plan-editor>.aero-sec:last-child{ max-height:calc(100vh - var(--pila-alto,120px) - 130px); overflow-y:auto; }
-.plan-torre{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 20px; margin-bottom:9px; font-size:13.5px; color:var(--text-dim); } .plan-torre>div{ display:flex; gap:8px; margin-left:auto; } .plan-torre .dsp-btn{ flex:none; min-height:38px; padding:0 16px; }
-.plan-torre span{ display:flex; align-items:center; gap:6px; }
-.plan-texto{ display:block; margin-bottom:2px; font:600 13.5px/1.4 var(--mono); color:var(--text); }
+.plan-nudo{ width:40px; height:40px; display:grid; place-items:center; cursor:grab; }
+.plan-nudo{ --aro:#c9a7fb; }
+.plan-nudo.de-pista{ --aro:#fcd98a; }
+.plan-nudo::before{ content:""; width:17px; height:17px; border-radius:50%; background:radial-gradient(circle, var(--aro) 0 3px, transparent 3.6px), rgba(20,22,30,.55); border:1.5px solid var(--aro); box-shadow:0 2px 8px rgba(0,0,0,.45), inset 0 1px 2px rgba(255,255,255,.35); transition:scale .15s; }
+.plan-nudo:active::before{ scale:1.35; }
+.plan-flota{ position:absolute; top:10px; display:flex; padding:3px; border-radius:13px; background:rgba(15,20,25,.62); -webkit-backdrop-filter:blur(14px) saturate(160%); backdrop-filter:blur(14px) saturate(160%); box-shadow:inset 0 0 0 1px rgba(255,255,255,.14); }
+.plan-flota button{ min-height:36px; padding:0 13px; border:0; border-radius:10px; background:none; color:var(--text); font:600 13px inherit; font-family:inherit; }
+.plan-flota .on{ background:rgba(255,255,255,.9); color:#0f172a; }
+.plan-vistas{ left:10px; } .plan-atras{ right:10px; }
+.plan-pie-mapa{ position:absolute; left:10px; right:52px; bottom:10px; padding:8px 12px; border-radius:13px; background:rgba(15,20,25,.66); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:inset 0 0 0 1px rgba(255,255,255,.14); font-size:12.5px; line-height:1.35; pointer-events:none; }
+.plan-texto{ display:block; font:600 13px/1.35 var(--mono); color:#fff; }
+.plan-marco .mapboxgl-ctrl-bottom-left{ bottom:62px; }
+.plan-lateral{ height:var(--alto); display:flex; flex-direction:column; gap:10px; } .plan-lateral>.dsp-btn{ flex:none; min-height:42px; width:100%; }
+.plan-rollo{ flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:14px; }
+.plan-lado .aero-sec-t{ margin-bottom:7px; } .plan-lado .plan-nota{ margin:6px 0 0; font-size:12.5px; }
+.plan-cabs{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .plan-op em{ margin-left:8px; font-style:normal; font-size:11.5px; color:#4ade80; }
 /* Piloto automático: el estado a la izquierda, el botón siempre en el mismo sitio */
 .pil-caja{ flex-wrap:nowrap; }

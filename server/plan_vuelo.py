@@ -256,6 +256,8 @@ def _limpiar_puntos(puntos):
         try:
             q = {"id": str(p.get("id") or "")[:24], "lat": round(float(p["lat"]), 5), "lon": round(float(p["lon"]), 5),
                  "ft": int(p["ft"]), "kt": int(p["kt"]), "tuyo": bool(p.get("tuyo"))}
+            if p.get("mio"):             # lo moviste a mano en el mapa: al reabrir no lo recoloca la app
+                q["mio"] = True
             if p.get("alt"):             # la altura que traía la ruta del juego o de simBrief
                 q["alt"] = int(p["alt"])
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):

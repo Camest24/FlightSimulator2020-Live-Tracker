@@ -142,14 +142,15 @@ test('cada pista tiene su ruta, con final de 20 y 10 km, y sin avión cargado', 
   assert.ok(Math.abs(f.falta * 1.852 - 20) < .3 && f.ft === 3000, 'a 3 por 1 sobre la pista: ' + f.falta + ' ' + f.ft);
   assert.ok(c.puntos.every(p => !p.mal));
   const h = app.js('planHtmlPistas()');
-  assert.match(h, /Alineas a 20 km, a 3\.000 ft/); assert.match(h, /Das la vuelta y alineas/); assert.match(h, /data-plan-mapa="ver"/); assert.match(h, /data-plan-ruta="cambiar"/);
+  assert.match(h, /Alineas a 20 km, a 3\.000 ft/); assert.match(app.js("planTxtPista('llegada', '27')"), /Das la vuelta y alineas/);
+  assert.match(h, /data-plan-mapa/); assert.match(h, /data-plan-ruta="usar:app0"/, 'el mapa y las rutas están en el mismo paso');
   assert.match(app.js('planMapaRoto = true; planHtmlPistas()'), /plan-llegada/, 'sin WebGL queda el dibujo');
   assert.match(app.js('planHtmlAlturas()'), /FINAL 09/);
 });
 
 // Aerovía W1 de A a C pasando por B, y D suelto más al norte por la W2
 const RED = "planRed = { clave: '0|AV2248|SKRG-MMUN', puntos: [['A', 0, 0.8], ['B', 0, 1.4], ['C', 0, 2], ['D', 0.6, 1.4]], tramos: [[0, 1, 'W1'], [1, 2, 'W1'], [0, 3, 'W2']] };";
-const R3 = "planRutas = []; planPonerOpcion({ id: 'app0', tit: 'App', txt: '', wps: [{ name: 'A', lat: 0, lon: .8 }, { name: 'C', lat: 0, lon: 2 }] }, true); planCambiarRuta = true; planPaso = 2;";
+const R3 = "planRutas = []; planPonerOpcion({ id: 'app0', tit: 'App', txt: '', wps: [{ name: 'A', lat: 0, lon: .8 }, { name: 'C', lat: 0, lon: 2 }] }, true); planPaso = 2;";
 
 test('la ruta se cambia en el mapa punto por punto y se puede deshacer', () => {
   const app = cargarApp();
@@ -164,8 +165,9 @@ test('la ruta se cambia en el mapa punto por punto y se puede deshacer', () => {
   app.js('planDeshacer()'); assert.equal(wps(), 'A D C');
   app.js('planDeshacer()'); assert.equal(wps(), 'A C');
   assert.equal(app.js('planRutaId'), 'app0'); assert.ok(!app.js("planRutas.some(r => r.id === 'mia')"));
-  assert.equal(app.js("planSumarPunto({ name: 'PEGADO', lat: 0, lon: 2.95 })"), false);
-  assert.equal(wps(), 'A C'); assert.match(app.js('planMapaNota'), /pegado al aeropuerto/);
+  assert.equal(app.js('planEditando()'), true);
+  app.js('planD.plan.firmado = true; lastState = { connected: true, on_ground: false }');
+  assert.equal(app.js('planEditando()'), false, 'volando aquí solo se cambia la pista');
 });
 
 test('un pin arrastrado cae en el punto de aerovía cercano, y lejos de todos queda suelto', () => {
@@ -175,9 +177,29 @@ test('un pin arrastrado cae en el punto de aerovía cercano, y lejos de todos qu
   app.js('planMoverPunto(planRutaElegida().wps[1], { lng: 1.45, lat: .5 })');
   assert.equal(app.js('planRutaElegida().wps[1].name'), 'D');
   app.js('planMoverPunto(planRutaElegida().wps[1], { lng: 1.4, lat: -1 })');
-  assert.equal(app.js('planRutaElegida().wps[1].name'), ''); assert.match(app.js('planMapaNota'), /suelto/);
+  assert.equal(app.js('planRutaElegida().wps[1].name'), ''); assert.match(app.js('planMapaNota'), /movido/);
   app.js('planMoverPunto(planRutaElegida().wps[1], { lng: .8, lat: .01 })');
   assert.equal(app.js('planRutaElegida().wps.length'), 1, 'soltado encima de otro, sobra');
+});
+
+test('la salida, la base y la final también se mueven, y con otra pista vuelve a ponerlas la app', () => {
+  const app = cargarApp();
+  conPlan(app); app.js(RED + R3);
+  const pto = n => app.js(`planLista().findIndex(p => p.name.indexOf('${n}') === 0)`);
+  app.js(`planMoverPunto(planLista()[${pto('FINAL 09 · 20')}], { lng: 2.7, lat: 0 })`);
+  assert.deepEqual(ids(app), ['SALIDA 09', 'A', 'C', 'FINAL 09 · 32 km', 'FINAL 09 · 10 km'].map(x => x === 'FINAL 09 · 32 km' ? ids(app)[3] : x));
+  assert.match(ids(app)[3], /^FINAL 09 · 3\d km$/, 'el nombre dice la distancia nueva');
+  // Un punto entre las dos finales, pegado al aeropuerto: es tuyo y se queda
+  app.js("planSumarPunto({ name: '', lat: .02, lon: 2.85 })");
+  assert.deepEqual(ids(app).slice(-2), ['Punto 1', 'FINAL 09 · 10 km']);
+  app.js(`planMoverPunto(planLista()[${pto('FINAL 09 · 10')}], { lng: 2.9, lat: .1 })`);
+  assert.match(app.js('planMapaNota'), /torcido/);
+  assert.deepEqual(ids(app, "{ llegada: '27' }"), ['SALIDA 09', 'A', 'C', 'BASE 27', 'FINAL 27 · 20 km', 'FINAL 27 · 10 km']);
+  // Lo guardado vuelve igual al reabrir
+  const antes = ids(app);
+  app.js("__g = JSON.parse(JSON.stringify(planPuntosGuardar())); planD = null; planRecibir({ clave: '0|AV2248|SKRG-MMUN', datos: { tipo: 'A20N', pista_m: 1900 }, plan: { pista_salida: '09', pista_llegada: '09', puntos: __g.puntos } });" + APS);
+  assert.deepEqual(ids(app), antes);
+  assert.equal(app.js("planQuitarPunto(planLista()[0])"), false, 'la salida no se quita');
 });
 
 test('las rutas se buscan para las pistas elegidas y otra pista las busca de nuevo', async () => {

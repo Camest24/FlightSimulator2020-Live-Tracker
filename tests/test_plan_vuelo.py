@@ -199,3 +199,9 @@ def test_cambiar_de_pista_no_quita_la_firma():
     assert p["firmado"] and p["pista_llegada"] == "30L" and p["puntos"][0]["id"] == "FINAL 30L · 20 km" and p["puntos"][0]["alt"] == 4000
     p = plan_vuelo.tramo_actual(plan_vuelo.guardar(f, {"crucero": 30000, "cambio_pista": True}, d))["plan"]
     assert "firmado" not in p
+
+
+def test_los_puntos_movidos_a_mano_quedan_marcados():
+    p = {"id": "BASE 02", "lat": 3.4, "lon": -76.3, "ft": 6000, "kt": 210}
+    assert plan_vuelo._limpiar_puntos([dict(p, mio=True), p])[0]["mio"] is True
+    assert "mio" not in plan_vuelo._limpiar_puntos([dict(p, mio=False)])[0]
