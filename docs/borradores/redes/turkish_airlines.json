@@ -1,0 +1,38 @@
+{
+ "aerolinea": "turkish_airlines",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "LTFM": {
+   "LTAC": 3,
+   "LTAI": 3,
+   "LTBJ": 3,
+   "EGLL": 3,
+   "LFPG": 3,
+   "EDDF": 3,
+   "EDDM": 2,
+   "EHAM": 3,
+   "LEMD": 3,
+   "LEBL": 2,
+   "LIRF": 3,
+   "LSZH": 2,
+   "LOWW": 2,
+   "LGAV": 2,
+   "KJFK": 3,
+   "KORD": 2,
+   "KMIA": 2,
+   "KLAX": 2,
+   "CYYZ": 2,
+   "MMMX": 2,
+   "SKBO": 2,
+   "MPTO": 2,
+   "SBGR": 2,
+   "SAEZ": 2,
+   "OMDB": 3,
+   "OTHH": 2,
+   "OEJN": 2,
+   "HECA": 2,
+   "WSSS": 2,
+   "VTBS": 2
+  }
+ }
+}

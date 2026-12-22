@@ -1,0 +1,38 @@
+{
+ "aerolinea": "qatar_airlines",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "OTHH": {
+   "EGLL": 3,
+   "EGCC": 2,
+   "LFPG": 3,
+   "EDDF": 3,
+   "EDDM": 2,
+   "EHAM": 2,
+   "LEMD": 3,
+   "LEBL": 3,
+   "LIRF": 3,
+   "LIMC": 2,
+   "LSZH": 2,
+   "LTFM": 3,
+   "KJFK": 3,
+   "KMIA": 3,
+   "KORD": 2,
+   "KDFW": 3,
+   "KLAX": 2,
+   "KIAH": 2,
+   "CYUL": 2,
+   "SKBO": 2,
+   "SBGR": 3,
+   "OMDB": 3,
+   "OEJN": 3,
+   "OERK": 3,
+   "HECA": 3,
+   "VABB": 3,
+   "VIDP": 3,
+   "WSSS": 3,
+   "VTBS": 3,
+   "YSSY": 2
+  }
+ }
+}

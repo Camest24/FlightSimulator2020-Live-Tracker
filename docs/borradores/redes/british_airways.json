@@ -1,0 +1,39 @@
+{
+ "aerolinea": "british_airways",
+ "_nota": "Red aproximada, armada a mano el 2026-12-21 con conocimiento general (no es un horario oficial). bases -> {destino: peso}; cada ruta vale en los dos sentidos. Peso 3 = troncal, 2 = fuerte, 1 = normal.",
+ "bases": {
+  "EGLL": {
+   "EGCC": 3,
+   "EGPH": 3,
+   "EGPF": 3,
+   "EIDW": 3,
+   "LFPG": 3,
+   "EHAM": 3,
+   "EDDF": 3,
+   "EDDM": 2,
+   "LEMD": 3,
+   "LEBL": 3,
+   "LIRF": 3,
+   "LIML": 2,
+   "LSZH": 2,
+   "LSGG": 2,
+   "LPPT": 2,
+   "KJFK": 3,
+   "KEWR": 2,
+   "KBOS": 3,
+   "KIAD": 3,
+   "KORD": 3,
+   "KLAX": 3,
+   "KSFO": 2,
+   "KMIA": 3,
+   "KDFW": 2,
+   "CYYZ": 2,
+   "MMMX": 2,
+   "SBGR": 2,
+   "SAEZ": 2,
+   "SCEL": 2,
+   "OMDB": 3,
+   "WSSS": 2
+  }
+ }
+}
