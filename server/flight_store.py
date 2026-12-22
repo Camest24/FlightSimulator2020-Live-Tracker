@@ -5,8 +5,10 @@ Extraido de app.py sin cambiarle una linea: mismas funciones, mismo comportamien
 import json
 import math
 import os
+import threading
 import time
 
+from . import archivos
 from .core import CURRENT_FILE, HISTORY_FILE, DATA_DIR, state, route, lock
 from .geo import _haversine_nm
 from .navdata import nearest_airport, NAV
@@ -17,6 +19,11 @@ from .despacho import registrar_vuelo
 # 350 bytes por vuelo) aunque haya miles, y una traza se lee solo al pedir verla.
 TRAZAS_DIR = os.path.join(DATA_DIR, "vuelos")
 TRAZA_MAX_PUNTOS = 600       # sobra para dibujarla: un vuelo de 6.000 puntos queda en ~15 KB
+
+# Leer, cambiar y escribir el historial va de punta a punta con este candado: archivar (hilo
+# de telemetría) y borrar desde la página (hilo de Flask) podían leer los dos la misma lista
+# y el segundo en escribir se comía el cambio del primero.
+lock_historial = threading.RLock()
 
 
 # ---------------------------------------------------------------------------
@@ -43,35 +50,51 @@ def load_current_flight():
 def save_current_flight():
     try:
         with lock:
+            # Copia: json.dump va fuera del candado, y el hilo de cerrar con MSFS guarda
+            # mientras la telemetría sigue agregando puntos a la misma lista.
             payload = {
-                "route": route,
+                "route": list(route),
                 "distance_nm": state["distance_nm"],
                 "max_alt": state["max_alt"],
                 "flight_start": state["flight_start"],
                 "elapsed_min": state["elapsed_min"],
                 "despegue": state.get("despegue"),
             }
-        with open(CURRENT_FILE, "w", encoding="utf-8") as f:
-            json.dump(payload, f)
+        # A un temporal y después reemplazo: un corte a mitad dejaba el archivo a medias
+        archivos.escribir_json(CURRENT_FILE, payload)
     except Exception:
         pass
 
 
-def read_history():
-    if not os.path.exists(HISTORY_FILE):
-        return []
+def read_history(estricto=False):
+    """La lista del historial. Para mostrar (estricto=False) cualquier problema es "vacío".
+    Para escribir encima (estricto=True) no: un error pasajero al leer (en Windows pasa si
+    otro hilo está reemplazando el archivo) sale como OSError, y quien iba a escribir no
+    escribe. Antes se tomaba como "no hay vuelos" y al archivar quedaba solo el nuevo."""
     try:
-        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-            h = json.load(f)
-        return h if isinstance(h, list) else []
-    except Exception:
+        h = archivos.leer_json(HISTORY_FILE)
+    except FileNotFoundError:
         return []
+    except ValueError:
+        h = None
+    except OSError:
+        if estricto:
+            raise
+        return []
+    if isinstance(h, list):
+        return h
+    if estricto:
+        # Dañado: se aparta (no se pisa) para poder rescatarlo a mano
+        try:
+            os.replace(HISTORY_FILE, "%s.danado-%d" % (HISTORY_FILE, time.time()))
+        except OSError:
+            raise
+    return []
 
 
 def write_history(h):
     try:
-        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-            json.dump(h, f, indent=2)
+        archivos.escribir_json(HISTORY_FILE, h, indent=2)
         return True
     except Exception:
         return False
@@ -357,45 +380,52 @@ def archive_flight_to_history():
     # solo que sin el botón para verlo en el mapa.
     if guardar_traza(entry["id"], snapshot):
         entry["traza"] = True
-    history = read_history()
-    # Si el último vuelo guardado salió a la misma hora, es el mismo vuelo archivado otra vez
-    # (pasó: tres entradas con la misma salida y 3,4 / 5,1 / 6,8 NM, y dos SKEJ -> SKMD
-    # guardados con medio segundo de diferencia). Se reemplaza en vez de sumar otro.
-    viejo = None
-    if history and _mismo_vuelo(history[-1], entry):
-        viejo = history.pop()
-        if viejo.get("id") is not None:
-            borrar_traza(viejo["id"])
-    # Despacho de aerolínea: si este vuelo era el tramo asignado, queda hecho y se guarda
-    # con qué vuelo era y si llegó a tiempo. Una copia repetida no vuelve a avanzar el
-    # viaje (su origen ya no es el del tramo que sigue): hereda lo que tenía la anterior.
-    # De qué piloto es (Etapa F): la hoja de servicio y la carrera cuentan por perfil. Bajo
-    # el lock de perfiles para que nadie cambie de piloto (y de despacho.json) en el medio.
-    from server import perfiles
-    # Con qué avión se voló (no va al historial): un Pilatus que sale del origen del tramo
-    # no es el tramo de Avianca (despacho.avion_ajeno)
-    with lock:
-        avion = {k: state.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
-    with perfiles.lock_perfiles:
-        info = registrar_vuelo(dict(entry, **avion))
+    with lock_historial:
+        try:
+            history = read_history(estricto=True)
+        except OSError:
+            # No se pudo leer ahora: mejor no archivar (se reintenta) que pisar los vuelos
+            if entry.get("traza"):
+                borrar_traza(entry["id"])
+            raise
+        # Si el último vuelo guardado salió a la misma hora, es el mismo vuelo archivado otra vez
+        # (pasó: tres entradas con la misma salida y 3,4 / 5,1 / 6,8 NM, y dos SKEJ -> SKMD
+        # guardados con medio segundo de diferencia). Se reemplaza en vez de sumar otro.
+        viejo = None
+        if history and _mismo_vuelo(history[-1], entry):
+            viejo = history.pop()
+            if viejo.get("id") is not None:
+                borrar_traza(viejo["id"])
+        # Despacho de aerolínea: si este vuelo era el tramo asignado, queda hecho y se guarda
+        # con qué vuelo era y si llegó a tiempo. Una copia repetida no vuelve a avanzar el
+        # viaje (su origen ya no es el del tramo que sigue): hereda lo que tenía la anterior.
+        # De qué piloto es (Etapa F): la hoja de servicio y la carrera cuentan por perfil. Bajo
+        # el lock de perfiles para que nadie cambie de piloto (y de despacho.json) en el medio.
+        from server import perfiles
+        # Con qué avión se voló (no va al historial): un Pilatus que sale del origen del tramo
+        # no es el tramo de Avianca (despacho.avion_ajeno)
+        with lock:
+            avion = {k: state.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
+        with perfiles.lock_perfiles:
+            info = registrar_vuelo(dict(entry, **avion))
+            if info:
+                info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
         if info:
-            info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
-    if info:
-        entry["despacho"] = info
-    elif viejo and viejo.get("despacho"):
-        entry["despacho"] = viejo["despacho"]
-    # Pasajeros (Etapa E): puntaje, nota, estrellas y lo que pesó. Import acá adentro:
-    # server/cabina carga textos y navdata, y no hace falta para leer el historial.
-    from server import cabina
-    if cabina._pasajeros.perfil_vuelo == "casual_hermano":
-        entry["perfil_vuelo"] = "casual_hermano"    # aunque no haya reseña que lo diga
-    res = cabina.resultado_para_archivar()
-    if res:
-        entry["cabina"] = res
-    elif viejo and viejo.get("cabina"):
-        entry["cabina"] = viejo["cabina"]
-    history.append(entry)
-    write_history(history)
+            entry["despacho"] = info
+        elif viejo and viejo.get("despacho"):
+            entry["despacho"] = viejo["despacho"]
+        # Pasajeros (Etapa E): puntaje, nota, estrellas y lo que pesó. Import acá adentro:
+        # server/cabina carga textos y navdata, y no hace falta para leer el historial.
+        from server import cabina
+        if cabina._pasajeros.perfil_vuelo == "casual_hermano":
+            entry["perfil_vuelo"] = "casual_hermano"    # aunque no haya reseña que lo diga
+        res = cabina.resultado_para_archivar()
+        if res:
+            entry["cabina"] = res
+        elif viejo and viejo.get("cabina"):
+            entry["cabina"] = viejo["cabina"]
+        history.append(entry)
+        write_history(history)
     if os.path.exists(CURRENT_FILE):
         try:
             os.remove(CURRENT_FILE)

@@ -58,7 +58,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import cabina, carrera, despacho, flota, metar, pasajeros, perfiles, permanencia, servicio
+from server import cabina, carrera, despacho, flight_store, flota, metar, pasajeros, perfiles, permanencia, servicio
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -315,7 +315,14 @@ def _archivar_vuelo_terminado():
     with _lock_fin_de_vuelo:
         if not fue_al_aire or vuelo_archivado:
             return
-        if archive_flight_to_history():
+        try:
+            archivado = archive_flight_to_history()
+        except OSError as e:
+            # El historial no se pudo leer en este momento: queda sin marcar como archivado
+            # y la próxima vuelta lo vuelve a intentar (no se pisa el historial).
+            print("No pude archivar el vuelo todavía:", e, flush=True)
+            return
+        if archivado:
             with lock:
                 state["guardado_en"] = time.time()
         vuelo_archivado = True
@@ -1286,13 +1293,19 @@ def api_history_delete():
         fid = int(request.args.get("id"))
     except (TypeError, ValueError):
         return jsonify({"ok": False})
-    h = read_history()
-    for i, e in enumerate(h):
-        e.setdefault("id", i + 1)
-    nuevo = [e for e in h if e.get("id") != fid]
-    if len(nuevo) == len(h):
-        return jsonify({"ok": False, "reason": "not_found"})
-    ok = write_history(nuevo)
+    # Con el candado del historial y lectura estricta: si no se pudo leer ahora, no se
+    # escribe (antes una lectura fallida era "historial vacío" y quedaba vacío de verdad)
+    with flight_store.lock_historial:
+        try:
+            h = read_history(estricto=True)
+        except OSError:
+            return jsonify({"ok": False, "reason": "no_se_pudo_leer"})
+        for i, e in enumerate(h):
+            e.setdefault("id", i + 1)
+        nuevo = [e for e in h if e.get("id") != fid]
+        if len(nuevo) == len(h):
+            return jsonify({"ok": False, "reason": "not_found"})
+        ok = write_history(nuevo)
     if ok:
         borrar_traza(fid)
     return jsonify({"ok": ok, "left": len(nuevo)})

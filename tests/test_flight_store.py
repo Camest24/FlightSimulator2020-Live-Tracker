@@ -203,3 +203,63 @@ def test_el_id_del_vuelo_es_la_hora_de_fin_en_milisegundos(nav_colombia, reloj):
     core.route.extend(_trazo())
     archive_flight_to_history()
     assert read_history()[0]["id"] == int(reloj.t * 1000)
+
+
+# ---------------------------------------------------------------------------
+# Que un tropiezo al leer o escribir nunca borre el historial (revisión del 2026-12-21)
+# ---------------------------------------------------------------------------
+def _leer_falla(*a, **k):
+    raise PermissionError("otro hilo está reemplazando el archivo")
+
+
+def test_si_leer_el_historial_falla_un_momento_archivar_no_lo_pisa(nav_colombia, monkeypatch):
+    # Antes read_history devolvía [] ante cualquier error, y archivar escribía [vuelo nuevo]:
+    # se perdían todos los vuelos anteriores.
+    write_history([{"id": 1}, {"id": 2}, {"id": 3}])
+    core.route.extend(_trazo())
+    # context(): undo() a secas también desharía el aislamiento de conftest (apuntaría a data/)
+    with monkeypatch.context() as m:
+        m.setattr(flight_store.archivos, "leer_json", _leer_falla)
+        with pytest.raises(OSError):
+            archive_flight_to_history()
+    assert [e["id"] for e in read_history()] == [1, 2, 3]
+
+
+def test_borrar_con_la_lectura_fallando_no_vacia_el_historial(cliente, monkeypatch):
+    write_history([{"id": 1}, {"id": 2}])
+    with monkeypatch.context() as m:
+        m.setattr(flight_store.archivos, "leer_json", _leer_falla)
+        assert cliente.post("/api/history/delete?id=1").get_json()["ok"] is False
+    assert len(read_history()) == 2
+
+
+def test_un_corte_a_mitad_de_escribir_deja_el_historial_anterior(monkeypatch):
+    write_history([{"id": 1}, {"id": 2}])
+    def dump_roto(datos, f, **k):
+        f.write('[{"id": 1')
+        raise OSError("se cortó la luz")
+    with monkeypatch.context() as m:
+        m.setattr(flight_store.archivos.json, "dump", dump_roto)
+        assert write_history([{"id": 9}]) is False
+    assert [e["id"] for e in read_history()] == [1, 2]
+
+
+def test_un_corte_a_mitad_de_guardar_el_vuelo_actual_deja_el_anterior(monkeypatch):
+    core.route.extend(_trazo(n=10))
+    save_current_flight()
+    core.route.extend(_trazo(n=10))
+    with monkeypatch.context() as m:
+        m.setattr(flight_store.archivos.json, "dump", lambda *a, **k: (_ for _ in ()).throw(OSError("corte")))
+        save_current_flight()
+    with open(flight_store.CURRENT_FILE, encoding="utf-8") as f:
+        assert len(json.load(f)["route"]) == 10
+
+
+def test_un_historial_danado_se_aparta_antes_de_archivar_encima(nav_colombia):
+    with open(flight_store.HISTORY_FILE, "w", encoding="utf-8") as f:
+        f.write("{roto")
+    core.route.extend(_trazo())
+    assert archive_flight_to_history() is True
+    assert len(read_history()) == 1
+    carpeta = os.path.dirname(flight_store.HISTORY_FILE)
+    assert any(".danado-" in n for n in os.listdir(carpeta))
