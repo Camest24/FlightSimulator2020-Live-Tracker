@@ -21,6 +21,11 @@ let cabHablando = false;
 let cabAudio = null;          // AudioContext para la campanita
 let cabTimer = null;
 let cabFuente = null;          // audio propio sonando (para cortarlo)
+// Con la app abierta en dos pantallas habla una sola, la última que se tocó: lo decide el
+// servidor (cabina.turno_de_voz). Las demás muestran el texto y se quedan calladas.
+const cabPagina = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let cabMeToca = true;
+let cabUltimoToque = null;
 
 const CAB_MAX_EDAD = 120;     // s: un anuncio más viejo ya no tiene sentido (p. ej. a 4x)
 const CAB_MAX_COLA = 2;       // a sim rate alto se juntan: solo quedan los últimos
@@ -288,6 +293,7 @@ function cabCortarVoz() {
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   try { if (cabFuente) cabFuente.stop(); } catch (e) {}
   cabFuente = null;
+  cabPaxHablando = false;      // al callarlo no avisa que terminó, y los anuncios lo esperarían siempre
 }
 
 function cabSubtitulo(a) {
@@ -296,8 +302,14 @@ function cabSubtitulo(a) {
 }
 
 function cabSiguiente() {
-  if (cabHablando || !cabCola.length || !cabDesbloqueado || cabMute) return;
+  // Si habla un pasajero, el anuncio espera: cabHablarPasajero llama de nuevo al terminar
+  if (cabHablando || cabPaxHablando || !cabCola.length || !cabDesbloqueado || cabMute) return;
   const a = cabCola.shift();
+  if (!cabMeToca) {              // lo está diciendo la otra pantalla: aquí solo el texto
+    aeroAviso(a.quien === 'capitan' ? 'Capitán' : 'Tripulación', a.texto, 8000);
+    cabSiguiente();
+    return;
+  }
   cabHablando = true;
   cabSubtitulo(a);
   let apagarRuido = () => {};
@@ -357,7 +369,9 @@ function cabPedir() {
   const qs = [];
   if (cabUltimoId != null) qs.push('desde=' + cabUltimoId);
   if (typeof paxUltimoCom !== 'undefined' && paxUltimoCom != null) qs.push('desde_com=' + paxUltimoCom);
-  const url = '/api/cabina' + (qs.length ? '?' + qs.join('&') : '');
+  qs.push('pagina=' + cabPagina, 'voz=' + (cabPrendido && cabDesbloqueado && !cabMute ? 1 : 0));
+  if (cabUltimoToque != null) qs.push('toque=' + ((Date.now() - cabUltimoToque) / 1000).toFixed(1));
+  const url = '/api/cabina?' + qs.join('&');
   fetch(url).then(r => {
     if (!r || (typeof r.ok === 'boolean' && !r.ok)) return null;
     return r.json();
@@ -365,6 +379,7 @@ function cabPedir() {
     if (!d) return;
     if (seq < cabPedirAplicado) return;   // respuesta vieja fuera de orden: descartar
     cabPedirAplicado = seq;
+    cabMeToca = d.habla !== false;        // un servidor sin reiniciar no lo manda: habla como antes
     if (d.fase) cabCambiarFase(d.fase);
     if (d.pasajeros) {
       cabModoNocturno = !!d.pasajeros.modo_nocturno_silencio;
@@ -584,7 +599,7 @@ function cabPerfilVozPasajero(asiento, personalidad, genero) {
 
 // Cues cortos de pánico / alerta / alivio con limitador de picos (sin clipping ni saturación)
 function cabSonarCue(tipo) {
-  if (cabMute || cabEscuchando || !cabAudio) return false;
+  if (cabMute || cabEscuchando || !cabAudio || !cabMeToca) return false;
   const gain = CAB_INTENSIDAD_GAIN[cabIntensidad] || 0;
   if (gain <= 0) return false;
   try {
@@ -628,7 +643,7 @@ function cabSonarCue(tipo) {
 }
 
 function cabHablarPasajero(item, fin) {
-  if (cabMute || cabEscuchando || cabHablando || !cabPrendido || !cabDesbloqueado) {
+  if (cabMute || cabEscuchando || cabHablando || !cabPrendido || !cabDesbloqueado || !cabMeToca) {
     if (fin) fin();
     return false;
   }
@@ -647,6 +662,7 @@ function cabHablarPasajero(item, fin) {
     item.hablando = false;
     cabPintarReacciones();
     if (fin) fin();
+    setTimeout(cabSiguiente, 300);   // el anuncio que lo estaba esperando
   };
   const conNavegador = () => {
     const ss = typeof window !== 'undefined' && window.speechSynthesis;
@@ -1752,6 +1768,7 @@ function cabIniciarMic(alTexto, alEstado, lang) {
     });
     document.addEventListener('aero-cerrar', limpiarAlCerrar);
   }
+  ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => { cabUltimoToque = Date.now(); }, true));
   if (cabPrendido) {
     cabArrancar();
     // Quedó prendido de antes: el primer toque en la pantalla desbloquea el sonido

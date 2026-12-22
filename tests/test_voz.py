@@ -90,3 +90,29 @@ def test_reloj_un_salto_suelto_se_ignora_pero_la_hora_nueva_se_acepta():
     for i in range(7):
         p.procesar_reloj_sim(54000 + i, t_mono=3.0 + i)
     assert p.sim_time_s == 54006 and p.alerta_reloj_sim is None
+
+
+def test_con_dos_pantallas_habla_una_sola(monkeypatch):
+    from server import cabina
+    monkeypatch.setattr(cabina, "_turno_voz", {"pagina": None, "marca": 0.0, "visto": 0.0})
+    turno = cabina.turno_de_voz
+    assert turno("vscode", False, 1e9, 100) is False      # sin sonido no toma el turno
+    assert turno("ipad", True, 50, 101) is True
+    assert turno("vscode", True, 60, 102) is False
+    assert turno("ipad", True, 52, 103) is True
+    assert turno("vscode", True, 0.5, 104) is True        # la tocaron: ahora habla ella
+    assert turno("ipad", True, 54, 105) is False
+    assert turno("ipad", True, 64, 115) is True           # la otra se cerró
+    assert turno("vscode", True, 12.5, 116) is False      # despierta con un toque viejo
+    assert turno("ipad", False, 65, 117) is False         # silenciada: suelta el turno
+    assert turno("vscode", True, 14, 118) is True
+
+
+def test_api_cabina_reparte_el_turno(cliente, monkeypatch):
+    from server import cabina
+    monkeypatch.setattr(cabina, "_turno_voz", {"pagina": None, "marca": 0.0, "visto": 0.0})
+    pide = lambda q: cliente.get("/api/cabina?" + q).get_json()
+    assert pide("pagina=a&voz=1&toque=1")["habla"] is True
+    assert pide("pagina=b&voz=1&toque=9")["habla"] is False
+    assert pide("pagina=b&voz=1&toque=x")["habla"] is False
+    assert "habla" not in pide("desde=0")

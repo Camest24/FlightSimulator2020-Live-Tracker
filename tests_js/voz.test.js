@@ -89,3 +89,24 @@ test('la clase trae botones, solo en el último mensaje', () => {
   js("copCharla = [{de:'copiloto', texto:'a', botones:['Siguiente']}, {de:'copiloto', texto:'b', botones:['Siguiente','Salir']}]");
   assert.equal(js('copHtmlCharla()').match(/data-cop-p="Siguiente"/g).length, 1);
 });
+
+const COLA = `cabDesbloqueado = true; cabPrendido = true; cabMute = false; cabCampana = (n, f) => f(); cabClick = f => f();
+  cabRuido = () => () => {}; var dicho = [], avisos = []; aeroAviso = (q, t) => { avisos.push(t); };
+  cabDecir = (t, l, q, fin) => { dicho.push(t); };`;
+
+test('con la app en dos pantallas, la que no tiene el turno muestra el texto y no habla', () => {
+  const { js } = cargarApp();
+  js(COLA + "cabMeToca = false; cabCola = [{ quien: 'capitan', texto: 'Hola' }]; cabSiguiente();");
+  assert.equal(js('dicho.length'), 0);
+  assert.equal(js('avisos.join()'), 'Hola');
+  assert.equal(js('cabHablando'), false);
+  assert.equal(js("cabHablarPasajero({ texto: 'Uy', asiento: '3A' })"), false);
+});
+
+test('un anuncio espera a que el pasajero termine, y si lo callan no se queda esperando', () => {
+  const { js } = cargarApp();
+  js(COLA + "cabMeToca = true; cabPaxHablando = true; cabCola = [{ quien: 'capitan', texto: 'Hola' }]; cabSiguiente();");
+  assert.equal(js('dicho.length'), 0);
+  js('cabCortarVoz(); cabSiguiente();');
+  assert.equal(js('dicho.join()'), 'Hola');
+});

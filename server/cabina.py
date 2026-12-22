@@ -41,6 +41,32 @@ T_EMBARQUE = 30.0          # s en la puerta antes de la bienvenida a bordo
 INTERVALO = 1.0
 
 lock_cabina = threading.Lock()
+
+# Con la app abierta en dos pantallas (el iPad y el navegador de VS Code) las dos decían el mismo
+# anuncio y se oía doble (2026-12-22). Habla una sola: la última que se tocó. Si se cierra o se
+# silencia, sigue otra; `marca` evita que la que vuelve de dormir le quite el turno por un toque viejo.
+VOZ_VIVA_S = 8.0             # la página pregunta cada 2,5 s
+_turno_voz = {"pagina": None, "marca": 0.0, "visto": 0.0}
+_lock_voz = threading.Lock()
+
+
+def turno_de_voz(pagina, puede, toque_s, ahora=None):
+    """¿Le toca hablar a esta página? `puede`: tiene el sonido prendido. `toque_s`: hace cuánto la tocaron."""
+    ahora = time.monotonic() if ahora is None else ahora
+    toque = ahora - max(0.0, toque_s)
+    with _lock_voz:
+        t = _turno_voz
+        if t["pagina"] == pagina:
+            if not puede:
+                t["pagina"] = None
+                return False
+            t.update(marca=max(t["marca"], toque), visto=ahora)
+            return True
+        libre = t["pagina"] is None or ahora - t["visto"] > VOZ_VIVA_S
+        if puede and (libre or toque > t["marca"]):
+            t.update(pagina=pagina, marca=ahora if libre else toque, visto=ahora)
+            return True
+        return False
 cabina: dict = {
     "fase": None,          # fase actual del detector
     "anuncios": [],        # [{id, clave, texto, quien, campana, idioma, voz, t, fase}]

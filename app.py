@@ -1826,6 +1826,14 @@ def api_cabina():
     except ValueError:
         desde_com = 0
     respuesta["pasajeros"] = cabina.resumen_pasajeros(desde_com)
+    # Con dos pantallas abiertas habla una sola (cabina.turno_de_voz)
+    pagina = request.args.get("pagina", "")[:40]
+    if pagina:
+        try:
+            toque_s = float(request.args.get("toque", "1e9"))
+        except ValueError:
+            toque_s = 1e9
+        respuesta["habla"] = cabina.turno_de_voz(pagina, request.args.get("voz") == "1", toque_s)
     return jsonify(respuesta)
 
 
