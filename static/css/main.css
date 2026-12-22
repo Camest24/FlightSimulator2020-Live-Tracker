@@ -1101,7 +1101,8 @@
    columna a la izquierda; cada menú en tarjetas (.aero-sec). La navegación (ámbar)
    se distingue de las opciones (.seg, control segmentado en gris claro).
    =========================================================================== */
-.aero-card{ width:min(94vw,880px); height:min(88vh,660px); max-height:none; padding:0; overflow:hidden; }
+/* Alto según el contenido, con tope de pantalla (el usuario odia el espacio vacío) */
+.aero-card{ width:min(94vw,760px); height:auto; max-height:calc(100vh - var(--pila-alto, 120px) - 90px); padding:0; overflow:hidden; display:flex; flex-direction:column; }
 .aero-head{ display:flex; align-items:center; gap:14px; padding:12px 12px 12px 22px; border-bottom:1px solid var(--row-border); flex:none; }
 .aero-titulo{ font:600 17px/1.2 'Archivo',sans-serif; letter-spacing:-0.2px; }
 #aero-piloto{ flex:1; display:flex; justify-content:flex-end; min-width:0; }
@@ -1113,16 +1114,16 @@
 .aero-cara img{ width:100%; height:100%; object-fit:cover; }
 .aero-quien b{ display:block; font-size:14px; line-height:1.15; }
 .aero-quien small{ display:block; font-size:11.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.aero-cuerpo{ flex:1; min-height:0; display:flex; }
-#aero-tabs{ flex:0 0 190px; flex-direction:column; gap:3px; margin:0; padding:14px 10px; border-right:1px solid var(--row-border); overflow-y:auto; }
-#aero-tabs .hist-tab{ display:flex; align-items:center; gap:11px; height:46px; padding:0 12px; flex:none; background:none;
+.aero-cuerpo{ flex:1; min-height:0; display:flex; overflow-y:auto; -webkit-overflow-scrolling:touch; }
   color:var(--text-dim); font-size:14.5px; font-weight:600; text-align:left; border-radius:12px; position:relative; touch-action:manipulation; }
-#aero-tabs .hist-tab svg{ width:21px; height:21px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-#aero-tabs .hist-tab:active{ background:rgba(255,255,255,0.06); }
-#aero-tabs .hist-tab.on{ background:rgba(251,191,36,0.14); color:var(--amber); }
-#aero-tabs .hist-tab.on::before{ content:''; position:absolute; left:-10px; top:11px; bottom:11px; width:3px; border-radius:0 3px 3px 0; background:var(--amber); }
-#aero-tabs .hist-tab[data-p="prueba"]{ margin-top:auto; border:1px dashed rgba(255,255,255,0.16); }
 .aero-contenido{ flex:1; min-width:0; display:flex; flex-direction:column; }
+#aero-iconos{ display:flex; gap:4px; flex:none; }
+.aero-ico{ width:42px; height:42px; border-radius:12px; border:0; background:none; color:var(--text-dim); display:flex; align-items:center; justify-content:center; }
+.aero-ico svg{ width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.aero-ico:active{ background:rgba(255,255,255,0.06); }
+.aero-ico.on{ background:rgba(251,191,36,0.14); color:var(--amber); }
+.aero-ico[data-vista="prueba"]{ border:1px dashed rgba(255,255,255,0.16); font-size:17px; }
+#aero-volver{ flex:none; width:38px; height:38px; margin-left:-10px; border:0; border-radius:12px; background:rgba(255,255,255,0.06); color:inherit; font-size:24px; line-height:1; }
 #aero-modal .aero-panel{ flex:1; min-height:0; overflow-y:auto; margin:0; padding:18px 22px 24px; }
 #aero-modal .aero-panel.hidden{ display:none; }
 

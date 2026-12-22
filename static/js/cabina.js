@@ -295,6 +295,7 @@ function cabCambiarFase(nuevaFase) {
   if (!nuevaFase || nuevaFase === cabFaseActual) return;
   const previa = cabFaseActual;
   cabFaseActual = nuevaFase;
+  if (typeof aeroAlCambiarFase === 'function') aeroAlCambiarFase();   // el panel muestra el momento nuevo
   // Invalida anuncios de cabCola marcados como dependientes de fase previa
   cabCola = cabCola.filter(a => !a.invalidar_en_cambio_fase || !a.fase || a.fase === nuevaFase);
   // Invalida timers pendientes de 1 s y reacciones ambientales obsoletas de la fase anterior

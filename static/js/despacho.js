@@ -22,7 +22,7 @@ let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea 
 let dspOrigen = '';           // origen elegido explícitamente (p. ej. "Usar como origen" en mapa)
 let dspDestino = '';          // destino opcional elegido desde el mapa de red de rutas
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
-let dspPestana = 'viaje';     // pestaña del panel: viaje | pasajeros | anuncios | hoja | prueba
+let dspPestana = 'viaje';     // contenido que se pinta: viaje | pasajeros | anuncios | hoja | carrera | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
 let dspUltimoError = null;    // último motivo de error en Viaje (persiste al cambiar a Viaje tras fallo del Hub)
 let dspUltimaRev = null;      // última despacho_rev vista en /api/state
@@ -458,12 +458,45 @@ function aeroAviso(titulo, texto, ms) {
   if (ms !== 0) aeroAvisoTimer = setTimeout(() => el.classList.add('hidden'), ms || 5000);
 }
 
-// Qué cuerpo muestra cada pestaña (las de afuera usan #aero-p-<nombre>)
+// ---- Un panel por momento del vuelo (2026-12-21) ----
+// El usuario se saturaba con seis pestañas y en vuelo solo miraba Pasajeros: el panel muestra
+// lo que toca según la fase (cabFaseActual, de cabina.js) y el resto son iconos de la cabecera.
+let aeroVista = 'momento';        // 'momento' o el icono abierto: viaje | hoja | carrera | ajustes | prueba
+let aeroMomentoActual = 'antes';  // antes | vuelo | llegada
+const AERO_MOMENTOS = { antes: 'Antes de salir', vuelo: 'En vuelo', llegada: 'Llegada' };
+const AERO_VISTAS = { viaje: 'Viaje', hoja: 'Hoja de servicio', carrera: 'Carrera', ajustes: 'Ajustes', prueba: 'Prueba' };
+const AERO_FASES_VUELO = ['despegue', 'ascenso', 'crucero', 'descenso', 'aproximacion', 'aterrizaje'];
+function aeroMomento(fase) {
+  if (AERO_FASES_VUELO.indexOf(fase) >= 0) return 'vuelo';
+  if (fase === 'rodaje_llegada' || fase === 'llegada') return 'llegada';
+  return 'antes';
+}
+// Cambió la fase: si se está viendo el momento, se pasa al nuevo; un icono abierto se deja
+// abierto (al volver se ve el momento nuevo).
+function aeroAlCambiarFase() {
+  const m = aeroMomento(typeof cabFaseActual !== 'undefined' ? cabFaseActual : null);
+  if (m === aeroMomentoActual) return;
+  aeroMomentoActual = m;
+  try { document.dispatchEvent(new CustomEvent('aero-momento', { detail: m })); } catch (e) {}
+  if (aeroAbierto() && aeroVista === 'momento') aeroPestana('momento');
+}
+// Qué cuerpo muestra cada contenido (los de afuera usan #aero-p-<nombre>)
 const AERO_CUERPOS = { viaje: 'desp-body', hoja: 'desp-body', pasajeros: 'pax-body', anuncios: 'cab-body' };
 function aeroPestana(p) {
+  // Nombres de antes: "pasajeros" es el momento en vuelo, "anuncios" vive en Ajustes
+  if (p === 'anuncios') p = 'ajustes';
+  aeroVista = (p === 'momento' || p === 'pasajeros') ? 'momento' : p;
+  aeroMomentoActual = aeroMomento(typeof cabFaseActual !== 'undefined' ? cabFaseActual : null);
+  p = p === 'pasajeros' ? 'pasajeros'
+    : aeroVista === 'momento' ? (aeroMomentoActual === 'antes' ? 'viaje' : 'pasajeros')
+    : aeroVista === 'ajustes' ? 'anuncios' : aeroVista;
   dspPestana = p;
   const visible = AERO_CUERPOS[p] || ('aero-p-' + p);
-  document.querySelectorAll('#aero-tabs .hist-tab').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  const tit = document.getElementById('aero-titulo');
+  if (tit) tit.textContent = aeroVista === 'momento' ? AERO_MOMENTOS[aeroMomentoActual] : (AERO_VISTAS[aeroVista] || 'Modo aerolínea');
+  const volver = document.getElementById('aero-volver');
+  if (volver) volver.classList.toggle('hidden', aeroVista === 'momento');
+  document.querySelectorAll('#aero-iconos [data-vista]').forEach(b => b.classList.toggle('on', b.dataset.vista === aeroVista));
   document.querySelectorAll('#aero-modal .aero-panel').forEach(el => el.classList.toggle('hidden', el.id !== visible));
   if (p === 'viaje' || p === 'hoja') dspPintar();
   if (p === 'viaje' && dspResumenViajeActivo(dspDatos).activo && typeof cabPedirTurnaround === 'function') {
@@ -512,8 +545,7 @@ function abrirDespacho() {
   aeroUltimoFoco = typeof document !== 'undefined' ? document.activeElement : null;
   const m = document.getElementById('aero-modal');
   m.classList.remove('hidden');
-  if (!document.querySelector('#aero-tabs .hist-tab[data-p="' + dspPestana + '"]')) dspPestana = 'viaje';
-  aeroPestana(dspPestana);
+  aeroPestana('momento');   // al abrir, siempre lo que toca en este momento del vuelo
   dspPedir('/api/despacho');
   bentoEnfocarModal(m);
 }

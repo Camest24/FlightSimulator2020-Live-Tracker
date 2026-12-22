@@ -567,12 +567,13 @@ PANEL_JS = r"""
   #prb button.prb-go{background:var(--amber);color:#1a1204;width:100%;height:40px;font-size:13.5px}
   #prb .prb-msg{color:#fca5a5;margin-top:6px;min-height:0}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-  // Pestaña "Prueba" dentro del panel del modo aerolínea (botón de la esquina): nada suelto
-  // sobre el mapa.
-  const tabs = document.getElementById('aero-tabs'), panel = document.getElementById('aero-modal');
+  // Icono "Prueba" en la cabecera del panel del modo aerolínea (botón de la esquina): nada
+  // suelto sobre el mapa.
+  const tabs = document.getElementById('aero-iconos'), panel = document.getElementById('aero-modal');
   if (!tabs || !panel) return;
   const tab = document.createElement('button');
-  tab.className = 'hist-tab'; tab.dataset.acc = 'pestana'; tab.dataset.p = 'prueba'; tab.textContent = '🧪 Prueba';
+  tab.type = 'button'; tab.className = 'aero-ico'; tab.dataset.acc = 'pestana'; tab.dataset.p = 'prueba';
+  tab.dataset.vista = 'prueba'; tab.title = 'Prueba'; tab.textContent = '🧪';
   tabs.appendChild(tab);
   const d = document.createElement('div'); d.id = 'aero-p-prueba'; d.className = 'aero-panel hidden';
   const B = (acc, txt, val) => '<button data-a="'+acc+'"'+(val!=null?' data-v="'+val+'"':'')+'>'+txt+'</button>';
@@ -660,7 +661,9 @@ PANEL_JS = r"""
   let vuelosBase = null;     // vuelos en la hoja de servicio al empezar
   let vuelosAhora = null;
   let faseVieja = null;      // fase que quedó del vuelo anterior: no cuenta hasta que cambie
-  const pest = p => '#aero-tabs .hist-tab[data-p="' + p + '"]';
+  // Pasajeros es el momento en vuelo (sin icono: se llega con Volver); Anuncios vive en Ajustes
+  const ICONO = { anuncios: 'ajustes', viaje: 'viaje', hoja: 'hoja', prueba: 'prueba', carrera: 'carrera' };
+  const pest = p => ICONO[p] ? '#aero-iconos [data-vista="' + ICONO[p] + '"]' : '#aero-volver';
   const abierto = () => typeof aeroAbierto === 'function' && aeroAbierto();
   const enPest = p => abierto() && dspPestana === p;
   const conViaje = () => !!(dspDatos && dspDatos.estado && dspDatos.estado.viaje);

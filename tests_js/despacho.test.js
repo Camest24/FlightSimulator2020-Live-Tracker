@@ -1788,3 +1788,47 @@ test('Tanda 4 #1: aviso avion_ajeno aparece en la tarjeta del viaje y desaparece
   assert.ok(!htmlSin.includes('no cuenta como tramo'));
 });
 
+
+// ---- Panel por momento del vuelo (2026-12-21) ----
+test('aeroMomento: la fase decide qué se ve', () => {
+  const casos = { null: 'antes', puerta: 'antes', rodaje_salida: 'antes', despegue: 'vuelo', ascenso: 'vuelo',
+    crucero: 'vuelo', descenso: 'vuelo', aproximacion: 'vuelo', aterrizaje: 'vuelo',
+    rodaje_llegada: 'llegada', llegada: 'llegada' };
+  for (const [f, m] of Object.entries(casos)) {
+    assert.equal(js('aeroMomento(' + (f === 'null' ? 'null' : JSON.stringify(f)) + ')'), m, f);
+  }
+});
+
+test('el momento manda; un icono abierto no se cierra solo al cambiar de fase', () => {
+  js(`{ if (typeof CustomEvent === 'undefined') globalThis.CustomEvent = function(t, o) { this.type = t; this.detail = o && o.detail; };
+    cabFaseActual = 'puerta'; aeroPestana('momento'); }`);
+  assert.equal(js('aeroVista'), 'momento');
+  assert.equal(js('dspPestana'), 'viaje');
+  js(`{ cabFaseActual = 'crucero'; aeroPestana('momento'); }`);
+  assert.equal(js('dspPestana'), 'pasajeros');
+  js(`{ aeroPestana('hoja'); aeroAbierto = () => true; cabFaseActual = 'llegada'; aeroAlCambiarFase(); }`);
+  assert.equal(js('aeroVista'), 'hoja');
+  assert.equal(js('dspPestana'), 'hoja');
+  js(`aeroPestana('momento')`);
+  assert.equal(js('aeroMomentoActual'), 'llegada');
+  assert.equal(js('dspPestana'), 'pasajeros');
+  // Vuelo nuevo (teletransporte o archivado): la fase vuelve a puerta
+  js(`{ cabFaseActual = 'puerta'; aeroAlCambiarFase(); }`);
+  assert.equal(js('dspPestana'), 'viaje');
+  // Ajustes muestra lo de anuncios (aerolínea, idioma)
+  js(`aeroPestana('ajustes')`);
+  assert.equal(js('dspPestana'), 'anuncios');
+});
+
+test('panel sin columna de pestañas: iconos en la cabecera y alto según el contenido', () => {
+  const fs = require('fs'), path = require('path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+  assert.ok(!html.includes('aero-tabs'));
+  for (const v of ['viaje', 'hoja', 'carrera', 'ajustes']) {
+    assert.ok(new RegExp('id="aero-iconos"[\\s\\S]*data-vista="' + v + '"').test(html), v);
+  }
+  assert.ok(html.includes('id="aero-volver"'));
+  const css = fs.readFileSync(path.join(__dirname, '..', 'static', 'css', 'main.css'), 'utf8');
+  const card = css.match(/\.aero-card\{[^}]*\}/)[0];
+  assert.ok(!/height:min\(88vh,660px\)/.test(card) && /max-height:calc\(/.test(card), card);
+});
