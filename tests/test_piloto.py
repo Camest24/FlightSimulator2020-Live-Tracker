@@ -222,13 +222,36 @@ def test_en_la_final_sigue_bajando_y_entrega_a_mil_pies(elev):
     assert "La pista está al frente" in dichos[-1] and av.alt - elev == pytest.approx(1000, abs=250)
 
 
+def test_la_bajada_es_pareja_y_mas_suave_cerca_del_suelo():
+    """En el primer vuelo real clavaba el avión cerca de cada punto y después nivelaba (2026-12-22)."""
+    pts, ritmos = piloto.limpiar(_ruta()), []
+    del pts[4]
+    pts[3]["ft"], pts[-1]["elev"] = 2600.0, 0.0
+    av = Avion(0.0, 0.0)
+    s = piloto.Seguidor(pts, 16000.0, av.h(), av)
+    _, pasos = _volar(av, s, 4000, lambda t, a: ritmos.append((a.alt, a.ap["vs"])) if s.g.bajando else None)
+    vs = [v for _, v in ritmos]
+    assert min(vs) >= -1700 and max(abs(a - b) for a, b in zip(vs, vs[1:])) <= 300
+    assert all(v >= -1300 for alt, v in ritmos if alt < 3000)
+    baja = [p[4] for p in pasos if 1500 < p[2] < 15000 and p[3] >= 1][-900:]
+    assert max(baja) < -700                                     # sin nivelar por el camino
+
+
+def test_la_pendiente_respeta_minimos_y_techos():
+    f = piloto.pendiente
+    assert f(10000, [(30, 1000, 1000)])[0] == 300
+    assert f(10000, [(10, 9000, math.inf), (30, 1000, 1000)])[0] == 100           # no antes de pasar el mínimo
+    assert f(10000, [(10, 5000, 6000), (30, 1000, 1000)])[0] == 400               # «a 6.000 o menos» de la carta
+    assert [piloto.vs_tope(x, 180) for x in (2000, 4000, 9000, 14000, 30000)] == [1200, 1400, 1800, 2200, 2500]
+
+
 def test_terreno_pausa_y_teletransporte():
     av = Avion(0.0, 0.0, alt=16000.0)
     pts = _ruta()
     s = piloto.Seguidor(piloto.limpiar(pts), 16000.0, av.h(), av)
 
     def sube_el_suelo(t, a):
-        a.suelo = a.alt - 1000 if s.g.bajando and s.g.i == 1 and a.alt < 13000 else 0.0
+        a.suelo = a.alt - 1000 if s.g.bajando and s.g.i <= 2 and a.alt < 15000 else 0.0
     dichos, _ = _volar(av, s, 4000, sube_el_suelo)
     assert any("¡Terreno!" in x for x in dichos) and av.alt > 11500
 

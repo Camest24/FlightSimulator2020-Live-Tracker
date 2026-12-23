@@ -23,10 +23,11 @@ AGL_ENGANCHE = 1000          # ft: activado en tierra queda armado hasta aquí
 AGL_SUELTA = 1000            # ft: llegando a la pista, de aquí para abajo es del piloto
 NM_SUELTA = 3.0
 BANQUEO = 22.0               # grados con los que giran los aviones de línea en modo rumbo
-FT_NM = 300.0                # descenso a 3 por 1
 VS_MIN, VS_MAX = 500, 2500
 AGL_TERRENO, NM_TERRENO = 1500, 15.0
-VS_FINAL = 1500              # cerca del suelo no se baja más rápido, aunque llegue alto
+FT_NM_INICIO = 280.0         # empieza un poco antes del 3 por 1: hay que ir frenando
+# Lo más rápido que se baja según la altura sobre la pista, aunque llegue alto
+VS_POR_ALTURA = ((3000, 1200), (5000, 1400), (10000, 1800), (15000, 2200))
 AFT_ENTREGA = 950            # ft sobre la pista a 3 NM, en una senda de 3 grados
 
 
@@ -60,6 +61,27 @@ def _tramo(a, b, yo):
     return falta, lado, curso
 
 
+def pendiente(alt, pasos):
+    """(pies por milla, los que harían falta): la bajada más pareja que pasa por todos los `pasos`, que son
+    (millas, altura mínima, altura máxima). Como tensar una cuerda: se mantiene la misma pendiente hasta el
+    primer punto que obligue a doblar."""
+    lento, rapido, pide = 0.0, math.inf, max((alt - hi) / max(.5, d) for d, _, hi in pasos)
+    for d, lo, hi in pasos:
+        d = max(.5, d)
+        minimo, maximo = (alt - hi) / d, max(0.0, (alt - lo) / d)
+        if minimo > rapido:
+            return rapido, pide
+        if maximo < lento:
+            return lento, pide
+        lento, rapido = max(lento, minimo), min(rapido, maximo)
+    return (lento if lento > 0 else min(rapido, FT_NM_INICIO)), pide
+
+
+def vs_tope(sobre_pista, gs):
+    # Los 3 grados siempre caben: yendo rápido cerca de la pista son más de 1.000 pies por minuto
+    return max(next((vs for ft, vs in VS_POR_ALTURA if sobre_pista < ft), VS_MAX), min(VS_MAX, 320 * gs / 60.0))
+
+
 def clave(p):
     return "%.3f,%.3f" % (p["lat"], p["lon"])
 
@@ -74,12 +96,14 @@ def limpiar(puntos):
             lat, lon = float(p["lat"]), float(p["lon"])
             ft = p.get("ft")
             ft = None if ft is None else float(ft)
+            techo = float(p.get("max") or 0) or None
         except (TypeError, ValueError, KeyError, AttributeError):
             continue
         if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (ft is not None and not 0 <= ft <= 60000):
             continue
         out.append({"id": str(p.get("id") or "el punto")[:24], "lat": lat, "lon": lon, "ft": ft,
-                    "baja": bool(p.get("baja")), "tuyo": bool(p.get("tuyo"))})
+                    "baja": bool(p.get("baja")), "tuyo": bool(p.get("tuyo")),
+                    "max": techo if techo and ft is not None and techo >= ft else None})
     return out
 
 
@@ -88,7 +112,7 @@ class Guia:
         self.crucero = crucero
         self.hechos = set(hechos)          # los que ya pasó: la página puede tardar en quitarlos
         self.p, self.i, self.desde = [], 0, (h["lat"], h["lon"])
-        self.bajando = self.en_senda = False
+        self.bajando, self.vs_ult = False, 0
         self.alturas = True          # False cuando el piloto toca la altura: queda suya
         self.poner_ruta(puntos, crucero, h)
 
@@ -159,24 +183,35 @@ class Guia:
         alt, gs, faltan = h["alt"], max(80.0, h.get("gs") or 0), self._faltan((h["lat"], h["lon"]))
         quedan = [(d, q) for d, q in zip(faltan, self.p[self.i:]) if q["ft"] is not None]
         bajadas = [(d, q) for d, q in quedan if q["baja"] or (q["tuyo"] and q["ft"] < alt)]
-        # Se baja al ritmo del punto que más apure, pero nunca por debajo del siguiente antes de pasarlo
-        if bajadas and bajadas[0][1]["ft"] < alt - 150:
-            peor, q = max((alt - x["ft"]) / max(1.0, d - 1) for d, x in bajadas), bajadas[0][1]
-            if peor >= FT_NM - 10 or (self.bajando and peor > FT_NM / 2):
-                self.bajando = self.bajando or q["baja"]
-                vs = max(VS_MIN, min(VS_MAX, peor * gs / 60.0))
-                return {"alt": int(round(q["ft"] / 100.0) * 100), "vs": -int(round(vs / 100.0) * 100),
-                        "alto": peor * gs / 60.0 > VS_MAX * 1.2}
-        # Pasado el último punto con altura falta la pista: sin esto se quedaba nivelado y la entregaba
-        # a 2.400 pies. Baja por la senda de 3 grados y nunca pide menos que la altura de entrega.
-        elev = self.p[-1].get("elev")
-        if not quedan and elev is not None and faltan[-1] < 25:
-            obj, pide = int(math.ceil((elev + AFT_ENTREGA) / 100.0) * 100), (alt - elev - AFT_ENTREGA) / max(.5, faltan[-1] - NM_SUELTA)
-            self.en_senda = self.en_senda or pide >= FT_NM - 10
-            if self.en_senda and obj < alt - 100:
-                self.bajando, vs = True, max(VS_MIN, min(VS_FINAL, pide * gs / 60.0))
-                return {"alt": obj, "vs": -int(round(vs / 100.0) * 100), "alto": pide * gs / 60.0 > VS_FINAL * 1.2}
-            return None
+        # Una sola bajada pareja hasta la pista. Antes apuntaba al punto siguiente: de cerca clavaba el avión
+        # y después lo nivelaba (en el primer vuelo real, a Lima, saltaba de 150 a 440 pies por milla)
+        elev, fin = self.p[-1].get("elev"), None
+        if elev is not None and faltan[-1] > NM_SUELTA + .3 and (bajadas or (not quedan and faltan[-1] < 25)):
+            fin = (faltan[-1] - NM_SUELTA, elev + AFT_ENTREGA)
+        primero = bajadas[0][1] if bajadas else None
+        if primero and not primero["baja"]:              # una altura tuya a mitad de camino: solo hasta ahí
+            bajadas, fin = bajadas[:1], None
+        if (bajadas and primero["ft"] < alt - 150) or (not bajadas and fin and fin[1] < alt - 100):
+            pasos = [(d, x["ft"], x["ft"] + 100 if x["tuyo"] else x.get("max") or math.inf) for d, x in bajadas]
+            if fin:
+                pasos.append((fin[0], fin[1], fin[1]))
+            else:
+                pasos[-1] = (pasos[-1][0], pasos[-1][1], pasos[-1][1])
+            ritmo, pide = pendiente(alt, pasos)
+            if pide >= FT_NM_INICIO or self.bajando:
+                self.bajando = self.bajando or not primero or primero["baja"]
+                tope = vs_tope(alt - (elev if elev is not None else pasos[-1][1]), gs)
+                vs = max(VS_MIN, min(tope, ritmo * gs / 60.0))
+                if abs(vs - self.vs_ult) >= 90:              # sin esto la perilla iba y venía de 800 a 900
+                    self.vs_ult = int(round(vs / 100.0) * 100)
+                vs = self.vs_ult
+                # La perilla, en la altura del punto que sigue. Si se va a pasar por encima, se abre poco antes
+                # la del otro: si no, el avión empieza a nivelar justo ahí y vuelve a bajar enseguida
+                obj, sigue = pasos[0][1], pasos[1:]
+                if sigue and pasos[0][0] < 5 and alt - pasos[0][0] * vs * 60 / gs > obj + 50:
+                    obj = sigue[0][1]
+                return {"alt": int(math.ceil(obj / 100.0) * 100), "vs": -vs,
+                        "alto": pide * gs / 60.0 > tope * 1.2}
         if self.bajando:
             return None
         # Subiendo solo frenan las alturas que puso el piloto a mano: las demás son lo que se calculó
@@ -396,7 +431,6 @@ class Seguidor:
     def cambiar_ruta(self, puntos, crucero, h):
         self.con_alturas = bool(crucero) and any(q["ft"] is not None for q in puntos)
         self.g.alturas = self.con_alturas and not self.tuyo       # una ruta nueva no quita lo que movió el piloto
-        self.g.en_senda = False
         self.g.poner_ruta(puntos, crucero, h)
 
     def soltar(self):
@@ -409,6 +443,7 @@ class Seguidor:
         return {"estado": self.estado, "a": m["id"], "clave": clave(m), "nm": round(_nm(yo, (m["lat"], m["lon"])), 1) if yo else None,
                 "rumbo": self.puesto.get("rumbo", (None,))[0], "alt": self.puesto.get("alt", (None,))[0], "alturas": self.g.alturas,
                 "tuyo": sorted(self.tuyo),
+                "vs": self.vs if self.puesto.get("vs") and self.estado == "sigue" else None,      # lo que le pidió: es el «Bajar a» de la página
                 "hechos": sorted(self.g.hechos)[-60:]}
 
 

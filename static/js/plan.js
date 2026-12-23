@@ -1293,7 +1293,7 @@ function planPuntosDe(c, cual) {
   if (!c) return {};
   // Con qué aproximación llegas: de ahí sale la frustrada que dice el copiloto
   const a = planCartasActuales(cual).lle;
-  return { aprox: a && a.app ? planNomCarta(a.app) : '', crucero: c.crucero, puntos: c.puntos.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, ft: p.ft, kt: p.kt, tuyo: p.tuyo, alt: p.alt || null, mio: p.mio, proc: p.proc })) };
+  return { aprox: a && a.app ? planNomCarta(a.app) : '', crucero: c.crucero, puntos: c.puntos.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, ft: p.ft, kt: p.kt, tuyo: p.tuyo, alt: p.alt || null, max: p.max, mio: p.mio, proc: p.proc })) };
 }
 // ---- La ruta del plan, en el mapa ----
 // En tierra va entera. En vuelo solo se cambia la aproximación: lo que falta de la ruta se queda.
@@ -1506,7 +1506,7 @@ function pilRuta() {
     // De bajada = en la segunda mitad y por debajo del crucero; las demás alturas son de la subida
     const ps = p.puntos.concat([routeTarget]), falta = [0];
     for (let i = ps.length - 2; i >= 0; i--) falta.unshift(falta[0] + haversineNM(ps[i].lat, ps[i].lon, ps[i + 1].lat, ps[i + 1].lon));
-    p.puntos.forEach((q, i) => { alturas[planClavePunto(q)] = { ft: q.ft, tuyo: !!q.tuyo, baja: falta[i] < falta[0] / 2 && q.ft < p.crucero }; });
+    p.puntos.forEach((q, i) => { alturas[planClavePunto(q)] = { ft: q.ft, tuyo: !!q.tuyo, max: q.max || null, baja: falta[i] < falta[0] / 2 && q.ft < p.crucero }; });
   }
   const puntos = routeWaypoints.map(w => Object.assign({ id: w.name || 'el punto', lat: w.lat, lon: w.lon, ft: null }, alturas[planClavePunto(w)]));
   puntos.push({ id: 'la pista' + (routeTarget.pista ? ' ' + routeTarget.pista : ''), lat: routeTarget.lat, lon: routeTarget.lon, ft: null });

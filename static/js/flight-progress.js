@@ -342,6 +342,17 @@ function updateVnav(nmLeft){
   else { pgFila('pg-vnav-row','pg-vnav','Altura', 'bien · senda '+nf(t)+' ft','#4ade80'); }
 }
 
+// Cuánto bajar para entregar el avión a 950 ft sobre la pista a 3 NM, en la senda del ILS. Es la misma cuenta
+// del piloto automático (server/piloto.py). Antes apuntaba a 1.500 ft encima de la pista: pedía poco y lo que
+// faltaba quedaba para las últimas millas, a los empujones.
+const VS_POR_ALTURA=[[3000,1200],[5000,1400],[10000,1800],[15000,2200]];
+function vsRecomendado(alt, elev, nm, gs){
+  const sobre=alt-elev, min=(nm>4 ? nm-3 : Math.max(.5,nm))/gs*60;
+  const fpm=Math.round(Math.max(0, nm>4 ? sobre-950 : sobre-50)/min/50)*50;
+  const f=VS_POR_ALTURA.find(x=>sobre<x[0]), tope=Math.max(f?f[1]:2500, Math.min(2500,320*gs/60));   // los 3 grados siempre caben
+  return { fpm:Math.min(fpm,tope), tarde:fpm>tope*1.2 };
+}
+
 // Régimen de descenso necesario: cuántos pies por minuto hacen falta para llegar a la
 // altura de aterrizaje justo a tiempo, con la velocidad que llevás ahora.
 function updateVs(nmLeft){
@@ -357,13 +368,12 @@ function updateVs(nmLeft){
   if(vn && vn.tod!=null){
     pgFila('pg-vs-row','pg-vs','Bajar en', vn.todMin<1?'ahora':'en '+fmtMin(vn.todMin)+' · '+nf(km(vn.tod))+' km',
       vn.todMin<=3?'#fbbf24':PG_GRIS); return; }
-  const perder=s.alt-(destElevFt()+1500);
-  if(perder<300){ pgFila('pg-vs-row','pg-vs','Bajar a','no hace falta bajar',PG_GRIS); return; }
-  const min=nmLeft/lastGs*60;                    // minutos que faltan al destino
-  const fpm=Math.round(perder/Math.max(1,min)/50)*50;
-  // Más de 2000 ft/min de bajada es incómodo: significa que vas tarde
-  pgFila('pg-vs-row','pg-vs', fpm>2000?'Bajar a (vas tarde)':'Bajar a',
-         '−'+nf(fpm)+' ft/min', fpm>2000?'#fb923c':(fpm>0?'#4ade80':PG_GRIS));
+  // Con el piloto automático bajando se muestra lo que él puso, que además cuenta con las alturas de la carta
+  const p=s.piloto;
+  if(p && p.estado==='sigue' && p.vs<0){ pgFila('pg-vs-row','pg-vs','Bajar a','−'+nf(-p.vs)+' ft/min','#4ade80'); return; }
+  const r=vsRecomendado(s.alt, destElevFt(), nmLeft, lastGs);
+  if(r.fpm<100){ pgFila('pg-vs-row','pg-vs','Bajar a','no hace falta bajar',PG_GRIS); return; }
+  pgFila('pg-vs-row','pg-vs', r.tarde?'Bajar a (vas tarde)':'Bajar a', '−'+nf(r.fpm)+' ft/min', r.tarde?'#fb923c':'#4ade80');
 }
 
 // Velocidad recomendada, según la fase del vuelo:
