@@ -23,6 +23,12 @@ AGL_ENGANCHE = 1000          # ft: activado en tierra queda armado hasta aquí
 AGL_SUELTA = 1000            # ft: llegando a la pista, de aquí para abajo es del piloto
 NM_SUELTA = 3.0
 BANQUEO = 22.0               # grados con los que giran los aviones de línea en modo rumbo
+# Lejos del aeropuerto se gira más tendido, para los pasajeros: el avión se inclina según cuánto le falte
+# para el rumbo de la perilla, así que se la lleva poco adelante en vez de ponerla de una en el rumbo final
+BANQUEO_SUAVE = 14.0
+NM_SUAVE, AGL_SUAVE = 30.0, 7000     # más cerca o más bajo manda la precisión
+ADELANTO = (4.0, 25.0)       # grados que la perilla va por delante de la nariz
+PASO_PERILLA = 4             # cada cuántos grados se mueve: mirarla y girarla frena la telemetría
 VS_MIN, VS_MAX = 500, 2500
 AGL_TERRENO, NM_TERRENO = 1500, 15.0
 FT_NM_INICIO = 280.0         # empieza un poco antes del 3 por 1: hay que ir frenando
@@ -114,6 +120,7 @@ class Guia:
         self.hechos = set(hechos)          # los que ya pasó: la página puede tardar en quitarlos
         self.p, self.i, self.desde = [], 0, (h["lat"], h["lon"])
         self.bajando, self.vs_ult = False, 0
+        self.banqueo = self.prox = BANQUEO_SUAVE     # el del giro que se está haciendo, y el del que viene
         self.alturas = True          # False cuando el piloto toca la altura: queda suya
         self.poner_ruta(puntos, crucero, h)
 
@@ -152,6 +159,20 @@ class Guia:
             out.append(d)
         return out
 
+    def _anticipo(self, h, giro, gs, tramo):
+        """Millas antes del punto en las que empieza el giro. Elige también el banqueo: el suave si se
+        está lejos y el giro cabe en los tramos, y si no el normal."""
+        for grados in (BANQUEO_SUAVE, BANQUEO) if self.con_calma(h) else (BANQUEO,):
+            radio = gs * gs / (11.26 * math.tan(math.radians(grados))) / 6076.0
+            antes = radio * math.tan(math.radians(giro / 2)) + gs / 3600.0 * 3 * max(1, h.get("sim_rate") or 1)
+            if antes < .45 * tramo:
+                break
+        self.prox = grados
+        return antes
+
+    def con_calma(self, h):
+        return (h.get("agl") or 0) > AGL_SUAVE and self._faltan((h["lat"], h["lon"]))[-1] > NM_SUAVE
+
     def lateral(self, h):
         """Rumbo magnético para seguir la línea, con el giro anticipado y el viento descontado."""
         yo, gs = (h["lat"], h["lon"]), max(80.0, h.get("gs") or 0)
@@ -161,12 +182,11 @@ class Guia:
                 break
             b, c = self._pt(self.i), self._pt(self.i + 1)
             giro = min(120.0, abs(_giro(curso, _rumbo(b, c))))
-            radio = gs * gs / (11.26 * math.tan(math.radians(BANQUEO))) / 6076.0
-            antes = radio * math.tan(math.radians(giro / 2)) + gs / 3600.0 * 3 * max(1, h.get("sim_rate") or 1)
+            antes = self._anticipo(h, giro, gs, min(_nm(b, c), _nm(self.desde, b)))
             if falta > max(.3, min(antes, .6 * _nm(b, c) + .3)):
                 break
             self.hechos.add(clave(self.p[self.i]))
-            self.desde, self.i = b, self.i + 1
+            self.desde, self.i, self.banqueo = b, self.i + 1, self.prox
         # Se apunta a la línea medio minuto más adelante: vuelve suave y sin pasarse
         adelante = max(1.0, gs / 3600.0 * 30)
         rumbo = curso - max(-45.0, min(45.0, math.degrees(math.atan2(lado, adelante))))
@@ -265,6 +285,7 @@ class Seguidor:
         self.raro = {}
         self.vs, self.t_vs, self.t_leer, self.t_ap, self.sin_datos = None, 0.0, 0.0, None, 0
         self.pos, self.dicho = None, set()
+        self.adelanto = 8.0          # se ajusta solo con lo que se incline este avión
 
     def _acabar(self, texto):
         self.fin, self.estado = True, "fin"
@@ -319,7 +340,7 @@ class Seguidor:
         """¿El avión hizo caso? ¿El piloto movió algo?"""
         # Antes de girar la perilla hay que mirarla: si el piloto la acaba de mover, manda el piloto
         ya = self.puesto.get("rumbo")
-        gira = self.t_ap is None and ya is not None and "rumbo" not in self.tuyo and abs(_giro(ya[0], self.g.lateral(h))) >= 1
+        gira = self.t_ap is None and ya is not None and "rumbo" not in self.tuyo and self._perilla(h, self.g.lateral(h)) != ya[0]
         if t - self.t_leer < (1 if gira or self.t_ap is not None else LEER_CADA):
             return None
         self.t_leer = t
@@ -370,6 +391,38 @@ class Seguidor:
                 return "Cambiaste la altura: queda tuya. Yo sigo con el rumbo."
         return None
 
+    def _perilla(self, h, quiero):
+        """El rumbo que va en la perilla: el final, o uno poco adelante de la nariz si el giro es suave."""
+        ya, nariz, banqueo = self.puesto.get("rumbo", (None,))[0], h.get("heading"), h.get("bank")
+        if nariz is None or banqueo is None or self.g.banqueo >= BANQUEO or not self.g.con_calma(h):
+            return quiero
+        nariz -= h.get("magvar") or 0
+        falta = _giro(nariz, quiero)
+        # Con el tiempo acelerado se manda cada varios segundos de vuelo: que no se quede sin a dónde girar
+        paso = self.adelanto + min(12.0, 1.5 * (max(1, h.get("sim_rate") or 1) - 1))
+        if abs(falta) <= paso:
+            return quiero
+        sigue = int(round(nariz + math.copysign(paso, falta))) % 360 or 360
+        # Si la de ahora todavía va adelante y hacia el mismo lado, se deja quieta
+        if ya is not None:
+            va = _giro(nariz, ya) * math.copysign(1, falta)
+            if 0 < va <= paso + 1 and paso - va < min(PASO_PERILLA, paso / 2):
+                return ya
+        return sigue
+
+    def _medir_banqueo(self, h):
+        """Cada avión se inclina distinto para los mismos grados: el adelanto se corrige con lo que se ve."""
+        b, nariz, ya = h.get("bank"), h.get("heading"), self.puesto.get("rumbo", (None,))[0]
+        if b is None or nariz is None or ya is None or self.g.banqueo >= BANQUEO:
+            return
+        if abs(_giro(nariz - (h.get("magvar") or 0), ya)) < self.adelanto - min(PASO_PERILLA, self.adelanto / 2) - 1:
+            return                                # ya está saliendo del giro: no dice nada
+        if abs(b) > BANQUEO_SUAVE + 1.5:
+            nuevo = self.adelanto * max(.75, BANQUEO_SUAVE / abs(b))      # frenar rápido, soltar despacio
+        else:
+            nuevo = self.adelanto + (.5 if abs(b) < BANQUEO_SUAVE - 3 else 0)
+        self.adelanto = max(ADELANTO[0], min(ADELANTO[1], nuevo))
+
     def _es_tuyo(self, que):
         self.tuyo.add("rumbo")
         self.g.alturas = False
@@ -399,9 +452,11 @@ class Seguidor:
             if abs(_tramo(self.g.desde, self.g._pt(self.g.i), (h["lat"], h["lon"]))[1]) < 8:
                 self.g.lateral(h)
             return aviso
-        rumbo, ya = self.g.lateral(h), self.puesto.get("rumbo")
+        ya = self.puesto.get("rumbo")
+        self._medir_banqueo(h)
+        rumbo = self._perilla(h, self.g.lateral(h))
         # Si el panel muestra otra cosa se espera a saber por qué, en vez de pelearle la perilla al piloto
-        if ya is None or (abs(_giro(ya[0], rumbo)) >= 1 and not self.raro.get("rumbo")):
+        if ya is None or (rumbo != ya[0] and not self.raro.get("rumbo")):
             self.f.valores({"rumbo": rumbo})
             self._anotar("rumbo", rumbo, t)
             if ya is None:

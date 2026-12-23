@@ -69,6 +69,8 @@ def datos_temporales(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "HISTORY_FILE", historial, raising=False)
     for mod in (core, navdata, appmod):
         monkeypatch.setattr(mod, "DATA_DIR", str(d), raising=False)
+    # Las trazas iban a la carpeta de verdad: 3.000 archivos de vuelos inventados (2026-12-23)
+    monkeypatch.setattr(flight_store, "TRAZAS_DIR", str(d / "vuelos"))
     # La base de Little Navmap de esta PC no entra en las pruebas
     monkeypatch.setattr(navdata.lnm, "LUGARES", [str(d / "little_navmap_msfs.sqlite")])
     # Nunca se fotografía el juego de verdad, ni se toca por dónde va en las clases

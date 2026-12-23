@@ -2633,7 +2633,7 @@ _piloto_lock = threading.Lock()
 def _datos_piloto():
     with lock:
         return {k: state.get(k) for k in ("connected", "sin_posicion", "pausado", "lat", "lon", "alt", "agl", "gs", "vs",
-                                          "on_ground", "magvar", "wind_kt", "wind_dir", "sim_rate", "aircraft", "ac_icao")}
+                                          "on_ground", "magvar", "wind_kt", "wind_dir", "sim_rate", "aircraft", "ac_icao", "heading", "bank")}
 
 
 def _publicar_piloto(texto, h):

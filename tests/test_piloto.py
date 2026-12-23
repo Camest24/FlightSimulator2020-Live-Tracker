@@ -129,6 +129,66 @@ def test_vuela_la_ruta_entera_con_viento_y_llega_alineado(viento, gs):
         assert min(p[2] for p in pasos if p[3] == i) > pts[i]["ft"] - 250
 
 
+class AvionReal(Avion):
+    """Se inclina según lo que le falte para el rumbo de la perilla, hasta 27°, como el Airbus."""
+    ganancia = 1.6
+    bank = 0.0
+
+    def volar(self, dt=1.0):
+        if self.ap["on"] and self.ap["hdgon"]:
+            dif = (self.ap["hdg"] + self.magvar - self.hdg + 540) % 360 - 180
+            quiere = max(-27.0, min(27.0, dif * self.ganancia))
+            self.bank += max(-4 * dt, min(4 * dt, quiere - self.bank))
+            self.hdg = (self.hdg + 1091 * math.tan(math.radians(self.bank)) / self.tas * dt) % 360
+        on, self.ap["hdgon"] = self.ap["hdgon"], 0
+        super().volar(dt)
+        self.ap["hdgon"] = on
+
+    def h(self, **k):
+        return super().h(**dict({"heading": self.hdg, "bank": self.bank}, **k))
+
+
+@pytest.mark.parametrize("ganancia", [1.0, 1.6, 3.0])
+@pytest.mark.parametrize("gs,viento", [(300.0, (0, 0)), (440.0, (80, 200))])
+def test_lejos_gira_tendido_y_sigue_en_la_ruta(ganancia, gs, viento):
+    pts = _ruta()
+    av = AvionReal(0.0, 0.0, alt=12000.0, gs=gs, viento=viento)
+    av.ganancia = ganancia
+    s = piloto.Seguidor(piloto.limpiar(pts), 16000.0, av.h(), av)
+    lejos, manda, cerca = [], set(), []
+
+    def cada(t, a):
+        if s.g.con_calma(a.h()) and s.g.banqueo < piloto.BANQUEO:
+            lejos.append(abs(a.bank))
+            if s.g.i == 1:
+                manda.add(a.ap["hdg"])
+        else:
+            cerca.append(abs(a.bank))
+    dichos, pasos = _volar(av, s, cada=cada)
+    assert "La pista está al frente" in dichos[-1], dichos
+    assert 8 < max(lejos) < 21                       # antes: los 27 completos
+    assert len(manda) < 60                            # la perilla se mueve de a pocos, no cada grado
+    xy = [(p["lat"], p["lon"]) for p in pts]
+    medio = [p for p in pasos if p[3] == 1 and 12 < piloto._nm(p[:2], xy[1]) < 25]
+    assert medio and max(_lejos(p[:2], xy[0], xy[1]) for p in medio) < .5
+    assert _lejos((av.lat, av.lon), xy[4], xy[5]) < .25
+
+
+def test_mover_el_rumbo_en_pleno_giro_suave_sigue_siendo_tuyo():
+    pts = _ruta()
+    av = AvionReal(0.0, 0.0, alt=12000.0)
+    s, dichos = piloto.Seguidor(piloto.limpiar(pts), 16000.0, av.h(), av), []
+    for t in range(1500):
+        x = s.paso(av.h(), float(t))
+        dichos += [x] if x else []
+        if s.g.i == 1 and abs(av.bank) > 9 and "rumbo" not in s.tuyo and av.ap["hdg"] != 200:
+            av.ap["hdg"] = 200
+        av.volar()
+        if "rumbo" in s.tuyo:
+            break
+    assert av.ap["hdg"] == 200 and "Moviste el rumbo" in dichos[-1]
+
+
 def test_una_altura_tuya_frena_la_subida_hasta_pasar_ese_punto():
     pts = _ruta()
     pts[0].update(ft=9000, tuyo=True)
