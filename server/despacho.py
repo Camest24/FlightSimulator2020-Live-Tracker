@@ -1141,6 +1141,66 @@ def pausar(est, plan_msfs=None):
     return nuevo
 
 
+def poner_en_hora(est, hora_sim):
+    """Corre las horas de los tramos que faltan para salir en SALIDA_EN_MIN desde `hora_sim`. Un viaje
+    pedido en el menú, sin hora todavía, nace sin horario: aquí lo recibe. Modifica `est`."""
+    v = est["viaje"]
+    faltan = v["tramos"][est.get("tramo", 0):]
+    sale = _redondear5(hora_sim + SALIDA_EN_MIN * 60)
+    primera = faltan[0].get("std")
+    for t in faltan:
+        t.setdefault("std_base", t.get("std"))      # la ocupación del plan sale de la hora original
+        if primera is None:
+            t["std"], t["sta"] = sale % 86400, (sale + t["bloque_min"] * 60) % 86400
+            sale = _redondear5(sale + (t["bloque_min"] + escala_min(v["aerolinea"], v["tipo"])) * 60)
+        else:
+            for k in ("std", "sta"):
+                if t.get(k) is not None:
+                    t[k] = (t[k] + sale - primera) % 86400
+
+
+_reloj_horario = {"hora": None, "t": None}
+SALTO_RELOJ_S = 300          # el reloj del juego se movió más que esto de golpe: lo cambió el piloto
+
+
+def horario_al_dia(muestra, fase, t, ruta=None):
+    """Una vez por segundo. En la puerta, antes de salir, el horario sigue al reloj del juego: si
+    apareces a otra hora o la cambias, el vuelo se corre contigo y no cuenta como tarde (lo pidió el
+    usuario el 2026-12-23). Quedarse quieto dejando pasar la hora sí es llegar tarde."""
+    hora = muestra.get("local_time")
+    if muestra.get("sin_posicion") or muestra.get("lat") is None or hora is None or not muestra.get("connected"):
+        _reloj_horario["hora"] = None
+        return False
+    antes, t_antes = _reloj_horario["hora"], _reloj_horario["t"]
+    _reloj_horario.update(hora=hora, t=t)
+    if fase != "puerta" or not muestra.get("on_ground"):
+        return False
+    aparece = antes is None
+    if not aparece:
+        paso = (hora - antes) % 86400
+        paso = paso - 86400 if paso > 43200 else paso
+        espera = max(0.0, t - t_antes) * max(1.0, muestra.get("sim_rate") or 1.0)
+        if abs(paso - espera) > SALTO_RELOJ_S:
+            aparece = True
+
+    def cambiar(est):
+        if not viaje_activo(est) or es_de_msfs(est["viaje"]):
+            return None, False
+        tramo = est["viaje"]["tramos"][est.get("tramo", 0)]
+        std = tramo.get("std")
+        if std is not None:
+            falta = (std - hora) % 86400
+            falta = falta - 86400 if falta > 43200 else falta
+            if not aparece or -300 <= falta <= (SALIDA_EN_MIN + 10) * 60:
+                return None, False
+        elif not tramo.get("bloque_min") or est["viaje"].get("tipo") not in TIPOS:
+            return None, False
+        est = json.loads(json.dumps(est))
+        poner_en_hora(est, hora)
+        return est, True
+    return mutar(cambiar, ruta)
+
+
 def retomar(est, hora_sim=None):
     """Vuelve al viaje en pausa, en el tramo que tocaba. Las horas que faltan se corren para salir
     ahora: con las de antes, todo el día nacía tarde."""
@@ -1155,15 +1215,11 @@ def retomar(est, hora_sim=None):
     est.pop("vuelo_libre", None)
     v, i = p["viaje"], p["tramo"]
     faltan = v["tramos"][i:]
-    if hora_sim is not None and faltan[0].get("std") is not None:
-        corre = _redondear5(hora_sim + SALIDA_EN_MIN * 60) - faltan[0]["std"]
-        for t in faltan:
-            for k in ("std", "sta"):
-                if t.get(k) is not None:
-                    t[k] = (t[k] + corre) % 86400
     # Lo que se puso en el avión ya no está: el plan firmado se carga otra vez
     (faltan[0].get("plan") or {}).pop("cargado", None)
     est.update(viaje=v, tramo=i, aerolinea=p.get("aerolinea"), posicion=faltan[0]["origen"])
+    if hora_sim is not None:
+        poner_en_hora(est, hora_sim)
     return est
 
 

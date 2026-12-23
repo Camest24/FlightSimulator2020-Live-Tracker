@@ -891,8 +891,11 @@ def test_fase1_servicio_2_vuelo_largo_crucero_estable_sube_humor_y_memoria():
     assert res["idempotente"] is False
     assert p.servicio["estado"] == "OFRECIENDO_BEBIDA_SNACK"
     assert p.humor > humor_antes
-    assert len(res["reacciones"]) >= 1
     assert any(x["intencion"] == "servicio_bordo" for x in p.memoria_anuncios)
+    # Opinan cuando ya les llegó, no al salir el carrito
+    assert res["reacciones"] == []
+    dichos = [(s, c["clave"]) for s in range(1, 170) for c in p.paso(m, float(s), "crucero", ctx={"duracion_min": 85})]
+    assert any(k.startswith("serv") and s >= 85 for s, k in dichos) and not any(k.startswith("serv") for s, k in dichos if s < 85)
 
 
 def test_fase1_servicio_3_turbulencia_suspende_y_bloquea():
@@ -929,7 +932,7 @@ def test_fase1_servicio_5_doble_clic_idempotente(cliente):
     r1 = cliente.post("/api/cabina/servicio", json={}).get_json()
     humor_tras_1 = cabina._pasajeros.humor
     r2 = cliente.post("/api/cabina/servicio", json={}).get_json()
-    assert r1["ok"] and r1["idempotente"] is False and len(r1["reacciones"]) >= 1
+    assert r1["ok"] and r1["idempotente"] is False and r1["reacciones"] == []
     assert r2["ok"] and r2["idempotente"] is True and r2["reacciones"] == []
     assert cabina._pasajeros.humor == humor_tras_1
 
@@ -1572,6 +1575,9 @@ def test_fase4_parking_real_bloqueo_desembarque_y_turnaround_encadenado():
     # 2. Re-acelerar y despegar sin parking real abre tramo_encadenado conservando manifiesto y heredando ánimo
     evs_re = det.paso({"lat": 6.17, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 50.0, "vs": 0.0,
                        "on_ground": True, "parking_brake": False}, 46.0)
+    assert not evs_re and det.fase == "rodaje_llegada"      # rodar ligero a la puerta no es despegar
+    evs_re = det.paso({"lat": 6.16, "lon": -75.42, "alt": 7000, "agl": 0, "gs": 90.0, "vs": 0.0,
+                       "on_ground": True, "parking_brake": False}, 47.0)
     assert any(e.get("fase") == "despegue" and e.get("tramo_encadenado") for e in evs_re)
 
     p = pasajeros.Pasajeros()

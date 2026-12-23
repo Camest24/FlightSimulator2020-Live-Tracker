@@ -1705,7 +1705,13 @@ def api_despacho_imprevisto():
 def _plan_datos(est):
     aps = NAV.get("airports") or ()
     indice = despacho.indice_nav(aps)
-    return plan_vuelo.datos(est, lambda i: despacho.aeropuerto(i, indice), plan_vuelo.candidatos_alterno(aps))
+    with lock:
+        avion = {k: state.get(k) for k in ("aircraft", "ac_icao", "ac_mtow_lb", "atc_airline", "zulu_dia")}
+    # En el menú el juego todavía no dice qué día es: vale el de hoy
+    if avion["zulu_dia"] is None:
+        avion["zulu_dia"] = time.gmtime().tm_yday
+    return plan_vuelo.datos(est, lambda i: despacho.aeropuerto(i, indice), plan_vuelo.candidatos_alterno(aps),
+                            cabina.vuelo_especial(avion, est))
 
 
 @app.route("/api/despacho/plan", methods=["GET", "POST"])

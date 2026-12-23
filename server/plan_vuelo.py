@@ -13,6 +13,7 @@ import random
 import re
 
 from . import despacho, flota
+from . import especiales
 from .pasajeros import asientos_de, ocupacion_para
 
 KG_PAX = 105              # pasajero con maletas: los 230 lb con que la cabina cuenta pasajeros por peso
@@ -115,7 +116,7 @@ def candidatos_alterno(nav_airports=()):
     return vistos.values()
 
 
-def datos(est, buscar_ap, candidatos):
+def datos(est, buscar_ap, candidatos, especial=None):
     """Lo que hace falta para las cuentas. None si no hay tramo o del avión no hay cifras."""
     t = tramo_actual(est)
     tipo = (est.get("viaje") or {}).get("tipo") if t else None
@@ -145,9 +146,13 @@ def datos(est, buscar_ap, candidatos):
         d["carga"] = carga.get("nombre")
     else:
         # Fijo para el tramo: al reabrir no puede cambiar la cuenta a la mitad
-        lo, hi = ocupacion_para(t.get("std"))
+        # (`std_base`: la hora con que nació, aunque el horario se haya corrido después)
+        lo, hi = ((especiales.CATALOGO.get((especial or {}).get("clave")) or {}).get("ocupacion")
+                  or ocupacion_para(t.get("std_base", t.get("std"))))
         quieren = int(len(asientos_de(tipo)) * random.Random("plan|" + str(clave(est))).uniform(lo, hi))
-        d["pax"] = max(0, min(quieren, int(cabe // KG_PAX)))
+        # Con el plan empezado mandan los que ya contaste: saber después que es Navidad no lo cambia
+        puestos = del_tramo(t).get("pax")
+        d["pax"] = max(0, min(quieren if puestos is None else puestos, int(cabe // KG_PAX)))
         d["carga_kg"] = d["pax"] * KG_PAX
     return d
 
@@ -297,6 +302,8 @@ def guardar(est, cambios, d):
     if d is None:
         raise PlanError("No tengo los pesos de este avión.", 409)
     p = dict(del_tramo(t), par=par(t))
+    if d.get("pax") is not None:
+        p.setdefault("pax", d["pax"])
     antes = copy.deepcopy(p)
     if cambios.get("respuesta"):
         p["valores"], p["con_ayuda"] = respuesta(d), True

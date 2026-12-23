@@ -434,6 +434,7 @@ DESEMBARQUE_PAX_POR_S = 2.5   # pasajeros por segundo de sim al desembarcar en p
 ESTADOS_SERVICIO = ("NO_INICIADO", "OFRECIENDO_BEBIDA_SNACK", "SERVICIO_COMPLETADO", "SUSPENDIDO_TURBULENCIA")
 SERVICIO_DURACION_MIN = 40.0
 SERVICIO_DURACION_S = 180.0
+T_COMIDA = 360.0              # s de sim entre el anuncio del servicio y el primer comentario de la comida
 # Máquina de estados de emergencia y umbrales de incidente/impacto (Fase 2)
 ESTADOS_EMERGENCIA = ("NORMAL", "PRECAUCION", "EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO")
 _NIVEL_EMERGENCIA = {e: i for i, e in enumerate(ESTADOS_EMERGENCIA)}
@@ -1823,6 +1824,7 @@ class Pasajeros:
         self._turbulencia_max_tramo = 0.0
         self._demora_tramo_min = 0
         self._ultimo_ctx_tramo = {}
+        self.comida_t = None         # t_sim en que ya comieron y pueden opinar
         self.evacuacion_activa = False
         self.en_el_aire = False
         self.toco = False
@@ -2691,7 +2693,10 @@ class Pasajeros:
                 self._servicio_s += dt
                 prog = min(100, round(100 * self._servicio_s / SERVICIO_DURACION_S))
                 self.servicio["progreso"] = prog
-                if prog >= 100:
+                if prog >= 50 and not getattr(self, "_inicio_dicho", True):
+                    self._inicio_dicho = True
+                    nuevos.extend(self._emitir_reaccion_servicio("inicio", permitir_micro=True))
+                elif prog >= 100:
                     self.servicio["estado"] = "SERVICIO_COMPLETADO"
                     self.servicio["completado"] = True
                     self._impulso(+4)
@@ -2741,8 +2746,8 @@ class Pasajeros:
         bonus = 4 + sum(1 for k in pesos_arq if k in presentes)
         self._impulso(min(9, bonus))
         self._registrar_memoria_anuncio("Servicio a bordo de bebidas y snacks", "servicio_bordo", fase or self._servicio_fase)
-        reacs = self._emitir_reaccion_servicio("inicio", permitir_micro=True)
-        return {"idempotente": False, "servicio": dict(self.servicio), "reacciones": reacs}
+        self._inicio_dicho = False       # sus comentarios ("qué bien cayó el cafecito") van a mitad del servicio
+        return {"idempotente": False, "servicio": dict(self.servicio), "reacciones": []}
 
     def _elegir_frase_unica(self, candidatas):
         """Elige una frase que no se haya repetido en este vuelo (anti-repetición)."""
@@ -3388,7 +3393,7 @@ class Pasajeros:
                     nuevos.append(ct)
             elif e["evento"] == "fase" and e["fase"] == "despegue" and not e.get("silencioso"):
                 com("despegue_pista" if self.desde_pista else "despegue")
-            elif e["evento"] == "fase" and e["fase"] == "llegada":
+            elif e["evento"] == "fase" and e["fase"] == "llegada" and not (e.get("silencioso") and self.resena):
                 r = self._llegada(muestra, ctx, parking_confirmado=e.get("parking_confirmado", True))
                 com("llegada_" + ("bien" if r["estrellas"] >= 4 else
                                   "mal" if r["estrellas"] <= 2 else "normal"), grande=True)
@@ -3440,10 +3445,18 @@ class Pasajeros:
                 com("turbulencia")
             elif clave.startswith("servicio"):
                 self._impulso(+5)
-                com("servicio")
+                # El carrito apenas sale: opinan de la comida cuando ya les llegó (el usuario oía
+                # "qué rico" a la vez que el anuncio)
+                self.comida_t = self.t_sim + T_COMIDA
             elif clave == "capitan_vuelo":
                 self._impulso(+2)
 
+        if self.comida_t is not None:
+            if fase != "crucero":
+                self.comida_t = None
+            elif self.t_sim >= self.comida_t:
+                self.comida_t = None
+                com("servicio")
         if not en_tierra:
             self.vs_aire = vs
         if not en_tierra and fase not in (None, "puerta"):

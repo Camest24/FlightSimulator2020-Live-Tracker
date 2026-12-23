@@ -31,6 +31,7 @@ T_CRUCERO = 40.0          # s nivelado (y alto) para dar el crucero
 T_DESCENSO = 20.0         # s bajando para dar el descenso
 AGL_APROX = 4000.0        # ft sobre el suelo: empieza la aproximación
 AGL_MIN_CRUCERO = 2500.0  # nivelado más bajo que esto es un circuito, no un crucero
+GS_REDESPEGUE = 80.0      # kt sobre la pista tras aterrizar: va a despegar otra vez, no rodando
 T_REBOTE = 12.0           # s en el aire tras tocar que todavía cuentan como rebote
 T_LLEGADA = 20.0          # s quieto después de aterrizar = en la puerta
 T_SALIR_PUERTA = 8.0      # s rodando antes de dar el rodaje (un empujoncito no cuenta)
@@ -93,6 +94,7 @@ class DetectorFases:
         self.toque_t = None
         self.armado_al_aire = False   # el motor y al aire se mira solo después de verlo bajar
         self.vuelos = 0            # vuelos completos vistos desde que arrancó
+        self.sigue_rodando = False  # ya hubo llegada y volvió a rodar enseguida
         self.t_sim = 0.0           # reloj de sim propio (segundos de PC × sim rate)
         self.t_real = None
 
@@ -254,9 +256,15 @@ class DetectorFases:
             parking_ok = (m["en_tierra"] and m["gs"] < GS_QUIETO and not sobre_pista
                           and m["parking_brake"] is not False)
             if self._sostenido("quieto", parking_ok, t, T_LLEGADA):
-                self.vuelos += 1
-                self._a("llegada", t, eventos, parking_confirmado=True)
-            elif m["en_tierra"] and m["gs"] >= GS_CARRERA:
+                if self.sigue_rodando:      # la llegada ya se anunció: solo se paró otra vez
+                    self._a("llegada", t, eventos, silencioso=True, parking_confirmado=True)
+                else:
+                    self.vuelos += 1
+                    self._a("llegada", t, eventos, parking_confirmado=True)
+                self.sigue_rodando = False
+            elif m["en_tierra"] and m["gs"] >= GS_REDESPEGUE and sobre_pista:
+                # Con 40 kt en cualquier lado, rodar ligero hacia la puerta era "despegar": la
+                # tripulación lo anunciaba y ya nunca había llegada ni desembarque (2026-12-22).
                 # Re-aceleración a despegue tras tocar sin haber parqueado en puerta: tramo encadenado
                 self.max_alt, self.subio_10k, self.bajo_10k = m["alt"], False, False
                 self._a("despegue", t, eventos, tramo_encadenado=True)
@@ -264,8 +272,13 @@ class DetectorFases:
                 self.max_alt, self.subio_10k, self.bajo_10k = m["alt"], False, False
                 self._a("ascenso", t, eventos, tramo_encadenado=True)
         elif f == "llegada":
-            # Sale otra vez: vuelo nuevo desde esta puerta
-            if m["en_tierra"] and self._sostenido("rueda", m["gs"] >= GS_QUIETO, t, T_SALIR_PUERTA):
+            rueda = m["en_tierra"] and self._sostenido("rueda", m["gs"] >= GS_QUIETO, t, T_SALIR_PUERTA)
+            if rueda and t - self.desde < T_VUELTA_PUERTA:
+                # Paró un momento en la calle de rodaje y sigue: todavía no estaba en la puerta
+                self._a("rodaje_llegada", t, eventos, silencioso=True)
+                self.sigue_rodando = True
+            elif rueda:
+                # Sale otra vez: vuelo nuevo desde esta puerta
                 self.max_alt, self.subio_10k, self.bajo_10k = m["alt"], False, False
                 self._a("rodaje_salida", t, eventos, nuevo_vuelo=True)
             elif not m["en_tierra"]:
@@ -277,6 +290,7 @@ class DetectorFases:
         # Tocar tierra desde cualquier fase en el aire
         if self.fase in ("ascenso", "crucero", "descenso", "aproximacion") and m["en_tierra"]:
             self.toque_t = t
+            self.sigue_rodando = False
             eventos.append({"evento": "toque", "fpm": muestra.get("toque_fpm"), "t": t})
             self._a("aterrizaje", t, eventos)
         return eventos
