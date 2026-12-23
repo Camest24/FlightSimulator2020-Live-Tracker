@@ -61,7 +61,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, relieve, servicio, simbrief, voz
+from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, relieve, servicio, simbrief, vista, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2728,6 +2728,8 @@ def api_copiloto():
     texto = str(d.get("texto") or "").strip()[:400]
     if not texto:
         return jsonify({"ok": False, "motivo": "Pregúntame algo primero."}), 400
+    if vista.pide_mirar(texto):          # solo aquí se toma la foto del juego: cuando él lo pide
+        return _copiloto_mira(texto, d.get("charla"))
     pista = copiloto.pista_asignada(texto)
     if pista:                            # la ruta la tiene la página: ella cambia la pista y cuenta cómo quedó
         dice = "Cambio a la pista %s." % pista
@@ -2747,8 +2749,10 @@ def api_copiloto():
         fp = dict(state.get("fplan") or {})
         tipo, titulo = state.get("ac_icao"), state.get("aircraft")
     techo = guia.get("techo_ft")
+    with perfiles.lock_perfiles:
+        piloto_id = perfiles.activo(_perfiles_cargados())["id"]
     clase = lecciones.responder(texto, tipo, titulo, {
-        "origen": fp.get("from_icao"), "destino": fp.get("to_icao"),
+        "origen": fp.get("from_icao"), "destino": fp.get("to_icao"), "perfil": piloto_id,
         "crucero_ft": techo if isinstance(techo, (int, float)) and techo > 0 else None})
     if clase:
         return jsonify({"ok": True, "raw": None, "fuente": "guia", "intencion": "leccion", **clase,
@@ -2796,7 +2800,22 @@ def api_copiloto():
     else:
         dicho = ia or copiloto.NO_SE
         res, fuente = {"texto": dicho, "voz": copiloto.para_voz(dicho), "raw": None}, "ia" if ia else "datos"
+        if dicho == copiloto.NO_SE_CABINA and pasajeros._obtener_api_key("GEMINI_API_KEY"):
+            res["botones"] = [vista.MIRA]     # no se la sabe, pero mirando puede ayudar
     return jsonify({"ok": True, **res, "fuente": fuente, "intencion": que})
+
+
+def _copiloto_mira(texto, charla):
+    with lock:
+        tipo, titulo = state.get("ac_icao"), state.get("aircraft")
+    try:
+        dicho = vista.mirar(texto, titulo or "", copiloto.guia_avion(tipo, titulo or ""), lecciones.paso_actual(),
+                            charla if isinstance(charla, list) else [])
+        fuente = "vista"
+    except vista.NoVeo as e:
+        dicho, fuente = str(e), "datos"
+    return jsonify({"ok": True, "texto": dicho, "voz": copiloto.para_voz(dicho), "raw": None, "fuente": fuente,
+                    "intencion": "mirar", "botones": lecciones.BOTONES if lecciones.actual["clave"] else None})
 
 
 def _copiloto_datos(h, que, texto, lat, lon, ap):

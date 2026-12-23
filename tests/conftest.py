@@ -71,6 +71,9 @@ def datos_temporales(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "DATA_DIR", str(d), raising=False)
     # La base de Little Navmap de esta PC no entra en las pruebas
     monkeypatch.setattr(navdata.lnm, "LUGARES", [str(d / "little_navmap_msfs.sqlite")])
+    # Nunca se fotografía el juego de verdad, ni se toca por dónde va en las clases
+    monkeypatch.setattr(appmod.vista, "foto", lambda *a: pytest.fail("se tomó una foto sin pedirla"))
+    monkeypatch.setattr(appmod.lecciones, "AVANCE", str(d / "lecciones.json"))
     # Ni las claves de verdad del usuario
     monkeypatch.setattr(appmod.pasajeros, "API_KEYS_FILE", str(d / "api_keys.env"))
     # Los remates del copiloto salen al azar: aquí no

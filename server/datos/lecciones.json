@@ -1,7 +1,130 @@
 {
  "_nota": "Clases paso a paso del copiloto (server/lecciones.py). Escritas a mano: la IA nunca da pasos de cabina. MCDU: documentación de FlyByWire (docs.flybywiresim.com, preparing-mcdu y páginas del MCDU), 2026-12-22. 737: 737-leccion-1.txt, hecho por el usuario con Gemini y revisado. {ruta} y {crucero} se llenan con el vuelo.",
  "lecciones": {
-  "mcdu": {
+  "fcu": {
+      "nombre": "El FCU del A320",
+      "tipos": [
+        "A20N",
+        "A320",
+        "A319",
+        "A321",
+        "A21N"
+      ],
+      "aviso": "Se entiende mejor volando y ya nivelado, pero puedes mirarlo en tierra.",
+      "pasos": [
+        {
+          "haz": "Mira las cuatro perillas: SPD, HDG, ALT y V/S. Todas se giran, se empujan y se jalan. Empujar es dárselo al avión, para que siga el plan. Jalar es quedártelo tú, con el número que pusiste.",
+          "sale": "Con el ratón encima de cada perilla, el juego te muestra que se puede empujar o jalar.",
+          "falla": "Si el juego no te muestra nada, mira en las opciones que las ayudas de la cabina estén prendidas.",
+          "donde": "El FCU es el panel largo de arriba al centro, debajo del vidrio."
+        },
+        {
+          "haz": "Mira las ventanitas. Rayitas con un puntito quiere decir que lo maneja el avión. Un número sin puntito quiere decir que lo manejas tú.",
+          "sale": "En SPD y HDG ves rayitas con punto, o un número.",
+          "falla": "ALT es distinta: siempre muestra un número, y el puntito dice si la sigue por el plan."
+        },
+        {
+          "haz": "Vamos con la altura. El anillo de afuera de ALT cambia entre 100 y 1000: es de a cuánto salta cada giro. Ponlo en 1000 y gira hasta la altura que quieras.",
+          "sale": "El número de ALT cambia de mil en mil. El avión todavía no hace nada.",
+          "falla": "Si salta de a cien, el anillo quedó en 100."
+        },
+        {
+          "haz": "Ahora empuja ALT si quieres subir o bajar respetando las alturas del plan. Jálala si quieres ir directo a ese número.",
+          "sale": "En la pantalla de vuelo, arriba, sale CLB o DES si empujaste, y OP CLB u OP DES si la jalaste.",
+          "falla": "Si no pasa nada, revisa que la altura puesta sea distinta a la que llevas y que AP1 esté prendido."
+        },
+        {
+          "haz": "El rumbo: jala HDG y gírala al rumbo que quieras. Para volver a la ruta, empújala.",
+          "sale": "Jalada dice HDG en la pantalla de vuelo. Empujada dice NAV.",
+          "falla": "Si al empujarla no sale NAV, el avión no tiene ruta cerca: vuelve a jalarla y acércate con rumbo."
+        },
+        {
+          "haz": "La velocidad: jala SPD y gírala a la que quieras. Empújala y el avión la maneja solo.",
+          "sale": "Jalada ves el número. Empujada vuelven las rayitas con el punto.",
+          "falla": "Para que mande la velocidad, las palancas van en CL y A/THR en verde."
+        },
+        {
+          "haz": "El V/S es para subir o bajar a un ritmo tuyo: gírala, por ejemplo a menos 1500, y jálala. Empujarla sirve de freno: el avión se nivela ahí mismo.",
+          "sale": "Sale V/S con tu número. Si la empujaste, queda en cero.",
+          "falla": "Con V/S el avión no cuida la velocidad por ti. Si la ves caer subiendo, jala ALT."
+        },
+        {
+          "haz": "Los botones: AP1 prende el piloto automático y A/THR el acelerador automático. AP2 solo hace falta con AP1 en un aterrizaje automático.",
+          "sale": "AP1 y A/THR quedan en verde.",
+          "falla": "Para quitar el piloto, el botón rojo del sidestick. Es normal que suene."
+        },
+        {
+          "haz": "Para la llegada: LOC sigue solo la línea de la pista. APPR sigue la línea y también la bajada del ILS. Se pulsa ya autorizado y casi alineado.",
+          "sale": "Salen LOC y G/S en azul, esperando, y se ponen en verde cuando los agarra.",
+          "falla": "Si no salen, la pista del MCDU no tiene ILS o no es la que escogiste. Igual puedes aterrizar a mano."
+        },
+        {
+          "haz": "El último: EXPED sube o baja lo más rápido que puede. Casi nunca se usa, y a los pasajeros no les gusta. Con esto ya manejas el FCU.",
+          "sale": "Prendido, sale EXP en la pantalla de vuelo.",
+          "falla": "Para quitarlo, jala o empuja otra perilla, como ALT o SPD."
+        }
+      ]
+    },
+    "simbrief_fbw": {
+      "nombre": "Cargar simBrief en el FlyByWire",
+      "tipos": [
+        "A20N",
+        "A320",
+        "A319",
+        "A321",
+        "A21N"
+      ],
+      "aviso": "Solo sirve en el A320 de FlyByWire: el de Asobo no recibe planes de simBrief.",
+      "pasos": [
+        {
+          "haz": "En la página de simBrief genera el plan con la opción Detailed Navlog prendida.",
+          "sale": "Te sale el plan completo, con la lista de puntos.",
+          "falla": "Sin Detailed Navlog, al avión solo le llegan el aeropuerto de salida y el de llegada."
+        },
+        {
+          "haz": "En el mapa del mundo del juego escoge el avión y la salida, pero no pongas aeropuerto de llegada.",
+          "sale": "Apareces en la puerta y en el MCDU, en INIT, FROM/TO está vacío.",
+          "falla": "Si pusiste llegada, el avión ya nace con ruta y no te va a dejar pedir la de simBrief."
+        },
+        {
+          "haz": "Solo la primera vez: en la tableta entra a Settings, 3rd Party Options, y toca Link Account para unir tu cuenta de simBrief.",
+          "sale": "La cuenta queda unida y no lo vuelves a hacer.",
+          "falla": "Si no te deja, ahí mismo hay una casilla para poner a mano tu SimBrief User ID.",
+          "donde": "La tableta es la pantalla que está al lado de tu ventana."
+        },
+        {
+          "haz": "En la tableta, en Dashboard, toca Load From simBrief.",
+          "sale": "Sale tu vuelo con la ruta, y el plan completo en Dispatch.",
+          "falla": "Si sale un vuelo viejo, genera otra vez el plan en simBrief y vuelve a tocar el botón."
+        },
+        {
+          "haz": "Eso llenó la tableta, pero no el avión. Ahora en el MCDU: MCDU MENU, ATSU, AOC MENU, INIT/PRESS, y toca INIT DATA REQ.",
+          "sale": "El avión pide los datos de tu vuelo.",
+          "falla": "Si no ves ATSU, toca primero el botón MCDU MENU."
+        },
+        {
+          "haz": "Toca el botón INIT del MCDU y después la segunda tecla de línea de la derecha, INIT REQUEST.",
+          "sale": "Se llenan solos FROM/TO, la altura de crucero y la ruta.",
+          "falla": "Si INIT REQUEST no aparece, ya había una ruta puesta: hay que volver a empezar el vuelo sin aeropuerto de llegada."
+        },
+        {
+          "haz": "Entra a F-PLN y pon a mano la pista y la SID: tecla izquierda del aeropuerto de salida, DEPARTURE. La llegada la pones igual en el destino, con ARRIVAL, y puede ser más tarde.",
+          "sale": "La pista y la salida quedan en la lista.",
+          "falla": "simBrief no las carga, siempre van a mano. Si queda una discontinuidad en el medio, pregúntame cómo borrarla."
+        },
+        {
+          "haz": "Los vientos: en INIT, cuarta tecla de la derecha, WIND/TEMP, y ahí la tercera de la derecha, WIND REQUEST.",
+          "sale": "Se llenan los vientos de subida, crucero y bajada.",
+          "falla": "Es opcional: sin vientos vuelas igual, solo calcula un poco peor."
+        },
+        {
+          "haz": "Falta el peso, el combustible y las velocidades, que simBrief tampoco pone en el MCDU. Dime «enséñame el MCDU» y seguimos con eso. Y en el engranaje trae el mismo plan, para que nuestro mapa quede igual al avión.",
+          "sale": "La ruta del MCDU y la de nuestro mapa son la misma.",
+          "falla": "Si no coinciden, trae otra vez el plan en el engranaje: puede estar el anterior."
+        }
+      ]
+    },
+    "mcdu": {
    "nombre": "Preparar el MCDU del A320",
    "tipos": [
     "A20N",

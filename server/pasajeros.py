@@ -934,7 +934,8 @@ def clasificar_anuncio_voz(texto, memoria_anuncios=None, humor=HUMOR_BASE):
 IA_DELTA_MIN, IA_DELTA_MAX = -25, 15
 IA_VOZ_TIMEOUT_S = 10.0
 IA_VOZ_MAX_REACCIONES = 3
-IA_GEMINI_MODEL = "gemini-flash-latest"     # el alias no caduca, los modelos con número sí
+# El alias no caduca, los modelos con número sí. El "flash" grande no contestaba ni en 40 s (2026-12-23)
+IA_GEMINI_MODEL = "gemini-flash-lite-latest"
 IA_GROQ_MODEL = "openai/gpt-oss-20b"
 # Los que Groq ofrece al 2026-12-23. Los cuatro respaldos de antes ya no existían: al gastarse el cupo del
 # primero (100 preguntas al día, 8.000 tokens por minuto, por modelo) no contestaba nadie.

@@ -78,3 +78,31 @@ def test_por_la_ruta(cliente):
         with appmod.lock:
             appmod.state.update(antes)
     assert d["ok"] and d["botones"][0] == "Siguiente" and "Debe salir" in d["texto"] and "Debe salir" not in d["voz"]
+
+
+@pytest.mark.parametrize("frase,clase", [
+    ("enséñame el FCU", "El FCU"), ("cómo funciona el fcu", "El FCU"), ("¿Cómo cargo simBrief en el avión?", "Cargar simBrief"),
+    ("enséñame a cargar el plan de simbrief en el mcdu", "Cargar simBrief"), ("enséñame el MCDU", "Preparar el MCDU")])
+def test_clases_nuevas(frase, clase):
+    assert di(frase)["texto"].startswith(clase)
+
+
+def test_traer_simbrief_sigue_siendo_una_orden():
+    assert di("trae mi plan de simbrief")["accion"] == "simbrief"
+
+
+def test_se_acuerda_de_donde_iba(cliente):
+    di("enséñame el FCU")
+    di("siguiente")
+    di("siguiente")
+    di("salir")
+    r = di("enséñame el FCU")                                # otro día
+    assert "paso 3" in r["texto"] and r["botones"][0] == "Sí, sigamos"
+    assert "Paso 3" in cliente.post("/api/copiloto", json={"texto": r["botones"][0]}).get_json()["texto"]
+    di("salir")
+    di("enséñame el FCU")
+    assert "Paso 1" in di("Desde el principio")["texto"]
+    # Cada piloto va por su lado, y al terminarla empieza de nuevo
+    assert "Paso 1" in lecciones.responder("enséñame el FCU", "A20N", "", dict(VUELO, perfil="p2"))["texto"]
+    di("paso 10")
+    assert "todo" in di("listo")["texto"] and "Paso 1" in di("enséñame el FCU")["texto"]

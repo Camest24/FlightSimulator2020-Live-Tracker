@@ -110,13 +110,17 @@ function copVigilarHora() {
     : 'Vamos a la hora, capi. Llegamos a eso de las ' + l.txt + '.');
 }
 
-// Preguntas rápidas según lo que se está haciendo
+// Preguntas rápidas según lo que se está haciendo. "Mira mi pantalla" manda una foto del juego a Gemini
+// (server/vista.py): solo al tocarlo o pedirlo
 function copRapidas() {
+  return copRapidasMomento().concat('Mira mi pantalla');
+}
+function copRapidasMomento() {
   const s = lastState || {}, hay = !!(routeTarget && routeTarget.icao && routeTarget.icao !== 'PUNTO');
   if (s.on_ground !== false) {
     // La clase del MCDU se hace en la puerta; el servidor dice si el avión cargado no es un A320
     if (/A3(19|20|21)|A2[01]N/.test((s.ac_icao || '') + ' ' + String(s.aircraft || '').toUpperCase())) {
-      return ['Enséñame el MCDU', '¿Cómo enciendo los motores?', '¿A qué altura me recomiendas ir?', 'METAR de esta zona', '¿Cómo está el avión?'];
+      return ['Enséñame el MCDU', 'Enséñame el FCU', '¿Cómo cargo simBrief en el avión?', '¿Cómo enciendo los motores?', '¿A qué altura me recomiendas ir?', 'METAR de esta zona', '¿Cómo está el avión?'];
     }
     return hay ? ['¿A qué altura me recomiendas ir?', '¿Cómo está el avión?', '¿Cómo enciendo los motores?', 'METAR de esta zona', 'METAR del destino']
       : ['¿Cómo está el avión?', '¿Cómo enciendo los motores?', 'METAR de esta zona', '¿Cómo está el combustible?'];

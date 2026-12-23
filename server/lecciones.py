@@ -11,6 +11,7 @@ import re
 from server import copiloto, flota, simbrief
 
 ARCHIVO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "lecciones.json")
+AVANCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "lecciones.json")
 BOTONES = ["Siguiente", "No me sale", "Atrás", "Salir"]
 _MCDU = r"(m ?c ?d ?u|emecedeu|mcd|mc du|fmgc|fms|fmc|cdu|computador[a]? de (vuelo|abordo|a bordo))"
 _ENSENA = r"(ensena\w*|ayuda\w*|guia\w*|explica\w*|leccion|clase|paso a paso|como (se )?(us|manej|program|prepar|configur|funcion|llen)\w*|no se (us|manej)\w*)"
@@ -23,7 +24,40 @@ _SIN_NOMBRARLO = {"simbrief", "discontinuidad", "directo", "mensajes", "llegada_
                   "velocidades", "indice", "ruta"}
 
 _datos = None
-actual = {"clave": None, "paso": 0, "dictado": None}      # en qué paso va; se pierde al reiniciar y no importa
+actual = {"clave": None, "paso": 0, "dictado": None}      # la clase abierta
+
+
+def _avance():
+    try:
+        with open(AVANCE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _anotar(vuelo, paso):
+    """Por dónde va cada piloto en cada clase, para seguir otro día. None: la terminó o la empieza de nuevo."""
+    clave = actual["clave"]
+    if not clave or clave == "dictado" or not AVANCE:
+        return
+    d = _avance()
+    mio = d.setdefault(str(vuelo.get("perfil") or "p1"), {})
+    if paso:
+        mio[clave] = paso
+    else:
+        mio.pop(clave, None)
+    try:
+        with open(AVANCE + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(AVANCE + ".tmp", AVANCE)
+    except OSError as e:
+        print("[Clases] no pude anotar el paso: %s" % e, flush=True)
+
+
+def paso_actual():
+    """Lo que se está haciendo en la clase abierta, para cuando el copiloto mira la pantalla."""
+    return _leccion()["pasos"][actual["paso"]]["haz"] if actual["clave"] else ""
 
 
 def datos():
@@ -50,6 +84,7 @@ def _deletrear(t):
 
 
 def _paso(vuelo, antes=""):
+    _anotar(vuelo, actual["paso"])
     lec = _leccion()
     p = lec["pasos"][actual["paso"]]
     haz = _llenar(" ".join(x for x in (p["haz"], p.get("donde"), p.get("duda")) if x), vuelo)
@@ -63,6 +98,11 @@ def _abrir(clave, tipo, vuelo):
     lec = datos()["lecciones"][clave]
     if tipo and tipo not in lec["tipos"]:
         return {"texto": "Esa clase es de otro avión: %s. Carga ese avión y la hacemos." % lec["nombre"]}
+    iba = _avance().get(str(vuelo.get("perfil") or "p1"), {}).get(clave)
+    if isinstance(iba, int) and 0 < iba < len(lec["pasos"]):
+        actual.update(clave=clave, paso=iba)
+        return {"texto": "%s. La otra vez quedamos en el paso %d de %d. ¿Seguimos ahí?" % (lec["nombre"], iba + 1, len(lec["pasos"])),
+                "botones": ["Sí, sigamos", "Desde el principio", "Salir"]}
     actual.update(clave=clave, paso=0)
     return _paso(vuelo, lec["nombre"] + ". " + lec["aviso"] + " ")
 
@@ -78,9 +118,15 @@ def _seguir(t, vuelo):
         return _paso(vuelo)
     if re.fullmatch(r"(ok |bueno |listo |ya )*(siguiente|sigue|sigamos|continua|listo|ya|ya esta|ya quedo|hecho|ok|proximo|que sigue)( paso| capi)?", t):
         if actual["paso"] + 1 >= len(pasos):
+            _anotar(vuelo, None)
             actual["clave"] = None
             return {"texto": "Eso era todo, capi. Quedó listo."}
         actual["paso"] += 1
+        return _paso(vuelo)
+    if re.fullmatch(r"(desde el (principio|comienzo|inicio)|de cero|empecemos de nuevo)", t):
+        actual["paso"] = 0
+        return _paso(vuelo)
+    if re.fullmatch(r"si (sigamos|seguimos|sigue|ahi)", t):
         return _paso(vuelo)
     if re.fullmatch(r"(repite|repitelo|repiteme|otra vez|de nuevo|como)( el paso| por favor)?", t):
         return _paso(vuelo)
@@ -123,6 +169,11 @@ def responder(texto, tipo, titulo, vuelo):
     if re.search(r"\b(prend|encend|enciend|arranc)\w*\b.*\b(cero|frio|apagado|cold)\b|\bcold and dark\b|\bleccion (1|uno)\b", t) \
             and (re.search(r"\b737\b", t) or not tipo or tipo in datos()["lecciones"]["737_frio"]["tipos"]):
         return _abrir("737_frio", tipo, vuelo)
+    if (a320 or not tipo) and re.search(r"\bsimbrief\b", t) and (re.search(r"\b" + _ENSENA + r"\b", t)
+                                                                  or re.search(r"\bcomo\b.*" + _TECLEA + r"|\bcomo (paso|importo|traigo)\b", t)):
+        return _abrir("simbrief_fbw", tipo, vuelo)
+    if re.search(r"\b(f ?c ?u|efeceu|panel del autopiloto)\b", t) and re.search(r"\b" + _ENSENA + r"\b", t):
+        return _abrir("fcu", tipo, vuelo)
     nombra = re.search(r"\b" + _MCDU + r"\b", t)
     if re.search(r"\b(que es|que significa|para que sirve)\b", t) and not (nombra and re.search(_PIDE, t)):
         return None                                          # lo contesta el glosario
