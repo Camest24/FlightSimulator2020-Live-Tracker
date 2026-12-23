@@ -340,25 +340,25 @@
       ]
     },
     "holding_virajes": {
-      "tono": "mal",
-      "perfiles": ["impaciente", "esceptico", "nervioso", "fanatico", "frecuente"],
+      "tono": "bien",
+      "perfiles": ["turista", "nervioso", "fanatico", "frecuente", "chistoso"],
       "frases": [
-        "¿Por qué estaremos dando tantas vueltas?",
-        "Fijo estamos en patrón de espera por tráfico en la pista.",
-        "Otra curva más… ya pasamos dos veces sobre la misma nube.",
-        "Ojalá nos den vector pronto que tengo conexión.",
-        "Me está mareando tanto viraje seguido."
+        "¿Estamos dando la vuelta? Mejor, así veo por las dos ventanas.",
+        "Debe haber fila para aterrizar, como en el banco.",
+        "Esa nube ya la vi, estoy seguro.",
+        "Otra curvita. Al menos la vista cambia.",
+        "Seguro nos están acomodando para entrar a la pista."
       ]
     },
     "silencio_piloto": {
-      "tono": "mal",
-      "perfiles": ["impaciente", "esceptico", "turista", "chistoso", "nervioso"],
+      "tono": "bien",
+      "perfiles": ["turista", "familia", "chistoso", "frecuente", "fanatico"],
       "frases": [
-        "El capitán está muy callado hoy, ¿cuánto faltará?",
-        "Hace rato no dicen nada por el altavoz, ¿todo bien?",
-        "¿Alguien sabe a qué hora aterrizamos exactamente?",
-        "Qué silencio en la cabina, ni el piloto nos saluda.",
-        "Ojalá nos cuenten pronto cómo está el clima en destino."
+        "¿Será que el capitán nos cuenta por dónde vamos?",
+        "Me gusta cuando el capitán habla, uno se siente en una película.",
+        "Si el capitán está callado es porque todo va bien, eso decía mi papá.",
+        "¿El capitán también estará viendo estas nubes o ya ni las mira?",
+        "Qué ganas de preguntarle al capitán qué es eso de allá abajo."
       ]
     },
     "hora_amanecer": {
@@ -392,24 +392,24 @@
       ]
     },
     "crucero_largo": {
-      "tono": "mal",
-      "perfiles": ["durmiente", "impaciente", "esceptico", "familia", "chistoso"],
+      "tono": "bien",
+      "perfiles": ["durmiente", "familia", "chistoso", "turista", "ejecutivo"],
       "frases": [
-        "Qué largo se está haciendo este crucero, necesito estirar las piernas.",
-        "Ya me vi dos películas y todavía falta un buen tramo.",
-        "¿A qué hora volverán a pasar con agua o algo de comer?",
-        "Este asiento cada hora se siente un poquito más duro.",
-        "Mamá, ¿falta mucho todavía?"
+        "Ya hice amistad con el del lado, hasta me mostró las fotos del perro.",
+        "Voy por la segunda película y está mejor que la primera.",
+        "Me paré a estirar las piernas y conocí a medio avión.",
+        "Con otro cafecito aguanto hasta donde sea.",
+        "Mi niño ya coloreó todo el cuaderno, ahora va por la revista del avión."
       ]
     },
     "retraso_en_ruta": {
       "tono": "mal",
       "perfiles": ["impaciente", "ejecutivo", "exigente", "esceptico"],
       "frases": [
-        "Ya pasamos la hora de llegada y seguimos en el aire…",
-        "Voy a llegar tarde a la reunión, qué desastre.",
-        "Ojalá recuperemos algo de tiempo en el descenso.",
-        "Adiós conexión, con este retraso no alcanzo ni corriendo."
+        "Vamos tarde, pero prefiero tarde que con susto.",
+        "Ya avisé que llego tarde, que vayan sirviendo sin mí.",
+        "Ojalá recuperemos unos minuticos en la bajada.",
+        "Con este retraso me toca correr a la conexión, menos mal traje tenis."
       ]
     }
   },
@@ -420,14 +420,14 @@
         {"personalidad": "fanatico", "tono": "bien", "texto": "Tranquilo, es un holding normal mientras despejan la pista abajo."}
       ],
       [
-        {"personalidad": "impaciente", "tono": "mal", "texto": "Otro viraje más, vamos a llegar tardísimo."},
-        {"personalidad": "frecuente", "tono": "bien", "texto": "Paciencia, a esta hora siempre nos vectorizan un par de minutos."}
+        {"personalidad": "impaciente", "tono": "mal", "texto": "Otra curva más, así no llegamos nunca."},
+        {"personalidad": "frecuente", "tono": "bien", "texto": "Paciencia, es la fila para aterrizar. Ya nos toca."}
       ]
     ],
     "silencio_piloto": [
       [
-        {"personalidad": "turista", "tono": "mal", "texto": "Qué callado está el capitán, ¿cuánto crees que falte?"},
-        {"personalidad": "frecuente", "tono": "bien", "texto": "Por el sonido de los motores todavía nos quedan como veinte minutos."}
+        {"personalidad": "turista", "tono": "bien", "texto": "¿Cuánto crees que falte?"},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Pregúntale al capitán, yo no traje reloj."}
       ]
     ],
     "hora_atardecer": [
@@ -438,8 +438,8 @@
     ],
     "crucero_largo": [
       [
-        {"personalidad": "esceptico", "tono": "mal", "texto": "Cada vez ponen los asientos más pegados en estos aviones."},
-        {"personalidad": "chistoso", "tono": "bien", "texto": "Al menos nos tocó vuelo tranquilo, toca verle el lado bueno."}
+        {"personalidad": "esceptico", "tono": "bien", "texto": "Yo venía listo para quejarme y no me han dado motivo."},
+        {"personalidad": "chistoso", "tono": "bien", "texto": "Tranquilo, todavía queda vuelo."}
       ]
     ],
     "inicio_descenso": [

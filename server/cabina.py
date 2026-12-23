@@ -20,7 +20,7 @@ import threading
 import time
 import unicodedata
 
-from server import core, crucero, despacho, especiales, flota, navdata, pasajeros
+from server import charla, core, crucero, despacho, especiales, flota, navdata, pasajeros
 from server.fases import DetectorFases
 
 # Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
@@ -1948,6 +1948,8 @@ def anuncio_voz(texto, modo="local", tipo_brief=None, tono_humor=None):
         limpio_norm, corrs = pasajeros.normalizar_toponimos_stt(limpio, ctx=ctx_voz)
         target = None if sin_pax else _pasajeros.resolver_target_pasajero(limpio_norm)
         destino_real = ctx_voz.get("destino")
+        if modo == "ia" and not sin_pax:
+            ctx_voz.update(charla.para_ia(_pasajeros, limpio_norm))
     if modo == "ia" and not sin_pax:
         ia_res = pasajeros.clasificar_anuncio_voz_ia(
             limpio_norm, fase=fase, humor=humor, memoria=memoria,
@@ -1999,6 +2001,7 @@ def bucle(state, lock, intervalo=INTERVALO):
             est_desp, _ = sincronizar_plan_msfs(muestra, guardar=True)
             est_desp = est_desp if est_desp is not None else despacho.cargar()
             procesar(muestra, time.time(), est_desp)
+            charla.preparar(_pasajeros, _detector.fase, cabina.get("contexto"), lock_cabina)
             despacho.horario_al_dia(muestra, _detector.fase, time.time(), en_pista=bool(_vuelo.get("en_pista")))
             # Permanencia: con la telemetría de verdad y aunque no haya ningún iPad abierto
             permanencia.actualizar_permanencia(muestra, est_despacho=est_desp)

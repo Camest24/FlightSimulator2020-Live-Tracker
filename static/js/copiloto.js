@@ -316,7 +316,7 @@ function copAvisar(t) {
   copSumar({ de: 'copiloto', texto: t });
   copPintar();
   if (!copAbierto()) aeroAviso(copQuien ? copQuien.nombre : 'Copiloto', t, 8000);
-  copDecir(t);
+  if (cabMeToca) copDecir(t);              // con dos pantallas abiertas lo dice una sola
 }
 
 function copHtmlAjustes() {

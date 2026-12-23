@@ -281,8 +281,12 @@ function cabSonarRespuesta(pide, op, siFalla, fin) {
       src.buffer = buf; src.connect(g);
       g.connect(op.radio ? cabCadenaRadio(cabAudio) : cabAudio.destination);
       src.onended = terminar;
+      // Una sola voz a la vez. Y si no avisó el final, se para: con el audio del iPad dormido las
+      // voces quedaban esperando y al despertar sonaban todas juntas (las «voces dobles»).
+      const parar = () => { try { src.stop(); } catch (e) {} };
+      if (cabFuente) { try { cabFuente.stop(); } catch (e) {} }
       cabFuente = src;
-      setTimeout(terminar, buf.duration * 1000 + 2000);   // por si no avisa el final
+      setTimeout(() => { if (!listo) { parar(); terminar(); } }, buf.duration * 1000 + 2000);
       src.start();
     })
     .catch(() => { if (!listo) { listo = true; if (gen === cabVozGen) siFalla(); } });
@@ -326,7 +330,9 @@ function cabSiguiente() {
     }), 250);
   };
   const voz = () => cabDecir(a.texto, a.voz || 'es-MX', a.quien, fin);
+  const gen = cabVozGen;
   cabCampana(a.campana, () => {
+    if (gen !== cabVozGen) return;      // lo callaron durante la campanita: ya puede estar hablando otro
     apagarRuido = cabRuido(cabAudio);   // el ruido de la radio, solo mientras habla
     return a.audio ? cabReproducir(a.audio, voz, fin) : voz();
   });
@@ -391,6 +397,8 @@ function cabPedir() {
     }
     if (cabUltimoId == null) { cabUltimoId = d.ultimo_id; return; }   // los viejos no
     if (d.ultimo_id < cabUltimoId) cabUltimoId = 0;                    // reinició el server
+    // Dos pedidos a la vez traen el mismo anuncio: el segundo ya no lo encola de nuevo
+    if (d.anuncios) d.anuncios = d.anuncios.filter(a => !(a.id <= cabUltimoId));
     if (d.anuncios && d.anuncios.length) {
       cabUltimoId = d.anuncios[d.anuncios.length - 1].id;
       if (typeof aeroPin === 'function') d.anuncios.forEach(a => aeroPin('anuncio', a.texto));   // pasajeros.js
@@ -643,7 +651,7 @@ function cabSonarCue(tipo) {
 }
 
 function cabHablarPasajero(item, fin) {
-  if (cabMute || cabEscuchando || cabHablando || !cabPrendido || !cabDesbloqueado || !cabMeToca) {
+  if (cabMute || cabEscuchando || cabHablando || cabPaxHablando || !cabPrendido || !cabDesbloqueado || !cabMeToca) {
     if (fin) fin();
     return false;
   }
@@ -772,8 +780,8 @@ function cabLimpiarReacciones() {
 }
 
 function cabProcesarColaReacciones() {
-  // Prioridad: no solapar ni interrumpir anuncio activo (cabHablando) ni micrófono/VAD abierto (cabEscuchando)
-  if (cabHablando || cabEscuchando || !colaReacciones.length) return false;
+  // Prioridad: no solapar ni interrumpir anuncio activo (cabHablando), otro pasajero ni micrófono/VAD abierto (cabEscuchando)
+  if (cabHablando || cabEscuchando || cabPaxHablando || !colaReacciones.length) return false;
   const item = colaReacciones.shift();
   cabReacVisibles.push(item);
   while (cabReacVisibles.length > CAB_REAC_MAX) {
@@ -855,7 +863,8 @@ function cabAsegurarAudio() {
   try {
     const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (AC && !cabAudio) cabAudio = new AC();
-    if (cabAudio && cabAudio.state === 'suspended') cabAudio.resume();
+    // 'interrupted' es de Safari: una llamada, Siri o cambiar de app
+    if (cabAudio && (cabAudio.state === 'suspended' || cabAudio.state === 'interrupted')) cabAudio.resume();
   } catch (e) {}
 }
 

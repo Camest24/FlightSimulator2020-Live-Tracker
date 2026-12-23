@@ -27,7 +27,7 @@ import re
 import time
 import urllib.request
 
-from . import especiales, flota
+from . import charla, especiales, flota
 
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
@@ -497,6 +497,12 @@ SYSTEM_PROMPT_CABINA = (
     "clasifica SIEMPRE como broma_casual_random. Jamás respondas como anuncio formal.\n"
     "   - Si el texto parece audio cortado o sin sentido, usa sin_sentido_ruido.\n"
     "2. Responde como pasajeros reales en cabina (español natural), nunca robóticos.\n"
+    "   - Contesta a LO QUE DIJO el piloto, con algo propio de esa persona (a qué viaja, su familia, su manía, un chiste). Nada que sirva igual para cualquier anuncio.\n"
+    "   - La gente va contenta de viajar: por defecto buen ánimo y curiosidad. Una queja solo si hay un motivo real, y con gracia.\n"
+    "   - Elige a quién habla de la lista \"A bordo\" y pon su \"asiento\"; que hable según su edad, sexo y carácter. Quien ya habló se acuerda de lo que dijo y de lo que el piloto le contestó.\n"
+    "   - Si el piloto habla de alguien sin nombrarlo (\"el que tenía miedo\", \"el del tinto\"), búscalo en la conversación: contesta esa persona.\n"
+    "   - Si el piloto le contesta a la pregunta de alguien, la primera reacción es de esa persona y tiene que ver con la respuesta.\n"
+    "   - A veces (1 de cada 4) puede devolverle al piloto una pregunta corta, para seguir la charla.\n"
     "   - Frases cortas (1 a 2 oraciones breves), con comas y puntos bien marcados para pausas naturales en TTS e iPad. Cero párrafos apelmazados.\n"
     '   - PROHIBIDO usar muletillas como "Gracias por la actualización, capitán" o "Se agradece que nos mantengan informados".\n'
     "   - Si la memoria reciente contradice el anuncio actual (ej. antes dijo buen clima y ahora hay turbulencia), haz una referencia breve y natural.\n"
@@ -509,7 +515,7 @@ SYSTEM_PROMPT_CABINA = (
     '5. Micro-charla (~30% de las veces): si micro_charla es true, genera 2 reacciones donde la segunda tiene "responde_a": 0 y le contesta al primer pasajero.\n'
     "6. Adapta el tono al estado_emergencia actual (NORMAL/PRECAUCION/EMERGENCIA_ACTIVA/EVACUACION_IMPACTO), al clima real y al ancla del vuelo (aeronave, ruta/destino, país, hora local/ETA) sin inventar otros lugares. Si hay niebla o visibilidad baja, JAMÁS elogies la vista ni la ciudad; si no hay lluvia/precipitación en el clima real, JAMÁS menciones gotas ni lluvia activa. delta_humor es un entero entre -25 y +15.\n"
     'Responde SOLO con JSON válido: {"intencion":"...","delta_humor":0,"micro_charla":false,'
-    '"reacciones":[{"personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
+    '"reacciones":[{"asiento":"...","personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
 )
 
 
@@ -696,20 +702,6 @@ def clasificar_ruta_escala(origen=None, destino=None, distancia_nm=None, duracio
         "tipo_aeropuerto": tipo_ap or None,
         "pista_max_m": round(pista_m, 1) if pista_m is not None else None,
     }
-
-SYSTEM_PROMPT_ESPONTANEO = (
-    'Eres el motor "Cabina Viva Autónoma" de un vuelo comercial en MSFS 2020.\n'
-    "Recibes un snapshot JSON con el evento disparador, telemetría resumida, estado de cabina "
-    "y el/los pasajero(s) seleccionado(s) (asiento y arquetipo).\n\n"
-    "REGLAS ESTRICTAS:\n"
-    "1. Genera comentarios espontáneos naturales en español (sin dirigir todo al capitán; los pasajeros hablan entre sí o comentan el vuelo).\n"
-    "2. Respeta el arquetipo asignado (" + ", ".join(PERSONALIDADES) + "), ancla_vuelo (aeronave, ruta/destino, país, hora local/ETA) y el contexto real (altitud, clima/METAR, hora del día, retraso, silencio del piloto, virajes) sin inventar otros lugares ni contradecir la visibilidad o precipitación real.\n"
-    "3. Varía longitud: observaciones breves (4-12 palabras), con comas y puntos limpios para pausas de TTS (cero párrafos apelmazados), o micro-charla de 2 turnos (~30%) donde el segundo lleva responde_a: 0.\n"
-    "4. PROHIBIDO repetir ángulos/frases de ultimos_eventos, usar muletillas robóticas o contradecir hechos_confirmados del vuelo. Respeta tono_humor y usa como máximo 1 a 2 modismos suaves de la región del vuelo.\n"
-    'Responde SOLO con JSON válido: {"evento":"...","micro_charla":false,'
-    '"turnos":[{"asiento":"...","personalidad":"...","tono":"bien|mal","texto":"...","responde_a":null}]}'
-)
-
 
 def clasificar_clima(muestra=None, metar=None):
     """Clasifica el clima real desde METAR y/o telemetría SimConnect en etiquetas claras.
@@ -936,12 +928,11 @@ IA_VOZ_TIMEOUT_S = 10.0
 IA_VOZ_MAX_REACCIONES = 3
 # El alias no caduca, los modelos con número sí. El "flash" grande no contestaba ni en 40 s (2026-12-23)
 IA_GEMINI_MODEL = "gemini-flash-lite-latest"
-IA_GROQ_MODEL = "openai/gpt-oss-20b"
+IA_GROQ_MODEL = "qwen/qwen3.8-27b"     # contesta más como persona que el gpt-oss chico
 # Los que Groq ofrece al 2026-12-23. Los cuatro respaldos de antes ya no existían: al gastarse el cupo del
 # primero (100 preguntas al día, 8.000 tokens por minuto, por modelo) no contestaba nadie.
 IA_GROQ_MODELOS_RESPALDO = (
     "openai/gpt-oss-20b",
-    "qwen/qwen3.8-27b",
     "openai/gpt-oss-120b",
 )
 _groq_modelo_activo = None
@@ -1025,6 +1016,8 @@ def _parsear_respuesta_ia(raw):
             "texto": txt,
             "responde_a": resp_idx,
         })
+        if item.get("asiento"):
+            reacciones[-1]["asiento"] = str(item["asiento"]).strip().upper()
     if not reacciones:
         raise ValueError("Sin reacciones válidas")
     micro = bool(data.get("micro_charla")) or any(r["responde_a"] is not None for r in reacciones)
@@ -1538,6 +1531,7 @@ def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=Non
         f"{linea_tramo}"
         f"{linea_hechos}"
         f"{linea_target}"
+        f"{charla.lineas_ia(ctx)}"
         f"Fase: {fase or 'crucero'} | Ánimo cabina: {round(humor)}/100\n"
         f"Últimos anuncios del piloto: {hist}\n"
         f'Anuncio actual del piloto: "{texto}"'
@@ -1587,15 +1581,48 @@ def _llamar_ia_voz(texto, proveedor, api_key, timeout=IA_VOZ_TIMEOUT_S, fase=Non
                     cuerpo = e.read().decode("utf-8", "replace")
                 except Exception:
                     pass
+                previo = getattr(ultimo_err, "_detalle", "")
                 ultimo_err = urllib.error.HTTPError(e.url, e.code, e.msg, e.hdrs, None)
-                ultimo_err._detalle = cuerpo[:180].replace("\n", " ")
-                if e.code in (400, 404) and ("model_not_found" in cuerpo or "decommissioned" in cuerpo):
-                    print(f"[Cabina IA] modelo Groq '{modelo}' no disponible; probando respaldo...", flush=True)
+                ultimo_err._detalle = cuerpo[:180].replace("\n", " ") or previo
+                # 429: ese modelo gastó su cupo gratis del minuto o del día; cada uno tiene el suyo
+                if e.code == 429 or (e.code in (400, 404) and ("model_not_found" in cuerpo or "decommissioned" in cuerpo)):
+                    print(f"[Cabina IA] modelo Groq '{modelo}' no disponible ({e.code}); probando respaldo...", flush=True)
                     continue
                 raise ultimo_err
         if ultimo_err is not None:
             raise ultimo_err
     raise ValueError("Proveedor IA desconocido")
+
+
+def pedir_json_ia(sistema, mensaje, timeout=20.0, modelo=None):
+    """Un pedido suelto a la IA que contesta un objeto JSON. None si no se puede (sin clave, sin
+    cupo, sin internet o respuesta rota): quien la usa tiene sus frases de respaldo."""
+    proveedor, api_key = _config_ia_voz()
+    if not proveedor:
+        return None
+    pedidos = []
+    if proveedor == "groq":
+        for modelo in dict.fromkeys(([modelo] if modelo else []) + _modelos_groq()):
+            pedidos.append(("https://api.groq.com/openai/v1/chat/completions", {"Authorization": f"Bearer {api_key}"}, {
+                "model": modelo, "temperature": 0.95, "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": mensaje}]}))
+    else:
+        pedidos.append((f"https://generativelanguage.googleapis.com/v1beta/models/{IA_GEMINI_MODEL}:generateContent",
+                        {"x-goog-api-key": api_key}, {
+            "system_instruction": {"parts": [{"text": sistema}]}, "contents": [{"parts": [{"text": mensaje}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.95}}))
+    for url, cab, cuerpo in pedidos:
+        req = urllib.request.Request(url, data=json.dumps(cuerpo).encode("utf-8"), method="POST",
+                                     headers=dict(cab, **{"Content-Type": "application/json", "User-Agent": IA_USER_AGENT}))
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                d = json.loads(resp.read().decode("utf-8"))
+            txt = (d["choices"][0]["message"]["content"] if proveedor == "groq"
+                   else d["candidates"][0]["content"]["parts"][0]["text"])
+            return json.loads(txt)
+        except Exception as e:   # noqa: BLE001 — se prueba el modelo siguiente
+            print(f"[Cabina IA] pedido suelto: {type(e).__name__}: {_sanitizar_log(e, api_key)}", flush=True)
+    return None
 
 
 def _sanitizar_log(txt, secreto=""):
@@ -1851,6 +1878,7 @@ class Pasajeros:
         self.idioma = "es"
         self._rot = {}
         self._ult_clave = {}         # clave -> t real del último comentario de ese tipo
+        self.charla = charla.nueva()  # preguntas al capitán y lo que él contestó (charla.py)
 
     def _zonas(self):
         return CABINAS.get(self.tipo, CABINAS[CABINA_DEFECTO])
@@ -1955,6 +1983,7 @@ class Pasajeros:
         self._desembarque_acum = 0.0
         self.nombres = {}
         self.paises = {}
+        self.charla = charla.nueva()
         self.vuelo_n += 1
 
     def _bautizar(self, region, origen_icao=None, destino_icao=None):
@@ -2256,7 +2285,19 @@ class Pasajeros:
                 "tension": self._tension_asiento(a_sel),
             }
 
-        # 2. Vocativo explícito a un nombre propio que NO está a bordo
+        # 2. Alguien acababa de preguntarle algo: le está contestando a esa persona. Va antes del
+        # vocativo: con «Tranquila, todo va bien» contestaban que no hay ninguna Tranquila a bordo.
+        a_pet = charla.responde_a_peticion(self, raw)
+        if a_pet:
+            nom = self.nombres.get(a_pet) or "Pasajero"
+            return {
+                "estado": "exacto", "nombre_buscado": nom.split()[0], "asiento": a_pet, "nombre": nom,
+                "perfil": self.perfiles.get(a_pet), "candidatos": [a_pet],
+                "ultimo_comentario": self._ultimo_comentario_asiento(a_pet),
+                "tension": self._tension_asiento(a_pet),
+            }
+
+        # 3. Vocativo explícito a un nombre propio que NO está a bordo
         stop = {
             "hola", "buenos", "buenas", "damas", "caballeros", "pasajeros", "pasajero", "pasajera",
             "tripulacion", "cabina", "capitan", "todos", "todas", "atencion", "bienvenidos", "bienvenidas",
@@ -2264,6 +2305,8 @@ class Pasajeros:
             "tiempo", "clima", "favor", "piloto", "copiloto", "azafata", "gente", "chicos", "muchachos",
             "estimados", "estimadas", "queridos", "queridas", "disculpen", "perdon", "aviso", "anuncio",
             "cinturones", "turbulencia", "descenso", "aterrizaje", "despegue", "crucero", "servicio",
+            "tranquilo", "tranquila", "tranquilos", "tranquilas", "calma", "claro", "listo", "bueno", "bien", "vale",
+            "perfecto", "entonces", "pues", "miren", "mire", "oigan", "vamos", "ahora", "hoy", "feliz", "saludos",
         }
         for info_t in GLOSARIO_TOPONIMOS.values():
             stop.add(flota.normalizar(info_t["nombre"]))
@@ -2845,6 +2888,8 @@ class Pasajeros:
                     pers = item.get("personalidad")
                     if idx_i == 0 and target and target.get("estado") in ("exacto", "ambiguo") and target.get("asiento") in self.asientos:
                         asiento = target["asiento"]
+                    elif item.get("asiento") in self.asientos and item["asiento"] not in usados:
+                        asiento = item["asiento"]      # la IA eligió a alguien de la lista
                     else:
                         compat = [a for a in todos if a not in usados and self.perfiles.get(a) == pers] if pers else []
                         pool = compat or [a for a in todos if a not in usados]
@@ -2864,11 +2909,15 @@ class Pasajeros:
                                            personalidad=pers or self.perfiles.get(asiento),
                                            responde_a=resp_asiento))
                 self._registrar_memoria_anuncio(limpio, ia["intencion"], fase)
+                charla.anotar(self, limpio, target.get("asiento") if target else None)
                 return _aplicar_brief({"intencion": ia["intencion"], "tono": ia["tono"],
                         "delta_humor": ia["delta_humor"], "micro_charla": bool(ia.get("micro_charla")),
                         "reacciones": reacciones, "fuente": "ia", "proveedor": ia.get("proveedor")})
 
         info = clasificar_anuncio_voz(limpio, self.memoria_anuncios, self.humor)
+        propia = (charla.respuesta_local(self, target["asiento"], limpio)
+                  if target and target.get("asiento") in self.asientos else None)
+        charla.anotar(self, limpio, target.get("asiento") if target else None)
         norm_limpio = flota.normalizar(limpio)
         # Bromas, sarcasmo o piques (con o sin nombre) sin señal real de peligro NUNCA escalan a emergencia
         _emerg_reales = ("fuego", "humo", "falla", "motor", "despresur", "mayday", "pan-pan",
@@ -2953,6 +3002,9 @@ class Pasajeros:
                 ),
             }
             txt_t, tono_t = self._rng.choice(bancos_target[tono_ef])
+            if propia and propia[0]:       # con su carácter, o sobre lo que había preguntado
+                txt_t, tono_t = propia[0], propia[1]
+                self._impulso(propia[2])
             txt_t = _formatear_ritmo_tts(_aplicar_modismo_suave(txt_t, self._region_modismo_de(a_t, region_info), tono_ef, self._rng))
             c = self.decir(txt_t, tono_t, a_t, clave="voz_target_" + info["intencion"])
             reacciones.append(dict(c, perfil=self.perfiles.get(a_t),
@@ -3171,6 +3223,15 @@ class Pasajeros:
         todos = sorted(self.asientos)
         usados = set()
         nuevos = []
+        suya = None if self.modo_nocturno_silencio else charla.frase_propia(self, evento)
+        if suya:                 # escrita por la IA para este vuelo
+            txt_esp, _ = validar_coherencia_climatica(suya["texto"], self.clima_actual)
+            c = self.decir(_formatear_ritmo_tts(txt_esp), "bien", suya["asiento"], clave="esp_" + evento)
+            c["responde_a"] = None
+            self._esp_ult_t = t
+            self._esp_eventos_recientes.append(evento)
+            del self._esp_eventos_recientes[:-ESPONTANEO_MEMORIA_MAX]
+            return [c]
         pares = CABINA_VIVA.get("espontaneos_micro_charlas", {}).get(evento, ())
         pares_frescos = [p for p in pares if p[0]["texto"] not in self._frases_usadas]
         if len(todos) >= 2 and pares_frescos and self._rng.random() < PROB_MICRO_CHARLA:
@@ -3209,8 +3270,8 @@ class Pasajeros:
         return nuevos
 
     def _evaluar_hito_crucero(self, muestra, t, fase, ctx):
-        """Emite hitos de progreso (25%/50%/75%) o bloques de 100 NM en crucero largo con dedupe y
-        cooldown real (evita spam en vuelos de 4 h / 8 h o a 4x y respeta silencio nocturno)."""
+        """Emite hitos de progreso (25%/50%/75%) en crucero, dichos como los diría la gente (nadie
+        cuenta millas en voz alta), con dedupe y cooldown real (evita spam en vuelos de 4 h / 8 h o a 4x y respeta silencio nocturno)."""
         if (self.sin_pasajeros or not self.asientos or fase != "crucero"
                 or bool((muestra or {}).get("on_ground")) or self.estado_emergencia != "NORMAL"
                 or ESPONTANEO_ESCALA <= 0):
@@ -3234,14 +3295,9 @@ class Pasajeros:
                 k = f"pct_{hito_pct}"
                 if prog >= hito_pct and k not in self._hitos_ruta_emitidos:
                     clave_hito = k
-                    etiqueta = f"{hito_pct}%"
+                    etiqueta = {25: "Ya va un cuarto del camino", 50: "Vamos por la mitad del camino",
+                                75: "Ya falta poquito"}[hito_pct]
                     break
-        if clave_hito is None and nm_rec is not None and nm_rec >= 100.0:
-            bloque = int(nm_rec // 100) * 100
-            k = f"nm_{bloque}"
-            if k not in self._hitos_ruta_emitidos:
-                clave_hito = k
-                etiqueta = f"{bloque} NM"
         if not clave_hito:
             return None
 
@@ -3251,14 +3307,14 @@ class Pasajeros:
         eta_txt = f" Llegamos cerca de las {eta}." if eta else ""
         if self.modo_nocturno_silencio:
             frases = (
-                f"Ya pasamos el {etiqueta} de ruta{dest_txt}. Todo tranquilo en cabina, a seguir descansando.",
-                f"Llevamos {etiqueta} de vuelo{dest_txt}. Qué calma tan buena para dormir un rato.",
+                f"{etiqueta}{dest_txt}, y todos dormidos. Yo también debería.",
+                f"{etiqueta}{dest_txt}. Qué calma tan rica, me voy a tapar otro ratico.",
             )
         else:
             frases = (
-                f"Ya llevamos {etiqueta} del trayecto{dest_txt}.{eta_txt} Se siente muy parejo el crucero.",
-                f"Pasamos la marca de {etiqueta}{dest_txt}.{eta_txt} Buen momento para estirar un poco.",
-                f"Vamos avanzando bien, ya completamos {etiqueta}{dest_txt}. Ojalá siga así de suave.",
+                f"¿Viste el mapita? {etiqueta}{dest_txt}.{eta_txt} Se me está yendo volando, y nunca mejor dicho.",
+                f"{etiqueta}{dest_txt}.{eta_txt} Me da tiempo de otra película.",
+                f"{etiqueta}{dest_txt}, y todavía no he abierto el libro que traje.",
             )
         todos = sorted(self.asientos)
         if self.modo_nocturno_silencio:
@@ -3336,6 +3392,7 @@ class Pasajeros:
             self.clima_actual = None
             self._clima_fases_comentadas = set()
             self.recurrentes = {}
+            self.charla = charla.nueva()
             self.desembarque = None
             self._cola_desembarque = []
             self._desembarque_acum = 0.0
@@ -3547,7 +3604,12 @@ class Pasajeros:
         hito = self._evaluar_hito_crucero(muestra, t, fase, ctx)
         if hito:
             nuevos.append(hito)
-        esp = self._evaluar_espontaneo(muestra, t, fase, ctx, dt)
+        # Una sola cosa por vuelta: la pregunta al capitán no debe perderse entre otros comentarios
+        pide = None if nuevos else charla.paso(self, fase, dt, t, ctx, ESPONTANEO_ESCALA)
+        if pide:
+            nuevos.append(pide)
+            self._esp_ult_t = t
+        esp = [] if pide or charla.vigente(self) else self._evaluar_espontaneo(muestra, t, fase, ctx, dt)
         if esp:
             nuevos.extend(esp)
         if isinstance(ctx, dict):
@@ -3942,6 +4004,7 @@ class Pasajeros:
         # Gente nueva, nombres nuevos: con los de antes, quien subía en la escala se llamaba
         # como el que acababa de bajarse de ese asiento (o no tenía nombre)
         self.nombres, self.paises, self.recurrentes = {}, {}, {}
+        self.charla = charla.nueva()
         self.asientos_conexion = list(self.asientos)[:n_conex]
         self.proporcion_conexion = round(n_conex / n_total, 2) if n_total else 0.0
         self.humor = HUMOR_BASE
@@ -4091,6 +4154,7 @@ class Pasajeros:
                 "modo_relax_crucero": self.modo_relax_crucero,
                 "hitos_ruta": sorted(self._hitos_ruta_emitidos),
                 "desvio": self.desvio,
+                "peticion": charla.vigente(self),      # alguien espera que le contestes
                 "recurrentes": self.recurrentes,
                 "especial": dict(self.especial, asientos=self.especial_grupo) if self.especial else None,
                 "hechos_confirmados": list(self.hechos_confirmados),

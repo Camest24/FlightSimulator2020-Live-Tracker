@@ -1,0 +1,84 @@
+{
+  "_nota": "Motivos para hablarle a un pasajero (server/charla.py). pide: lo que le pregunta al capitán. contento: si le contestaste. despistado: si le hablaste de otra cosa. recuerdo: lo que dice al llegar. Las frases con {destino} solo salen si se sabe el destino. palabras: con cuáles se nota que le contestaste a eso (sin IA). solo: solo para ese perfil de vuelo.",
+  "motivos": {
+    "miedo": {
+      "perfiles": ["nervioso"], "fases": ["puerta", "ascenso", "crucero"], "peso": 3,
+      "pide": ["Capitán, es que a mí volar me da pánico. ¿Me dice que todo va bien?", "Señorita, ¿usted le puede preguntar al capitán si esto es normal? Es que estoy temblando.", "Llevo media hora sin soltar la silla. Capitán, dígame algo bonito, por favor."],
+      "contento": ["Ay, gracias, capitán. Ya solté una mano de la silla. La otra la dejo por si acaso.", "Uf, oírlo tranquilo a usted me tranquiliza a mí. Gracias.", "Bueno, si usted lo dice con esa calma, yo respiro."],
+      "despistado": ["No era eso, capitán, pero oírle la voz ya me sirvió.", "Quedé con los mismos nervios, pero ya no me siento tan mal."],
+      "recuerdo": ["El capitán me habló cuando no podía del susto. Eso no se me olvida.", "Primera vez que vuelo sin llorar, y fue por el capitán."],
+      "palabras": ["tranquil", "calma", "normal", "bien", "seguro", "segura", "respir", "miedo", "nerv", "susto"]
+    },
+    "cuanto_falta": {
+      "perfiles": ["impaciente", "ejecutivo", "familia", "turista"], "fases": ["crucero"], "peso": 2,
+      "pide": ["Capitán, ¿a qué hora estamos llegando a {destino}? Es que me están esperando.", "Oiga, ¿cuánto falta? Hice una apuesta con el del lado.", "Mi hijo pregunta cada dos minutos cuánto falta. ¿Le contesta usted, capitán?"],
+      "contento": ["Perfecto, ya aviso para que me recojan. Gracias, capitán.", "¡Gané la apuesta! Me deben un almuerzo.", "Listo, ya le dije. Me doy por bien servido."],
+      "despistado": ["Interesante, capitán, pero ¿cuánto falta?", "Bonito dato, aunque sigo sin saber a qué hora llego."],
+      "recuerdo": ["Llegamos cuando dijo el capitán. Así da gusto.", "Menos mal pregunté la hora, ya me están esperando afuera."],
+      "palabras": ["minuto", "hora", "falta", "lleg", "aterriz", "media", "cuarto"]
+    },
+    "conexion": {
+      "perfiles": ["ejecutivo", "frecuente", "impaciente", "exigente"], "fases": ["crucero"], "peso": 2,
+      "pide": ["Capitán, tengo una conexión apretadita en {destino}. ¿Usted cree que alcanzo?", "Si pierdo la conexión, duermo en el aeropuerto. ¿Vamos a tiempo, capitán?"],
+      "contento": ["Gracias, capitán. Igual ya me puse los tenis de correr.", "Con eso ya descanso. Voy guardando el computador.", "Perfecto. Si alcanzo, le debo un café."],
+      "despistado": ["Eso no me dice si alcanzo, capitán, pero gracias por contestar.", "Bueno, entonces a correr y a rezar."],
+      "recuerdo": ["¡Con permiso, que alcanzo la conexión! ¡Gracias, capitán!", "El capitán me dijo cómo íbamos y me salvó el día."],
+      "palabras": ["alcanz", "tiempo", "conexion", "lleg", "minuto", "hora", "tarde", "temprano", "corr"]
+    },
+    "ventana": {
+      "perfiles": ["turista", "familia", "fanatico"], "fases": ["crucero"], "peso": 2,
+      "pide": ["Capitán, ¿por dónde vamos? Quiero saber qué estoy mirando por la ventana.", "¿Qué es eso que se ve allá abajo? El del lado dice que es el mar y yo digo que no.", "Capitán, ¿qué me recomienda mirar? Me tocó ventana y quiero aprovecharla."],
+      "contento": ["¡Yo sabía! Ya le tomé foto. Gracias, capitán.", "Qué lujo, vuelo con guía turístico incluido.", "Anotado. Se lo voy a contar a todo el mundo como si yo supiera."],
+      "despistado": ["No entendí por dónde vamos, pero la foto me quedó linda.", "Bueno, le voy a decir a la gente que era el mar y ya."],
+      "recuerdo": ["Tengo como cuarenta fotos de lo que dijo el capitán.", "Hasta lección de geografía me dieron en este vuelo."],
+      "palabras": ["volando", "encima", "sobre", "izquierda", "derecha", "abajo", "rio", "mar", "montan", "cordillera", "ciudad", "nube", "ventana", "vemos", "pasa"]
+    },
+    "nino": {
+      "perfiles": ["familia"], "fases": ["puerta", "ascenso", "crucero"], "peso": 2,
+      "pide": ["Capitán, mi hija dice que de grande va a ser piloto. ¿Le manda un saludo?", "El niño quiere saber si el avión duerme de noche. ¿Qué le digo, capitán?", "Aquí hay una niña que pregunta si usted también le tiene que hacer caso a la mamá."],
+      "contento": ["¡Se le iluminó la cara! Ahora no habla de otra cosa. Gracias, capitán.", "Dice que usted es su mejor amigo. Prepárese.", "¡Se está riendo a carcajadas! Mil gracias."],
+      "despistado": ["No entendió nada, pero está feliz porque le habló el capitán.", "Dice que habla chistoso. Es un cumplido, creo."],
+      "recuerdo": ["La niña no se quiere bajar del avión. Todo es culpa del capitán.", "Mamá, ¿podemos volver a volar con ese señor?"],
+      "palabras": ["salud", "hola", "piloto", "duerm", "mama", "nin", "campeon", "princesa", "amig", "estudi", "beso", "abrazo"]
+    },
+    "cumple": {
+      "perfiles": ["familia", "turista", "chistoso", "frecuente"], "fases": ["crucero"], "peso": 1,
+      "pide": ["Capitán, aquí la señora del lado cumple años y no le quiere contar a nadie. Yo no dije nada.", "Hoy cumplo años y lo estoy pasando a diez mil metros. ¿Me canta, capitán?"],
+      "contento": ["¡Qué pena y qué alegría! Todo el avión está aplaudiendo.", "El mejor regalo del día, y eso que me dieron unas medias.", "¡Gracias, capitán! Ahora sí quedó oficial."],
+      "despistado": ["Eso no fue un feliz cumpleaños, pero lo voy a contar como si sí.", "Bueno, me conformo con doble galleta."],
+      "recuerdo": ["El cumpleaños más raro y más bonito que he tenido.", "Ya tengo historia para todos los cumpleaños que vienen."],
+      "palabras": ["cumple", "feliz", "felicidad", "felicita", "canta", "torta", "regalo", "años", "anos"]
+    },
+    "curioso": {
+      "perfiles": ["fanatico", "frecuente", "turista", "chistoso"], "fases": ["crucero"], "peso": 2,
+      "pide": ["Capitán, siempre he querido saber: ¿a qué altura vamos?", "¿Es verdad que el avión se maneja solito, capitán? Prometo no contarle a nadie.", "Capitán, ¿qué es lo más raro que ha visto desde allá adelante?"],
+      "contento": ["¡Eso quería oír! Ya tengo tema para la cena.", "Qué trabajo tan bueno el suyo, capitán. Lo envidio.", "Lo voy a buscar en internet apenas aterrice, no es que desconfíe."],
+      "despistado": ["Me esquivó la pregunta con mucha elegancia, capitán.", "Entendido, secreto profesional."],
+      "recuerdo": ["Le hice una pregunta al capitán y me contestó. Ya puedo morir en paz.", "Aprendí más en este vuelo que en todo el semestre."],
+      "palabras": ["pies", "metro", "altura", "mil", "piloto", "automatic", "solo", "visto", "raro", "copiloto", "nube", "ovni"]
+    },
+    "reto": {
+      "perfiles": ["chistoso", "impaciente", "esceptico"], "fases": ["puerta", "crucero"], "peso": 3, "solo": "casual_hermano",
+      "pide": ["Capitán, ¿es verdad que aprendió a volar en un videojuego?", "Le apuesto una gaseosa a que hoy rebotamos al aterrizar. ¿La acepta, capitán?", "Capitán, cuéntenos un chiste. Si es malo, me paro y me voy.", "Oiga, ¿me deja manejar un ratico? Tengo pase de moto."],
+      "contento": ["¡Ja! Me cayó bien este capitán.", "Eso, capitán, con carácter. Queda anotado.", "Listo, trato hecho. Aquí hay testigos."],
+      "despistado": ["Se hizo el loco, señores. Lo vimos todos.", "Eso sonó a que me tiene miedo, capitán."],
+      "recuerdo": ["Al capitán le falta un tornillo, pero volvería a volar con él.", "Este es el capitán que me dio charla todo el vuelo. Crack."],
+      "palabras": ["jaja", "acept", "trato", "apuest", "chiste", "claro", "nunca", "manej", "juego", "gaseosa", "sient"]
+    }
+  },
+  "contestan": {
+    "frecuente": ["Presente, capitán. Vuelo tanto que ya casi lo saludo por el apellido.", "Aquí, capitán. Todo bien, ya me sé la rutina de memoria."],
+    "turista": ["¡Me habló a mí! ¡Grábelo, grábelo!", "¡Aquí estoy, capitán! Con la nariz contra la ventana, como siempre."],
+    "ejecutivo": ["Dígame, capitán. Estoy en medio de un correo, pero para usted hay tiempo.", "Aquí, capitán. Todo en orden, gracias."],
+    "nervioso": ["¿Yo? ¿Qué pasó? ¿Todo bien? Ah, solo saludaba. Uf.", "Aquí estoy, capitán, con el cinturón bien puesto desde que salí de mi casa."],
+    "exigente": ["Lo escucho, capitán. Por ahora no tengo quejas, y eso ya es bastante.", "Aquí, capitán. Voy tomando nota, y por ahora la nota es buena."],
+    "durmiente": ["¿Ah? ¿Ya llegamos? Ay, capitán, estaba soñando rico.", "Mmm... presente. Cinco minuticos más, capitán."],
+    "impaciente": ["Aquí, capitán. ¿Es para decirme que ya llegamos?", "Dígame, dígame, capitán, que soy todo oídos."],
+    "medico": ["Aquí, capitán. Si es un paciente, voy; si es un saludo, saludo.", "Presente, capitán. Todo tranquilo por acá, gracias a Dios."],
+    "familia": ["¡Niños, saluden al capitán! Dicen que hola.", "Aquí estamos, capitán, toda la tropa completa."],
+    "chistoso": ["Yo no fui, capitán. Y si fui, no hay pruebas.", "Aquí, capitán. Si necesita copiloto, yo he visto muchas películas."],
+    "esceptico": ["Aquí estoy. ¿Y ahora qué hice?", "Dígame, capitán. Le creo la mitad, como a todos."],
+    "fanatico": ["¡Capitán, qué honor! Voy siguiendo la ruta en el celular.", "¡Aquí! Capitán, ese ascenso estuvo de libro."]
+  },
+  "recuerdo_general": ["Ese capitán sí habla con la gente. Se me hizo cortico el viaje.", "Qué bueno cuando el capitán conversa, uno se siente acompañado."]
+}

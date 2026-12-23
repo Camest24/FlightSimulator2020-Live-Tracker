@@ -889,14 +889,14 @@ function paxProcesarDatos(p) {
       const clave = String(c.clave || '');
       const esEsp = clave.indexOf('esp_') === 0;
       const esEmerg = clave.indexOf('emerg_') === 0;
-      const esVoz = clave.indexOf('voz_') === 0;
+      const esVoz = clave.indexOf('voz_') === 0 || clave.indexOf('pide_') === 0;
       if (typeof cabEncolarReaccion === 'function') {
         const cue = esEmerg
           ? (clave === 'emerg_toque_duro' ? 'alerta' : 'panico')
           : null;
         cabEncolarReaccion({
           turno_id: c.id != null ? ('com_' + c.id) : null,
-          titulo: quien, texto: '«' + c.texto + '»', asiento: c.asiento,
+          titulo: quien + (clave.indexOf('pide_') === 0 ? ' · te pregunta' : ''), texto: '«' + c.texto + '»', asiento: c.asiento,
           personalidad: (p.perfiles && c.asiento) ? p.perfiles[c.asiento] : null,
           genero: (p.generos && c.asiento) ? p.generos[c.asiento] : null,
           tono: c.tono, prioridad: esVoz ? 2 : (esEmerg ? 1 : (esEsp ? 0 : 1)), cue,
@@ -908,6 +908,9 @@ function paxProcesarDatos(p) {
     });
   }
   paxUltimoCom = p.ultimo_comentario;
+  // Alguien espera que le contestes: el micrófono respira hasta que hables o se le pase
+  const mic = document.getElementById('aero-mic-btn');
+  if (mic) mic.classList.toggle('te-hablan', !!p.peticion);
   if (p.resena) {
     const clave = p.resena.puntaje + '/' + p.resena.humor + '/' + p.resena.estrellas;
     if (paxResenaVista !== null && paxResenaVista !== clave) {

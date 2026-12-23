@@ -280,6 +280,9 @@
   #aero-mic-btn{ position:absolute; top:26px; right:136px; z-index:1000; width:52px; height:52px; border-radius:18px; border:none;
     color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
   #aero-mic-btn.on{ color:#f87171; box-shadow:0 0 0 2px rgba(248,113,113,0.75); }
+  /* Un pasajero te preguntó algo (charla.py) */
+  #aero-mic-btn.te-hablan:not(.on){ color:var(--amber); animation:mic-respira 2.4s ease-in-out infinite; }
+  @keyframes mic-respira{ 50%{ box-shadow:0 0 0 5px rgba(251,191,36,0.28); } }
   #aero-aviso{ position:absolute; top:86px; right:16px; z-index:1700; max-width:min(60vw,380px); padding:10px 14px;
     border-radius:14px; font-size:13.5px; line-height:1.35; color:var(--text); cursor:pointer; }
   #aero-aviso.hidden{ display:none; }

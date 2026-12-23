@@ -110,3 +110,39 @@ test('un anuncio espera a que el pasajero termine, y si lo callan no se queda es
   js('cabCortarVoz(); cabSiguiente();');
   assert.equal(js('dicho.join()'), 'Hola');
 });
+
+// ---- Voces dobles (2026-12-23): nunca dos a la vez en la misma pantalla ----
+test('una voz nueva calla la anterior, y la que no avisó el final no queda esperando', async () => {
+  const { js, setFetch } = cargarApp();
+  js('var cabFuentes; var fines = 0;' + AUDIO + 'var vencen = []; setTimeout = f => { vencen.push(f); return 0; };');
+  setFetch(wav);
+  js("cabDecir('Uno', 'es-MX', 'capitan', () => { fines++; })");
+  await espera();
+  js('vencen.forEach(f => f())');
+  assert.equal(js('cabFuentes[0].parada'), true);   // audio dormido: se cancela, no suena al despertar
+  assert.equal(js('fines'), 1);
+  js("cabDecir('Dos', 'es-MX', 'capitan', () => {})");
+  await espera();
+  js("cabDecir('Tres', 'es-MX', 'capitan', () => {})");
+  await espera();
+  assert.deepEqual([js('cabFuentes[1].parada'), js('cabFuentes[2].parada')], [true, undefined]);
+});
+
+test('el mismo anuncio que llega en dos pedidos se dice una vez', async () => {
+  const { js, setFetch } = cargarApp();
+  js('cabUltimoId = 4; cabSiguiente = () => {}; cabCola = []');
+  setFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ ultimo_id: 5, ahora: 0, anuncios: [{ id: 5, texto: 'Hola', t: 0 }] }) }));
+  js('cabPedir(); cabPedir()');
+  await espera();
+  assert.equal(js('cabCola.length'), 1);
+});
+
+test('dos pasajeros no hablan encima, y callar durante la campanita no lo dice después', async () => {
+  const { js } = cargarApp();
+  js(`var dichos = 0, soltar; cabVozPc = () => { dichos++; }; cabPrendido = cabDesbloqueado = cabMeToca = true; cabMute = false;
+    cabHablarPasajero({ texto: 'Uno', asiento: '1A' }, () => {}); cabHablarPasajero({ texto: 'Dos', asiento: '2A' }, () => {});`);
+  assert.equal(js('dichos'), 1);
+  js(`cabPaxHablando = false; cabCampana = (n, f) => { soltar = f; }; cabDecir = () => { dichos++; }; cabRuido = () => () => {};
+    cabCola = [{ texto: 'Bienvenidos', quien: 'capitan' }]; cabSiguiente(); cabCallar(); soltar();`);
+  assert.equal(js('dichos'), 1);
+});
