@@ -262,6 +262,8 @@ def _limpiar_puntos(puntos):
                 q["proc"] = p["proc"]
             if p.get("max"):             # «a tantos pies o menos» de la carta: lo respeta el piloto automático
                 q["max"] = int(p["max"])
+            if p.get("min"):
+                q["min"] = int(p["min"])
             if p.get("alt"):             # la altura que traía la ruta del juego o de simBrief
                 q["alt"] = int(p["alt"])
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):

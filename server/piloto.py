@@ -96,14 +96,15 @@ def limpiar(puntos):
             lat, lon = float(p["lat"]), float(p["lon"])
             ft = p.get("ft")
             ft = None if ft is None else float(ft)
-            techo = float(p.get("max") or 0) or None
+            techo, piso = float(p.get("max") or 0) or None, float(p.get("min") or 0) or None
         except (TypeError, ValueError, KeyError, AttributeError):
             continue
         if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (ft is not None and not 0 <= ft <= 60000):
             continue
         out.append({"id": str(p.get("id") or "el punto")[:24], "lat": lat, "lon": lon, "ft": ft,
                     "baja": bool(p.get("baja")), "tuyo": bool(p.get("tuyo")),
-                    "max": techo if techo and ft is not None and techo >= ft else None})
+                    "max": techo if techo and ft is not None and techo >= ft else None,
+                    "min": piso if piso and ft is not None and piso <= ft else None})
     return out
 
 
@@ -214,10 +215,20 @@ class Guia:
                         "alto": pide * gs / 60.0 > tope * 1.2}
         if self.bajando:
             return None
-        # Subiendo solo frenan las alturas que puso el piloto a mano: las demás son lo que se calculó
+        # Subiendo frenan las alturas que puso el piloto a mano y los «a tantos pies o menos» de la carta: las
+        # demás son lo que se calculó. Un techo que ya se pasó no cuenta: no se baja para volver a subir
         topes = [q["ft"] for _, q in quedan if q["tuyo"] and not q["baja"]]
+        topes += [q["max"] for _, q in quedan if q.get("max") and not q["baja"] and not q["tuyo"] and q["max"] > alt - 200]
         obj = int(round(min(topes + [self.crucero]) / 100.0) * 100)
         return {"alt": obj, "vs": None} if obj > alt + 200 else None
+
+    def corto(self, h):
+        """El punto de la salida que se va a pasar más bajo de lo que pide la carta, subiendo como vamos."""
+        q, d = self.meta, _nm((h["lat"], h["lon"]), self._pt(self.i))
+        if not self.alturas or self.bajando or q["baja"] or not q.get("min") or not 1 < d < 8:
+            return None
+        llega = h["alt"] + max(0.0, h.get("vs") or 0) * d * 60 / max(80.0, h.get("gs") or 0)
+        return q if llega < q["min"] - 200 else None
 
     def llegando(self, h):
         """¿Ya es del piloto? Cerca de la pista, o pasado el último punto."""
@@ -404,6 +415,12 @@ class Seguidor:
             self.puesto.pop("alt", None)
             self.puesto.pop("vs", None)
             return "¡Terreno! Hay menos de 1.500 pies al suelo y falta para la pista. Paré el descenso: la altura es tuya."
+        q = self.g.corto(h) if h.get("vs") is not None else None
+        if q and self._raro("corto", True, 5):
+            aviso = aviso or self._una_vez("corto " + q["id"], "Vamos bajos para %s: la carta pide %s o más. Con menos velocidad subimos en menos distancia."
+                                           % (q["id"], control.copiloto._alt(q["min"])))
+        elif not q:
+            self.raro["corto"] = 0
         v = None if self.raro.get("alt") else self.g.vertical(h)
         if v:
             cambia = self.puesto.get("alt", (None,))[0] != v["alt"]

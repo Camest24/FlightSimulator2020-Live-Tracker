@@ -138,6 +138,25 @@ def test_una_altura_tuya_frena_la_subida_hasta_pasar_ese_punto():
     assert max(p[2] for p in pasos if p[3] == 0) < 9100 and max(p[2] for p in pasos) > 15800
 
 
+def test_subiendo_respeta_el_techo_de_la_carta_y_avisa_si_no_alcanza_el_minimo():
+    pts = _ruta()
+    pts[0].update(ft=9000, max=9000)
+    av = Avion(0.0, 0.0)
+    s = piloto.Seguidor(piloto.limpiar(pts), 16000.0, av.h(), av)
+    dichos, pasos = _volar(av, s)
+    assert max(p[2] for p in pasos if p[3] == 0) < 9100 and max(p[2] for p in pasos) > 15800
+    assert not any("Vamos bajos" in x for x in dichos)
+    # El mismo punto pidiendo 15.500 o más: a ese ritmo y tan cerca no se llega, y se dice una sola vez
+    lat, lon = _mover(pts[0]["lat"], pts[0]["lon"], 270, 12)
+    pts[0].update(ft=15500, max=None, min=15500)
+    av = Avion(lat, lon)
+    s, dichos = piloto.Seguidor(piloto.limpiar(pts), 16000.0, av.h(), av), []
+    for t in range(200):
+        dichos.append(s.paso(av.h(vs=av.vs), float(t)) or "")
+        av.volar()
+    assert sum("Vamos bajos para A: la carta pide" in x for x in dichos) == 1, dichos
+
+
 def test_en_tierra_queda_armado_y_toma_la_ruta_a_los_mil_pies():
     av = Avion(0.0, 0.0, alt=0.0, gs=150.0)
     s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
