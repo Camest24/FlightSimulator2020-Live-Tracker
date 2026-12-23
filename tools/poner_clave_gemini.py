@@ -2,7 +2,6 @@
 
 La prueba con Google antes de guardarla y no toca las otras claves del archivo. Nunca la vuelve a
 mostrar: ni en la pantalla ni en los errores."""
-import json
 import os
 import re
 import sys
@@ -27,22 +26,26 @@ def parece_clave(clave):
 
 
 def probar(clave):
-    """(sirve, mensaje). Pide una palabra al mismo modelo que usa la app."""
-    url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % pasajeros.IA_GEMINI_MODEL
-    req = urllib.request.Request(url, method="POST", data=json.dumps(
-        {"contents": [{"parts": [{"text": "Responde solo: ok"}]}]}).encode("utf-8"), headers={
-            "Content-Type": "application/json", "x-goog-api-key": clave, "User-Agent": pasajeros.IA_USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=20):
-            return True, "Google acepta la clave."
-    except urllib.error.HTTPError as e:
-        if e.code == 429:
-            return True, "La clave es buena, pero ahora mismo no tiene cupo."
-        if e.code in (400, 401, 403):
-            return False, "Google no acepta esa clave. Copiala otra vez completa."
-        return False, "Google contesto con el error %d. Prueba mas tarde." % e.code
-    except OSError:
-        return False, "No hay conexion con Google. Revisa el internet."
+    """(sirve, mensaje). Pide la lista de modelos: contesta al instante. Antes se le pedía una palabra al
+    modelo, y con el modelo lento salía "no hay conexión" con una clave buena (2026-12-23)."""
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", headers={
+        "x-goog-api-key": clave, "User-Agent": pasajeros.IA_USER_AGENT})
+    motivo = ""
+    for _ in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=20):
+                return True, "Google acepta la clave."
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                return True, "La clave es buena, pero ahora mismo no tiene cupo."
+            if e.code in (400, 401, 403):
+                return False, "Google no acepta esa clave. Copiala otra vez completa."
+            motivo = "Google contesto con el error %d. Prueba mas tarde." % e.code
+        except TimeoutError:
+            motivo = "Google tardo demasiado en contestar. Prueba otra vez."
+        except OSError as e:
+            motivo = "No pude conectar con Google (%s)." % type(getattr(e, "reason", e)).__name__
+    return False, motivo
 
 
 def guardar(clave, archivo):

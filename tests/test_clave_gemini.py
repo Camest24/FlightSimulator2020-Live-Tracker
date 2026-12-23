@@ -42,6 +42,13 @@ def test_si_no_sirve_no_cambia_nada(archivo, monkeypatch, escrito, codigo):
     assert pcg.main() == 1 and archivo.read_text(encoding="utf-8") == antes
 
 
+def test_si_google_tarda_no_dice_que_falta_internet(monkeypatch):
+    def lento(req, timeout=None):
+        raise TimeoutError
+    monkeypatch.setattr(urllib.request, "urlopen", lento)
+    assert pcg.probar(CLAVE) == (False, "Google tardo demasiado en contestar. Prueba otra vez.")
+
+
 def test_con_las_dos_claves_la_charla_sigue_en_groq(archivo, monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
