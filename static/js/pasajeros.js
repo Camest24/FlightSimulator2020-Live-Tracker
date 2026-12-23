@@ -784,6 +784,8 @@ function paxHtmlLlegada(p, est) {
       + paxEsc(sig.vuelo) + ' → ' + paxEsc(sig.destino) + '</b>'
       + '<button type="button" class="dsp-btn dsp-prim" data-siguiente-tramo="1">Ver el tramo</button></div></div>';
   }
+  // Al terminar un vuelo se puede cambiar de plan; el viaje a medias queda en pausa
+  if (typeof dspHtmlOtraCosa === 'function') h += dspHtmlPausado(est) + '<div class="dsp-acciones">' + dspHtmlOtraCosa(est) + '</div>';
   return h;
 }
 

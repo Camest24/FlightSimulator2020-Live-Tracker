@@ -1650,6 +1650,24 @@ def api_despacho_vuelo_libre():
     return _despacho_respuesta(despacho.mutar(cambiar))
 
 
+@app.route("/api/despacho/pausa", methods=["POST"])
+def api_despacho_pausa():
+    """`{seguir}`: false deja el viaje en pausa para volar otra cosa; true vuelve a él."""
+    seguir = bool((request.get_json(silent=True) or {}).get("seguir"))
+    with lock:
+        if state.get("on_ground") is False:
+            return jsonify({"ok": False, "codigo": "vuelo_en_curso", "motivo": "Aterriza antes de cambiar de vuelo."}), 409
+        hora, plan_msfs = state.get("local_time"), dict(state.get("fplan") or {})
+
+    def cambiar(est):
+        nuevo = despacho.retomar(est, hora) if seguir else despacho.pausar(est, plan_msfs)
+        return nuevo, nuevo
+    try:
+        return _despacho_respuesta(despacho.mutar(cambiar))
+    except despacho.DespachoError as e:
+        return jsonify({"ok": False, "codigo": "sin_pausa", "motivo": str(e)}), 409
+
+
 @app.route("/api/despacho/usar_plan_msfs", methods=["POST"])
 def api_despacho_usar_plan_msfs():
     """Adopta a propósito el plan cargado en MSFS, aunque se haya cancelado antes."""
@@ -1966,8 +1984,11 @@ def api_perfiles_renunciar():
         except perfiles.PerfilError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         est = despacho.cargar()
+        habia_pausa = est.pop("pausado", None)      # era de esa aerolínea
         if (est.get("viaje") or {}).get("aerolinea") == perfiles.activo(antes).get("aerolinea"):
             despacho.guardar(despacho.cancelar(est))
+        elif habia_pausa:
+            despacho.guardar(est)
         perfiles.guardar(datos)
     return jsonify(dict(perfiles.resumen(datos), ok=True))
 
@@ -2014,8 +2035,11 @@ def api_carrera_aceptar():
             return jsonify({"ok": False, "motivo": str(e)})
         # El viaje que quedaba era de la aerolínea anterior: ya no le toca
         est = despacho.cargar()
+        habia_pausa = est.pop("pausado", None)
         if est.get("viaje") and est["viaje"].get("aerolinea") != oferta["aerolinea"]:
             despacho.guardar(despacho.cancelar(est))
+        elif habia_pausa:
+            despacho.guardar(est)
         perfiles.guardar(datos)
         return _carrera_respuesta(datos)
 

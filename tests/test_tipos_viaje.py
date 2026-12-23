@@ -102,3 +102,62 @@ def test_charter_con_otra_aerolinea_sin_tocar_el_contrato(cliente, mi_flota, mon
     assert [t["destino"] for t in r["estado"]["viaje"]["tramos"]] == ["SKRG"]
     cliente.post("/api/despacho/cancelar", json={})
     assert empleo() == "avianca"        # cancelar un chárter no te deja sin empleo
+
+
+def _a_medias(mi_flota):
+    """Día de aerolínea con el primer tramo volado y otros por volar."""
+    est = next(e for e in (despacho.asignar(despacho.estado_vacio(), "avianca", "SKBO", mi_flota, "2026-12-21", s,
+                                            hora_sim=8 * 3600, alcance="nacional") for s in range(1, 50))
+               if len(e["viaje"]["tramos"]) >= 3)
+    t = est["viaje"]["tramos"][0]
+    est, info = despacho.al_archivar(est, {"from_icao": t["origen"], "to_icao": t["destino"], "avion": "Avianca"})
+    assert info and est["tramo"] == 1
+    return est
+
+
+def test_pausar_volar_un_charter_y_seguir_donde_iba(mi_flota):
+    est = _a_medias(mi_flota)
+    toca = est["viaje"]["tramos"][1]
+    p = despacho.pausar(est)
+    assert p["viaje"] is None and p["pausado"]["tramo"] == 1
+    p = despacho.asignar(p, "avianca", "SKBO", mi_flota, "2026-12-21", 3, hora_sim=50000, tipo_viaje="charter", destino="SKCL")
+    with pytest.raises(despacho.DespachoError):
+        despacho.retomar(p)             # primero el chárter
+    p, info = despacho.al_archivar(p, {"from_icao": "SKBO", "to_icao": "SKCL", "avion": "Avianca"})
+    assert info["tramo"] == "1/1" and p["pausado"]
+    r = despacho.retomar(p, hora_sim=60000)
+    assert r["tramo"] == 1 and r["posicion"] == toca["origen"] and "pausado" not in r
+    t = r["viaje"]["tramos"][1]
+    assert (t["origen"], t["destino"]) == (toca["origen"], toca["destino"])
+    assert t["std"] == 61200 and (t["sta"] - t["std"]) % 86400 == t["bloque_min"] * 60      # sale en 20 min
+
+
+def test_pedir_un_charter_a_medias_no_borra_el_dia(mi_flota):
+    est = _a_medias(mi_flota)
+    n = despacho.asignar(est, "avianca", "SKBO", mi_flota, "2026-12-21", 3, tipo_viaje="charter", destino="SKCL")
+    assert n["pausado"]["viaje"] == est["viaje"]
+    # y otro viaje de aerolínea sí lo reemplaza, gastando el cambio
+    m = despacho.asignar(despacho.pausar(est), "avianca", "SKBO", mi_flota, "2026-12-21", 4)
+    assert "pausado" not in m and m["cambios_usados"] == 1
+
+
+def test_en_pausa_el_plan_de_msfs_no_revive_lo_volado_ni_lo_pendiente(mi_flota):
+    est = despacho.pausar(_a_medias(mi_flota))
+    for t in est["pausado"]["viaje"]["tramos"][:2]:
+        plan = {"from_icao": t["origen"], "to_icao": t["destino"]}
+        assert despacho.sincronizar_msfs_auto(est, plan, {"on_ground": True})[1] == "sin_cambio"
+
+
+def test_api_pausa(cliente, mi_flota):
+    from server import core
+    est = _a_medias(mi_flota)
+    despacho.guardar(est)
+    r = cliente.post("/api/despacho/pausa", json={"seguir": False}).get_json()
+    assert r["estado"]["viaje"] is None and r["estado"]["pausado"]
+    assert cliente.post("/api/despacho/pausa", json={"seguir": False}).status_code == 409
+    assert cliente.post("/api/despacho/pausa", json={"seguir": True}).get_json()["estado"]["tramo"] == 1
+    core.state["on_ground"] = False
+    try:
+        assert cliente.post("/api/despacho/pausa", json={"seguir": False}).status_code == 409
+    finally:
+        core.state["on_ground"] = None

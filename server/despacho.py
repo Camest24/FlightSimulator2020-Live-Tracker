@@ -1047,7 +1047,8 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
     if est.get("dia") != hoy:
         est["dia"], est["cambios_usados"] = hoy, 0
     # El chárter lo pides tú: no gasta el cambio del día ni lo necesita
-    cambio = viaje_activo(est) and tipo_viaje != "charter"
+    # Otro viaje de aerolínea sí reemplaza al que está en pausa (y cuenta como cambio)
+    cambio = (viaje_activo(est) and tipo_viaje != "charter") or bool(est.get("pausado") and tipo_viaje == "aerolinea")
     if cambio and est.get("cambios_usados", 0) >= est.get("limite_cambios", LIMITE_CAMBIOS):
         raise DespachoError("Ya usaste el cambio de hoy: termina el viaje que tienes "
                             "(o cancélalo).")
@@ -1073,6 +1074,10 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
         raise DespachoError("No salió ningún tramo desde %s." % posicion)
     if cambio:
         est["cambios_usados"] = est.get("cambios_usados", 0) + 1
+    if tipo_viaje == "charter":
+        _guardar_en_pausa(est)
+    elif tipo_viaje == "aerolinea":
+        est.pop("pausado", None)
     # El papel de la asignación (plan.js): se firma antes de preparar el primer vuelo. No impide volar.
     viaje["papel"] = {"numero": semilla % 9000 + 1000, "firmado": False}
     est.update(aerolinea=slug, posicion=viaje["tramos"][0]["origen"], viaje=viaje, tramo=0)
@@ -1116,6 +1121,52 @@ def cancelar(est, plan_msfs=None):
     return est
 
 
+# --- Viaje en pausa (2026-12-23, lo pidió el usuario): dejar el día de aerolínea donde va, volar
+# otra cosa y seguirlo después. Vive en est["pausado"], con el estado de su piloto. ---
+def _guardar_en_pausa(est):
+    """Guarda en `est` el viaje a medias, si es de los asignados y no hay ya uno en pausa: un
+    chárter o uno del plan de MSFS se vuelve a pedir en un momento."""
+    v = est.get("viaje")
+    if viaje_activo(est) and v.get("tipo_viaje") != "charter" and not es_de_msfs(v) and not est.get("pausado"):
+        est["pausado"] = {"viaje": v, "tramo": est.get("tramo", 0), "aerolinea": v.get("aerolinea")}
+
+
+def pausar(est, plan_msfs=None):
+    if not viaje_activo(est):
+        raise DespachoError("No hay ningún viaje para dejar en pausa.")
+    nuevo = cancelar(est, plan_msfs)
+    nuevo["viaje"], nuevo["tramo"] = est["viaje"], est.get("tramo", 0)
+    _guardar_en_pausa(nuevo)
+    nuevo["viaje"], nuevo["tramo"] = None, 0
+    return nuevo
+
+
+def retomar(est, hora_sim=None):
+    """Vuelve al viaje en pausa, en el tramo que tocaba. Las horas que faltan se corren para salir
+    ahora: con las de antes, todo el día nacía tarde."""
+    p = est.get("pausado")
+    if not p:
+        raise DespachoError("No hay ningún viaje en pausa.")
+    if viaje_activo(est):
+        raise DespachoError("Termina o cancela primero el vuelo que tienes.")
+    est = json.loads(json.dumps(est))
+    est.pop("pausado")
+    est.pop("planes_descartados", None)
+    est.pop("vuelo_libre", None)
+    v, i = p["viaje"], p["tramo"]
+    faltan = v["tramos"][i:]
+    if hora_sim is not None and faltan[0].get("std") is not None:
+        corre = _redondear5(hora_sim + SALIDA_EN_MIN * 60) - faltan[0]["std"]
+        for t in faltan:
+            for k in ("std", "sta"):
+                if t.get(k) is not None:
+                    t[k] = (t[k] + corre) % 86400
+    # Lo que se puso en el avión ya no está: el plan firmado se carga otra vez
+    (faltan[0].get("plan") or {}).pop("cargado", None)
+    est.update(viaje=v, tramo=i, aerolinea=p.get("aerolinea"), posicion=faltan[0]["origen"])
+    return est
+
+
 def _icao_valido(cod):
     s = (cod or "").strip().upper()
     return s if (3 <= len(s) <= 4 and s.isalnum()) else None
@@ -1146,16 +1197,20 @@ def _es_par(par, orig, dest):
 
 
 def _plan_descartado(est, orig, dest):
-    return any(_es_par(p, orig, dest) for p in est.get("planes_descartados") or [])
+    p = est.get("pausado")          # el tramo que quedó en pausa tampoco se arma solo
+    en_pausa = p["viaje"]["tramos"][p["tramo"]] if p else {}
+    return (_es_par((en_pausa.get("origen"), en_pausa.get("destino")), orig, dest)
+            or any(_es_par(x, orig, dest) for x in est.get("planes_descartados") or []))
 
 
 def _tramo_ya_volado(est, orig, dest):
     """¿Ese par ya se voló en el viaje actual? El .PLN del tramo anterior sigue cargado
     durante toda la escala. Mira también el destino original de un desvío."""
+    viajes = (est.get("viaje"), (est.get("pausado") or {}).get("viaje"))
     return any(t.get("estado") in ("hecho", "desviado")
                and (_es_par((t.get("origen"), t.get("destino")), orig, dest)
                     or _es_par((t.get("origen"), t.get("destino_original")), orig, dest))
-               for t in ((est.get("viaje") or {}).get("tramos") or []))
+               for v in viajes for t in ((v or {}).get("tramos") or []))
 
 
 def plan_sugerido(est, plan_msfs):

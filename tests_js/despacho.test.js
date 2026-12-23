@@ -1946,3 +1946,20 @@ test('Chárter: salen todas las aerolíneas de la flota; en Aerolínea, solo la 
   js("dspTipoViaje = 'aerolinea'");
   assert.ok(!js('dspHtmlAntes(__d, null)').includes('value="latam"'));
 });
+
+test('Al terminar un vuelo se puede volar otra cosa y volver al viaje en pausa', () => {
+  const flota = { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] };
+  const tr = (o, d, estado) => ({ vuelo: 'AV 1', origen: o, destino: d, estado, dist_nm: 100, bloque_min: 50 });
+  const viaje = { aerolinea: 'avianca', aerolinea_nombre: 'Avianca', tramos: [tr('SKYP', 'SKBO', 'hecho'), tr('SKBO', 'SKSP', 'pendiente')] };
+  app.ctx.__p = { sin_pasajeros: true, puntaje: 80 };
+  app.ctx.__e = { viaje, tramo: 1 };
+  assert.ok(js('paxHtmlLlegada(__p, __e)').includes('data-acc="otra-cosa"'));
+  app.ctx.__e = { viaje: null, tramo: 0, pausado: { viaje, tramo: 1 } };
+  const h = js('paxHtmlLlegada(__p, __e)');
+  assert.ok(h.includes('data-acc="seguir-viaje"') && h.includes('SKBO → SKSP'));
+  // Desde la Llegada se llega al icono Viaje: ahí también se elige qué volar
+  app.ctx.__d = { flota, estado: app.ctx.__e };
+  assert.ok(js('dspHtml(__d, null)').includes('data-tipo-viaje="charter"'));
+  app.ctx.__d = { flota, estado: { viaje, tramo: 1 } };
+  assert.ok(!js('dspHtml(__d, null)').includes('data-tipo-viaje="charter"'));
+});

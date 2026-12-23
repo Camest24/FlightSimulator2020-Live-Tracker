@@ -203,7 +203,7 @@ function dspHtmlViajeDia(est, avionAjeno) {
     h += '<div class="dsp-acciones">'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-sec' + (dspCancelarArmado ? ' dsp-peligro' : '') + '" data-acc="cancelar">'
-      + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>'
+      + (dspCancelarArmado ? '¿Seguro? Toca otra vez' : 'Cancelar viaje') + '</button>' + dspHtmlOtraCosa(est)
       + '</div>'
       + '<div class="dsp-nota">El tramo queda hecho solo al aterrizar en ' + dspEsc(t.destino)
       + ' y quedarte quieto. A tiempo = llegar hasta 15 min después de la hora.</div>'
@@ -299,7 +299,9 @@ function dspHtml(d, error) {
   }
   const gj = dspResumenViajeActivo(d);
   const sugHtml = dspHtmlSugerencias(d);
-  return err + sugHtml + dspHtmlViaje(d.estado, d.avion_ajeno) + dspHtmlForm(d)
+  // Sin nada pendiente también se elige aquí qué volar: antes solo se podía en Antes de salir, y al
+  // terminar un vuelo no había cómo cambiar de modo
+  return err + sugHtml + dspHtmlViaje(d.estado, d.avion_ajeno) + (gj.activo ? dspHtmlForm(d) : dspHtmlElegir(d))
     // Guardar jornada solo con un viaje que guardar (deshabilitado era una fila más para bajar)
     + '<div class="dsp-hub-bar">'
     + (gj.activo ? '<button type="button" class="dsp-chip" data-acc="guardar-jornada" title="' + dspEsc(gj.title) + '">' + dspEsc(gj.texto) + '</button>' : '')
@@ -332,8 +334,24 @@ function dspAvisarImprevisto(d) {
   dspImprevistoVisto = id;
 }
 
+// Viaje de aerolínea en pausa (2026-12-23): sale donde se elige vuelo y en la Llegada
+function dspHtmlPausado(est) {
+  const p = est && est.pausado;
+  if (!p || (est.viaje && (est.tramo || 0) < est.viaje.tramos.length)) return '';
+  const t = p.viaje.tramos[p.tramo];
+  return '<div class="dsp-plan-sugerido"><span>En pausa: tu viaje de ' + dspEsc(p.viaje.aerolinea_nombre || '') + '. Sigue <b>'
+    + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</b></span>'
+    + '<button type="button" class="dsp-btn dsp-sec" data-acc="seguir-viaje">Seguir ese viaje</button></div>';
+}
+// Un chárter no se pausa: se cancela (se vuelve a pedir en un momento)
+function dspHtmlOtraCosa(est) {
+  const v = est && est.viaje, activo = v && (est.tramo || 0) < v.tramos.length;
+  if (activo && v.tipo_viaje === 'charter') return '';
+  return '<button type="button" class="dsp-btn dsp-sec" data-acc="otra-cosa">Volar otra cosa</button>';
+}
+
 function dspHtmlSugerencias(d) {
-  let sugHtml = '';
+  let sugHtml = dspHtmlPausado(d.estado);
   if (d.plan_msfs_sugerido && d.plan_msfs_sugerido.origen && d.plan_msfs_sugerido.destino) {
     sugHtml += '<div class="dsp-plan-sugerido"><span>Plan en MSFS: <b>'
       + dspEsc(d.plan_msfs_sugerido.origen) + ' → ' + dspEsc(d.plan_msfs_sugerido.destino) + '</b></span>'
@@ -384,7 +402,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + (planCargadoDe(t) || (t.plan && t.plan.firmado && routeTarget) ? pilHtml() : '')
       + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
-      + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button></div>'
+      + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button>' + dspHtmlOtraCosa(est) + '</div>'
       + '</div>' + (typeof tieHtml === 'function' ? tieHtml('salida') : '');
     const linea = [DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
       'Tramo ' + (actual + 1) + ' de ' + v.tramos.length];
@@ -399,7 +417,10 @@ function dspHtmlAntes(d, avionAjeno, error) {
     });
     return h + '</div></div>' + avionHtml(d.ficha_avion) + dspHtmlCabinaAntes() + dspHtmlTurnaroundEnViaje(d && d.estado);
   }
-  h += '<div class="aero-sec"><div class="aero-sec-t">¿Qué vuelas hoy?</div><div class="dsp-tipos-viaje">';
+  return h + dspHtmlElegir(d) + avionHtml(d.ficha_avion);
+}
+function dspHtmlElegir(d) {
+  let h = '<div class="aero-sec"><div class="aero-sec-t">¿Qué vuelas hoy?</div><div class="dsp-tipos-viaje">';
   DSP_TIPOS_VIAJE.forEach(([k, txt, sub]) => {
     h += '<button type="button" class="dsp-tipo-viaje' + (dspTipoViaje === k ? ' on' : '') + '" data-acc="tipo-viaje" data-tipo-viaje="' + k + '">'
       + '<b>' + txt + '</b><small>' + sub + '</small></button>';
@@ -407,9 +428,9 @@ function dspHtmlAntes(d, avionAjeno, error) {
   h += '</div></div>';
   if (dspTipoViaje === 'libre') {
     return h + '<div class="aero-sec"><p class="dsp-nota">Vuela lo que quieras: sin viaje, sin aerolínea y sin que el plan de MSFS arme nada solo.</p>'
-      + (d.vuelo_libre ? '' : '<button type="button" class="dsp-btn dsp-prim" data-acc="entrar-vuelo-libre">Volar libre</button>') + '</div>' + avionHtml(d.ficha_avion);
+      + (d.vuelo_libre ? '' : '<button type="button" class="dsp-btn dsp-prim" data-acc="entrar-vuelo-libre">Volar libre</button>') + '</div>';
   }
-  return h + dspHtmlForm(d, dspTipoViaje) + avionHtml(d.ficha_avion);
+  return h + dspHtmlForm(d, dspTipoViaje);
 }
 
 // "Ver ruta" de un tramo: la línea en el mapa (capa aero-tramo, aparte de la ruta del usuario).
@@ -796,6 +817,15 @@ function dspAccion(btn) {
     dspPedir('/api/despacho/flota', {}, btn).then(d => {
       if (d && d.ok && d.generada) aeroAviso('Flota', 'Armada: ' + d.generada + ' libreas de ' + d.flota.aerolineas.length + ' aerolíneas');
     });
+  } else if (acc === 'otra-cosa') {
+    const est = (dspDatos && dspDatos.estado) || {};
+    const elegir = () => { if (aeroMomentoActual !== 'antes') aeroPestana('viaje'); };   // en la Llegada no se elige
+    if (!est.viaje || (est.tramo || 0) >= est.viaje.tramos.length) { elegir(); return; }
+    dspPedir('/api/despacho/pausa', { seguir: false }, btn).then(d => {
+      if (d && d.ok) elegir(); else if (typeof paxPintar === 'function') paxPintar(true);
+    });
+  } else if (acc === 'seguir-viaje') {
+    dspPedir('/api/despacho/pausa', { seguir: true }, btn).then(() => { if (typeof paxPintar === 'function') paxPintar(true); });
   } else if (acc === 'usar-plan-msfs') {
     dspPedir('/api/despacho/usar_plan_msfs', {}, btn);
   } else if (acc === 'imprevisto') {
