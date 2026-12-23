@@ -111,3 +111,35 @@ test('"¿Lo hago?" muestra Sí y No solo mientras es el último mensaje', async 
   assert.ok(!app.js('copHtmlCharla()').includes('data-cop-p'));
   assert.equal(cuerpos[0].control, true);
 });
+
+const VIAJE = " dspDatos = {estado:{tramo:0, viaje:{tramos:[{vuelo:'AV1', origen:'SKRG', destino:'SKBO', std:50000, sta:57600}]}}};"
+  + " copDecir = () => {}; cabFaseActual = 'crucero'; etaMinutes = () => 20;"
+  + " Object.assign(lastState, {connected:true, local_time:57000, zulu_time:75000, vs:0});";
+
+test('en crucero dice solo la hora de llegada y el retraso, una vez, y otra si cambia', () => {
+  const { js } = cargarApp();
+  js(EN_RUTA + VIAJE + ' for (let i = 0; i < 5; i++) copVigilarHora();');
+  assert.equal(js('copCharla.length'), 1);
+  assert.match(js('copCharla[0].texto'), /10 minutos tarde, llegamos a eso de las 4:10 de la tarde/);
+  js('etaMinutes = () => 45; copVigilarHora()');
+  assert.equal(js('copCharla.length'), 1);                  // recién lo dijo
+  js('copHoraDicha.t = 0; copVigilarHora()');
+  assert.match(js('copCharla[1].texto'), /35 minutos tarde/);
+  assert.deepEqual([js('copGuia().tarde_min'), js('copGuia().llega')], [35, '4:35 de la tarde']);
+});
+
+test('cruzando husos el retraso va con la hora de donde se salió', () => {
+  const { js } = cargarApp();
+  js(EN_RUTA + VIAJE + ' lastState.local_time += 3600; lastState.despegue = {huso_s:-18000};');
+  assert.deepEqual([js('copLlegada().tarde'), js('copLlegada().txt')], [10, '5:10 de la tarde']);
+});
+
+test('sin viaje, sin horario o con los avisos apagados no dice nada; en la puerta avisa una vez', () => {
+  const { js } = cargarApp();
+  js(EN_RUTA + VIAJE + ' dspDatos.estado.viaje.tramos[0].sta = null; copVigilarHora(); dspDatos = null; copVigilarHora();');
+  js(VIAJE + ' copAvisa = false; copVigilarHora();');
+  assert.equal(js('copCharla.length'), 0);
+  js("copAvisa = true; cabFaseActual = 'puerta'; lastState.on_ground = true; lastState.local_time = 50400; copVigilarHora(); copVigilarHora();");
+  assert.equal(js('copCharla.length'), 1);
+  assert.match(js('copCharla[0].texto'), /salíamos a las 1:53 de la tarde/);
+});

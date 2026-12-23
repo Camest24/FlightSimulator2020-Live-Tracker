@@ -154,7 +154,7 @@ function cabClick(luego) {
 // Si el PC no puede (404), habla el navegador como antes.
 let cabVozPcNo = 0;          // hasta cuándo no volver a intentarlo (ms)
 let cabVozGen = 0;           // sube al callar: lo que se estaba bajando ya no suena
-const CAB_VOZ_PC = { capitan: { genero: 'Male', tono: 0.9, ritmo: 1 }, copiloto: { genero: 'Male', tono: 1.08, ritmo: 1.08 },
+const CAB_VOZ_PC = { capitan: { genero: 'Male', tono: 0.9, ritmo: 1 }, copiloto: { genero: 'Male', tono: 1, ritmo: 0.95 },
   tripulacion: { genero: 'Female', tono: 1.05, ritmo: 1 } };
 
 function cabVozPc(texto, lang, voz, op, siFalla, fin) {
@@ -197,8 +197,8 @@ function cabDecirNavegador(limpio, lang, quien, fin) {
 const CAB_RADIO = {
   activo: true,
   centro: 1300,     // Hz, frecuencia central del pasabanda (1000-1500)
-  q: 0.9,           // ancho de banda: más alto = más "telefónico"
-  saturacion: 12,   // 0 = limpio; ~10-20 = saturación leve de micrófono
+  q: 0.55,          // ancho de banda: más alto = más "telefónico"
+  saturacion: 4,    // 0 = limpio; con 12 a veces no se entendía lo que decían (2026-12-23)
   ruido: 0.012,     // volumen del ruido de fondo mientras habla (0 = sin ruido)
   // Sonidos de cabina alrededor de la locución (limpios, sin el filtro): ver cabCampana
   sonidosAmbiente: true,

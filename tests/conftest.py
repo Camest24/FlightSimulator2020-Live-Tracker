@@ -71,6 +71,8 @@ def datos_temporales(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "DATA_DIR", str(d), raising=False)
     # La base de Little Navmap de esta PC no entra en las pruebas
     monkeypatch.setattr(navdata.lnm, "LUGARES", [str(d / "little_navmap_msfs.sqlite")])
+    # Los remates del copiloto salen al azar: aquí no
+    monkeypatch.setattr(appmod.copiloto, "CHISPA", 0)
     # El despacho de aerolínea (rotación y flota) también va a la carpeta temporal.
     monkeypatch.setattr(despacho, "ESTADO_FILE", str(d / "despacho.json"))
     monkeypatch.setattr(despacho, "FLOTA_FILE", str(d / "flota.txt"))

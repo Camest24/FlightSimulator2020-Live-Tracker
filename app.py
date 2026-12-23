@@ -261,7 +261,11 @@ def _registrar_despegue_y_aterrizaje(on_ground, vs, ias):
     ahora = time.time()
     if on_ground is False and en_tierra_antes is True:
         with lock:
-            state["despegue"] = {"real": ahora, "sim_local": state.get("local_time")}
+            local, zulu = state.get("local_time"), state.get("zulu_time")
+            state["despegue"] = {"real": ahora, "sim_local": local}
+            if local is not None and zulu is not None:
+                # El huso de donde sales: volando a otro, el reloj local salta y la hora del viaje no
+                state["despegue"]["huso_s"] = (round((local - zulu) / 900) * 900 + 43200) % 86400 - 43200
     if on_ground is False and vs is not None:
         vs_en_el_aire.append((ahora, float(vs)))
     if on_ground is True and en_tierra_antes is False:
@@ -2750,7 +2754,7 @@ def api_copiloto():
         return jsonify({"ok": True, "raw": None, "fuente": "guia", "intencion": "leccion", **clase,
                         "voz": copiloto.para_voz(clase.get("voz") or clase["texto"])})
     h = {k: guia.get(k) for k in ("techo_ft", "fuente_techo", "recortado", "tod_nm", "tod_min", "tod_dest_nm",
-                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt")}
+                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt", "llega", "tarde_min")}
     with lock:
         h.update({k: state.get(k) for k in ("alt", "ias", "gs", "vs", "on_ground", "fuel_gal", "endurance_min")})
         h["avion"], lat, lon = state.get("aircraft"), state.get("lat"), state.get("lon")
@@ -2781,6 +2785,24 @@ def api_copiloto():
         tema = copiloto.tema_suelto(texto)
         return jsonify({"ok": True, **copiloto.responder_cabina(tema, h["guia"], h["avion"]),
                         "fuente": "guia", "intencion": tema})
+    ia = None
+    if not que:
+        _copiloto_datos(h, None, texto, lat, lon, ap)
+        ia = copiloto.preguntar_ia(texto, h, d.get("charla") if isinstance(d.get("charla"), list) else [])
+        que = copiloto.dato_pedido(ia)       # la entendió, pero el dato lo damos nosotros
+    if que:
+        _copiloto_datos(h, que, texto, lat, lon, ap)
+        res, fuente = copiloto.responder(que, h), "datos"
+    else:
+        dicho = ia or copiloto.NO_SE
+        res, fuente = {"texto": dicho, "voz": copiloto.para_voz(dicho), "raw": None}, "ia" if ia else "datos"
+    return jsonify({"ok": True, **res, "fuente": fuente, "intencion": que})
+
+
+def _copiloto_datos(h, que, texto, lat, lon, ap):
+    """Completa los hechos `h` con lo que hace falta buscar para esa pregunta. `que` None: lo que la IA
+    puede necesitar. `ap`: el aeropuerto de destino."""
+    por_icao = h["destino_icao"]
     if que in (None, "quien"):
         h["copiloto"] = _copiloto_de_hoy()["nombre"]
     if que in (None, "donde") and lat is not None:
@@ -2801,14 +2823,6 @@ def api_copiloto():
             h["metar"] = metar.cercano(lat, lon)
         if que == "pista":
             h["pista"] = copiloto.pista_por_viento(nombrado or ap, h.get("metar"))
-    if que:
-        res, fuente = copiloto.responder(que, h), "datos"
-    else:
-        charla = d.get("charla") if isinstance(d.get("charla"), list) else []
-        ia = copiloto.preguntar_ia(texto, h, charla)
-        dicho = ia or copiloto.NO_SE
-        res, fuente = {"texto": dicho, "voz": copiloto.para_voz(dicho), "raw": None}, "ia" if ia else "datos"
-    return jsonify({"ok": True, **res, "fuente": fuente, "intencion": que})
 
 
 @app.route("/api/stt", methods=["POST"])

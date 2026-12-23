@@ -71,7 +71,17 @@ def _corregir(t):
     return re.sub(r"[a-z]{5,}", una, t)
 
 
+# "METAR" como lo escribe el dictado: "el metal", "el meta de Cali", "léeme el meter"
+_CASI_METAR = re.compile(r"\b(?:me tar|metarr?|mettar|metart|mitar|meitar|metaar)\b|"
+                         r"(?:(?<=\bel )|(?<=\bdel )|(?<=\bun )|(?<=\bmi ))(?:metal|meta|meter|metro|metas|mentar|matar|meteor)\b|"
+                         r"^(?:metal|meta|meter|metro)(?= (?:de|del|en|aqui)\b)")
+
+
 def _pregunta(texto):
+    return _a_que(_CASI_METAR.sub("metar", re.sub(r"\bmetarde\b", "metar de", _norm(texto))))
+
+
+def _a_que(texto):
     return re.sub(r"\b(a|x) q\b", "a que", re.sub(r"\bq\b", "que", _corregir(_norm(texto))))
 
 
@@ -126,7 +136,9 @@ def entender(texto):
     t = _pregunta(texto)
     if re.search(r"\b(que|cual) pista\b|\bpista (uso|usamos|toca|me toca|en uso)\b", t):
         return "pista"
-    if re.search(r"\b(metar|clima|tiempo hace|meteo\w*|viento|visibilidad|nubes|llueve|lloviendo|qnh|altimetro)\b", t):
+    if re.search(r"\b(metar|clima|cielo|tiempo hace|meteo\w*|viento|visibilidad|nubes|llueve|lloviendo|qnh|altimetro)\b", t):
+        if re.search(r"\b(alla|hacia|para|a) donde vamos\b", t):
+            return "metar_destino"
         if re.search(r"\b(zona|aqui|aca|cerca|cercano|alrededor|donde (estoy|estamos|vamos))\b", t):
             return "metar_cerca"
         return "metar_destino"
@@ -145,7 +157,7 @@ def entender(texto):
         return "velocidad"
     if re.search(r"\b(altura|altitud|nivel|crucero|que tan alto)\b", t):
         return "altura"
-    if re.search(r"\b(como vamos|(cuanto|que tanto) (me |nos )?falta|a que hora lleg\w+|cuando lleg\w+|falta mucho|(voy|vamos) bien|"
+    if re.search(r"\b(como vamos|(cuanto|que tanto) (me |nos )?falta|a que hora lleg\w+|cuando lleg\w+|falta mucho|(voy|vamos) bien|(voy|vamos|estamos) (muy |a llegar )?(tarde|atrasad[oa]s|retrasad[oa]s|a tiempo)|llegamos tarde|"
                  r"en cuanto lleg\w+)\b", t):
         return "como_vamos"
     if re.search(r"\b(a donde|para donde|hacia donde|cual es el destino|que destino)\b", t):
@@ -280,9 +292,23 @@ def _min(m):
     return "%d h%s" % (h, " %d min" % r if r else "")
 
 
+_LETRAS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
+    "a be ce de e efe ge hache i jota ca ele eme ene o pe cu erre ese te u uve doble-uve equis ye zeta").split()))
+
+
+def _deletrear(m):
+    return " ".join(_LETRAS.get(c, c).replace("-", " ") for c in m.group(0))
+
+
 def para_voz(texto):
     """El mismo texto como se dice: "FL210" leído de corrido suena a "efe ele doscientos diez"."""
     t = re.sub(r"\bFL(\d)(\d)(\d)\b", r"nivel \1 \2 \3", texto)
+    # Las siglas y los códigos leídos como palabra no se entienden ("ils", "skbo", "31 ele")
+    t = re.sub(r"\b(\d)(\d)([LRC])?\b(?=[^\d]|$)", lambda m: m.group(0) if not m.group(3) else "%s %s %s" % (
+        m.group(1), m.group(2), {"L": "izquierda", "R": "derecha", "C": "centro"}[m.group(3)]), t)
+    t = re.sub(r"\bT/D\b", "punto de descenso", t)
+    t = re.sub(r"\bA/THR\b", "acelerador automático", t)
+    t = re.sub(r"\b(ILS|FCU|MCDU|FMC|MCP|APU|VOR|QNH|ATC|SID|FMS|PFD|ND|VFE|N1|AP(?=[12]?\b)|SK[A-Z]{2})([12])?\b", _deletrear, t)
     t = re.sub(r"(?<=\d)\.(?=\d{3}\b)", "", t)      # 14.200 -> 14200: algunas voces leen "punto"
     for corto, largo in (("ft/min", "pies por minuto"), ("km", "kilómetros"), ("ft", "pies"), ("min", "minutos"), ("h", "horas"),
                          ("m", "metros"), ("hPa", "hectopascales"), ("inHg", "pulgadas"), ("°C", "grados")):
@@ -374,7 +400,14 @@ def _como_vamos(h):
         que = "Subiendo" if vs > 500 else "Bajando" if vs < -500 else "Nivelados"
         t = "%s%s, a %s de %s." % (que, (" a %s" if que == "Nivelados" else " por %s") % _alt(alt) if alt is not None else "", _km(nm), dest)
     if _num(h.get("eta_min")) is not None:
-        t += " Llegamos en más o menos %s." % _min(h["eta_min"])
+        t += " Llegamos en más o menos %s" % _min(h["eta_min"])
+        hora = str(h.get("llega") or "")
+        # La hora la arma la página con el reloj del juego (copLlegada): la misma de la pantalla
+        t += ", a eso de las %s." % hora if re.fullmatch(r"\d{1,2}:\d\d de la (mañana|tarde|noche)", hora) else "."
+        tarde = _num(h.get("tarde_min"))
+        if tarde is not None:
+            t += (" Vamos %s tarde." % _min(tarde) if tarde >= 5 else " Vamos %s adelantados." % _min(-tarde) if tarde <= -5
+                  else " Vamos a la hora.")
     return t
 
 
@@ -498,12 +531,19 @@ def _quien(h):
     return "Soy %s, tu copiloto de hoy." % h["copiloto"] if h.get("copiloto") else "Soy tu copiloto de hoy."
 
 
+def _alguna(frases):
+    """Una al azar; sin chispa (CHISPA en 0), siempre la primera."""
+    return random.choice(frases) if CHISPA else frases[0]
+
+
 def _hola(h):
-    return "¡Hola, capi! Aquí estoy. ¿Qué necesitas?"
+    return _alguna(("¡Hola, capi! Aquí estoy. ¿Qué necesitas?", "¡Capi! Todo tranquilo por este lado. Dime.",
+                          "Aquí, despierto y todo. ¿Qué hacemos?"))
 
 
 def _gracias(h):
-    return "Con gusto, capi."
+    return _alguna(("Con gusto, capi.", "Para eso me pagan. Poquito, pero me pagan.", "De una, capi.",
+                          "Anótalo para cuando pidan referencias mías."))
 
 
 def _chiste(h):
@@ -545,8 +585,30 @@ RESPUESTAS = {"regimen": _regimen, "destino": _destino, "donde": _donde, "paisaj
               "velocidad": _velocidad, "metar_destino": _metar, "metar_cerca": _metar}
 
 
+# Un remate de vez en cuando: el copiloto sonaba muy serio (2026-12-23). Solo en respuestas de rutina que
+# salieron bien, nunca pegado a un aviso (combustible corto, exceso de velocidad), y nunca con cifras.
+CHISPA = 0.3
+CHISPAS = {
+    "altura": ("Buena vista desde allá, además.", "Los pasajeros ni se van a enterar, pero tú y yo sí."),
+    "bajar": ("Voy guardando el café.", "Ve despidiéndote de las nubes."),
+    "como_vamos": ("Y sin preguntar «ya casi» todavía.", "Yo no tengo afán, aquí se está bien.", "Alcanza para otro café."),
+    "combustible": ("Hoy no nos toca empujar.",),
+    "velocidad": ("Aquí arriba no hay cámaras de velocidad, igual.",),
+    "destino": ("Si aterrizamos en otro lado, yo no fui.",),
+    "que_avion": ("Y huele a nuevo. Bueno, casi.",),
+    "avion": ("Trátalo bien, que se acuerda.",),
+}
+_SERIO = re.compile(r"No alcanza|justos|Vamos rápido|reporte:|Ya toca|No (tengo|estoy|pude)|Todavía (no|estamos)|tarde\.|" + re.escape(SIN_DESTINO))
+
+
+def chispa(intencion, texto):
+    if intencion not in CHISPAS or _SERIO.search(texto) or random.random() >= CHISPA:
+        return texto
+    return texto + " " + random.choice(CHISPAS[intencion])
+
+
 def responder(intencion, hechos):
-    texto = RESPUESTAS[intencion](hechos).strip()
+    texto = chispa(intencion, RESPUESTAS[intencion](hechos).strip())
     m = hechos.get("metar") if intencion.startswith("metar") else None
     return {"texto": texto, "voz": para_voz(texto), "raw": (m or {}).get("raw") or None}
 
@@ -563,8 +625,16 @@ NO_SE = ("Esa no te la sé con los datos que tengo. Pregúntame por la altura, e
 # IA para lo que no está en la lista
 # ----------------------------------------------------------------------------
 PROMPT = (
-    "Eres el copiloto de un vuelo en Microsoft Flight Simulator y hablas con el capitán. Español de "
-    "Colombia, cercano y profesional, máximo 3 frases cortas, sin listas ni formato. Los únicos números "
+    "Eres el copiloto de un vuelo en Microsoft Flight Simulator y hablas con el capitán, que es tu amigo. Español de "
+    "Colombia, relajado, con chispa y humor seco: puedes tomarle el pelo, opinar y contar algo de tu vida, pero nunca "
+    "con una emergencia ni con groserías. Tienes el nombre de HECHOS, familia, gustos y años de vuelo: eres ese "
+    "personaje, no un asistente. No inventes cosas que pasen en este vuelo (pasajeros, música, ruidos). Máximo 3 frases cortas, sin listas ni formato. No repitas la pregunta ni "
+    "termines siempre ofreciendo ayuda. Lo que dice viene de un dictado y puede traer palabras mal oídas: entiende la "
+    "idea. Si lo que pide es uno de estos datos, contesta solo DATO: y su nombre, sin nada más: metar_destino (clima "
+    "del destino), metar_cerca (clima de donde vamos), pista (qué pista usar), altura (a qué altura ir), bajar (cuándo "
+    "bajar), regimen (a cuántos pies por minuto bajar), velocidad, combustible, como_vamos (cuánto falta, a qué hora "
+    "llegamos, si vamos tarde), destino, donde (dónde estamos), avion (estado del avión), que_sigue (qué toca hacer "
+    "ahora), chiste. Los únicos números "
     "que puedes decir sobre este vuelo (alturas, distancias, velocidades, tiempos, clima, combustible) son "
     "los de HECHOS, escritos con cifras. Si te piden un dato que no está ahí, di que no lo tienes. Puedes "
     "explicar conceptos de aviación sin dar cifras. Nunca des pasos, botones, perillas, palancas ni procedimientos "
@@ -607,6 +677,15 @@ def hechos_en_texto(h):
     return " ".join(p for p in dict.fromkeys(partes) if p)
 
 
+# El más listo primero: los pasajeros usan el chico, y así cada uno gasta su propio cupo
+MODELO_CHARLA = "openai/gpt-oss-120b"
+
+
+def _modelos_groq():
+    propio = pasajeros._obtener_api_key("GROQ_MODEL")
+    return list(dict.fromkeys(m for m in (propio, MODELO_CHARLA, *pasajeros._modelos_groq()) if m))
+
+
 def _llamar(proveedor, clave, mensajes, timeout):
     """Texto de la IA. Mismo proveedor y clave que el micrófono (pasajeros._llamar_ia_voz), pero
     esa función pide reacciones de pasajeros en JSON y no sirve para conversar."""
@@ -615,16 +694,19 @@ def _llamar(proveedor, clave, mensajes, timeout):
         cuerpo = {"system_instruction": {"parts": [{"text": PROMPT}]},
                   "contents": [{"role": "model" if m["role"] == "assistant" else "user",
                                 "parts": [{"text": m["content"]}]} for m in mensajes],
-                  "generationConfig": {"temperature": 0.4}}
+                  "generationConfig": {"temperature": 0.7}}
         cab, modelos = {"x-goog-api-key": clave}, [None]
     else:
         url = "https://api.groq.com/openai/v1/chat/completions"
-        cuerpo = {"messages": [{"role": "system", "content": PROMPT}] + mensajes, "temperature": 0.4}
-        cab, modelos = {"Authorization": "Bearer " + clave}, list(pasajeros._modelos_groq())
+        cuerpo = {"messages": [{"role": "system", "content": PROMPT}] + mensajes, "temperature": 0.7}
+        cab, modelos = {"Authorization": "Bearer " + clave}, _modelos_groq()
     error = None
     for modelo in modelos:
         if modelo:
             cuerpo["model"] = modelo
+            cuerpo.pop("reasoning_effort", None)
+            if "gpt-oss" in modelo:
+                cuerpo["reasoning_effort"] = "low"      # piensa menos: contesta antes y gasta menos cupo
         req = urllib.request.Request(url, data=json.dumps(cuerpo).encode("utf-8"), method="POST", headers=dict(
             cab, **{"Content-Type": "application/json", "User-Agent": pasajeros.IA_USER_AGENT}))
         try:
@@ -660,10 +742,24 @@ def preguntar_ia(texto, hechos, charla=(), timeout=10.0):
     except Exception as e:   # noqa: BLE001 — red, cuota o respuesta rara: se contesta sin IA
         print("[Copiloto IA] sin respuesta: " + pasajeros._sanitizar_log(type(e).__name__ + " " + str(e), clave), flush=True)
         return None
-    r = re.sub(r"\s+", " ", re.sub(r"[*_#`]", "", str(r or ""))).strip()[:500]
+    r = re.sub(r"<think>.*?</think>", "", str(r or ""), flags=re.S)
+    if re.search(r"\bDATO:", r):
+        que = dato_pedido(r)
+        return "DATO:" + que if que else None
+    r = re.sub(r"\s+", " ", re.sub(r"[*_#`\u2600-\u27bf\ufe0f]|[^\u0000-\uffff]", "", r)).strip()[:500]
     if not r or not cifras_validas(r, datos):
         return None
-    return NO_SE_CABINA if habla_de_cabina(r) else r
+    if habla_de_cabina(r):
+        # Charlando ("estoy aburrido") no venía al caso hablar de la guía del avión
+        tecnica = habla_de_cabina(texto) or tema_suelto(texto) or re.search(r"\b(como|donde|boton|pasos)\b", _norm(texto))
+        return NO_SE_CABINA if tecnica else "Iba a decirte algo de la cabina, pero mejor no me lo invento. ¿Qué más, capi?"
+    return r
+
+
+def dato_pedido(respuesta):
+    """La IA reconoció una de las preguntas que se contestan con datos ("DATO:metar_destino"): cuál es, o None."""
+    m = re.search(r"\bDATO: ?([a-z_]+)", str(respuesta or ""))
+    return m.group(1) if m and m.group(1) in RESPUESTAS else None
 
 
 def habla_de_cabina(respuesta):

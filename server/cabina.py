@@ -1999,7 +1999,7 @@ def bucle(state, lock, intervalo=INTERVALO):
             est_desp, _ = sincronizar_plan_msfs(muestra, guardar=True)
             est_desp = est_desp if est_desp is not None else despacho.cargar()
             procesar(muestra, time.time(), est_desp)
-            despacho.horario_al_dia(muestra, _detector.fase, time.time())
+            despacho.horario_al_dia(muestra, _detector.fase, time.time(), en_pista=bool(_vuelo.get("en_pista")))
             # Permanencia: con la telemetría de verdad y aunque no haya ningún iPad abierto
             permanencia.actualizar_permanencia(muestra, est_despacho=est_desp)
             en_vuelo.guardar(muestra, time.time())

@@ -129,7 +129,7 @@ def test_pausar_volar_un_charter_y_seguir_donde_iba(mi_flota):
     assert r["tramo"] == 1 and r["posicion"] == toca["origen"] and "pausado" not in r
     t = r["viaje"]["tramos"][1]
     assert (t["origen"], t["destino"]) == (toca["origen"], toca["destino"])
-    assert t["std"] == 61200 and (t["sta"] - t["std"]) % 86400 == t["bloque_min"] * 60      # sale en 20 min
+    assert t["std"] == 60600 and (t["sta"] - t["std"]) % 86400 == t["bloque_min"] * 60      # sale en 10 min
 
 
 def test_pedir_un_charter_a_medias_no_borra_el_dia(mi_flota):

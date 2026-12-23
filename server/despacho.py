@@ -732,13 +732,19 @@ def _elegir(rnd, pesos):
     return claves[-1]
 
 
-# Cuánto falta para salir cuando la app arma el día. Eran 45 min: el usuario cargó un vuelo a las
-# 3, le salió a las 3:50 y tuvo que adelantar el reloj del juego (2026-12-22)
-SALIDA_EN_MIN = 20
+# Cuánto falta para salir en la puerta cuando la app arma el día. Eran 45 min y después 20: el usuario
+# ya está sentado en el avión, y pidió 10 (2026-12-23). Empezando en la pista se sale al instante.
+SALIDA_EN_MIN = 10
 
 
 def _redondear5(seg):
     return int(math.ceil(seg / 300.0) * 300)
+
+
+def _salida_en_puerta(hora_sim):
+    """La hora de salida más cercana a SALIDA_EN_MIN que termina en 0 o en 5. Hacia arriba, los 10
+    minutos se volvían 15."""
+    return int(round((hora_sim + SALIDA_EN_MIN * 60) / 300.0) * 300)
 
 
 ALCANCES = (None, "nacional", "internacional")
@@ -875,7 +881,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
     codigo = AEROLINEAS.get(slug, {}).get("codigo") or slug[:2].upper()
     numero = rnd.randrange(100, 9800, 2)  # par: los tramos siguientes suman de a uno
     base_set = set(bases(slug))
-    hora = None if hora_sim is None else _redondear5(hora_sim + SALIDA_EN_MIN * 60)
+    hora = None if hora_sim is None else _salida_en_puerta(hora_sim)
     disponible = minutos
     tipo_dia_v = None
     tope_bloque = MAX_BLOQUE_DIA_MIN
@@ -1141,12 +1147,13 @@ def pausar(est, plan_msfs=None):
     return nuevo
 
 
-def poner_en_hora(est, hora_sim):
-    """Corre las horas de los tramos que faltan para salir en SALIDA_EN_MIN desde `hora_sim`. Un viaje
+def poner_en_hora(est, hora_sim, ya=False):
+    """Corre las horas de los tramos que faltan para salir en SALIDA_EN_MIN desde `hora_sim` (`ya`:
+    en este mismo minuto). Un viaje
     pedido en el menú, sin hora todavía, nace sin horario: aquí lo recibe. Modifica `est`."""
     v = est["viaje"]
     faltan = v["tramos"][est.get("tramo", 0):]
-    sale = _redondear5(hora_sim + SALIDA_EN_MIN * 60)
+    sale = int(hora_sim // 60) * 60 if ya else _salida_en_puerta(hora_sim)
     primera = faltan[0].get("std")
     for t in faltan:
         t.setdefault("std_base", t.get("std"))      # la ocupación del plan sale de la hora original
@@ -1163,17 +1170,20 @@ _reloj_horario = {"hora": None, "t": None}
 SALTO_RELOJ_S = 300          # el reloj del juego se movió más que esto de golpe: lo cambió el piloto
 
 
-def horario_al_dia(muestra, fase, t, ruta=None):
+def horario_al_dia(muestra, fase, t, ruta=None, en_pista=False):
     """Una vez por segundo. En la puerta, antes de salir, el horario sigue al reloj del juego: si
     apareces a otra hora o la cambias, el vuelo se corre contigo y no cuenta como tarde (lo pidió el
-    usuario el 2026-12-23). Quedarse quieto dejando pasar la hora sí es llegar tarde."""
+    usuario el 2026-12-23). Quedarse quieto dejando pasar la hora sí es llegar tarde.
+    `en_pista`: el vuelo empezó ya sobre la pista (lo deduce fases.py), así que la salida es ahora,
+    también si el viaje se pide estando ahí. Rodar hasta la pista desde la puerta no cuenta."""
     hora = muestra.get("local_time")
     if muestra.get("sin_posicion") or muestra.get("lat") is None or hora is None or not muestra.get("connected"):
         _reloj_horario["hora"] = None
         return False
     antes, t_antes = _reloj_horario["hora"], _reloj_horario["t"]
     _reloj_horario.update(hora=hora, t=t)
-    if fase != "puerta" or not muestra.get("on_ground"):
+    ya = en_pista and fase in ("rodaje_salida", "despegue")
+    if not (ya or fase == "puerta") or not muestra.get("on_ground"):
         return False
     aparece = antes is None
     if not aparece:
@@ -1191,12 +1201,15 @@ def horario_al_dia(muestra, fase, t, ruta=None):
         if std is not None:
             falta = (std - hora) % 86400
             falta = falta - 86400 if falta > 43200 else falta
-            if not aparece or -300 <= falta <= (SALIDA_EN_MIN + 10) * 60:
+            if ya:
+                if -300 <= falta <= 60 or (falta < 0 and not aparece):
+                    return None, False
+            elif not aparece or -300 <= falta <= (SALIDA_EN_MIN + 10) * 60:
                 return None, False
         elif not tramo.get("bloque_min") or est["viaje"].get("tipo") not in TIPOS:
             return None, False
         est = json.loads(json.dumps(est))
-        poner_en_hora(est, hora)
+        poner_en_hora(est, hora, ya)
         return est, True
     return mutar(cambiar, ruta)
 

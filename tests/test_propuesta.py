@@ -77,13 +77,29 @@ def test_el_horario_sigue_al_reloj_del_juego(cliente, reloj):
     despacho.guardar(est)
     assert despacho.horario_al_dia(dict(m, local_time=54000), "puerta", 1.0)
     std, sta, blq = _std()
-    assert std == 55200 and sta == std + blq * 60
+    assert std == 54600 and sta == std + blq * 60
     # Esperar en la puerta no lo corre: salir tarde es tarde
     assert not any(despacho.horario_al_dia(dict(m, local_time=54000 + s), "puerta", 1.0 + s) for s in range(1, 4000, 5))
-    assert _std()[0] == 55200
+    assert _std()[0] == 54600
     # Cambiar la hora del juego sí
     assert despacho.horario_al_dia(dict(m, local_time=30000), "puerta", 4001.0)
-    assert _std()[0] == 31200
+    assert _std()[0] == 30600
     # Rodando ya no
     assert not despacho.horario_al_dia(dict(m, local_time=60000), "rodaje_salida", 4002.0)
-    assert _std()[0] == 31200
+    assert _std()[0] == 30600
+
+
+def test_empezando_en_la_pista_se_sale_ya(cliente, reloj):
+    m = dict(LEJOS, connected=True, sim_rate=1.0)
+    despacho.guardar(_est())
+    assert despacho.horario_al_dia(dict(m, local_time=54030), "rodaje_salida", 1.0, en_pista=True)
+    assert _std()[0] == 54000
+    # Quedarse en la pista no lo vuelve a correr
+    assert not any(despacho.horario_al_dia(dict(m, local_time=54030 + s), "rodaje_salida", 1.0 + s, en_pista=True)
+                   for s in range(1, 2000, 5))
+    # Un viaje pedido estando en la pista nace para dentro de 10 minutos: también sale ya
+    est = despacho.cargar()
+    despacho.poner_en_hora(est, 56100)
+    despacho.guardar(est)
+    assert despacho.horario_al_dia(dict(m, local_time=56040), "rodaje_salida", 2011.0, en_pista=True)
+    assert _std()[0] == 56040

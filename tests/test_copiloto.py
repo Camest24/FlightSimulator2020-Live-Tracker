@@ -290,7 +290,7 @@ def test_la_ia_prueba_otro_modelo_si_no_hay_cupo(monkeypatch):
             raise urllib.error.HTTPError(req.full_url, 429, "x", {}, None)
         return io.BytesIO(json.dumps({"choices": [{"message": {"content": "Claro,\n\ncapi."}}]}).encode())
     monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: ("groq", "k"))
-    monkeypatch.setattr(pasajeros, "_modelos_groq", lambda: ["a", "b"])
+    monkeypatch.setattr(copiloto, "_modelos_groq", lambda: ["a", "b"])
     monkeypatch.setattr(urllib.request, "urlopen", abrir)
     assert copiloto.preguntar_ia("¿algo?", VUELO) == "Claro, capi." and llamadas == ["a", "b"]
 
@@ -299,6 +299,9 @@ def test_la_ia_prueba_otro_modelo_si_no_hay_cupo(monkeypatch):
 # Cómo pregunta el usuario, con errores y sin tildes. Cada una dio una respuesta mala alguna vez o es de
 # las de siempre: lo que falle aquí se nota volando. Sin IA: todas tienen que salir de los datos o las guías.
 PREGUNTAS = [
+    ("léeme el metal", "metar_destino", "Bogotá"), ("Dame el meta de Bogotá", "metar_destino", "Bogotá"),
+    ("metal del destino", "metar_destino", "Bogotá"), ("que dice el metarde bogota", "metar_destino", "Bogotá"),
+    ("como esta el cielo alla donde vamos", "metar_destino", "Bogotá"), ("vamos tarde?", "como_vamos", "Bogotá"),
     ("a q altura voy bien", "altura", "FL210"), ("estoy muy bajo?", "altura", "Vamos por"), ("que nivel de vuelo pongo", "altura", "FL210"),
     ("cuando desciendo", "bajar", "72 km"), ("ya puedo bajar?", "bajar", "72 km"),
     ("con que regimen bajo", "regimen", "1.600 pies por minuto"), ("cuanto me falta", "como_vamos", "Bogotá"),
@@ -352,3 +355,51 @@ def test_los_saberes_estan_completos():
     for x in s["saberes"] + [{"patron": p, "texto": d} for p, d in s["glosario"]]:
         re.compile(x["patron"])
         assert x["texto"].endswith(".") and len(x["texto"]) < 400
+
+
+def test_metal_solo_es_metar_cuando_lo_parece():
+    assert copiloto.entender("cuantos metros mide la pista") != "metar_destino"
+    assert copiloto.entender("el avion es de puro metal?") is None
+
+
+def test_dice_la_hora_y_el_retraso():
+    di = lambda **m: copiloto.responder("como_vamos", dict(VUELO, **m))["texto"]
+    assert "a eso de las 4:20 de la tarde. Vamos 10 minutos tarde." in di(llega="4:20 de la tarde", tarde_min=10)
+    assert "a la hora" in di(llega="4:20 de la tarde", tarde_min=2) and "adelantados" in di(llega="4:20 de la tarde", tarde_min=-12)
+    assert "a eso" not in di(llega="<b>x</b>")
+
+
+def test_siglas_y_pistas_se_dicen_letra_por_letra():
+    assert copiloto.para_voz("El ILS de la 31L en SKBO, AP1.") == (
+        "El i ele ese de la 3 1 izquierda en ese ca be o, a pe 1.")
+
+
+def test_el_remate_nunca_va_con_un_aviso(monkeypatch):
+    monkeypatch.setattr(copiloto, "CHISPA", 1)
+    assert copiloto.responder("combustible", VUELO)["texto"].endswith("empujar.")
+    for q, m in (("combustible", {"endurance_min": 10}), ("combustible", {"endurance_min": 40}), ("altura", {"techo_ft": None})):
+        assert copiloto.responder(q, dict(VUELO, **m))["texto"] == copiloto.RESPUESTAS[q](dict(VUELO, **m)).strip()
+    assert not any(re.search(r"\d", c) for cs in copiloto.CHISPAS.values() for c in cs)
+
+
+def _dice_la_ia(monkeypatch, texto):
+    monkeypatch.setattr(pasajeros, "_config_ia_voz", lambda: ("groq", "k"))
+    monkeypatch.setattr(copiloto, "_llamar", lambda *a: texto)
+
+
+def test_la_ia_entiende_y_el_dato_lo_da_la_app(cliente, volando, monkeypatch):
+    _dice_la_ia(monkeypatch, "DATO:combustible")
+    d = _pregunta(cliente, "crees que nos rinde lo que hay ahi").get_json()
+    assert (d["intencion"], d["fuente"]) == ("combustible", "datos") and "DATO" not in d["texto"]
+    _dice_la_ia(monkeypatch, "DATO:clave_secreta")
+    assert _pregunta(cliente, "crees que nos rinde lo que hay ahi").get_json()["texto"] == copiloto.NO_SE
+    _dice_la_ia(monkeypatch, "<think>hmm</think>Yo también 😏")
+    assert _pregunta(cliente, "estoy aburrido").get_json()["texto"] == "Yo también"
+
+
+def test_lo_que_whisper_inventa_en_silencio_no_cuenta(monkeypatch):
+    monkeypatch.setattr(pasajeros, "_config_stt", lambda: ("groq", "k"))
+    for dicho, queda in (("Gracias por ver el video.", ""), ("METAR, ILS, FCU, MCDU", ""), ("Léeme el METAR.", "Léeme el METAR."),
+                         ("Gracias.", "Gracias.")):
+        monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None, x=dicho: io.BytesIO(json.dumps({"text": x}).encode()))
+        assert pasajeros.transcribir_audio(b"x")["texto"] == queda

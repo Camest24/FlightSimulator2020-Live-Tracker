@@ -936,12 +936,12 @@ IA_VOZ_TIMEOUT_S = 10.0
 IA_VOZ_MAX_REACCIONES = 3
 IA_GEMINI_MODEL = "gemini-2.0-flash"
 IA_GROQ_MODEL = "openai/gpt-oss-20b"
+# Los que Groq ofrece al 2026-12-23. Los cuatro respaldos de antes ya no existían: al gastarse el cupo del
+# primero (100 preguntas al día, 8.000 tokens por minuto, por modelo) no contestaba nadie.
 IA_GROQ_MODELOS_RESPALDO = (
     "openai/gpt-oss-20b",
-    "qwen/qwen3-32b",
-    "llama-3.3-70b-versatile",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "llama-3.1-8b-instant",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
 )
 _groq_modelo_activo = None
 IA_USER_AGENT = "MSFS-Live-Companion/1.0"
@@ -1636,6 +1636,11 @@ def clasificar_anuncio_voz_ia(texto, fase=None, humor=HUMOR_BASE, memoria=None, 
 STT_TIMEOUT_S = 15.0
 STT_GROQ_MODEL = "whisper-large-v3-turbo"
 STT_OPENAI_MODEL = "whisper-1"
+# Lo que Whisper inventa cuando no oye a nadie
+STT_FANTASMAS = re.compile(r"\W*((muchas )?gracias por ver( el v[ií]deo)?|subt[ií]tulos .*|suscr[ií]bete.*|amara\.org)\W*", re.I)
+# Las palabras que Whisper no espera oír: sin esto "METAR" llegaba como "metal" (2026-12-23)
+STT_PISTA = ("Capitán y copiloto en cabina: METAR, ILS, FCU, MCDU, FMC, flaps, autopiloto, nudos, pies, nivel de vuelo, "
+             "rumbo, SID, STAR, QNH, simBrief, Rionegro, El Dorado.")
 
 
 def _config_stt():
@@ -1674,8 +1679,11 @@ def transcribir_audio(audio_bytes, lang="es", nombre="anuncio.webm", mime="audio
     url = ("https://api.groq.com/openai/v1/audio/transcriptions" if proveedor == "groq"
            else "https://api.openai.com/v1/audio/transcriptions")
     modelo = STT_GROQ_MODEL if proveedor == "groq" else STT_OPENAI_MODEL
+    campos = {"model": modelo, "language": idioma, "response_format": "json"}
+    if idioma == "es":
+        campos["prompt"] = STT_PISTA
     cuerpo, ctype = _construir_multipart(
-        {"model": modelo, "language": idioma, "response_format": "json"},
+        campos,
         "file", nombre, audio_bytes, mime,
     )
     req = urllib.request.Request(
@@ -1685,7 +1693,10 @@ def transcribir_audio(audio_bytes, lang="es", nombre="anuncio.webm", mime="audio
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    return {"texto": str(data.get("text") or "").strip(), "lang": idioma, "proveedor": proveedor}
+    texto = str(data.get("text") or "").strip()
+    if STT_FANTASMAS.fullmatch(texto) or len(texto) > 12 and texto.rstrip(". ").lower() in STT_PISTA.lower():
+        texto = ""               # sin voz, Whisper a veces devuelve la lista que se le dio
+    return {"texto": texto, "lang": idioma, "proveedor": proveedor}
 
 
 T_RODAJE_GRACIA = 20.0       # s de sim al empezar un rodaje: el frenado tras aterrizar no cuenta

@@ -32,6 +32,8 @@ function copGuia() {
   const s = lastState || {}, v = calcVnav(nm);
   g.nm_restantes = nm;
   g.eta_min = etaMinutes(nm);
+  const llega = copLlegada();
+  if (llega) { g.llega = llega.txt; g.tarde_min = llega.tarde; }
   if (s.lat != null && s.lon != null) g.rumbo_mag = toMag(bearingTo(s.lat, s.lon, routeTarget.lat, routeTarget.lon));
   if (v) {
     g.techo_ft = v.techo; g.fuente_techo = v.fuente; g.recortado = !!v.recortado;
@@ -45,6 +47,67 @@ function copGuia() {
     if (isFinite(kt)) g.vel_sug_kt = kt;
   }
   return g;
+}
+
+// ---- ¿A qué hora llegamos? ----
+// Segundos desde medianoche -> "4:20 de la tarde"
+function copHora(seg) {
+  const m = Math.round((((seg % 86400) + 86400) % 86400) / 60) % 1440, h = Math.floor(m / 60);
+  return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' de la mañana' : h < 19 ? ' de la tarde' : ' de la noche');
+}
+
+function copTramo() {
+  const e = dspDatos && !dspDatos.avion_ajeno ? dspDatos.estado : null, v = e && e.viaje;
+  return (v && v.tramos && v.tramos[e.tramo || 0]) || null;
+}
+
+function copDifReloj(a, b) {                    // minutos de b a a, por el lado corto del reloj
+  const d = (((a - b) % 86400) + 86400) % 86400;
+  return Math.round((d > 43200 ? d - 86400 : d) / 60);
+}
+
+// {txt, tarde}: la hora de la pantalla (reloj del juego) y cuántos minutos tarde (null: sin horario)
+function copLlegada() {
+  const s = lastState || {};
+  if (!routeTarget || !(lastNmLeft > 0) || s.local_time == null) return null;
+  const eta = etaMinutes(lastNmLeft) * 60, t = copTramo();
+  let tarde = null;
+  if (t && t.sta != null && routeTarget.icao === t.destino) {
+    // El horario va en la hora de donde se salió: cruzando husos, el reloj local ya es otro
+    const huso = s.despegue && s.despegue.huso_s;
+    const ahora = huso != null && s.zulu_time != null ? s.zulu_time + huso : s.local_time;
+    tarde = copDifReloj(ahora + eta, t.sta);
+  }
+  return { txt: copHora(s.local_time + eta), tarde };
+}
+
+// Lo dice solo: al llegar a crucero, y otra vez si la cuenta se corre 10 minutos. En la puerta, una vez
+// si se pasó la hora de salir. Sin viaje con horario no hay a quién llegarle tarde.
+let copHoraDicha = { clave: null, tarde: null, puerta: false, t: 0 };
+function copVigilarHora() {
+  const s = lastState || {}, t = copTramo();
+  if (!copAvisa || !t || t.sta == null || !s.connected || s.local_time == null) return;
+  const clave = [t.vuelo, t.origen, t.destino, t.std].join('|');
+  if (copHoraDicha.clave !== clave) copHoraDicha = { clave, tarde: null, puerta: false, t: 0 };
+  if (cabFaseActual === 'puerta' && s.on_ground) {
+    const pasada = t.std == null ? 0 : copDifReloj(s.local_time, t.std);
+    if (copHoraDicha.puerta || pasada < 5 || pasada > 120) return;
+    copHoraDicha.puerta = true;
+    copAvisar('Capi, salíamos a las ' + copHora(t.std) + ' y aquí seguimos. Cuando quieras, yo no digo nada.');
+    return;
+  }
+  if (cabFaseActual !== 'crucero' || s.on_ground !== false) return;
+  const l = copLlegada();
+  if (!l || l.tarde == null || Math.abs(l.tarde) > 300) return;
+  const antes = copHoraDicha.tarde;
+  if (antes != null && (Math.abs(l.tarde - antes) < 10 || Date.now() - copHoraDicha.t < 300000)) return;
+  copHoraDicha.tarde = l.tarde;
+  copHoraDicha.t = Date.now();
+  const n = Math.abs(l.tarde), mins = n + ' minutos';
+  copAvisar(l.tarde > 15 ? 'Capi, vamos ' + mins + ' tarde: llegamos a eso de las ' + l.txt + '. Ve pensando la excusa.'
+    : l.tarde >= 5 ? 'Vamos ' + mins + ' tarde, llegamos a eso de las ' + l.txt + '. Todavía cuenta como a tiempo.'
+    : l.tarde <= -5 ? 'Vamos ' + mins + ' adelantados: llegamos a eso de las ' + l.txt + '. Que no se acostumbren.'
+    : 'Vamos a la hora, capi. Llegamos a eso de las ' + l.txt + '.');
 }
 
 // Preguntas rápidas según lo que se está haciendo
@@ -240,11 +303,16 @@ function copAvisoDescenso(ahora, minutos) {
   if (!copAvisa) return false;
   const t = ahora ? 'Capi, ya toca bajar.'
     : 'Capi, en ' + (minutos <= 1 ? '1 minuto' : 'unos ' + minutos + ' minutos') + ' empezamos a bajar.';
+  copAvisar(t);
+  return true;
+}
+
+// Algo que dice sin que le pregunten
+function copAvisar(t) {
   copSumar({ de: 'copiloto', texto: t });
   copPintar();
   if (!copAbierto()) aeroAviso(copQuien ? copQuien.nombre : 'Copiloto', t, 8000);
   copDecir(t);
-  return true;
 }
 
 function copHtmlAjustes() {
@@ -252,7 +320,7 @@ function copHtmlAjustes() {
     + '<button type="button" class="cab-toggle' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" data-cop-sw="'
     + acc + '" aria-label="' + tit + '"><i></i></button></div>';
   return '<div class="aero-sec-t">Copiloto</div>'
-    + sw('avisa', copAvisa, 'El copiloto avisa', 'Te dice cuándo falta poco para bajar y cuándo ya toca.')
+    + sw('avisa', copAvisa, 'El copiloto avisa', 'Te dice cuándo toca bajar, a qué hora llegan y si van tarde.')
     + sw('maneja', copManeja, 'El copiloto maneja el avión', 'Hace caso a órdenes como «activa el piloto automático» o «rumbo 270».')
     + sw('voz', copVozOn, 'Contesta en voz alta', 'Si lo apagas, solo escribe la respuesta.');
 }
@@ -260,6 +328,7 @@ function copHtmlAjustes() {
 (function copEnganchar() {
   const btn = document.getElementById('aero-cop-btn'), p = document.getElementById('aero-cop');
   if (!btn || !p) return;
+  setInterval(copVigilarHora, 10000);
   btn.addEventListener('click', () => copAbrir(!copAbierto()));
   p.addEventListener('click', e => {
     const x = s => e.target.closest && e.target.closest(s);
