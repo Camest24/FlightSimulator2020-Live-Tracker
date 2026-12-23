@@ -1726,3 +1726,29 @@ body.asiento-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#a
 .asi-datos b{ font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; }
 .asi-datos i{ font-style:normal; font-size:14px; font-weight:500; opacity:.7; margin-left:4px; }
 .asi-abrir{ align-self:start; }
+
+/* ---- Tema de la aerolínea (aeroTema en despacho.js) y movimiento del panel (2026-12-23) ---- */
+.aero-card.con-tema::after{ content:''; position:absolute; left:0; right:0; top:0; height:230px; border-radius:inherit; pointer-events:none; opacity:.34;
+  background:radial-gradient(120% 100% at 12% 0%, var(--al), transparent 70%); }
+.aero-card.con-tema > *{ position:relative; z-index:1; }
+.con-tema .aero-ico.on{ background:rgba(255,255,255,.1); color:var(--al-luz); }
+.con-tema .dsp-prim{ background:var(--al-luz); color:#0d141d; }
+.con-tema .dsp-antes-ruta em, .con-tema .dsp-tramo.dsp-actual .dsp-t-ruta{ color:var(--al-luz); }
+.con-tema .dsp-ic-ya{ background:var(--al-luz); }
+/* Cada oferta con el color de quien la hace, no el de la aerolínea de ahora */
+.car-oferta.con-color{ border-color:var(--of); background:linear-gradient(120deg, color-mix(in srgb, var(--of) 20%, transparent), transparent); }
+.car-oferta.con-color b{ color:var(--of); }
+.car-oferta.con-color .dsp-prim{ background:var(--of); }
+.con-tema .dsp-antes-linea i{ background:linear-gradient(90deg, transparent, var(--al-luz), transparent); }
+.plan-papel{ position:relative; overflow:hidden; padding-top:24px; }
+.plan-papel::before{ content:''; position:absolute; inset:0 0 auto 0; height:7px; background:var(--al); }
+.plan-papel h3{ color:var(--al); }
+.plan-vue:not(.gris){ box-shadow:inset 4px 0 0 var(--al), 0 2px 12px rgba(0,0,0,.14); }
+.plan-vue .h > span em{ color:var(--al); }
+#aero-modal .dsp-btn, .aero-ico, #aero-close, #aero-volver{ transition:transform .14s ease, background-color .2s ease, color .2s ease; }
+#aero-modal .dsp-btn:active, .aero-ico:active{ transform:scale(.97); }
+#aero-modal:not(.hidden) .aero-card{ animation:aero-abre .24s cubic-bezier(.2,.8,.3,1); }
+#aero-modal .aero-entra{ animation:aero-entra .26s ease-out; }
+@keyframes aero-abre{ from{ opacity:0; transform:translateY(14px) scale(.985); } }
+@keyframes aero-entra{ from{ opacity:0; transform:translateY(8px); } }
+@media (prefers-reduced-motion:reduce){ #aero-modal .aero-card, #aero-modal .aero-entra, #aero-mic-btn.te-hablan{ animation:none !important; } }

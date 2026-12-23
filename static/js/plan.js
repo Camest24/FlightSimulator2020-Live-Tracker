@@ -10,7 +10,6 @@ const PLAN_PASOS = ['Clima', 'Peso', 'Pistas', 'Alturas', 'Firmar'];
 const PLAN_COMBUSTIBLE = [['viaje', 'Viaje'], ['impr', 'Imprevistos'], ['alt', 'Ir al alterno'], ['res', 'Reserva final'], ['tot', 'Total']];
 const PLAN_PESOS = [['zfw', 'Sin combustible'], ['tow', 'Al despegar'], ['ldw', 'Al aterrizar']];
 const PLAN_SUMAS = ['impr', 'tot', 'tow', 'ldw'];      // las hace la app: dependen de las otras cuatro
-const PLAN_COLOR = { avianca: '#e4002b', latam: '#1b0088', jetsmart: '#c8102e', satena: '#0a3d91' };
 let planD = null;            // última respuesta de /api/despacho/plan
 let planPaso = 0;
 let planValores = {};        // lo que hay escrito en las casillas
@@ -66,7 +65,7 @@ function planHayPapel(est) {
   return !!(v && v.papel && !v.papel.firmado && !(est.tramo || 0) && v.tramos.length && v.tramos[0].estado === 'pendiente');
 }
 function planHtmlHoja(v, titulo, numero, cuerpo) {
-  return '<div class="plan-papel" style="--al:' + (PLAN_COLOR[aeroSlug(v.aerolinea)] || '#1f3a5f') + '"><div class="plan-papel-m">'
+  return '<div class="plan-papel" style="--al:' + ((aeroColor(v.aerolinea, v.aerolinea_nombre) || ['#1f3a5f'])[0]) + '"><div class="plan-papel-m">'
     + aeroLogo(v.aerolinea, v.aerolinea_nombre, true) + '<span>' + titulo + '</span><em>' + dspEsc(numero) + '</em></div>' + cuerpo + '</div>';
 }
 function planFirma(nombre, quien) {

@@ -68,6 +68,26 @@ fetch('/api/logos').then(r => r.json()).then(d => {
   AERO_LOGOS = d || {};
   if (typeof dspPintar === 'function') dspPintar();
 }).catch(() => {});
+// ---- Tema de la aerolínea ----
+// [sobre papel, sobre el vidrio]. Salen del logo (tools/colores_logos.py); a mano, las de la red propia
+// que no tienen logo o cuyo logo no es del color por el que se las conoce.
+let AERO_COLORES = {};
+const AERO_COLOR_MANO = { avianca: ['#d4002a', '#f36c72'], latam: ['#1b0088', '#9d92f2'], jetsmart: ['#c8102e', '#ef6d79'], satena: ['#0a3d91', '#5b9be8'] };
+fetch('/static/logos/colores.json').then(r => r.json()).then(d => { AERO_COLORES = d || {}; aeroTema(); }).catch(() => {});
+function aeroColor(slug, nombre) {
+  const c = AERO_COLOR_MANO[aeroSlug(slug)] || AERO_COLOR_MANO[aeroSlug(nombre)];
+  if (c) return c;
+  const m = /\/([^/]+)\.png/.exec(aeroLogoUrl(slug, nombre) || '');
+  return (m && AERO_COLORES[m[1]]) || null;
+}
+// El panel toma el color de la aerolínea del viaje; sin viaje, el de siempre
+function aeroTema() {
+  const el = document.querySelector('#aero-modal .aero-card');
+  if (!el) return;
+  const v = dspDatos && dspDatos.estado && dspDatos.estado.viaje, c = v ? aeroColor(v.aerolinea, v.aerolinea_nombre) : null;
+  el.classList.toggle('con-tema', !!c);
+  if (c) { el.style.setProperty('--al', c[0]); el.style.setProperty('--al-luz', c[1]); }
+}
 function aeroSlug(s) {
   return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim().replace(/ /g, '_');
@@ -550,6 +570,7 @@ function dspPintar(error) {
   body.innerHTML = dspPestana === 'hoja' ? dspHtmlHoja(dspHoja)
     : aeroVista === 'momento' ? dspHtmlAntes(dspDatos, dspDatos && dspDatos.avion_ajeno, errMostrar)
     : dspHtml(dspDatos, errMostrar);
+  aeroTema();
 }
 
 function dspPedirHoja() {
@@ -665,7 +686,11 @@ function aeroPestana(p) {
   const volver = document.getElementById('aero-volver');
   if (volver) volver.classList.toggle('hidden', aeroVista === 'momento');
   document.querySelectorAll('#aero-iconos [data-vista]').forEach(b => b.classList.toggle('on', b.dataset.vista === aeroVista));
-  document.querySelectorAll('#aero-modal .aero-panel').forEach(el => el.classList.toggle('hidden', el.id !== visible));
+  document.querySelectorAll('#aero-modal .aero-panel').forEach(el => {
+    // Solo al cambiar de panel: los repintados de cada rato no deben volver a animarlo
+    el.classList.toggle('aero-entra', el.id === visible && el.classList.contains('hidden'));
+    el.classList.toggle('hidden', el.id !== visible);
+  });
   if (p === 'viaje' || p === 'hoja') dspPintar();
   if (p === 'viaje' && dspResumenViajeActivo(dspDatos).activo && typeof cabPedirTurnaround === 'function') {
     cabPedirTurnaround();

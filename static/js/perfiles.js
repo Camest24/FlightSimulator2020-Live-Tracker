@@ -186,7 +186,8 @@ function carHtmlCarrera(c, p, armado) {
   if (!c) return '';
   let h = '';
   (c.ofertas || []).forEach(o => {
-    h += '<div class="car-oferta"><div><small>Oferta · ' + perfEsc(carTextoVence(o.vence)) + '</small>'
+    const col = aeroColor(o.aerolinea, o.nombre);
+    h += '<div class="car-oferta' + (col ? ' con-color" style="--of:' + col[1] : '') + '"><div><small>Oferta · ' + perfEsc(carTextoVence(o.vence)) + '</small>'
       + '<b>' + aeroLogo(o.aerolinea, o.nombre, true) + '</b><span>' + perfEsc(o.nivel || '') + ' te ofrece un puesto de piloto'
       + (p.aerolinea ? '. Aceptar deja ' + aeroLogo(p.aerolinea, p.aerolinea_nombre) + ' (y cancela el viaje que tengas con ella).' : '.')
       + '</span></div><div class="car-of-btns">'
