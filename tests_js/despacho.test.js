@@ -1904,3 +1904,25 @@ test('2026-12-21: el país del pasajero se lee escrito, no solo en la bandera', 
   assert.ok(js(`paxBandera('ar', true)`).includes('<span class="pax-pais">Argentina</span>'));
   assert.ok(!js(`paxBandera('ar')`).includes('pax-pais'));
 });
+
+test('Chárter: sin filtros de la red, y el destino es solo el que está escrito', () => {
+  app.ctx.__d = { flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] }, estado: {} };
+  js("dspTipoViaje = 'charter'; dspDestino = 'SKSP'");
+  assert.ok(!js('dspHtmlAntes(__d, null)').includes('data-acc="alcance"'));
+  // Al pasar a Aerolínea (sin casilla de destino) el del chárter no queda escondido
+  js("dspAccion({ dataset: { acc: 'tipo-viaje', tipoViaje: 'aerolinea' } })");
+  assert.equal(js('dspDestino'), '');
+  // Casilla vacía = sin destino, y desde el icono Viaje un chárter viejo no frena el pedido
+  js(`{
+    dspTipoViaje = 'charter'; dspDestino = 'SKSP';
+    const pedir = dspPedir, get = document.getElementById, uno = document.querySelector;
+    dspPedir = (u, c) => { globalThis.__pedido = c; };
+    document.getElementById = id => (id === 'dsp-dest' ? { value: '' } : id === 'dsp-pos' ? { value: 'SKRG' } : null);
+    document.querySelector = () => null;
+    dspAccion({ dataset: { acc: 'asignar' } });
+    dspPedir = pedir; document.getElementById = get; document.querySelector = uno;
+    dspTipoViaje = 'aerolinea';
+  }`);
+  assert.equal(js('__pedido.destino'), null);
+  assert.equal(js('__pedido.tipo_viaje'), 'aerolinea');
+});

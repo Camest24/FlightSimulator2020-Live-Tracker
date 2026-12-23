@@ -30,13 +30,25 @@ def test_charter_sin_destino(mi_flota):
         _asignar(mi_flota, tipo_viaje="charter")
 
 
-def test_charter_fuera_de_alcance():
-    f = {"avianca": {"nombre": "Avianca", "tipos": {"AT76": ["ATR Avianca"]}}}
-    est0 = despacho.estado_vacio()
-    with pytest.raises(despacho.DespachoError, match="alcance"):
-        despacho.asignar(est0, "avianca", "SKBO", f, "2026-12-21", 7, hora_sim=8 * 3600,
-                         tipo_viaje="charter", destino="LEMD")
-    assert not est0.get("viaje")
+@pytest.mark.parametrize("tipos,destino,sale,motivo", [
+    (["AT76"], "LEMD", "AT76", "alcance"),            # no llega: sale igual y lo dice
+    (["AT76", "A20N"], "LEMD", "A20N", "alcance"),    # de los que no llegan, el que más se acerca
+    (["A333"], "SKRG", "A333", "corto"),              # el caso del usuario: un A330 en un vuelo corto
+    (["A333", "A20N"], "SKRG", "A20N", None),         # si uno sí cumple, va ese y no hay aviso
+])
+def test_el_charter_no_tiene_limites(tipos, destino, sale, motivo):
+    f = {"avianca": {"nombre": "Avianca", "tipos": {t: ["x"] for t in tipos}}}
+    v = despacho.asignar(despacho.estado_vacio(), "avianca", "SKBO", f, "2026-12-21", 7, hora_sim=8 * 3600,
+                         tipo_viaje="charter", destino=destino)["viaje"]
+    assert v["tipo"] == sale and [t["destino"] for t in v["tramos"]] == [destino]
+    assert motivo in v["fuera_de_regla"] if motivo else v["fuera_de_regla"] is None
+
+
+def test_el_charter_no_gasta_el_cambio_del_dia(mi_flota):
+    est = dict(_asignar(mi_flota), cambios_usados=despacho.LIMITE_CAMBIOS)
+    nuevo = despacho.asignar(est, "avianca", "SKBO", mi_flota, "2026-12-21", 8, hora_sim=8 * 3600,
+                             tipo_viaje="charter", destino="SKSP")
+    assert nuevo["viaje"]["tipo_viaje"] == "charter" and nuevo["cambios_usados"] == despacho.LIMITE_CAMBIOS
 
 
 def test_carga_sin_pasajeros(mi_flota):

@@ -685,6 +685,17 @@ def puede_volar(tipo, origen, destino):
     return True, None
 
 
+def avion_para(tipos, origen, destino):
+    """(tipo, motivo) para un destino que eligió el usuario y al que ninguno de esos aviones llega
+    por las reglas: el que más se acerca, y qué regla se salta. Elegir tú es elegir sin límite; la
+    app solo avisa (el usuario, 2026-12-23: su chárter salía rechazado por "muy corto")."""
+    d = distancia_nm(origen, destino)
+    lejos = all(d > TIPOS[t]["alcance_nm"] for t in tipos)
+    tipo = max(tipos, key=lambda t: TIPOS[t]["alcance_nm"]) if lejos else min(
+        tipos, key=lambda t: (d > TIPOS[t]["alcance_nm"], TIPOS[t]["pista_m"], TIPOS[t]["min_nm"]))
+    return tipo, puede_volar(tipo, origen, destino)[1]
+
+
 def distancia_nm(a, b):
     return _haversine_nm(a["lat"], a["lon"], b["lat"], b["lon"])
 
@@ -826,17 +837,20 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
         return out
 
     # Qué avión: uno de tus tipos que tenga al menos un vuelo desde acá.
+    fuera_de_regla = None
     if dest_fijo:
+        # El destino lo eligió el usuario: alcance, distancia y pista escogen el avión, no lo prohíben
         candidatos = {}
         for t in sorted(mia["tipos"]):
             if t not in TIPOS:
                 continue
             ok_d, _ = puede_volar(t, origen, dest_fijo_ap)
-            if ok_d and (minutos is None or bloque_min(distancia_nm(origen, dest_fijo_ap), t) <= minutos):
+            if ok_d:
                 candidatos[t] = max(1, len(opciones(t, posicion, minutos)))
-        if not candidatos:
-            raise DespachoError("Ninguno de tus aviones de %s puede volar de %s a %s (alcance, pista o tiempo)."
-                                % (nombre_aerolinea(slug), posicion, dest_fijo))
+        conocidos = sorted(t for t in mia["tipos"] if t in TIPOS)
+        if not candidatos and conocidos:
+            t, fuera_de_regla = avion_para(conocidos, origen, dest_fijo_ap)
+            candidatos = {t: 1}
     else:
         candidatos = {t: len(opciones(t, posicion, minutos)) for t in sorted(mia["tipos"]) if t in TIPOS}
         candidatos = {t: n for t, n in candidatos.items() if n}
@@ -963,6 +977,7 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
         "aerolinea": slug, "aerolinea_nombre": nombre_aerolinea(slug, mia.get("nombre")),
         "tipo": tipo, "tipo_nombre": TIPOS[tipo]["nombre"], "librea": librea,
         "semilla": semilla, "tramos": lista, "sin_red": slug not in REDES, "alcance": alcance,
+        "fuera_de_regla": fuera_de_regla,
         "modo_jornada": modo_norm, "fin_jornada": resumen_jornada["fin_jornada"],
         "resumen_jornada": resumen_jornada,
     }
@@ -1031,7 +1046,8 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
     est = dict(est)
     if est.get("dia") != hoy:
         est["dia"], est["cambios_usados"] = hoy, 0
-    cambio = viaje_activo(est)
+    # El chárter lo pides tú: no gasta el cambio del día ni lo necesita
+    cambio = viaje_activo(est) and tipo_viaje != "charter"
     if cambio and est.get("cambios_usados", 0) >= est.get("limite_cambios", LIMITE_CAMBIOS):
         raise DespachoError("Ya usaste el cambio de hoy: termina el viaje que tienes "
                             "(o cancélalo).")

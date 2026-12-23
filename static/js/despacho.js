@@ -260,18 +260,22 @@ function dspHtmlForm(d, tipoViaje) {
       : tipoViaje ? '' : '<label class="dsp-campo dsp-pos"><span>Destino (opcional)</span>'
       + '<input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="Auto"></label>')
     + '</div>'
-    + dspHtmlPrevalidacionPar(elegida, posicion, dspDestino);
+    // En un chárter la red de la aerolínea no pinta nada: ni aviso ni nacional/internacional
+    + (tipoViaje === 'charter' ? '' : dspHtmlPrevalidacionPar(elegida, posicion, dspDestino));
   if (d.perfil) {
     h += '<div class="dsp-nota car-quien">' + (suya
       ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
       : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
   }
   // Sin selector de Jornada (2026-12-21): siempre día normal, que ya varía (corto, típico, pesado...)
-  h += '<div class="dsp-tiempos"><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
-  [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
-    h += '<button type="button" class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
-  });
-  h += '</div></div></div><button type="button" class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
+  if (tipoViaje !== 'charter') {
+    h += '<div class="dsp-tiempos"><div class="dsp-tiempo"><span>Vuelos</span><div class="seg">';
+    [['', 'Todos'], ['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([v, txt]) => {
+      h += '<button type="button" class="dsp-chip' + (dspAlcance === v ? ' on' : '') + '" data-acc="alcance" data-alc="' + v + '">' + txt + '</button>';
+    });
+    h += '</div></div></div>';
+  }
+  h += '<button type="button" class="dsp-btn dsp-prim dsp-asignar" data-acc="asignar">'
     + (activo ? 'Pedir otro viaje (te ' + (quedan === 1 ? 'queda 1 cambio' : 'quedan ' + quedan + ' cambios') + ' hoy)' : 'Asignar vuelo')
     + '</button></div>';
   return h;
@@ -758,8 +762,13 @@ function dspAccion(btn) {
     const posEl = document.getElementById('dsp-pos');
     const pos = ((posEl && posEl.value) || dspOrigen || '').trim().toUpperCase();
     const destEl = document.getElementById('dsp-dest');
-    const dest = ((destEl && destEl.value) || dspDestino || '').trim().toUpperCase();
+    // Con la casilla a la vista manda lo que dice: vacía es sin destino. Antes volvía el último
+    // que se había escrito y el viaje salía para allá.
+    const dest = (destEl ? destEl.value || '' : dspDestino || '').trim().toUpperCase();
     dspDestino = dest;
+    // Desde el icono Viaje no se elige el tipo: el que quedó de otro día no puede frenar el pedido
+    const tipoViaje = dspTipoViaje === 'libre' || (dspTipoViaje === 'charter' && !dest && !document.querySelector('#desp-body [data-acc="tipo-viaje"]'))
+      ? 'aerolinea' : dspTipoViaje;
     const st = document.getElementById('dsp-tipo');
     dspTipo = st ? st.value : '';
     try { localStorage.setItem('dsp-tipo', dspTipo); } catch (e) {}
@@ -770,7 +779,7 @@ function dspAccion(btn) {
       destino: dest || null,
       modo: dspModo,
       alcance: dspAlcance || null,
-      tipo_viaje: dspTipoViaje,
+      tipo_viaje: tipoViaje,
     }, btn);
   } else if (acc === 'cancelar') {
     if (!dspCancelarArmado) { dspCancelarArmado = true; dspPintar(); return; }
@@ -785,6 +794,8 @@ function dspAccion(btn) {
     dspPedir('/api/despacho/imprevisto', { acepta: btn.dataset.si === '1' }, btn)
       .then(() => { if (typeof paxPintar === 'function') paxPintar(true); });   // en la Llegada, también si falló
   } else if (acc === 'tipo-viaje') {
+    // El destino del chárter no se queda escondido en Aerolínea, donde no hay casilla para verlo
+    if (dspTipoViaje === 'charter' && btn.dataset.tipoViaje !== 'charter') dspDestino = '';
     dspTipoViaje = btn.dataset.tipoViaje || 'aerolinea';
     dspPintar();
   } else if (acc === 'entrar-vuelo-libre') {

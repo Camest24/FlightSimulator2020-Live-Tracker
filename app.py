@@ -1626,6 +1626,9 @@ def api_despacho_asignar():
             return jsonify({"ok": False, "codigo": "no_asignable", "motivo": str(e)})
         despacho.guardar(est)
         perfiles.guardar(datos_pf)
+    raro = est["viaje"].get("fuera_de_regla")
+    if raro:
+        aviso = " ".join(x for x in (aviso, "Ojo: %s. El vuelo sale igual." % raro) if x)
     return _despacho_respuesta(est, **({"aviso": aviso} if aviso else {}))
 
 
