@@ -934,7 +934,7 @@ def clasificar_anuncio_voz(texto, memoria_anuncios=None, humor=HUMOR_BASE):
 IA_DELTA_MIN, IA_DELTA_MAX = -25, 15
 IA_VOZ_TIMEOUT_S = 10.0
 IA_VOZ_MAX_REACCIONES = 3
-IA_GEMINI_MODEL = "gemini-2.0-flash"
+IA_GEMINI_MODEL = "gemini-flash-latest"     # el alias no caduca, los modelos con número sí
 IA_GROQ_MODEL = "openai/gpt-oss-20b"
 # Los que Groq ofrece al 2026-12-23. Los cuatro respaldos de antes ya no existían: al gastarse el cupo del
 # primero (100 preguntas al día, 8.000 tokens por minuto, por modelo) no contestaba nadie.
@@ -970,13 +970,14 @@ def _obtener_api_key(nombre):
 
 
 def _config_ia_voz():
-    """Devuelve (proveedor, api_key) si hay GEMINI_API_KEY o GROQ_API_KEY configurada."""
-    g = _obtener_api_key("GEMINI_API_KEY")
-    if g:
-        return "gemini", g
+    """Devuelve (proveedor, api_key) si hay GROQ_API_KEY o GEMINI_API_KEY configurada. Groq primero: tiene
+    tres modelos de repuesto con su propio cupo, y el de Gemini queda para lo que Groq no hace."""
     q = _obtener_api_key("GROQ_API_KEY")
     if q:
         return "groq", q
+    g = _obtener_api_key("GEMINI_API_KEY")
+    if g:
+        return "gemini", g
     return None, None
 
 

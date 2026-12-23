@@ -21,6 +21,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 - No hay linter ni paso de build (`python -m pyflakes app.py server/ tools/` da limpio). Para ver un cambio en pantalla: arrancar en `--debug` o con la demo y abrir http://localhost:5001.
 - Cambios en `static/` o `templates/` se ven recargando el navegador. Cambios en Python requieren reiniciar el server (la demo se reinicia sola).
 - Diagnóstico en vivo: `/api/live_airways_status`.
+- `poner-clave-gemini.bat` (`tools/poner_clave_gemini.py`) prueba la clave de Gemini y la guarda en `data/api_keys.env` sin tocar las otras. La charla va primero por Groq.
 - Los `.bat` matan cualquier proceso que siga escuchando en :5001 antes de arrancar.
 - `iniciar-con-msfs.pyw` lo lanza MSFS al abrir (vía `exe.xml`, con `pythonw`): arranca `python.exe app.py` sin ventana (`CREATE_NO_WINDOW`; bajo pythonw directo Werkzeug falla con WinError 6) y con `MSFS_LIVE_QUIET=1`. La salida va a `data/msfs-live.log`.
 
