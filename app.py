@@ -1273,6 +1273,20 @@ def api_procedimientos():
     return jsonify(dict(p, ok=True, seguridad=tierra.seguridad(icao)) if p else {"ok": False, "falta": lnm.archivo() is None})
 
 
+@app.route("/api/lugar")
+def api_lugar():
+    """Ciudad por la que se va pasando, para la pantalla de pasajero (asiento.js)."""
+    try:
+        lat, lon = float(request.args["lat"]), float(request.args["lon"])
+    except (KeyError, ValueError):
+        return jsonify({"ok": False}), 400
+    a = cabina.buscar_lugar(lat, lon, 60.0) if abs(lat) <= 90 and abs(lon) <= 180 else None
+    if not a:
+        return jsonify({"ok": False})
+    return jsonify({"ok": True, "ciudad": pasaporte.ciudad(a), "lat": a["lat"], "lon": a["lon"],
+                    "nm": round(_haversine_nm(lat, lon, a["lat"], a["lon"]), 1)})
+
+
 @app.route("/api/tierra")
 def api_tierra():
     """Puerta, rodaje, frecuencias y aproximación frustrada de un tramo del viaje (server/tierra.py)."""

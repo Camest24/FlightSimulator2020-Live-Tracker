@@ -740,7 +740,7 @@ function paxHtmlVuelo(p) {
   // vista sin bajar (2026-12-21; abajo quedaban fuera de la pantalla del iPad)
   // Cerrado es un botón en el hueco de la columna derecha; abierto, la lista va arriba a lo ancho
   if (paxDesv.abierto) h += paxHtmlDesvio(p);
-  const datos = paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio) + (paxDesv.abierto ? '' : paxHtmlDesvio(p));
+  const datos = paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio) + (paxDesv.abierto ? '' : paxHtmlDesvio(p)) + (typeof asiBoton === 'function' ? asiBoton() : '');
   const cab = paxHtmlCabinaSec(p);
   return h + (cab ? '<div class="pax-vuelo-grid">' + cab + '<div class="pax-vuelo-datos">' + datos + '</div></div>'
     : '<div class="aero-3col">' + datos + '</div>');

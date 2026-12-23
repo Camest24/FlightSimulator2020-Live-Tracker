@@ -1708,3 +1708,21 @@ body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(
 .pil-caja b{ display:block; font-size:14px; }
 .pil-caja small{ display:block; font-size:12px; line-height:1.4; opacity:.85; font-variant-numeric:tabular-nums; }
 .pil-caja .dsp-btn{ flex:none; min-width:92px; }
+
+/* ---- Pantalla de pasajero (asiento.js) ---- */
+#asi-caja{ display:none; }
+body.asiento-on #asi-caja{ display:block; position:absolute; left:50%; bottom:22px; transform:translateX(-50%); z-index:1400;
+  width:min(92vw,820px); padding:18px 26px 20px; border-radius:26px; color:var(--text); }
+body.asiento-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#aero-cop,#legend,#sim-estado-pill,#search-panel,#wp-barra){ display:none !important; }
+.asi-x{ position:absolute; top:10px; right:12px; width:40px; height:40px; border:none; border-radius:50%; background:none; color:var(--text);
+  font-size:15px; opacity:.55; cursor:pointer; touch-action:manipulation; }
+.asi-dice{ margin:0 44px 14px; text-align:center; font-size:19px; line-height:1.3; }
+.asi-ruta{ display:flex; align-items:center; gap:16px; margin:0 0 16px; font-size:16px; font-weight:600; }
+.asi-linea{ position:relative; flex:1; height:3px; border-radius:2px; background:rgba(255,255,255,.2); }
+.asi-linea i{ position:absolute; inset:0 auto 0 0; border-radius:2px; background:#8ec5ff; transition:width 1s linear; }
+.asi-linea em{ position:absolute; top:50%; transform:translate(-50%,-54%); font-style:normal; font-size:20px; transition:left 1s linear; }
+.asi-datos{ display:flex; justify-content:space-around; gap:12px; text-align:center; }
+.asi-datos small{ display:block; font-size:12px; opacity:.65; margin-bottom:2px; }
+.asi-datos b{ font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; }
+.asi-datos i{ font-style:normal; font-size:14px; font-weight:500; opacity:.7; margin-left:4px; }
+.asi-abrir{ align-self:start; }
