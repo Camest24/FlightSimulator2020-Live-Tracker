@@ -55,6 +55,9 @@ try {
   dspAerolinea = localStorage.getItem('dsp-aerolinea');
   dspAlcance = localStorage.getItem('dsp-alcance') || '';
   dspTipo = localStorage.getItem('dsp-tipo') || '';
+  // Al recargar volvía a Aerolínea sin que se notara y el viaje salía a un destino al azar
+  const tv = localStorage.getItem('dsp-tipo-viaje');
+  if (['charter', 'carga', 'libre'].includes(tv)) dspTipoViaje = tv;
 } catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
 
 // ---- Logos de aerolínea (static/logos, /api/logos): en la página van en vez del nombre
@@ -225,14 +228,16 @@ function dspOpcionesTipo(a) {
 function dspHtmlForm(d, tipoViaje) {
   const est = d.estado || {};
   // El piloto contratado solo vuela para su aerolínea (Etapa F): el selector ofrece esa.
-  const suya = d.perfil && d.perfil.aerolinea;
+  // Un chárter va por fuera del contrato: ahí salen todas (lo pidió el usuario, 2026-12-23).
+  const suya = tipoViaje !== 'charter' && d.perfil && d.perfil.aerolinea;
   const aero = suya && d.flota.aerolineas.some(a => a.slug === suya)
     ? d.flota.aerolineas.filter(a => a.slug === suya) : d.flota.aerolineas;
   const elegida = aero.some(a => a.slug === dspAerolinea) ? dspAerolinea
     : (est.aerolinea && aero.some(a => a.slug === est.aerolinea) ? est.aerolinea : (aero[0] && aero[0].slug));
   const activo = est.viaje && (est.tramo || 0) < est.viaje.tramos.length;
-  const posicion = (activo ? est.viaje.tramos[est.tramo].origen : null)
-    || dspOrigen || d.posicion_detectada || est.posicion || '';
+  // Lo que escribiste manda: antes el tramo pendiente lo tapaba al repintar
+  const posicion = dspOrigen || (activo ? est.viaje.tramos[est.tramo].origen : null)
+    || d.posicion_detectada || est.posicion || '';
   const quedan = Math.max(0, (est.limite_cambios || 0) - (est.cambios_usados || 0));
   const hora = d.hora_sim != null ? '<em>Hora del sim ' + dspHora(d.hora_sim) + '</em>' : '';
   let h = '<div class="aero-sec"><div class="aero-sec-t">' + (activo ? 'Pedir otro viaje' : 'Nuevo viaje') + hora + '</div>'
@@ -252,18 +257,20 @@ function dspHtmlForm(d, tipoViaje) {
     + '<label class="dsp-campo"><span>Avión</span><select id="dsp-tipo">'
     + dspOpcionesTipo(aero.find(a => a.slug === elegida)) + '</select></label>'
     + '<label class="dsp-campo dsp-pos"><span>Estás en' + (d.posicion_detectada ? ' <i>(detectado)</i>' : '') + '</span>'
-    + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(posicion) + '"></label>'
+    // autocorrect off: el corrector del iPad cambia los códigos (SKRG) por lo que le parece
+    + '<input id="dsp-pos" maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="' + dspEsc(posicion) + '"></label>'
     // Destino: en Aerolínea y Carga lo pone la app (lo pidió el usuario); en Chárter lo eliges
     // tú; en el icono Viaje (sin tipoViaje) queda opcional como antes.
     + (tipoViaje === 'charter'
-      ? '<label class="dsp-campo dsp-pos"><span>Destino</span><input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="ICAO"></label>'
+      ? '<label class="dsp-campo dsp-pos"><span>Destino</span><input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="' + dspEsc(dspDestino) + '" placeholder="ICAO"></label>'
       : tipoViaje ? '' : '<label class="dsp-campo dsp-pos"><span>Destino (opcional)</span>'
-      + '<input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" value="' + dspEsc(dspDestino) + '" placeholder="Auto"></label>')
+      + '<input id="dsp-dest" maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="' + dspEsc(dspDestino) + '" placeholder="Auto"></label>')
     + '</div>'
     // En un chárter la red de la aerolínea no pinta nada: ni aviso ni nacional/internacional
     + (tipoViaje === 'charter' ? '' : dspHtmlPrevalidacionPar(elegida, posicion, dspDestino));
   if (d.perfil) {
-    h += '<div class="dsp-nota car-quien">' + (suya
+    h += '<div class="dsp-nota car-quien">' + (tipoViaje === 'charter'
+      ? 'Un chárter lo vuelas con cualquier aerolínea de tu flota. Tu contrato no cambia.' : suya
       ? 'Como piloto de ' + aeroLogo(suya, d.perfil.aerolinea_nombre) + ' solo vuelas para ella. Para cambiar, ve a <b>Carrera</b>.'
       : 'El primer viaje que pidas te deja contratado por esa aerolínea.') + '</div>';
   }
@@ -766,9 +773,10 @@ function dspAccion(btn) {
     // que se había escrito y el viaje salía para allá.
     const dest = (destEl ? destEl.value || '' : dspDestino || '').trim().toUpperCase();
     dspDestino = dest;
-    // Desde el icono Viaje no se elige el tipo: el que quedó de otro día no puede frenar el pedido
-    const tipoViaje = dspTipoViaje === 'libre' || (dspTipoViaje === 'charter' && !dest && !document.querySelector('#desp-body [data-acc="tipo-viaje"]'))
-      ? 'aerolinea' : dspTipoViaje;
+    // Desde el icono Viaje no se elige el tipo: con destino escrito es un vuelo directo ahí (un
+    // chárter; antes el día seguía a otra ciudad al azar), y sin destino, lo que asigne la aerolínea.
+    const eligeTipo = document.querySelector('#desp-body [data-acc="tipo-viaje"]');
+    const tipoViaje = eligeTipo || dspTipoViaje === 'carga' ? dspTipoViaje : dest ? 'charter' : 'aerolinea';
     const st = document.getElementById('dsp-tipo');
     dspTipo = st ? st.value : '';
     try { localStorage.setItem('dsp-tipo', dspTipo); } catch (e) {}
@@ -797,6 +805,7 @@ function dspAccion(btn) {
     // El destino del chárter no se queda escondido en Aerolínea, donde no hay casilla para verlo
     if (dspTipoViaje === 'charter' && btn.dataset.tipoViaje !== 'charter') dspDestino = '';
     dspTipoViaje = btn.dataset.tipoViaje || 'aerolinea';
+    try { localStorage.setItem('dsp-tipo-viaje', dspTipoViaje); } catch (e) {}
     dspPintar();
   } else if (acc === 'entrar-vuelo-libre') {
     dspCambiarVueloLibre(true);
@@ -1121,8 +1130,8 @@ function bentoHtmlHub(st) {
     + '<h3>Modo Aerolínea / Carrera</h3>'
     + '</div>'
     + '<div class="bento-prep-grid">'
-    + '<label class="dsp-campo"><span>Origen</span><input id="bento-orig" maxlength="4" value="' + dspEsc(valOrig) + '"></label>'
-    + '<label class="dsp-campo"><span>Destino</span><input id="bento-dest" maxlength="4" value="' + dspEsc(valDest) + '"></label>'
+    + '<label class="dsp-campo"><span>Origen</span><input id="bento-orig" maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="' + dspEsc(valOrig) + '"></label>'
+    + '<label class="dsp-campo"><span>Destino</span><input id="bento-dest" maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="' + dspEsc(valDest) + '"></label>'
     + '<label class="dsp-campo"><span>Aerolínea</span><select id="bento-aero">';
   const opcionesAero = [
     ['AVA', 'Avianca (AVA)'], ['ARE', 'LATAM (ARE)'], ['RPB', 'Wingo (RPB)'], ['JEC', 'JetSMART (JEC)'],

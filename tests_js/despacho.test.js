@@ -1925,4 +1925,24 @@ test('Chárter: sin filtros de la red, y el destino es solo el que está escrito
   }`);
   assert.equal(js('__pedido.destino'), null);
   assert.equal(js('__pedido.tipo_viaje'), 'aerolinea');
+  // Con destino escrito desde el icono Viaje: directo ahí, sin más tramos
+  js(`{
+    const pedir = dspPedir, get = document.getElementById, uno = document.querySelector;
+    dspPedir = (u, c) => { globalThis.__pedido = c; };
+    document.getElementById = id => (id === 'dsp-dest' ? { value: 'skrg' } : id === 'dsp-pos' ? { value: 'SKBO' } : null);
+    document.querySelector = () => null;
+    dspAccion({ dataset: { acc: 'asignar' } });
+    dspPedir = pedir; document.getElementById = get; document.querySelector = uno; dspDestino = '';
+  }`);
+  assert.equal(js('__pedido.destino'), 'SKRG');
+  assert.equal(js('__pedido.tipo_viaje'), 'charter');
+});
+
+test('Chárter: salen todas las aerolíneas de la flota; en Aerolínea, solo la tuya', () => {
+  app.ctx.__d = { flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }, { slug: 'latam', nombre: 'LATAM', red: true, tipos: [] }] },
+    perfil: { nombre: 'P', aerolinea: 'avianca', aerolinea_nombre: 'Avianca' }, estado: {} };
+  js("dspTipoViaje = 'charter'");
+  assert.ok(js('dspHtmlAntes(__d, null)').includes('value="latam"'));
+  js("dspTipoViaje = 'aerolinea'");
+  assert.ok(!js('dspHtmlAntes(__d, null)').includes('value="latam"'));
 });

@@ -83,3 +83,22 @@ def test_api_asignar_pasa_el_tipo(cliente, monkeypatch):
     r = cliente.post("/api/despacho/asignar", json={"aerolinea": "avianca", "posicion": "SKBO",
                                                     "tipo_viaje": "charter", "destino": "SKSP"})
     assert r.get_json()["ok"] is False and visto.get("tipo_viaje") == "charter"
+
+
+def test_charter_con_otra_aerolinea_sin_tocar_el_contrato(cliente, mi_flota, monkeypatch):
+    from server import perfiles
+    monkeypatch.setattr(despacho, "flota_actual", lambda: (mi_flota, [], True))
+    perfiles.guardar(perfiles.contratar_si_libre(perfiles.cargar(None, "2026-12-01"), "avianca", "Avianca", "2026-12-01"))
+
+    def pedir(tipo):
+        return cliente.post("/api/despacho/asignar", json={"aerolinea": "latam", "posicion": "SKBO", "destino": "SKRG",
+                                                           "tipo_viaje": tipo}).get_json()
+
+    def empleo():
+        return perfiles.activo(perfiles.cargar(None, "2026-12-01"))["aerolinea"]
+    assert pedir("aerolinea")["codigo"] == "otra_aerolinea"
+    r = pedir("charter")
+    assert r["ok"] and r["estado"]["viaje"]["aerolinea"] == "latam" and empleo() == "avianca"
+    assert [t["destino"] for t in r["estado"]["viaje"]["tramos"]] == ["SKRG"]
+    cliente.post("/api/despacho/cancelar", json={})
+    assert empleo() == "avianca"        # cancelar un chárter no te deja sin empleo

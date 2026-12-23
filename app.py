@@ -1603,13 +1603,17 @@ def api_despacho_asignar():
         hora = state.get("local_time")
     indice = despacho.indice_nav(NAV["airports"])
     hoy = time.strftime("%Y-%m-%d")
+    tipo_viaje = (datos.get("tipo_viaje") or "aerolinea").strip().lower()
     # Mismo orden de locks que /api/perfiles/elegir: perfiles y después despacho.
     with perfiles.lock_perfiles, despacho.lock_despacho:
         # El piloto solo vuela para su aerolínea; si no trabaja para nadie, el primer viaje
-        # lo deja contratado (Etapa F). Se guarda solo si el viaje sale.
+        # lo deja contratado (Etapa F). Se guarda solo si el viaje sale. El chárter va por fuera del
+        # contrato: con cualquier aerolínea de la flota, sin contratar ni cambiar de empleo (2026-12-23).
+        datos_pf = _perfiles_cargados()
         try:
-            datos_pf = perfiles.contratar_si_libre(
-                _perfiles_cargados(), slug, (resumen.get(slug) or {}).get("nombre") or slug, hoy)
+            if tipo_viaje != "charter":
+                datos_pf = perfiles.contratar_si_libre(
+                    datos_pf, slug, (resumen.get(slug) or {}).get("nombre") or slug, hoy)
         except perfiles.PerfilError as e:
             return jsonify({"ok": False, "codigo": "otra_aerolinea", "motivo": str(e)})
         est = despacho.cargar()
@@ -1620,7 +1624,7 @@ def api_despacho_asignar():
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
                 respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]),
                 alcance=alcance, modo=modo, destino=destino,
-                tipo_viaje=(datos.get("tipo_viaje") or "aerolinea").strip().lower())
+                tipo_viaje=tipo_viaje)
             despacho.anotar_pesos(est, datos.get("combustible_objetivo_kg"), datos.get("peso_carga_kg"))
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "codigo": "no_asignable", "motivo": str(e)})
@@ -1822,12 +1826,14 @@ def api_despacho_cancelar():
     with lock:
         plan_msfs = dict(state.get("fplan") or {})
     with perfiles.lock_perfiles, despacho.lock_despacho:
-        est = despacho.cancelar(despacho.cargar(), plan_msfs)
+        antes = despacho.cargar()
+        era_charter = (antes.get("viaje") or {}).get("tipo_viaje") == "charter"
+        est = despacho.cancelar(antes, plan_msfs)
         despacho.guardar(est)
         # Si el viaje cancelado fue el que lo contrató y no voló nada, queda libre otra vez
         datos_pf = _perfiles_cargados()
         p = perfiles.activo(datos_pf)
-        if p.get("aerolinea"):
+        if p.get("aerolinea") and not era_charter:
             nuevo = perfiles.soltar_si_no_volo(datos_pf, _vuelos_con(historial, datos_pf, p))
             if nuevo is not datos_pf:
                 perfiles.guardar(nuevo)
