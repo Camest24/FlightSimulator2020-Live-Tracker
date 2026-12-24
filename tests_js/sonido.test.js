@@ -37,3 +37,18 @@ test('las campanas de los 10.000 pies suenan una vez al subir y una al bajar', (
   const { diezMil } = require('../static/vista/sonido.js'), f = diezMil(); let n = 0; for (let h = 0; h < 20000; h += 90) n += f({ alt_cabina: h }); assert.equal(n, 1); for (let h = 20000; h > 0; h -= 90) n += f({ alt_cabina: h }); assert.equal(n, 2);
   for (let i = 0; i < 40; i++) n += f({ alt_cabina: 10000 + (i % 2 ? 100 : -100) }); assert.equal(n, 2);
 });
+// Un AudioContext de mentira que cuenta lo que quedó andando
+function audioFalso() {
+  const vivas = new Set(), param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const nodo = () => ({ connect() {}, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param() });
+  const fuente = () => { const s = Object.assign(nodo(), { start() { vivas.add(s); }, stop() { vivas.delete(s); } }); return s; };
+  return { vivas, sampleRate: 800, currentTime: 0, createGain: nodo, createBiquadFilter: nodo, createStereoPanner: nodo, createOscillator: fuente, createBufferSource: fuente,
+    createBuffer: (c, n) => ({ numberOfChannels: c, length: n, sampleRate: 800, getChannelData: () => new Float32Array(n) }) };
+}
+test('al recargar la vista el sonido viejo se apaga entero: antes quedaba debajo del nuevo y se iba sumando', () => {
+  const { crear } = require('../static/vista/sonido.js'), au = audioFalso(), d = { gs: 250, vs: 0, suelo: false, luces: {} };
+  const uno = crear(au, {}); uno.arrullo('mar'); uno.paso(d, 1, .5, 1); const sonando = au.vivas.size; assert.ok(sonando > 12, sonando + ' fuentes');
+  uno.apagar(); assert.equal(au.vivas.size, 0);
+  uno.arrullo('lluvia'); uno.apagar(); assert.equal(au.vivas.size, 0, 'apagado no vuelve a prender nada');
+  const dos = crear(au, {}); dos.arrullo('mar'); assert.equal(au.vivas.size, sonando);
+});

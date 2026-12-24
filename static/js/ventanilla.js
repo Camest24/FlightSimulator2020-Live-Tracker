@@ -3,7 +3,7 @@
 // no comparte nada con estos scripts). Mientras está abierta el mapa se detiene, y al salir el marco se
 // borra entero: cerrada no gasta nada. Los datos del vuelo los toma ella del servidor (/api/ventanilla);
 // desde acá solo se le pasa lo que falta por la ruta del mapa.
-let ven = null;               // {marco, reloj} mientras está abierta; planeFramePaso lo mira para detenerse
+let ven = null;               // {marco, reloj, pintar} mientras está abierta; planeFramePaso lo mira para detenerse
 let venPulso = null;          // reloj del toque largo
 const VEN_PULSO_MS = 450;
 const VEN_SIN_VISTA = ['avioneta', 'privado', 'carga', 'sin_pasajeros'];
@@ -35,6 +35,14 @@ function venDespertar() {
   const A = window.AudioContext || window.webkitAudioContext;
   try { window.venAudio = A ? new A() : null; if (window.venAudio) window.venAudio.resume().catch(() => {}); } catch (e) { window.venAudio = null; }
 }
+// Tapado, el mapa se seguía dibujando entre 7 y 11 veces por segundo: lo despiertan la ruta volada, el plan y el
+// círculo, y cada dibujo le cuesta a la tarjeta gráfica el doble que un cuadro de la vista (2026-12-24). Los datos le
+// siguen llegando; lo que se detiene es pintarlos, y al salir se pinta una vez con lo último.
+function venDetenerMapa() {
+  const pintar = map.triggerRepaint;
+  map.triggerRepaint = () => {};
+  return pintar;
+}
 function venAbrir(id) {
   if (ven || !venSePuede(id)) return;
   venDespertar();
@@ -46,12 +54,14 @@ function venAbrir(id) {
   marco.src = '/static/vista/index.html?vivo&silla=' + encodeURIComponent(id);
   document.body.appendChild(marco);
   document.body.classList.add('ventanilla-on');
-  ven = { marco, reloj: setInterval(venContar, 1000) };
+  ven = { marco, reloj: setInterval(venContar, 1000), pintar: venDetenerMapa() };
 }
 function venCerrar() {
   if (!ven) return;
   clearInterval(ven.reloj);
   ven.marco.remove();
+  map.triggerRepaint = ven.pintar;
+  map.triggerRepaint();
   ven = null;
   try { if (window.venAudio) window.venAudio.close().catch(() => {}); } catch (e) { /* ya estaba cerrado */ }
   window.venAudio = null;

@@ -64,3 +64,12 @@ test('el menú cuenta si el avión trae cabina en el simulador, y si no se sabe 
   assert.equal(await pinta({ listo: false, cabina: null }), '');
   assert.equal(await pinta(null), '');
 });
+
+test('tapado por la vista el mapa no se dibuja, llegue lo que llegue, y al salir se pinta con lo último', () => {
+  const { js } = cargarApp(); js(A_BORDO);
+  js(`__pinta = 0; map.triggerRepaint = () => { __pinta += 1; }; venAbrir('14C'); map.triggerRepaint(); map.triggerRepaint()`);
+  assert.equal(js('__pinta'), 0);
+  js('venCerrar()'); assert.equal(js('__pinta'), 1, 'al salir');
+  js('map.triggerRepaint()'); assert.equal(js('__pinta'), 2, 'y sigue como siempre');
+  js(`venAbrir('14C'); venCerrar(); map.triggerRepaint()`); assert.equal(js('__pinta'), 4, 'también la segunda vez');
+});
