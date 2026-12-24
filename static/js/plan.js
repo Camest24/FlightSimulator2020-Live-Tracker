@@ -66,7 +66,7 @@ function planHayPapel(est) {
 }
 function planHtmlHoja(v, titulo, numero, cuerpo) {
   return '<div class="plan-papel" style="--al:' + ((aeroColor(v.aerolinea, v.aerolinea_nombre) || ['#1f3a5f'])[0]) + '"><div class="plan-papel-m">'
-    + aeroLogo(v.aerolinea, v.aerolinea_nombre, true) + '<span>' + titulo + '</span><em>' + dspEsc(numero) + '</em></div>' + cuerpo + '</div>';
+    + aeroLogo(v.aerolinea, v.aerolinea_nombre, true, true) + '<span>' + titulo + '</span><em>' + dspEsc(numero) + '</em></div>' + cuerpo + '</div>';
 }
 function planFirma(nombre, quien) {
   return '<span><i>' + dspEsc(nombre || '') + '</i>' + quien + '</span>';

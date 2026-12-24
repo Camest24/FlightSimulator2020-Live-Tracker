@@ -208,6 +208,9 @@ def test_el_relevo_es_raro_y_nunca_antes_del_primer_tramo():
 
 
 def test_el_vuelo_se_guarda_con_quien_lo_volo_aunque_despues_haya_relevo(monkeypatch):
+    # Otras pruebas dejan puesto el perfil del hermano, que a propósito no guarda copiloto
+    from server import cabina
+    monkeypatch.setattr(cabina._pasajeros, "perfil_vuelo", "carrera")
     est = _viaje(1)
     t, antes = est["viaje"]["tramos"][0], copiloto.de_hoy(perfiles.activo(perfiles.cargar())["id"], "x", [], est)["nombre"]
     despacho.guardar(est)

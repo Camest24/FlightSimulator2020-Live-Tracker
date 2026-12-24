@@ -43,3 +43,11 @@ test('cada aerolínea trae su color y sin saber cuál no hay tema', () => {
   assert.equal(js("aeroColor('avianca', 'Avianca')[0]"), '#d4002a');
   assert.equal(js("aeroColor('nadie', 'Nadie')"), null);
 });
+
+test('LATAM y JetSMART llevan el logo claro sobre el vidrio y el normal en el papel', () => {
+  const { js } = cargarApp();
+  js("AERO_LOGOS = { latam: '/static/logos/LA.png', avianca: '/static/logos/AV.png' };");
+  assert.match(js("aeroLogo('latam', 'LATAM')"), /logos\/luz\/LA\.png/);
+  assert.match(js("aeroLogo('latam', 'LATAM', true, true)"), /logos\/LA\.png/);
+  assert.match(js("aeroLogo('avianca', 'Avianca')"), /logos\/AV\.png/);
+});

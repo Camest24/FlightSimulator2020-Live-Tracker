@@ -95,10 +95,14 @@ function aeroSlug(s) {
 function aeroLogoUrl(slug, nombre) {
   return AERO_LOGOS[slug] || AERO_LOGOS[aeroSlug(nombre)] || AERO_LOGOS[aeroSlug(slug)] || null;
 }
-function aeroLogo(slug, nombre, grande) {
+// Estos logos son de letras muy oscuras: sobre el vidrio no se leen y va su versión clara.
+// Sobre papel blanco (`papel`) va el de siempre.
+const AERO_LOGO_LUZ = { LA: 1, JA: 1 };
+function aeroLogo(slug, nombre, grande, papel) {
   const n = String(nombre || slug || '');
   const t = n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const url = aeroLogoUrl(slug, nombre);
+  let url = aeroLogoUrl(slug, nombre);
+  if (url && !papel) url = url.replace(/logos\/(\w+)\.png$/, (t0, c) => (AERO_LOGO_LUZ[c] ? 'logos/luz/' + c + '.png' : t0));
   if (url) return '<img class="aero-logo' + (grande ? ' grande' : '') + '" src="' + url + '" alt="' + t + '" title="' + t + '">';
   return '<span class="aero-logo-gen' + (grande ? ' grande' : '') + '" title="' + t + '"><svg viewBox="0 0 24 24" aria-hidden="true">'
     + '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>' + t + '</span>';
