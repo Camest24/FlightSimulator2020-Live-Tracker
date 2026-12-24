@@ -147,6 +147,13 @@ def donde_esta(icao, lat, lon):
     return cerca[2] if cerca and cerca[0] < 45 else None
 
 
+def estacionado(icao, lat, lon):
+    """¿Está parado en un puesto de verdad? Con la medida de cada uno (su radio, en pies): a 45 metros, como
+    `donde_esta`, esperar en la calle de al lado también contaba."""
+    d = _datos(icao)
+    return any(_m((lat, lon), p["sitio"]) <= max(15.0, p["radio"] * 0.3048 * 0.9) for p in _puestos(d)) if d else False
+
+
 def radio(icao):
     """[{que, frec}] en el orden en que se usan al salir."""
     d = _datos(icao)

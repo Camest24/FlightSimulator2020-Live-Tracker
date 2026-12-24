@@ -37,7 +37,7 @@ CAMPOS_STATE = [
     "lat", "lon", "alt", "agl", "heading", "bank", "gs", "ias", "vs", "mach",
     "on_ground", "gear_pct",
     "local_time", "zulu_time", "zulu_dia",
-    "fuel_gal", "fuel_flow_gph",
+    "fuel_gal", "fuel_flow_gph", "motores",
     "aircraft", "ac_icao", "ac_mtow_lb", "eng_type", "eng_count",
     "distance_nm", "max_alt", "elapsed_min",
 ]

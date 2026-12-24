@@ -213,7 +213,7 @@ def simular(escenario="normal", rate_crucero=1.0, toque_fpm=-160.0, crucero_ft=2
                 cambiar("parqueado_llegada")
         elif fase == "parqueado_llegada":
             motores = t_fase < 30
-            if t_fase > 60:
+            if t_fase > 120:      # a x8 son 15 s de verdad: lo que tarda en saberse que es la puerta
                 break
 
         # --- integrar --------------------------------------------------------
@@ -251,7 +251,7 @@ def simular(escenario="normal", rate_crucero=1.0, toque_fpm=-160.0, crucero_ft=2
             "mach": round(ias * (1 + alt / 1000 * 0.018) / 661.0, 3),
             "on_ground": en_tierra, "gear_pct": tren,
             "local_time": 36000 + t_sim, "zulu_time": 36000 + t_sim + 5 * 3600, "zulu_dia": 200,
-            "fuel_gal": round(fuel, 1), "fuel_flow_gph": flujo,
+            "fuel_gal": round(fuel, 1), "fuel_flow_gph": flujo, "motores": 2 if motores else 0,
             "aircraft": "SIMULADO A320 (Fase 0)", "ac_icao": "A20N", "ac_mtow_lb": 174165,
             "eng_type": 1, "eng_count": 2,
             "distance_nm": round(recorrido, 2), "max_alt": crucero_ft, "elapsed_min": 0,

@@ -3591,6 +3591,8 @@ class Pasajeros:
                 r = self._llegada(muestra, ctx, parking_confirmado=e.get("parking_confirmado", True))
                 com("llegada_" + ("bien" if r["estrellas"] >= 4 else
                                   "mal" if r["estrellas"] <= 2 else "normal"), grande=True)
+            elif e["evento"] == "fase" and e.get("llegada_falsa"):
+                self._deshacer_llegada()
 
         # El fpm del toque: la app lo deja en state["aterrizaje"] (con su hora) un poco
         # después del toque. Si no llega, la última vs vista en el aire.
@@ -4182,7 +4184,18 @@ class Pasajeros:
             self.desembarque["completado"] = True
             self.desembarque["progreso"] = 100
 
+    def _deshacer_llegada(self):
+        """Había parado en la calle de rodaje y sigue: nadie se bajó, y la reseña se hace en la puerta."""
+        n = getattr(self, "_puntos_al_llegar", None)
+        if n is None or (self.desembarque or {}).get("motivo", "auto_puerta") != "auto_puerta":
+            return                   # el desembarque lo pidió el piloto: ese sí era de verdad
+        self.puntos = self.puntos[:n] + [p for p in self.puntos[n:] if p[0] != "puntualidad"]
+        self._puntos_al_llegar = self.resena = self.desembarque = None
+        self._cola_desembarque, self._desembarque_acum, self._desembarque_iniciado_mono = [], 0.0, None
+        self.motivo_desembarque, self.parking_confirmado = None, False
+
     def _llegada(self, muestra, ctx, parking_confirmado=True):
+        self._puntos_al_llegar = len(self.puntos)
         # Puntualidad: hora del sim al llegar a la puerta contra la del horario
         sta, loc = ctx.get("sta"), _num(muestra.get("local_time"))
         retraso = None

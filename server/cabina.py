@@ -20,8 +20,8 @@ import threading
 import time
 import unicodedata
 
-from server import charla, core, crucero, despacho, especiales, flota, navdata, pasajeros
-from server.fases import DetectorFases
+from server import charla, core, crucero, despacho, especiales, flota, navdata, pasajeros, plan_vuelo, tierra
+from server.fases import ALT_DE_CRUCERO, DetectorFases
 
 # Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
 # aerolínea y el idioma de los anuncios elegidos a mano (None = automático).
@@ -294,7 +294,7 @@ def contexto(estado_sim, est_despacho=None):
     est_despacho = est_despacho or {}
     ctx = {"slug": None, "aerolinea": None, "vuelo": None, "origen": None, "destino": None,
            "origen_icao": None, "destino_icao": None, "origen_fuente": None, "callsign": None,
-           "llegada": None, "destino_pos": None, "sta": None, "tipo": None}
+           "llegada": None, "destino_pos": None, "destino_elev": None, "sta": None, "tipo": None}
     # Un viaje con otro avión cargado (un Pilatus sobre el viaje de Avianca) no manda: la
     # cabina es la del avión que de verdad está en MSFS. El viaje sigue esperando.
     if despacho.viaje_activo(est_despacho) and not despacho.avion_ajeno(est_despacho["viaje"], estado_sim):
@@ -374,6 +374,8 @@ def contexto(estado_sim, est_despacho=None):
     ctx["altitud"] = altitud_hablada(estado_sim.get("alt"), ctx["idioma"])
     ap_pais = _aeropuerto_por_icao(ctx.get("destino_icao") or ctx.get("origen_icao"))
     ctx["pais"] = (ap_pais.get("country") if ap_pais else None) or None
+    if ap_pais and ctx.get("destino_icao"):
+        ctx["destino_elev"] = crucero._num(ap_pais.get("elev_ft"))
     ctx["pais_destino"] = ctx["pais"]
     ctx["motivo_desembarque"] = _pasajeros.motivo_desembarque
     ctx["ultimo_comando_voz"] = dict(_ultimo_comando_voz) if _ultimo_comando_voz else None
@@ -708,6 +710,46 @@ def en_pista(lat, lon, margen_m=15.0):
 _detector.en_pista = en_pista
 
 
+def en_puesto(lat, lon):
+    """¿(lat, lon) es una puerta o un parqueo del propio juego? Sin la base de Little Navmap, nunca se sabe."""
+    try:
+        return any(tierra.estacionado(a["icao"], lat, lon) for a in navdata.NAV.get("airports") or []
+                   if abs(a["lat"] - lat) <= 0.06 and abs(a["lon"] - lon) <= 0.06 and a.get("icao"))
+    except (KeyError, TypeError, ValueError):       # otra petición estaba releyendo esa base
+        return False
+
+
+_detector.en_puesto = en_puesto
+
+
+def _para_el_detector(muestra, est_despacho):
+    """Lo que la telemetría no dice del viaje: a qué altura iba a volar y cuánto falta. Con eso, una parada en la
+    subida no es el crucero ni un cambio de nivel el descenso. Sale del contexto de la vuelta anterior."""
+    ctx = cabina["contexto"] or {}
+    pos, fp = ctx.get("destino_pos"), muestra.get("fplan") or {}
+    lat, lon = crucero._num(muestra.get("lat")), crucero._num(muestra.get("lon"))
+    tramo = plan_vuelo.tramo_actual(est_despacho or {})
+    if tramo and despacho.avion_ajeno(est_despacho["viaje"], muestra):
+        tramo = None
+    previsto = crucero._num(plan_vuelo.del_tramo(tramo).get("crucero")) or crucero._num(fp.get("crucero_ft"))
+    nm = crucero._num((tramo or {}).get("nm"))
+    if not previsto and nm:         # un vuelo cortico no sube tanto: su crucero queda más abajo
+        previsto = min(ALT_DE_CRUCERO, 10000.0 + 100.0 * nm)
+    return {"crucero_previsto": previsto, "elev_destino": ctx.get("destino_elev"),
+            "nm_destino": crucero.dist_nm(lat, lon, pos[0], pos[1]) if pos and lat is not None and lon is not None else None}
+
+
+def _est_a_bordo(est):
+    """El despacho como estaba para los que van a bordo. El vuelo se guarda a los 45 s por debajo de 25 nudos,
+    casi siempre rodando, y ahí pasa al tramo siguiente: en la puerta se despedían con la ciudad y el
+    horario del próximo vuelo (2026-12-24)."""
+    i = _tramo_volado["indice"]
+    if (i is not None and _detector.fase in ("aterrizaje", "rodaje_llegada", "llegada") and not _vuelo.get("renovada")
+            and (est or {}).get("viaje") and _tramo_volado["viaje"] == despacho.clave_viaje(est) and est.get("tramo", 0) > i):
+        return dict(est, tramo=i)
+    return est
+
+
 def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSFS_AUTO_HITS, forzar=False):
     """Sincroniza el plan activo de MSFS con despacho y cabina usando debounce de `hits_min` lecturas.
     En tierra reemplaza y reinicia memoria corta/anuncios obsoletos; en vuelo solo actualiza destino/ETA."""
@@ -904,7 +946,7 @@ def procesar(muestra, t, est_despacho=None):
     if (muestra or {}).get("fplan") and est_despacho is not None:
         est_despacho, _ = sincronizar_plan_msfs(muestra, est_despacho, guardar=False)
     at = muestra.get("aterrizaje") or {}
-    muestra = dict(muestra, toque_fpm=at.get("fpm"))
+    muestra = dict(muestra, toque_fpm=at.get("fpm"), **_para_el_detector(muestra, est_despacho))
     if _vuelo.pop("recargar", False):
         # Se cargó un guardado (o cambió el piloto): el detector se ubica de nuevo donde está
         # el avión. Lo pide otro hilo, por eso se hace acá y no allá.
@@ -957,8 +999,9 @@ def procesar(muestra, t, est_despacho=None):
         # había pasado a "puerta" (180 s de sim) y la borraba antes.
         with lock_cabina:
             _resultado.update(resena=None, archivado=False)
-    ctx = contexto(muestra, est_despacho)
-    ctx["especial"] = vuelo_especial(muestra, est_despacho, ctx)
+    a_bordo = _est_a_bordo(est_despacho)
+    ctx = contexto(muestra, a_bordo)
+    ctx["especial"] = vuelo_especial(muestra, a_bordo, ctx)
     vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
     # Los comentarios quedan en _pasajeros.comentarios; la página los pide por /api/cabina.
     # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
@@ -969,10 +1012,12 @@ def procesar(muestra, t, est_despacho=None):
             "origen": ctx.get("origen"), "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
             "slug": ctx.get("slug"), "destino_pos": ctx.get("destino_pos"),      # ventanilla
-            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
+            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"), "destino_elev": ctx.get("destino_elev"),
             "destino_original": (cabina.get("contexto") or {}).get("destino_original"),
         }
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
+        if any(e.get("llegada_falsa") for e in eventos) and not _resultado["archivado"]:
+            _resultado["resena"] = None
         _recordar_vista()
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
@@ -1041,6 +1086,9 @@ def reiniciar():
     _crucero.reiniciar()
     _pasajeros.reiniciar()
     _pasajeros.modo = "auto"
+    # Sin esto, una prueba que volaba con el hermano dejaba ese modo puesto para las que venían después
+    _pasajeros.tono_humor = pasajeros.TONO_HUMOR_DEFECTO
+    _pasajeros.perfil_vuelo = pasajeros.PERFIL_VUELO_DEFECTO
     _resultado.update(resena=None, archivado=False)
     _vuelo.update(embarque=False, cinturones=False, fase_desde=None, senal=None, senal_vista=False,
                   en_pista=False, bienvenida_aire=False, ya_llego=False)

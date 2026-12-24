@@ -859,6 +859,7 @@ def telemetry_loop():
                         "to_icao": pln.get("destination") if pln.get("ok") else None,
                         "dest_lat": pln.get("dest_lat") if pln.get("ok") else None,
                         "dest_lon": pln.get("dest_lon") if pln.get("ok") else None,
+                        "crucero_ft": pln.get("cruise_alt") if pln.get("ok") else None,
                     }
             except Exception:
                 fplan = None

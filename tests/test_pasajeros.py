@@ -370,10 +370,12 @@ def test_eventos_raros_definicion_y_desmayo_con_medico():
 
 def test_eventos_raros_preferencias_y_disparo_en_paso(monkeypatch):
     # crisis_panico prefiere nervioso; pasajero_conflictivo prefiere exigente
+    # (sin edades: las del sorteo podían dejar un niño en 1A, y un niño no protagoniza un evento)
     p = pasajeros.Pasajeros()
     p.asientos = {"1A": -14, "1B": 10, "1C": -15}
     p.perfiles = {"1A": "nervioso", "1B": "turista", "1C": "exigente"}
     p.nombres = {"1A": "Nora", "1B": "Tito", "1C": "Eva"}
+    p.edades = {}
     c = p._activar_evento_raro("crisis_panico", 50.0)
     assert c["asiento"] == "1A" and p.resumen()["requiere_desvio"] is False
 
@@ -382,6 +384,7 @@ def test_eventos_raros_preferencias_y_disparo_en_paso(monkeypatch):
     p.asientos = {"1A": -14, "1B": 10, "1C": -15}
     p.perfiles = {"1A": "nervioso", "1B": "turista", "1C": "exigente"}
     p.nombres = {"1A": "Nora", "1B": "Tito", "1C": "Eva"}
+    p.edades = {}
     c2 = p._activar_evento_raro("pasajero_conflictivo", 60.0)
     assert c2["asiento"] == "1C" and p.resumen()["requiere_desvio"] is True
 

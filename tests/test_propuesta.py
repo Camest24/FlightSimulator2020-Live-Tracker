@@ -20,19 +20,21 @@ def _pasar(d, desde, n, **m):
 
 def test_rodar_ligero_a_la_puerta_termina_en_llegada():
     d = _det("rodaje_llegada")
-    assert not _pasar(d, 1, 30, gs=48.0)
-    assert any(e.get("fase") == "llegada" and e["parking_confirmado"] for e in _pasar(d, 31, 25, gs=0.0))
+    assert not _pasar(d, 1, 30, gs=48.0, motores=2)
+    assert any(e.get("fase") == "llegada" and e["parking_confirmado"] for e in _pasar(d, 31, 25, gs=0.0, motores=0))
 
 
 def test_parar_en_la_calle_de_rodaje_y_seguir_no_es_otro_vuelo():
     d = _det("rodaje_llegada")
-    _pasar(d, 1, 25, gs=0.0)
+    _pasar(d, 1, 25, gs=0.0, motores=2)
+    assert d.fase == "rodaje_llegada"         # un ratico quieto no es la puerta (2026-12-24)
+    _pasar(d, 26, 60, gs=0.0, motores=2)
     assert d.fase == "llegada" and d.vuelos == 1
-    evs = _pasar(d, 26, 12, gs=15.0)
+    evs = _pasar(d, 86, 12, gs=15.0, motores=2)
     assert d.fase == "rodaje_llegada" and not any(e.get("nuevo_vuelo") for e in evs)
-    evs = _pasar(d, 40, 25, gs=0.0)
-    assert d.fase == "llegada" and d.vuelos == 1 and all(e.get("silencioso") for e in evs)
-    _pasar(d, 66, 190, gs=0.0)
+    evs = _pasar(d, 100, 25, gs=0.0, motores=0)
+    assert d.fase == "llegada" and d.vuelos == 1 and not any(e.get("silencioso") for e in evs)
+    _pasar(d, 126, 190, gs=0.0, motores=0)
     assert d.fase == "puerta"
 
 

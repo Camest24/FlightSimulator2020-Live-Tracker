@@ -14,7 +14,9 @@
 # convierte con el sim rate. Antes eran de la PC y a 16x todo llegaba tarde o no llegaba:
 # 40 s "nivelado" para el crucero eran 10 min de sim, y el rodaje (90 s de sim = 6 s
 # reales) no alcanzaba a contarse, así que no sonaban ni la seguridad ni el despegue.
-# Lo único en hora de la PC es el chequeo de teletransporte (distancia por segundo real).
+# En hora de la PC van el chequeo de teletransporte (distancia por segundo real) y los mínimos
+# T_REAL_*: a x4, 20 s de sim son 5 de verdad, y en ese rato casi cualquier cosa parecía una fase
+# nueva (parar en un cruce era "llegamos a la puerta"; revisión del 2026-12-24).
 
 import math
 
@@ -27,13 +29,32 @@ GS_CARRERA = 40.0         # kt en tierra: ya no es rodaje, es la carrera de desp
 VS_ASCENSO = 300.0        # fpm
 VS_NIVELADO = 250.0       # |vs| por debajo = nivelado
 VS_DESCENSO = -500.0
-T_CRUCERO = 40.0          # s nivelado (y alto) para dar el crucero
+T_CRUCERO = 40.0          # s nivelado, a la altura del plan o alto de verdad, para dar el crucero
+T_CRUCERO_BAJO = 180.0    # s nivelado más abajo: en la subida uno se queda un par de minutos en 12.000
+T_REAL_CRUCERO = 5.0
+T_REAL_CRUCERO_BAJO = 45.0
+ALT_DE_CRUCERO = 18000.0  # ft: sin plan, nivelado más arriba que esto ya es el crucero
+MARGEN_CRUCERO = 1500.0   # ft por debajo de lo planeado que todavía cuentan
+SUBE_DE_NUEVO = 6000.0    # ft sobre el nivel anunciado: aquello era una parada, no el crucero
+SUBE_DE_UN_BAJO = 3000.0  # lo mismo, si se anunció por debajo de lo planeado
+T_NIVEL = 60.0            # s nivelado para que esa sea la altura desde la que se mide cuánto bajó
 T_DESCENSO = 20.0         # s bajando para dar el descenso
+T_REAL_DESCENSO = 4.0
+PIES_DESCENSO = 1000.0    # ft perdidos: un bajón más corto no es el descenso
+PIES_DESCENSO_BAJO = 500.0      # con un crucero bajito no hay tanto que perder antes de la aproximación
+VS_BAJA_SUAVE = -250.0    # bajando así de suave también es el descenso, cuando ya perdió el doble de altura
+PIES_BAJA_IGUAL = 8000.0  # lejos del destino, bajar menos que esto es cambiar de nivel
+PIES_OTRO_NIVEL = 5000.0  # sin saber el destino: hasta aquí, nivelarse otra vez es seguir en crucero
+T_VUELVE_CRUCERO = 120.0  # s nivelado otra vez para volver al crucero sin decir nada
+T_REAL_VUELVE = 30.0
 AGL_APROX = 4000.0        # ft sobre el suelo: empieza la aproximación
 AGL_MIN_CRUCERO = 2500.0  # nivelado más bajo que esto es un circuito, no un crucero
 GS_REDESPEGUE = 80.0      # kt sobre la pista tras aterrizar: va a despegar otra vez, no rodando
 T_REBOTE = 12.0           # s en el aire tras tocar que todavía cuentan como rebote
-T_LLEGADA = 20.0          # s quieto después de aterrizar = en la puerta
+T_LLEGADA = 20.0          # s quieto en la puerta (motores apagados, freno o un puesto conocido)
+T_REAL_LLEGADA = 8.0
+T_LLEGADA_DUDA = 75.0     # s quieto donde no se sabe: puede estar esperando en un cruce o en una cola
+T_REAL_LLEGADA_DUDA = 45.0
 T_SALIR_PUERTA = 8.0      # s rodando antes de dar el rodaje (un empujoncito no cuenta)
 T_VUELTA_PUERTA = 180.0   # s en la llegada: pasa a ser la puerta del vuelo siguiente
 SALTO_NM = 8.0            # salto de posición entre dos muestras = teletransporte
@@ -97,10 +118,20 @@ class DetectorFases:
         self.sigue_rodando = False  # ya hubo llegada y volvió a rodar enseguida
         self.t_sim = 0.0           # reloj de sim propio (segundos de PC × sim rate)
         self.t_real = None
+        self.t_pc = 0.0            # reloj de la PC propio: sin las pausas, para los mínimos T_REAL_*
+        self.cond_pc = None        # como cond_desde, en ese reloj
+        self.nivel = None          # ft del nivel de crucero: desde ahí se mide cuánto bajó
+        self.nivel_desde = None    # t desde que está nivelado, para tomar un nivel nuevo
+        self.crucero_bajo = False  # se dio el crucero por debajo de lo planeado: quizás solo paró
+        self.motores_vistos = False     # muchos aviones no dicen nunca que los tienen prendidos
+        self.llegada_segura = False     # se llegó a la puerta de verdad, no solo a quedarse quieto
 
     # (lat, lon) -> ¿está sobre una pista? La pone server/cabina.py (con las pistas de
     # OurAirports); sin ella nunca se cree estar en la pista. Se llama solo al deducir.
     en_pista = None
+    # (lat, lon) -> ¿está en un puesto de parqueo? También la pone server/cabina.py (con los del
+    # propio juego, si está la base de Little Navmap). Se llama solo con el avión ya quieto.
+    en_puesto = None
 
     # -- utilidades --
     def _a(self, fase, t, eventos, silencioso=False, **extra):
@@ -108,26 +139,54 @@ class DetectorFases:
             self.armado_al_aire = False
         self.fase = fase
         self.desde = t
-        self.cond = self.cond_desde = None
+        self.cond = self.cond_desde = self.cond_pc = None
+        self.nivel_desde = None
         ev = {"evento": "fase", "fase": fase, "t": t}
         if silencioso:
             ev["silencioso"] = True
         ev.update(extra)
         eventos.append(ev)
 
-    def _sostenido(self, nombre, cumple, t, segundos):
-        """¿`cumple` lleva `segundos` seguidos? Cronometra una condición por nombre."""
+    def _sostenido(self, nombre, cumple, t, segundos, reales=0.0):
+        """¿`cumple` lleva `segundos` de sim (y `reales` de la PC) seguidos? Cronometra una condición por nombre."""
         if not cumple:
             if self.cond == nombre:
-                self.cond = self.cond_desde = None
+                self.cond = self.cond_desde = self.cond_pc = None
             return False
         if self.cond != nombre:
-            self.cond, self.cond_desde = nombre, t
-        return t - self.cond_desde >= segundos
+            self.cond, self.cond_desde, self.cond_pc = nombre, t, self.t_pc
+        return t - self.cond_desde >= segundos and self.t_pc - (self.cond_pc or 0.0) >= reales
+
+    @staticmethod
+    def _lejos(m):
+        """¿Falta demasiado para que esto sea el descenso? Se baja a 3 NM por cada mil pies; con más de
+        una vez y media eso por delante, es otro nivel. Sin saber el destino, nunca."""
+        if m["nm_destino"] is None:
+            return False
+        return m["nm_destino"] > max(0.0, m["alt"] - m["elev_destino"]) / 1000.0 * 4.8 + 30.0
+
+    def _baja(self, m, t):
+        """¿Empezó el descenso? No basta con la vertical: a x4 un bajón de seis segundos ya lo era."""
+        perdido = (self.nivel or m["alt"]) - m["alt"]
+        pies = PIES_DESCENSO_BAJO if m["agl"] < AGL_APROX + 2000 else PIES_DESCENSO
+        pies = PIES_BAJA_IGUAL if self._lejos(m) else pies
+        bajando = self._sostenido("bajando", m["vs"] < VS_DESCENSO, t, T_DESCENSO, T_REAL_DESCENSO)
+        return perdido >= pies and (bajando or (m["vs"] < VS_BAJA_SUAVE and perdido >= 2 * pies))
+
+    def _alto(self, m):
+        """¿Esta altura ya es la de este vuelo?"""
+        previsto = m["crucero_previsto"]
+        return m["alt"] >= (previsto - MARGEN_CRUCERO if previsto else ALT_DE_CRUCERO)
+
+    def _en_la_puerta(self, m):
+        """Quieto, ¿y además es la puerta? Que el freno o los motores no digan nada no significa que no."""
+        return bool(m["parking_brake"] or (self.motores_vistos and m["motores"] == 0)
+                    or (self.en_puesto and self.en_puesto(m["lat"], m["lon"])))
 
     def _deducir(self, m, t, eventos):
         """Primera muestra (o tras un teletransporte): se ubica sin anunciar nada."""
-        self.max_alt = m["alt"]
+        self.max_alt = self.nivel = m["alt"]
+        self.crucero_bajo = False
         self.subio_10k = m["alt"] >= ALT_10K and not m["en_tierra"]
         self.bajo_10k = False
         if m["en_tierra"] and self.en_pista and self.en_pista(m["lat"], m["lon"]):
@@ -166,7 +225,14 @@ class DetectorFases:
             "parking_brake": _bool_opt(muestra.get("parking_brake") if "parking_brake" in muestra else muestra.get("freno_parqueo")),
             "en_pista_flag": _bool(muestra.get("en_pista")),
             "lat": lat, "lon": lon,
+            # Lo que server/cabina.py sabe del viaje; sin eso el detector se las arregla
+            "motores": _num(muestra.get("motores")),
+            "crucero_previsto": _num(muestra.get("crucero_previsto")),
+            "nm_destino": _num(muestra.get("nm_destino")),
+            "elev_destino": _num(muestra.get("elev_destino"), 0.0),
         }
+        if m["motores"]:
+            self.motores_vistos = True
 
         # Teletransporte (o "Volar ahora" en otro lado): saltó más de lo que se puede volar
         if self.ultimo_pos is not None and self.fase is not None:
@@ -181,7 +247,9 @@ class DetectorFases:
         # De acá en adelante, `t` es el reloj de sim (ver la cabecera)
         if self.t_real is not None:
             rate = max(1.0, _num(muestra.get("sim_rate"), 1.0))
-            self.t_sim += min(5.0, max(0.0, t - self.t_real)) * rate
+            paso = min(5.0, max(0.0, t - self.t_real))
+            self.t_sim += paso * rate
+            self.t_pc += paso
         self.t_real = t
         t = self.t_sim
 
@@ -213,20 +281,44 @@ class DetectorFases:
             nivelado = abs(m["vs"]) < VS_NIVELADO and m["agl"] >= AGL_MIN_CRUCERO
             # Vuelo corto sin crucero: baja sin haberse nivelado nunca
             bajando = m["vs"] < VS_DESCENSO and m["alt"] < (self.max_alt or 0) - 1500
+            alto = self._alto(m)
             if self.fase != "ascenso":
                 pass
-            elif self._sostenido("nivelado", nivelado, t, T_CRUCERO):
+            elif self._sostenido("nivelado", nivelado, t, *((T_CRUCERO, T_REAL_CRUCERO) if alto
+                                                            else (T_CRUCERO_BAJO, T_REAL_CRUCERO_BAJO))):
+                self.nivel, self.crucero_bajo = m["alt"], not alto
                 self._a("crucero", t, eventos)
-            elif self._sostenido("bajando", bajando, t, T_DESCENSO):
+            elif self._sostenido("bajando", bajando, t, T_DESCENSO, T_REAL_DESCENSO):
+                self.nivel = self.max_alt
                 self._a("descenso", t, eventos)
         elif f == "crucero":
             self._en_el_aire(m, t, eventos)
-            if self.fase == "crucero" and self._sostenido("bajando", m["vs"] < VS_DESCENSO, t, T_DESCENSO):
+            if self.nivel is None:            # el vuelo se guardó con una versión que no lo anotaba
+                self.nivel = self.max_alt
+            subio = m["alt"] - self.nivel
+            if abs(m["vs"]) >= VS_NIVELADO:
+                self.nivel_desde = None
+            elif self.nivel_desde is None:
+                self.nivel_desde = t
+            elif t - self.nivel_desde >= T_NIVEL and (subio < SUBE_DE_UN_BAJO or self._alto(m)):
+                self.nivel = m["alt"]         # otro nivel de crucero: con el combustible gastado se sube
+            if self._baja(m, t):
                 self._a("descenso", t, eventos)
+            elif m["vs"] > VS_ASCENSO and subio >= (SUBE_DE_UN_BAJO if self.crucero_bajo else SUBE_DE_NUEVO):
+                # Aquello era una parada en la subida: el crucero de verdad se anuncia al llegar
+                self._a("ascenso", t, eventos, silencioso=True)
         elif f == "descenso":
             self._en_el_aire(m, t, eventos)
-            if self.fase == "descenso" and m["agl"] < AGL_APROX:
+            perdido = (self.nivel or m["alt"]) - m["alt"]
+            sigue_alto = m["agl"] >= AGL_APROX + 2000 and (
+                self._lejos(m) or (m["nm_destino"] is None and perdido <= PIES_OTRO_NIVEL))
+            if m["agl"] < AGL_APROX:
                 self._a("aproximacion", t, eventos)
+            elif self._sostenido("otra_vez_nivelado", sigue_alto and abs(m["vs"]) < VS_NIVELADO, t,
+                                 T_VUELVE_CRUCERO, T_REAL_VUELVE):
+                # Solo cambió de nivel: sigue el crucero, y el descenso se anuncia cuando sea
+                self.nivel = m["alt"]
+                self._a("crucero", t, eventos, silencioso=True)
         elif f == "aproximacion":
             self._en_el_aire(m, t, eventos)
             if self.fase != "aproximacion" or m["en_tierra"]:
@@ -238,7 +330,7 @@ class DetectorFases:
                 # vuelve a mirar hasta que baje de nuevo.
                 eventos.append({"evento": "motor_y_al_aire", "t": t})
                 self.armado_al_aire = False
-                self.cond = self.cond_desde = None
+                self.cond = self.cond_desde = self.cond_pc = None
             elif m["agl"] > AGL_APROX + 3000 and self._sostenido("se_va", m["vs"] > VS_ASCENSO, t, 30):
                 self._a("ascenso", t, eventos, silencioso=True)   # se fue a otro lado
         elif f == "aterrizaje":
@@ -246,7 +338,7 @@ class DetectorFases:
                 if self.toque_t is not None and t - self.toque_t < T_REBOTE:
                     if self.cond != "rebote":
                         eventos.append({"evento": "rebote", "t": t})
-                        self.cond, self.cond_desde = "rebote", t
+                        self.cond, self.cond_desde, self.cond_pc = "rebote", t, self.t_pc
                 elif m["vs"] > VS_ASCENSO:   # toque y despegue
                     self._a("ascenso", t, eventos, silencioso=True)
             elif m["gs"] < GS_CARRERA:
@@ -255,12 +347,16 @@ class DetectorFases:
             sobre_pista = m["en_pista_flag"] or bool(self.en_pista and self.en_pista(m["lat"], m["lon"]))
             parking_ok = (m["en_tierra"] and m["gs"] < GS_QUIETO and not sobre_pista
                           and m["parking_brake"] is not False)
-            if self._sostenido("quieto", parking_ok, t, T_LLEGADA):
-                if self.sigue_rodando:      # la llegada ya se anunció: solo se paró otra vez
+            quieto = self._sostenido("quieto", parking_ok, t, T_LLEGADA, T_REAL_LLEGADA)
+            segura = quieto and self._en_la_puerta(m)
+            if segura or (quieto and self._sostenido("quieto", True, t, T_LLEGADA_DUDA, T_REAL_LLEGADA_DUDA)):
+                if self.sigue_rodando and self.llegada_segura:      # ya se anunció en la puerta: solo se acomodó
                     self._a("llegada", t, eventos, silencioso=True, parking_confirmado=True)
                 else:
-                    self.vuelos += 1
+                    if not self.sigue_rodando:
+                        self.vuelos += 1
                     self._a("llegada", t, eventos, parking_confirmado=True)
+                    self.llegada_segura = segura
                 self.sigue_rodando = False
             elif m["en_tierra"] and m["gs"] >= GS_REDESPEGUE and sobre_pista:
                 # Con 40 kt en cualquier lado, rodar ligero hacia la puerta era "despegar": la
@@ -274,8 +370,10 @@ class DetectorFases:
         elif f == "llegada":
             rueda = m["en_tierra"] and self._sostenido("rueda", m["gs"] >= GS_QUIETO, t, T_SALIR_PUERTA)
             if rueda and t - self.desde < T_VUELTA_PUERTA:
-                # Paró un momento en la calle de rodaje y sigue: todavía no estaba en la puerta
-                self._a("rodaje_llegada", t, eventos, silencioso=True)
+                # Paró un buen rato en la calle de rodaje y sigue: todavía no estaba en la puerta. Lo que
+                # se hizo por la llegada se deshace (la gente ya se estaba bajando) y se anuncia al llegar.
+                self._a("rodaje_llegada", t, eventos, silencioso=True,
+                        **({} if self.llegada_segura else {"llegada_falsa": True}))
                 self.sigue_rodando = True
             elif rueda:
                 # Sale otra vez: vuelo nuevo desde esta puerta
@@ -290,7 +388,7 @@ class DetectorFases:
         # Tocar tierra desde cualquier fase en el aire
         if self.fase in ("ascenso", "crucero", "descenso", "aproximacion") and m["en_tierra"]:
             self.toque_t = t
-            self.sigue_rodando = False
+            self.sigue_rodando = self.llegada_segura = False
             eventos.append({"evento": "toque", "fpm": muestra.get("toque_fpm"), "t": t})
             self._a("aterrizaje", t, eventos)
         return eventos
