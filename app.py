@@ -6,7 +6,7 @@ más datos reales del mundo (aeropuertos, pistas y VOR de OurAirports; aerovías
 Puerto: 5001  (http://localhost:5001)
 """
 
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, redirect
 import collections
 import ctypes
 import threading
@@ -14,6 +14,7 @@ import time
 import os
 import math
 import random
+import json
 import re
 import subprocess
 import sys
@@ -1011,10 +1012,42 @@ def _mapbox_token():
 
 @app.route("/")
 def index():
+    # Por ahora el celular abre solo la vista de pasajero, que está en prueba (lo pidió el usuario
+    # el 2026-12-23 para medir los fps). El iPad y el PC abren la app; "/?app" la abre donde sea.
+    ua = request.headers.get("User-Agent", "")
+    if "Mobi" in ua and "iPad" not in ua and "app" not in request.args:
+        return redirect(VISTA_URL)
     return render_template(
         "index.html",
         mapbox_token=_mapbox_token(),
     )
+
+
+lock_vista = threading.Lock()
+VISTA_URL = "/static/vista/index.html"
+
+
+@app.route("/vista")
+def vista_pasajero():
+    return redirect(VISTA_URL)
+
+
+@app.route("/api/vista/medida", methods=["POST"])
+def api_vista_medida():
+    """Guarda lo que midió el botón «Medir fps» de la vista, para saber qué optimizar."""
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict) or not isinstance(d.get("filas"), list) or (request.content_length or 0) > 4000:
+        return jsonify({"ok": False}), 400
+    ruta = os.path.join(DATA_DIR, "vista-fps.json")
+    with lock_vista:
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                antes = json.load(f)
+        except (OSError, ValueError):
+            antes = []
+        with open(ruta, "w", encoding="utf-8") as f:
+            json.dump((antes + [dict(d, cuando=time.strftime("%Y-%m-%d %H:%M"))])[-30:], f, ensure_ascii=False, indent=1)
+    return jsonify({"ok": True})
 
 
 @app.route("/api/state")

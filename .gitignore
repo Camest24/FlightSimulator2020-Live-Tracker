@@ -22,6 +22,7 @@ data/flota.txt
 data/despacho.json
 data/cabina.json
 data/simbrief.json
+data/vista-fps.json
 data/cabina-en-vuelo.bin
 data/prueba/
 # Guardados de jornada (personales, igual que los perfiles)
