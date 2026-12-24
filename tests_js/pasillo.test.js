@@ -49,6 +49,10 @@ test('al que espera para salir de su fila le dan paso', () => {
   const p = P.crear(G); for (let i = 0; i < 90; i++) p.meter({ id: i, silla: -4 + (i / 6 | 0) * .8, pasillo: 0, sube: false }); correr(p, 25); const yo = p.meter({ id: 'yo', silla: -6, pasillo: 0, sube: false, mio: true });
   let t = 0; for (; t < 30 && yo.lado < 1; t += 1 / 30) p.paso(1 / 30); assert.ok(t < 12, 'tardó ' + t); correr(p, 200); assert.equal(p.l.length, 0);
 });
+test('cuando te levantas tú, el vecino no te hace esperar más de dos segundos', () => {
+  for (const k of [1, 4]) { const p = P.crear(G), yo = p.meter({ id: 'yo', silla: 10, x: 1.4, pasillo: 0, mio: true, agil: 2, tapado: () => true });
+    let t = 0; for (; t < 12 && yo.lado < 1; t += 1 / 30) p.paso(1 / 30, k); assert.ok(t < 3, 'tardó ' + t); }
+});
 test('en cada lado de la fila entra primero el de la ventana, y para salir espera al del pasillo', () => {
   const P = require('../static/vista/pasillo.js'), f = P.crear({ pasillos: [0], puertaZ: -12, puertaX: -1.86, afuera: 3 }); for (const [id, x, z] of [['1C', -.6, 0], ['1A', -1.6, 0], ['1B', -1.1, 0], ['1D', .6, 0], ['5C', -.6, 4]]) f.meter({ id, x, silla: z, pasillo: 0, sube: true }); f.ordenar(() => 0);
   const o = f.cola.map(q => q.id); assert.equal(o[0], '5C'); assert.ok(o.indexOf('1A') < o.indexOf('1B') && o.indexOf('1B') < o.indexOf('1C'));

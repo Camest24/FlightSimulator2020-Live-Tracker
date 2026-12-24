@@ -42,8 +42,8 @@ function crear(g) {
         if (q.r < meta) andar(q, meta);
         else if (q.visitas) { q.alza = 0; q.hace = (q.hace || 0) + dt; if (q.hace > q.rato) { q.hace = 0; q.visitas.shift(); if (!q.visitas.length) { q.visitas = null; q.sube = false; q.hasta = 0; } } }
         else if (q.guarda > 0) { q.total = q.total || q.guarda; q.guarda = Math.max(0, q.guarda - dt); q.alza = 1 - q.guarda / q.total; }
-        else { q.lado = Math.max(0, q.lado - dt / LADO_S); if (q.lado === 0) fin.push(q); } }
-      else if (q.lado < 1) { if (q.lado > .3 || libre(q, q.r) && !(q.tapado && (q.tras = (q.tras || 0) + dt) < 9 && q.tapado())) q.lado = Math.min(1, q.lado + dt / LADO_S); else { q.quieto = (q.quieto || 0) + dt; q.cede = q.quieto > (q.mio ? 2 : 9) && !l.some(o => o !== q && o.cede && o.pasillo === q.pasillo && Math.abs(o.r - q.r) < 1.5); } if (q.lado > .3) q.cede = false; }
+        else { q.lado = Math.max(0, q.lado - dt * (q.agil || 1) / LADO_S); if (q.lado === 0) fin.push(q); } }
+      else if (q.lado < 1) { if (q.lado > .3 || libre(q, q.r) && !(q.tapado && (q.tras = (q.tras || 0) + real) < (q.mio ? 2 : 9 / k) && q.tapado())) q.lado = Math.min(1, q.lado + dt * (q.agil || 1) / LADO_S); else { q.quieto = (q.quieto || 0) + dt; q.cede = q.quieto > (q.mio ? 2 : 9) && !l.some(o => o !== q && o.cede && o.pasillo === q.pasillo && Math.abs(o.r - q.r) < 1.5); } if (q.lado > .3) q.cede = false; }
       else if (q.saca > 0) { q.total = q.total || q.saca; q.saca = Math.max(0, q.saca - dt); q.alza = q.saca / q.total; }
       else { andar(q, 0); if (q.r <= 0) fin.push(q); } }
     for (const q of fin) l.splice(l.indexOf(q), 1); return fin;

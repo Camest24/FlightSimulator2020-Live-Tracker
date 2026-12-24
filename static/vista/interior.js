@@ -9,6 +9,9 @@ const lim = (x, a, b) => Math.max(a, Math.min(b, x)), suave = (a, b, x) => { x =
 /* ¿Va cerrada la cortina? Solo arriba y sin cinturones: para despegar y aterrizar van recogidas, que la salida se vea.
    `pasan`: a cuántos metros está quien viene más cerca; se abre antes de que llegue, más si el tiempo corre rápido */
 const cortina = (d, pasan, ritmo = 1) => !!d && !d.suelo && !d.cinturones && !(d.agl < 10000) && !(pasan < .8 + .35 * Math.min(6, ritmo));
+/* Entre qué dos z se ve algo desde `ojo`: una cortina de clase cerrada del todo tapa lo que hay detrás. Apenas empieza a
+   abrirse (`meta` 0) ya no tapa, para que la gente esté ahí antes de que se vea el hueco */
+const tapado = (telas, ojo) => { const z0 = {}; for (const c of telas) if (!c.atras) z0[c.z] = z0[c.z] !== false && c.u === 1 && c.meta === 1; let a = -1e3, b = 1e3; for (const k in z0) if (z0[k]) { const z = +k; if (ojo > z + .4) a = Math.max(a, z); else if (ojo < z - .4) b = Math.min(b, z); } return [a, b]; };
 // En qué parte del panel queda la luz de cada puesto de un bloque: el de la izquierda la de la izquierda
 const luzDe = (i, n, pasos) => (n < 2 ? 0 : (i / (n - 1) * 2 - 1) * pasos);
 
@@ -96,6 +99,6 @@ function crear(k) {
       for (const [i, q] of wc.entries()) { q[0].visible = !s.ocupa[i]; q[1].visible = !!s.ocupa[i]; } } };
   return yo;
 }
-const API = { crear, cortina, luzDe };
+const API = { crear, cortina, luzDe, tapado };
 raiz.Interior = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
