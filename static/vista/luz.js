@@ -67,6 +67,30 @@ function rayos(azar) {
     if (t >= sigue) { rumbo = azar() * 2 - 1; l = [0, .09 + azar() * .08, .25 + azar() * .2].slice(0, 1 + azar() * 3 | 0).map(q => [t + q, .45 + azar() * .55]); sigue = t + 4 + azar() * 14; }
     const f = l.reduce((m, [q, v]) => Math.max(m, t < q ? 0 : v * Math.exp(-(t - q) * 13)), 0); return f > .01 ? { fuerza: f, rumbo } : null; };
 }
-const API = { MOMENTOS, momento, sobre, dias, giro, alCielo, luna, claroDeLuna, ESTRELLAS, fija, ojo, rayos };
+/* ¿Hay que rehacer la foto de la sombra del sol? Lo que hace sombra en la cabina está quieto (paredes, techo y sillas; la
+   gente no hace), así que solo cambia si el sol entra por otro lado, si mueves tu persiana o si la foto se toma en otro
+   sitio. Se rehacía 15 veces por segundo para pintar lo mismo: entre 5 y 16 % de la tarjeta gráfica. Una décima de grado
+   son 5 milímetros a tres metros, menos de medio punto de la foto. `a`: con qué se hizo la última; `b`: cómo está ahora:
+   {x, y, z} hacia el sol, `cz` el centro, `l` el tamaño y `persi` la altura de tu persiana */
+const sombraVieja = (a, b) => !a || a.l !== b.l || Math.abs(a.persi - b.persi) > .002 || Math.abs(a.cz - b.cz) > .02 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > .1 * RAD;
+/* Qué parte de la pantalla ocupan las ventanas, de 0 a 1. Mirando hacia adentro se ablanda lo de afuera, y para eso se copia
+   la pantalla entera en cada cuadro: si por las ventanas no se ve casi nada, es trabajo perdido. Se tiran seis rayos a cada
+   ventana y se descuenta lo que tapan su marco (`hondo`: lo que se hunde en la pared), los espaldares y la gente. Contra la
+   medida de verdad, en cinco aviones, cuenta de más (hasta el doble) y casi nunca de menos. `m`: la matriz de la cámara (por
+   columnas, como las de three.js); `tv` y `th`: las tangentes de medio ángulo de visión, a lo alto y a lo ancho; `zs` dónde
+   va cada ventana, `x` la pared, `y` el centro, `an` y `al` lo que mide. Las sillas son {x, z} y la gente {x, z, t: tamaño} */
+function vidrio(m, tv, th, { zs, x, y, an, al, hondo = 0 }, sillas = [], gente = []) {
+  const px = m[12], py = m[13], pz = m[14], cerca = q => Math.abs(q.z - pz) < 9, S = sillas.filter(cerca), G = gente.filter(cerca); let s = 0;
+  const tapa = (dx, dy, dz) => {
+    for (const q of S) { const k = (q.z + .29 - pz) / dz; if (k > .04 && k < 1 && Math.abs(px + dx * k - q.x) < .225 && py + dy * k < 1.2) return true; }
+    const d = dx * dx + dy * dy + dz * dz, bola = (q, gy, r) => { const ax = q.x - px, ay = gy - py, az = q.z + .02 - pz, k = (ax * dx + ay * dy + az * dz) / d; return k > .05 && k < 1 && ax * ax + ay * ay + az * az - k * k * d < r * r; };
+    for (const q of G) { const h = .5 + .655 * q.t; if (bola(q, h, .115) || bola(q, h - .2, .17) || bola(q, .8, .2)) return true; }
+    return false; };
+  for (const l of [-1, 1]) { const X = l * x - px, aX = Math.abs(X); for (const z0 of zs) { const dz = z0 - pz, a = an - hondo * Math.abs(dz) / aX, b = al - hondo * Math.abs(y - py) / aX; if (a <= 0 || b <= 0) continue;
+    for (let i = 0; i < 6; i++) { const Y = y + ((i / 2 | 0) - 1) / 3 * b - py, Z = dz + (i % 2 - .5) / 2 * a, w = -(X * m[8] + Y * m[9] + Z * m[10]); if (w < .05) continue;
+      if (Math.abs(X * m[0] + Y * m[1] + Z * m[2]) < w * th && Math.abs(X * m[4] + Y * m[5] + Z * m[6]) < w * tv && !tapa(X, Y, Z)) s += a * b / 6 * aX / (w * w * w) / (4 * tv * th); } } }
+  return Math.min(1, s);
+}
+const API = { MOMENTOS, momento, sobre, dias, giro, alCielo, luna, claroDeLuna, ESTRELLAS, fija, ojo, rayos, sombraVieja, vidrio };
 raiz.Luz = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

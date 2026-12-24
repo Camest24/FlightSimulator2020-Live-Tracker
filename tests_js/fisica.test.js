@@ -56,3 +56,20 @@ test('con el cielo tapado se va el sol y queda todo gris; despejado no cambia na
 test('baja a 30 cuadros solo sentado y quieto en crucero; cualquier otra cosa lo devuelve a 60', () => {
   const e = { ahorro: true, crucero: true, ocupado: false, quieto: 20, mueve: 0 }; assert.equal(F.ritmoCuadros(e), 30); for (const c of [{ ahorro: false }, { crucero: false }, { ocupado: true }, { quieto: 2 }, { mueve: .6 }]) assert.equal(F.ritmoCuadros({ ...e, ...c }), 60, JSON.stringify(c));
 });
+test('en la puerta, quieto y sin nadie caminando, también baja a 30; con gente subiendo o rodando no', () => {
+  const e = { ahorro: true, puerta: true, ocupado: false, quieto: 20, mueve: 0 }; assert.equal(F.ritmoCuadros(e), 30);
+  for (const c of [{ ahorro: false }, { puerta: false }, { andan: true }, { ocupado: true }, { quieto: 2 }]) assert.equal(F.ritmoCuadros({ ...e, ...c }), 60, JSON.stringify(c));
+});
+test('la nitidez: 1,5 alcanza para mirar; para leer y para las fotos, todo lo que dé la pantalla', () => {
+  const n = (pantalla, m) => F.nitidez({ pantalla, baja: 1, ...m }); assert.equal(n(2), 1.5); assert.equal(n(2, { lee: true }), 2); assert.equal(n(2, { foto: true }), 2);
+  assert.equal(n(3), 1.5, 'el celular'); assert.equal(n(3, { lee: true }), 2); assert.equal(n(1), 1, 'el computador no cambia'); assert.equal(n(1, { lee: true }), 1); assert.equal(n(1.25), 1.25);
+});
+test('si el aparato va lento baja la nitidez de a poco, pero nunca la de la foto ni por debajo de lo legible', () => {
+  let b = 1; for (let i = 0; i < 20; i++) b = F.masBaja(b, 40, 2); assert.ok(Math.abs(F.nitidez({ pantalla: 2, baja: b }) - .9) < 1e-9); assert.equal(F.nitidez({ pantalla: 2, baja: b, foto: true }), 2); assert.ok(F.nitidez({ pantalla: 2, baja: b, lee: true }) > F.nitidez({ pantalla: 2, baja: b }));
+  assert.ok(F.masBaja(1, 20, 2) < F.masBaja(1, 40, 2), 'más lento, baja más'); assert.equal(F.masBaja(1, 20, .8), 1, 'una pantalla chica ya no tiene de dónde');
+});
+test('abrir la vista siempre es lento: esos segundos no cuentan, ni la vuelta de otra pestaña', () => {
+  const s = m => ({ fps: 30, tope: 60, abierto: 60, paso: 1, ...m }); assert.equal(F.lento(0, s()), 1); assert.equal(F.lento(1, s()), 2); assert.equal(F.lento(5, s({ fps: 55 })), 0);
+  assert.equal(F.lento(3, s({ fps: .3, abierto: 0 })), 0, 'el primer cuadro'); assert.equal(F.lento(0, s({ abierto: 4 })), 0, 'bajando el paisaje'); assert.equal(F.lento(1, s({ fps: .1, paso: 40 })), 0, 'estaba en otra pestaña');
+  assert.equal(F.lento(0, s({ fps: 29, tope: 30 })), 0, 'a 30 por ahorrar no es que vaya lento'); assert.equal(F.lento(0, s({ fps: 20, tope: 30 })), 1);
+});

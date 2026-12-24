@@ -38,8 +38,19 @@ function vibra(t, { tierra = 0, aire = 0, reversa = 0, golpe = null }) {
 // alerón izquierdo y sube el derecho; con la palanca muy echada, el freno de aire de ese lado ayuda
 function mandos(d) { const p = lim(d.aleron || 0, -1, 1), s = lim(d.frenos || 0, 0, 1), rol = d.suelo ? 0 : q => suave(.25, 1, q) * .45; return { izq: { ale: p, spo: Math.max(s, rol && rol(-p)) }, der: { ale: -p, spo: Math.max(s, rol && rol(p)) } }; }
 /* Cuántos cuadros por segundo hacen falta. Con turbulencia, cerca del suelo, caminando o recién tocada la pantalla, 60;
-   sentado y quieto en crucero, 30: afuera todo pasa despacio y la batería dura mucho más */
-const ritmoCuadros = e => (e.ahorro && e.crucero && !e.ocupado && e.quieto > 8 && !(e.mueve > .25) ? 30 : 60);
-const API = { ritmoCuadros, turbulencia, carga, ala, frenada, vibra, mandos, REPOSO, VUELO };
+   sentado y quieto en crucero, 30: afuera todo pasa despacio y la batería dura mucho más. En la puerta también, si nadie
+   anda por el pasillo: media hora de escala a 60 era media hora pintando lo mismo */
+const ritmoCuadros = e => (e.ahorro && (e.crucero || e.puerta && !e.andan) && !e.ocupado && e.quieto > 8 && !(e.mueve > .25) ? 30 : 60);
+/* Cuántos puntos se pintan por cada punto de la página. Con 1,5 se ve casi igual que con 2 (cambia menos del 2 % de los
+   puntos, casi todos en los bordes) y la tarjeta gráfica trabaja una cuarta parte menos: en el iPad eso es lo que deja
+   prendido el desenfoque. Lo que se LEE (la pantalla de cerca, la revista, la hojita) y las fotos van con todo.
+   `baja`: 1, o menos si el aparato no daba abasto (`masBaja`) */
+const MIRAR = 1.5, LEER = 2, MINIMA = .9;
+const nitidez = e => (e.foto ? Math.min(e.pantalla, LEER) : Math.min(e.pantalla, e.lee ? LEER : MIRAR) * e.baja);
+const masBaja = (baja, fps, pantalla) => { const b = Math.min(pantalla, MIRAR); return b <= MINIMA ? baja : Math.max(MINIMA / b, baja * (fps < 28 ? .76 : .87)); };
+// Cuántos segundos seguidos va lento. No cuentan los primeros, que se van en preparar todo y bajar el paisaje (el desenfoque
+// se apagaba para toda la sesión por culpa del arranque), ni el que pasó en otra pestaña
+const lento = (antes, { fps, tope, abierto, paso }) => (abierto > 6 && paso < 3 && fps < Math.min(48, tope * .8) ? antes + 1 : 0);
+const API = { ritmoCuadros, nitidez, masBaja, lento, turbulencia, carga, ala, frenada, vibra, mandos, REPOSO, VUELO };
 raiz.Fisica = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
