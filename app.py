@@ -1109,6 +1109,16 @@ def api_vista_medida():
     return jsonify({"ok": True})
 
 
+@app.route("/api/vista/falla", methods=["POST"])
+def api_vista_falla():
+    """La vista de pasajero avisa que un cuadro falló: en el iPad no hay consola para mirar."""
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict) or (request.content_length or 0) > 4000:
+        return jsonify({"ok": False}), 400
+    print("[vista] %s (silla %s, %s)" % (d.get("que"), d.get("silla"), d.get("equipo")), flush=True)
+    return jsonify({"ok": True})
+
+
 @app.route("/api/state")
 def api_state():
     # OJO: a propósito SIN la ruta acá. `route` puede tener hasta MAX_ROUTE_POINTS (6000)

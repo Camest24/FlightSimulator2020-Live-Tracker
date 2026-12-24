@@ -724,8 +724,18 @@ function medir() {
 }
 $('med').addEventListener('click', medir); $('app').hidden = $('mio').hidden = !EN_APP; if (Q0.has('medir')) setTimeout(medir, 1500);
 let nit = Math.min(devicePixelRatio, 2), lentos = 0;          // si el aparato no da abasto, baja la nitidez poco a poco
-let ant = 0, nc = 0, tc = 0, cu = 0, uO = -9, uP = -9;
+// Un cuadro que falla no puede congelar la vista: el siguiente se pide siempre, y el error queda en la consola del servidor
+let fallas = 0;
 function cuadro(ms) {
+  requestAnimationFrame(cuadro);
+  try { pintar(ms); fallas = Math.max(0, fallas - .02); } catch (e) { console.error(e); if (++fallas < 3) avisarFalla(String(e && e.stack || e)); if (fallas > 90) recargar(); }
+}
+const avisarFalla = que => { if (EN_APP) fetch('/api/vista/falla', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ que: que.slice(0, 900), silla: E.silla, equipo: navigator.userAgent }) }).catch(() => {}); };
+// Volver a empezar sola, pero no en bucle: como mucho una vez por minuto
+const recargar = () => { let u = 0; try { u = +sessionStorage.getItem('vista-r') || 0; sessionStorage.setItem('vista-r', Date.now()); } catch (e) { return; } if (Date.now() - u > 60000) location.reload(); };
+R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); avisarFalla('la tarjeta gráfica soltó la vista'); setTimeout(recargar, 800); });      // el iPad se queda sin memoria
+let ant = 0, nc = 0, tc = 0, cu = 0, uO = -9, uP = -9;
+function pintar(ms) {
   const ini = performance.now();
   const t = ms / 1000, dt = Math.min(.05, Math.max(0, t - ant)); ant = t; cu++; volar(dt, t); leer(t, dt); U.t.value = t;
   const s = silla(), k = 1 - Math.exp(-dt * 11); C.y += (C.ty - C.y) * k; C.p += (C.tp - C.p) * k;
@@ -743,7 +753,6 @@ function cuadro(ms) {
   if (mide) mide.cuadro(ms, performance.now() - ini);
   nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < 48 ? lentos + 1 : 0;
     if (lentos > 1 && nit > .9 && !dedos.size && !mide) { nit = Math.max(.9, nit * (f < 28 ? .76 : .87)); lentos = 0; R.setPixelRatio(nit); tamano(); } nc = 0; tc = t; }
-  requestAnimationFrame(cuadro);
 }
 const traer = n => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); let v = 0; i.onerror = () => v++ < 2 ? setTimeout(() => { i.src = n + '?' + v; }, 700) : no(new Error(n)); i.src = n; });
 Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto.png'].map(traer)).then(([f, a, F, A]) => {
@@ -753,7 +762,7 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
   const p = document.createElement('canvas'); p.width = p.height = 1024; p.getContext('2d').drawImage(f, 0, 0, 1024, 1024); pantalla.foto = p; }
   V.alt = MODOS[E.modo].alt; V.ban = MODOS[E.modo].ban; V.r = MODOS[E.modo].r || 6.6; ponerAero(); gente.poner(); mirada(); persi.baja = +(Q0.get('persiana') || 0); ponerPersi(); C.y = C.ty; C.p = C.tp;
   if (VIVO) { V.nube = V.mueve = 0; TU.empezar(); leerVivo(performance.now() / 1000, .02); decir({ que: 'listo' }); }
-  requestAnimationFrame(t => { ant = t / 1000; cuadro(t); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
+  requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
 window.PRUEBA = R; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
 })();

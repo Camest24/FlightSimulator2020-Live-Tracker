@@ -27,3 +27,8 @@ test('en los puestos de avioneta no se parquean aviones de aerolínea, y siempre
   const d = { puestos: Array.from({ length: 200 }, (_, i) => [i * 40, 7, 0, i % 2 ? 22 : 9, 1]) }, o = A.ocupados(d);
   assert.ok(o.every(p => p[3] === 22)); assert.ok(o.length > 40 && o.length < 80); assert.deepEqual(A.ocupados(d), o);
 });
+
+test('un aeropuerto sin aviones parqueados (Cali) también lleva color: sin él la vista se congelaba', () => {
+  const s = require('node:fs').readFileSync(require('node:path').join(__dirname, '../static/vista/aeropuerto.js'), 'utf8');
+  assert.deepEqual(A.ocupados({ puestos: [] }), []); assert.ok(s.indexOf('a.av.setColorAt(0,') > 0 && s.indexOf('a.av.setColorAt(0,') < s.indexOf('a.puestos.forEach((p, i)'));
+});
