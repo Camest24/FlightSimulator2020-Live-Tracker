@@ -40,6 +40,17 @@ function filas(n, clase, salidas, { ancho = false, chico = false, paso = .8 } = 
     let d = f > n ? paso : f === 1 ? paso + (de_(c) - paso) * .6 : de_(c); if (m) d = Math.max(d, paso) + (ancho ? .6 : .36); if (extra.has(f)) d += ancho ? .8 : m ? 0 : .2; z.push(+(z[f - 1] + d).toFixed(4)); }
   return { z, muro, extra };
 }
+/* Dónde va el panel (mesa, pantalla y bolsillo) de cada puesto de la primera fila: en el mamparo, frente a su silla, pero sin
+   montarse en la puerta del pasillo, ni en el de al lado, ni salirse por la pared. `mp`: medio ancho de la puerta */
+function paneles(xs, pasillos, w, mp, pared) {
+  const a = Math.max(...pasillos.map(Math.abs)), r = xs.slice(), op = mp + w / 2 + .01, tope = pared - .04 - w / 2;
+  for (const l of [-1, 1]) {
+    const f = xs.map((x, i) => i).filter(i => xs[i] * l > a + 1e-6).sort((i, j) => xs[i] * l - xs[j] * l); let u = a + op - w - .01;
+    for (const i of f) { u = Math.max(xs[i] * l, u + w + .01); r[i] = u * l; } u = tope + w + .01; for (const i of f.reverse()) { u = Math.min(r[i] * l, u - w - .01); r[i] = u * l; }
+    if (a) { let v = a - op + w + .01; for (const i of xs.map((x, k) => k).filter(k => xs[k] * l > 1e-6 && xs[k] * l < a).sort((i, j) => xs[j] * l - xs[i] * l)) { v = Math.min(xs[i] * l, v - w - .01); r[i] = v * l; } }
+  }
+  return r;
+}
 const en = (z, f) => { const i = lim(Math.floor(f), 0, z.length - 2); return z[i] + (z[i + 1] - z[i]) * (f - i); };
 
 /* Las luces según lo que pasa a bordo: {color, mezcla: cuánto tiñe el ambiente, nivel: cuánta luz}. `noche` 0 a 1; `sirven`:
@@ -54,6 +65,6 @@ function ambiente(d, noche, sirven, c, marca) {
 const ocupado = (t, i, libre) => { if (!libre) return false; const p = 170 + i * 47, u = ((t + i * 61) % p) / p, k = Math.floor((t + i * 61) / p); return (k * 7 + i * 3) % 5 < 3 && u > .3 && u < .75; };
 /* Quién más llama a la tripulación: `paso` dice cada cuánto (segundos). Nunca con el cinturón prendido ni con el carrito pasando */
 function llamadas(azar = Math.random) { let prox = null; return (d, ahora, ocup) => { if (!d || d.pausado) return false; if (d.suelo || d.cinturones || ocup) { prox = null; return false; } if (prox === null) prox = ahora + 70 + 120 * azar(); if (ahora < prox) return false; prox = ahora + 180 + 300 * azar(); return true; }; }
-const API = { de, filas, en, ambiente, ocupado, llamadas, BAJO_COSTO, suave };
+const API = { de, filas, paneles, en, ambiente, ocupado, llamadas, BAJO_COSTO, suave };
 raiz.Caracter = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

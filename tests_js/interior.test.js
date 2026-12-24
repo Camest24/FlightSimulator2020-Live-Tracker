@@ -57,3 +57,7 @@ test('la revista va de a dos caras y el avión que cuenta es el tuyo', () => {
 test('la página carga cada pieza antes de usarla', () => {
   const h = fs.readFileSync(path.join(__dirname, '../static/vista/index.html'), 'utf8'); for (const f of ['caracter', 'popa', 'interior', 'revista', 'proa']) assert.ok(h.includes('<script src="' + f + '.js"></script>'), f); assert.ok(h.indexOf('src="hoja.js"') < h.indexOf('src="revista.js"'));
 });
+test('los paneles del mamparo no tapan la puerta, ni se pisan, ni se salen', () => {
+  const casos = [[[-1.54, -.52, .52, 1.54], [0], .56, .34, 1.86], [[-2.29, -1.77, -.78, .78, 1.77, 2.29], [-1.275, 1.275], .42, .34, 2.64], [[-2.4, -.49, .49, 2.4], [-.955, .955], .56, .34, 2.72], [[-2.73, -1.73, -.75, .75, 1.73, 2.73], [-1.24, 1.24], .56, .34, 3.05], [[-.955, -.495, .495, .955], [0], .39, .27, 1.285], [[-1.03, .54, 1.03], [0], .42, .27, 1.37]];
+  for (const [xs, pas, w, mp, pared] of casos) { const r = C.paneles(xs, pas, w, mp, pared), o = [...r].sort((a, b) => a - b); for (const x of r) { assert.ok(Math.abs(x) + w / 2 <= pared, 'pared ' + x); for (const p of pas) assert.ok(Math.abs(x - p) >= mp + w / 2 - .03, `puerta ${x} en ${p}`); } for (let i = 1; i < o.length; i++) assert.ok(o[i] - o[i - 1] >= w - .001, 'se pisan ' + o); r.forEach((x, i) => assert.ok(Math.abs(x - xs[i]) < .3)); }
+});
