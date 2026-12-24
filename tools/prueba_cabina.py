@@ -163,6 +163,7 @@ class AvionPrueba:
         self.cinturones = None        # None = el avión no expone la señal (se usan los 10.000 ft)
         self.titulo, self.icao_tipo, self.mtow = "Airbus A320 Neo", "A20N", 174000.0
         self.cat_kt, self.crucero_ft = 450.0, 30000.0
+        self.reembarca = None         # avión recién cambiado: la gente vuelve a embarcar
         self.mano = None              # avión elegido en la barrita; manda sobre el del viaje
         self.origen = self.destino = self.rumbo_dep = None
         self.fuel = 6000.0
@@ -219,11 +220,26 @@ class AvionPrueba:
         else:
             return "Ese avión no está en tu flota."
         cabina.aerolinea_de_la_librea = bool(self.mano)       # la Copa que elegiste es Copa, aunque el viaje sea de Avianca
-        # En el aire la cabina ya no cambia a nadie de asiento: se le dice que vuelva a embarcar
-        # con el avión nuevo (en un vuelo de verdad esto no pasa nunca)
+        self.reembarca = {"desde": None, "toco": cabina._pasajeros.toco}
+        return None
+
+    def reembarcar(self, ahora):
+        """En el aire la cabina ya no cambia a nadie de asiento: se le dice que vuelva a embarcar con el avión
+        nuevo (en un vuelo de verdad esto no pasa nunca). Decírselo una sola vez era una carrera: si la cabina
+        alcanzaba a dar otra vuelta con el avión viejo, el 787 se quedaba con los asientos del A320."""
+        r = self.reembarca
+        if not r:
+            return
+        with appmod.lock:
+            llego = appmod.state.get("aircraft") == self.titulo
+        if llego and r["desde"] is None:
+            r["desde"] = ahora
+        fin = r["desde"] is not None and ahora - r["desde"] > 3
         with cabina.lock_cabina:
             cabina._pasajeros.en_el_aire = False
-        return None
+            cabina._pasajeros.toco = r["toco"] if fin else False
+        if fin:
+            self.reembarca = None
 
     def tramo(self):
         t = self.leer_despacho()
@@ -637,6 +653,7 @@ class AvionPrueba:
                     for _ in range(n):
                         self.paso(dt / n)
                 self.escribir()
+            self.reembarcar(ahora)
 
     # -- lo que pide el panel --
     def accion(self, accion, valor=None):

@@ -124,3 +124,23 @@ def test_la_sorpresa_espera_a_que_mires_y_despues_sigue_el_vuelo(avion):
     assert peor < -9500 and avion.sorpresa is None and avion.alt > 25000 and abs(avion.vs) < 3000
     avion.accion("sorpresa"), avion.accion("sorpresa")
     assert avion.sorpresa is None                               # tocarlo otra vez lo cancela
+
+
+def test_cambiar_de_avion_en_el_aire_espera_a_que_llegue_el_nuevo(avion, monkeypatch):
+    """La cabina alcanzaba a dar otra vuelta con el avión viejo y el 787 quedaba con los asientos del A320 (2026-12-23)."""
+    from server import cabina
+    import app
+    p = cabina._pasajeros
+    avion.reembarca, avion.titulo = {"desde": None, "toco": False}, "Boeing 787-8 X"
+    monkeypatch.setitem(app.state, "aircraft", "Airbus A320 Neo")
+    for t in range(10):
+        p.en_el_aire = True                                     # vuelta con el avión viejo
+        avion.reembarcar(t)
+        assert not p.en_el_aire and avion.reembarca
+    monkeypatch.setitem(app.state, "aircraft", "Boeing 787-8 X")
+    for t in range(10, 15):
+        avion.reembarcar(t)
+    assert avion.reembarca is None
+    p.en_el_aire = True
+    avion.reembarcar(16)
+    assert p.en_el_aire
