@@ -153,11 +153,13 @@ const tira = (perfil, z0, z1, inv) => tejido([perfil.map(p => [p[0], p[1], z0]),
 
 // ---------------------------------------------------------------- Cabina (metros; nariz hacia -z)
 const VENT = [], ANCHO = E.avion === '787', PASO = .8;
+// Medidas del A320 real: 3,70 m de cabina, tres sillas de 18 pulgadas con sus brazos (1,57 m) pegadas a la
+// pared, pasillo de 50 cm y una ventana cada 53 cm.
 // Puestos de una fila. Con tu avión salen de su plano: 3-3, 2-4-2, 3-4-3... Los de la ventana quedan fijos
 // y los del centro repartidos, así que el pasillo se acomoda solo.
 const bloques = l => l.split('_'), ZONAS = CAB ? CAB.zonas : null, MAYOR = ZONAS && bloques(ZONAS.reduce((a, b) => (b.filas * b.letras.length > a.filas * a.letras.length ? b : a)).letras).map(b => b.length);
-const SILLAS = (() => { if (!ZONAS) return ANCHO ? [-2.34, -1.85, -1.36, -.49, 0, .49, 1.36, 1.85, 2.34] : [-1.5, -1.0, -.5, .5, 1.0, 1.5];
-  const n = MAYOR.reduce((a, b) => a + b), e = ANCHO ? (n > 9 ? .455 : .49) : .5, b = ANCHO ? 2.34 : 1.5, r = [], hueco = (2 * b - MAYOR.reduce((a, k) => a + (k - 1) * e, 0)) / Math.max(1, MAYOR.length - 1); let x = -b;
+const SILLAS = (() => { if (!ZONAS) return ANCHO ? [-2.4, -1.91, -1.42, -.49, 0, .49, 1.42, 1.91, 2.4] : [-1.54, -1.03, -.52, .52, 1.03, 1.54];
+  const n = MAYOR.reduce((a, b) => a + b), e = ANCHO ? (n > 9 ? .455 : .49) : .51, b = ANCHO ? 2.4 : 1.54, r = [], hueco = (2 * b - MAYOR.reduce((a, k) => a + (k - 1) * e, 0)) / Math.max(1, MAYOR.length - 1); let x = -b;
   MAYOR.forEach(k => { for (let i = 0; i < k; i++) r.push(+(x + i * e).toFixed(3)); x += (k - 1) * e + hueco; }); return r; })();
 // Cada asiento del plano ("14C") a su fila y su puesto. En ejecutiva hay menos sillas y se saltan puestos.
 const LUGAR = new Map(), HAY = new Set(); let FILAS = 28;
@@ -182,7 +184,7 @@ const ZONA = {
   fijo: `float x=abs(vP.x)-${DX.toFixed(3)},yy=vP.y-${DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
    o*=1.-.42*smoothstep(1.42,1.7,yy)*step(yy,1.72)*smoothstep(1.05,1.75,x);
    o*=1.-.3*smoothstep(.16,0.,abs(yy-2.18))*smoothstep(.98,1.14,x);
-   float zf=fract(vP.z/.8+.5)-.5-.24;o*=1.-.34*exp(-zf*zf*26.)*smoothstep(1.3,.75,vP.y)*smoothstep(1.55,1.8,x);
+   float zf=fract(vP.z/.8+.5+${(F0 % 1).toFixed(2)})-.5-.24;o*=1.-.34*exp(-zf*zf*26.)*smoothstep(1.3,.75,vP.y)*smoothstep(1.55,1.8,x);
    o*=1.-.16*smoothstep(1.86,1.9,x)*smoothstep(.1,.0,x-1.86);diffuseColor.rgb*=o;`,
   silla: `float o=1.-.45*exp(-(pow(vP.y-.5,2.)*95.+pow(vP.z-.13,2.)*85.));o*=mix(.55,1.,smoothstep(.1,.5,vP.y));o*=1.-.25*smoothstep(.17,.25,abs(vP.x))*step(.42,vP.y)*step(vP.y,1.02);diffuseColor.rgb*=o;
    if(vT>.5&&vP.y>.46){float l=abs(abs(vP.x)-.128);float li=smoothstep(.003,.0014,l);diffuseColor.rgb*=1.-.35*smoothstep(.013,.004,l);diffuseColor.rgb=mix(diffuseColor.rgb,costura,li*step(.35,fract(vP.y*52.))*.75);}`,
@@ -206,7 +208,8 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   // Banda de ventanas, plana, con los huecos
   const banda = new T.Shape(); banda.moveTo(-Z1, .74); banda.lineTo(-Z0, .74); banda.lineTo(-Z0, ARR); banda.lineTo(-Z1, ARR); banda.closePath();
   const sup = (a, b, n = 44, k = 3.4) => Array.from({ length: n }, (_, i) => { const t = -i / n * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.pow(Math.abs(c), 2 / k), b * Math.sign(s) * Math.pow(Math.abs(s), 2 / k)]; });
-  const zs = []; for (let z = Z0 + .55; z < Z1 - .4; z += VPASO) zs.push(z); VENT.push(...zs);
+  const zs = []; for (let z = Z0 + .45; z < Z1 - .4; z += VPASO) zs.push(z);      // cada tres ventanas, dos filas: así a todas les queda una al lado o un poco adelante
+  VENT.push(...zs);
   // Unas cuantas persianas a medio bajar, nunca donde te sientas
   const cae = zs.map(z => [-1, 1].map(() => azar() < .2 && !ANCHO && [6, 14, 23, FSILLA].every(f => Math.abs(z - ZF(f)) > 1.3) ? mez(.08, .36, azar()) : 0));
   const borde = sup(.205 * WX, .272 * WH);
@@ -223,7 +226,7 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
       const cd = cae[zs.indexOf(z)][L > 0 ? 1 : 0]; if (!ANCHO) est.push(pieza(new T.BoxGeometry(.012, .07 + cd, .27), '#d8d5ce', M(L * (PARED + .075), VY + .235 - cd / 2, z)));   // persiana
     });
     // Junta entre paneles
-    for (let z = Z0 + .55 + VPASO / 2; z < Z1; z += VPASO * 2) est.push(pieza(new T.BoxGeometry(.006, ANCHO ? .84 : .76, .008), OS, M(L * (PARED - .001), VY, z)));
+    for (let z = Z0 + .45 + VPASO / 2; z < Z1; z += VPASO * 2) est.push(pieza(new T.BoxGeometry(.006, ANCHO ? .84 : .76, .008), OS, M(L * (PARED - .001), VY, z)));
     const m = p => p.map(q => [L * mx(q[0]), q[1] > 1.4 ? my(q[1]) : q[1]]);
     est.push(pieza(tira(m(curva([[ANCHO ? 1.71 : 1.62, 0], [1.76, .22], [1.84, .5], [1.86, .74]], 10)), Z0, Z1, L < 0), CP));
     est.push(pieza(new T.BoxGeometry(.05, .13, Z1 - Z0), '#8d9096', M(L * (PARED - .14), .1, (Z0 + Z1) / 2)));
@@ -493,8 +496,8 @@ const suelo = VIVO && (() => {
      float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
   const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return Object.assign(m.uniforms, { malla: { value: q } }); })();
 // El paisaje real de cualquier ruta vive aparte (paisaje.js); la muestra de Medellín no lo necesita
-if (VIVO) await new Promise((si, no) => { const e = document.createElement('script'); e.src = 'paisaje.js'; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
-const paisaje = VIVO && Paisaje.crear({ T, U, CIELO, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }); if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
+if (VIVO) for (const f of ['paisaje.js', 'aeropuerto.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
+const paisaje = VIVO && Paisaje.crear({ T, U, CIELO, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }), aerop = VIVO && Aeropuerto.crear({ T, U, CIELO, afuera, mundo }); let vecinos = [], vecT = 0; if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
 
 // Nubes: racimos de copos que miran a la cámara, con luz arriba y sombra abajo
 let nubes; const NB = [], VUELTA = 96;
@@ -577,7 +580,8 @@ const silla = () => { if (VIVO) { const u = LUGAR.get(E.silla); return { f: u.f,
 const MODOS = { giro: { alt: 4.35, v: .16, r: 6.6, ban: 23 }, bajo: { alt: 3.6, v: .11, r: 5.0, ban: 15 }, crucero: { alt: 11.4, v: .23, r: 0, ban: 0 } };
 const V = { a: +(Q0.get('a') || 40) * RAD, s: +(Q0.get('s') || 0), pos: new T.Vector3(), rum: 0, ban: 0, cab: 0, alt: 4.35, r: 6.6 };
 const C = { y: 0, p: 0, ty: 0, tp: 0 }; let zoom = 1;
-function mirada() { const s = silla(); C.ty = +(Q0.get('yaw') || (s.lado ? -s.lado * (s.f > F0 + 6 ? 66 : s.f < F0 - 4 ? 82 : 62) : s.x > 0 ? -24 : 24)) * RAD; C.tp = +(Q0.get('look') || (s.lado ? -7 : -3)) * RAD; }
+function mirada() { const s = silla(); // De una vez hacia tu ventana, esté al lado o un poco adelante
+  const alFrente = lim(Math.atan2(.4, ZF(s.f) - .05 - ventana()) / RAD, 54, 82); C.ty = +(Q0.get('yaw') || (s.lado ? -s.lado * alFrente : s.x > 0 ? -24 : 24)) * RAD; C.tp = +(Q0.get('look') || (s.lado ? -7 : -3)) * RAD; }
 const qA = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(), solAv = new T.Vector3();
 // Tu vuelo. Las lecturas llegan cada ~0,3 s con la hora en que se tomaron; `suavizador` las une.
 const TU = { d: CFG, off: null, ant: null, rum: null, viaje: null, reloj: 0, viejo: 0 };
@@ -605,6 +609,7 @@ function leerVivo(t, dt) {
     nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
     agl = Math.max(agl, .0035); if (piso === null) y = Math.max(y, suelo.nivel.value + .0035); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032); }
+  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); }
   V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }
@@ -718,7 +723,7 @@ function cuadro(ms) {
   const s = silla(), k = 1 - Math.exp(-dt * 11); C.y += (C.ty - C.y) * k; C.p += (C.tp - C.p) * k;
   // Al girar la cabeza el ojo también se corre, y hacia la ventana uno se asoma un poco
   const as = s.lado ? suave(.5, 1.3, -s.lado * C.y) : 0, z = ZF(s.f), te = (Math.sin(t * 5.1) * .0012 + Math.sin(t * 8.7) * .0007) * (1 + V.mueve * 5); alas.flexar(.16 + Math.sin(t * 1.9) * .035 + Math.sin(t * 6.1) * .05 * (.25 + V.mueve * 2.2));
-  cam.position.set(s.x - Math.sin(C.y) * .1 + (s.lado > 0 ? 1 : -1) * as * .02 + (s.lado > 0 ? -.17 : s.lado ? .17 : .13), 1.2 + te, z + .02 - Math.cos(C.y) * .1);
+  cam.position.set(s.x - Math.sin(C.y) * .1 + (s.lado > 0 ? 1 : -1) * as * .01 + (s.lado ? s.lado * -.05 : .13), 1.2 + te, z + .02 - Math.cos(C.y) * .1);
   const vert = innerWidth < innerHeight ? 74 : 62; cam.fov = camM.fov = 2 * Math.atan(Math.tan(vert / 2 * RAD) / zoom) / RAD; cam.updateProjectionMatrix(); camM.updateProjectionMatrix();
   qC.setFromEuler(eu.set(C.p, C.y, 0, 'YXZ')); cam.quaternion.copy(qC); camM.quaternion.copy(qA).multiply(qC); camM.position.copy(W.pos);
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();

@@ -107,7 +107,7 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
   const reciente = (m, k, tope) => { const v = m.get(k); if (v) { m.delete(k); m.set(k, v); } else while (m.size > tope) m.delete(m.keys().next().value); return v; };
   const pedirAltura = k => { let p = reciente(alturas, k, 90); if (!p) { p = bajar(ALTO + k + '.png').then(im => { if (!im) return new Float32Array(65536); lx.drawImage(im, 0, 0); return leerAlturas(lx.getImageData(0, 0, 256, 256).data); }); p.catch(() => alturas.delete(k)); alturas.set(k, p); } return p; };
   // Los aeropuertos llegan por cuadros de zoom 8. Si el servidor no contesta, se pregunta de nuevo con el siguiente
-  const planosDe = (x, y) => { const k = x + '/' + y; let p = planos.get(k); if (!p) { p = fetch('/api/planos/' + k).then(r => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then(l => l.map(([ft, c]) => ({ alt: ft * .0003048, p: c.map(([la, lo]) => [(lo + 180) / 360 * 16384, mercY(la)]) }))).catch(() => { planos.delete(k); return []; }); planos.set(k, p); } return p; };
+  const planosDe = (x, y) => { const k = x + '/' + y; let p = planos.get(k); if (!p) { p = fetch('/api/planos/' + k).then(r => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then(l => l.map(([ft, c, id]) => ({ id, alt: ft * .0003048, p: c.map(([la, lo]) => [(lo + 180) / 360 * 16384, mercY(la)]) }))).catch(() => { planos.delete(k); return []; }); p.then(l => { p.lista = l; }); planos.set(k, p); } return p; };
   const luzDe = k => { let t = luces.get(k); if (!t) { t = { value: negro }; luces.set(k, t); bajar('/api/noche/ciudad/' + k + '.png').then(im => { if (!im) { luces.delete(k); return; } const x = new T.Texture(im); x.flipY = false; x.generateMipmaps = false; x.minFilter = T.LinearFilter; x.needsUpdate = true; t.value = x; }).catch(() => luces.delete(k)); } return t; };
 
   function pedir(q) {
@@ -148,10 +148,12 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
     ver = s.ver.sort((p, q) => parseInt(q, 10) - parseInt(p, 10)); yo.cuadros = ver.length; yo.faltan = s.pedir.length;
     if (guardado.size > TOPE) [...guardado.values()].filter(c => c.uso < turno - 8 && (c.malla || c.estado === 'no' || c.reintento)).sort((p, q) => p.uso - q.uso).slice(0, 24).forEach(soltar);
   };
+  // Los aeropuertos de alrededor, el más cercano primero (`d`: km a su contorno), para aeropuerto.js
+  yo.aeropuertos = () => { const s = new Map(); for (const p of planos.values()) for (const q of p.lista || []) { const e = yo.O.esc; if (Math.hypot(q.p[0][0] - yo.mx, q.p[0][1] - yo.mz) * e < 25) s.set(q.id, { id: q.id, alt: q.alt, d: alContorno(q.p, yo.mx, yo.mz) * e }); } return [...s.values()].sort((a, b) => a.d - b.d); };
   // El mapa de la pantalla del asiento, con las mismas fotos: unos 70 km de lado a lado
   yo.mapa = (px, w, h) => { const e = w / (70 / escala(yo.mz)); for (const c of [...guardado.values()].filter(c => c.malla && c.im && c.z <= 11).sort((p, q) => p.z - q.z)) { const l = lado14(c.z); px.drawImage(c.im, w / 2 + (c.x * l - yo.mx) * e, h / 2 + (c.y * l - yo.mz) * e, l * e + .5, l * e + .5); } };
   return yo;
 }
-const API = { crear, elegir, raices, distancia, leerAlturas, rejilla, alturaEn, alContorno, aplanar, escala, RADIO, ZR, N };
+const API = { crear, elegir, raices, distancia, leerAlturas, rejilla, alturaEn, alContorno, aplanar, mercY, escala, RADIO, ZR, N };
 raiz.Paisaje = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

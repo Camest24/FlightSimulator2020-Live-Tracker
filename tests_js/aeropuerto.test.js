@@ -1,0 +1,29 @@
+// El aeropuerto dibujado de cerca en la vista de pasajero (static/vista/aeropuerto.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const A = require('../static/vista/aeropuerto.js');
+
+const D = { pistas: [{ w: 45, luz: true, cab: [{ n: '01', corr: 0, als: true, p: [0, 1500] }, { n: '19', corr: 300, als: false, p: [0, -1500] }] }],
+  losas: [[0, [100, 0, 200, 0, 200, 100, 100, 100, 100, 0]], [1, [1, 1]]],
+  calles: [[50, 0, 50, 90, 23, 2], [50, 90, 150, 90, 36, 0], [9, 9, 9, 9, 23, 0]], puestos: [[150, 60, 90, 22, 1], [170, 60, 90, 8, 0]] };
+const abanico = p => p.slice(2).map((_, i) => [0, i + 1, i + 2]);
+
+test('todo el piso queda en una sola malla, con lo de encima al final', () => {
+  const s = A.armarPiso(D, abanico), n = s.K.length;
+  assert.equal(s.P.length, n * 3); assert.equal(s.Q.length, n * 4); assert.ok(s.I.length % 3 === 0 && s.I.every(i => i >= 0 && i < n));
+  assert.ok([...s.P, ...s.Q].every(Number.isFinite));                      // una calle sin largo no rompe nada
+  assert.deepEqual([...new Set(s.K)], [0, 6, 2, 4, 3, 5]);                 // losa, puestos, calles, líneas, pista y sus números
+  assert.equal(s.K.filter(t => t === 5).length, 8);
+});
+
+test('luces: verdes en el umbral, corrido si la pista lo tiene, y azules en las calles', () => {
+  const l = A.luces(D), es = (p, r, g) => Math.abs(p[2][0] - r) < .1 && Math.abs(p[2][1] - g) < .1;
+  assert.ok(l.filter(p => es(p, .2, 1)).every(p => p[1] === 1500 || p[1] === -1200));
+  assert.ok(l.some(p => p[1] === 2400)); assert.ok(!l.some(p => p[1] < -1510));      // aproximación solo del lado que la tiene
+  assert.ok(l.some(p => p[2][2] === 1)); assert.ok(A.luces({ ...D, pistas: [] }, 1).length <= 2);
+});
+
+test('en los puestos de avioneta no se parquean aviones de aerolínea, y siempre salen los mismos', () => {
+  const d = { puestos: Array.from({ length: 200 }, (_, i) => [i * 40, 7, 0, i % 2 ? 22 : 9, 1]) }, o = A.ocupados(d);
+  assert.ok(o.every(p => p[3] === 22)); assert.ok(o.length > 40 && o.length < 80); assert.deepEqual(A.ocupados(d), o);
+});

@@ -1079,6 +1079,13 @@ def api_planos(x, y):
     return (jsonify(r), 200) if r is not None else ("", 503)
 
 
+@app.route("/api/planta/<icao>")
+def api_planta(icao):
+    """Pistas, losas, calles y puestos de un aeropuerto, para dibujarlo de cerca en la vista de pasajero."""
+    r = planos.planta(icao)
+    return (jsonify(r), 200) if r else ("", 404)
+
+
 def _aeropuerto_ventanilla(icao):
     a = cabina._aeropuerto_por_icao(icao)
     return (a["lat"], a["lon"]) if a else None
