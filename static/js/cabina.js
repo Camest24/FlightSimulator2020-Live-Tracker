@@ -340,6 +340,7 @@ function cabSiguiente() {
 
 function cabCallar() {
   cabCola = [];
+  if (typeof copCallar === 'function') copCallar();     // si era el copiloto, que su final atrasado no suelte el turno de otro
   cabCortarVoz();
   cabHablando = false;
   cabSubtitulo(null);

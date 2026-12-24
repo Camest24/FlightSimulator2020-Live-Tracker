@@ -96,6 +96,18 @@ _CARDINAL = "|".join(sorted(_ROSA, key=len, reverse=True))
 _RELLENO = r"(?:\s+(?:de|del|a|al|en|la|el|los|hasta|sobre|avion|crucero|vuelo|unos|unas|por|favor|hacia|automatico|piloto)){0,4}\s+"
 
 
+# "baja la velocidad a 200", "sube a 280 nudos": ese verbo es de la velocidad, no de la altura
+_DE_VELOCIDAD = (r"\b(?:%s|%s)\b(?=(?: (?:la|el|a|de|en|un|poco|hasta))* (?:velocidad|speed|\d+ (?:nudos|kt|kts|knots)))"
+                 % (_SUBIR, _BAJAR))
+# Cuánto moverse, y no hasta dónde: "baja 5000 pies", "baja otros 5000", "sube 2000 más", "1000 pies más abajo"
+_CUANTO = (r"\b(?:(?P<sube>%s)|(?:%s))\b"
+           r"(?P<antes>(?: (?:la altura|la altitud|el nivel|el avion|unos|unas|como|mas|otr[oa]s?))*)"
+           r" (?P<n>\d+)\b(?P<pies> (?:pies|ft|feet)\b)?"
+           r"(?P<mas> (?:mas|menos|extra|adicionales)\b(?! (?:o menos|rapido|lento|despacio)))?") % (_SUBIR, _BAJAR)
+_MAS_ALLA = r"\b(?P<n>\d+)(?: (?:pies|ft|feet))? mas (?P<hacia>arriba|alto|abajo|bajo)\b"
+CUANTO_MAX = 10000           # ft: «sube 35.000» es hasta dónde; nadie sube 35.000 pies más
+
+
 _SUBJUNTIVO = {"subas": "sube", "suba": "sube", "bajes": "baja", "baje": "baja", "asciendas": "asciende",
                "desciendas": "desciende", "gires": "gira", "gire": "gira", "pongas": "pon", "actives": "activa",
                "prendas": "prende", "enciendas": "enciende", "quites": "quita", "desactives": "desactiva",
@@ -128,8 +140,52 @@ def _dudar(texto):
     return {"que": "preguntar", "texto": texto + " No toqué nada."}
 
 
+def _cuanto(resto, h):
+    """(lo encontrado, [alturas posibles]) si la frase dice cuánto moverse. None = dice hasta dónde.
+
+    «Baja 5.000 pies» a 35.000 es bajar a 30.000, pero hablando también se dice así «baja a 5.000»: si las
+    dos se pueden, salen las dos y se pregunta. Antes ponía 5.000 sin avisar (2026-12-24)."""
+    alt, agl = copiloto._num(h.get("alt")), copiloto._num(h.get("agl"))
+    m = re.search(_MAS_ALLA, resto)
+    if m:
+        signo, claro = 1 if m["hacia"] in ("arriba", "alto") else -1, True
+    else:
+        m = re.search(_CUANTO, resto)
+        if not m:
+            return None
+        signo = 1 if m["sube"] else -1
+        claro = bool(m["mas"] or re.search(r"\b(?:mas|otr[oa]s?)\b", m["antes"]))
+    n = int(m["n"])
+    if alt is None or n < 100 or not (claro or (n >= 1000 or m["pies"]) and n <= CUANTO_MAX):
+        return None
+    queda = int(round((alt + signo * n) / 100.0) * 100)
+    if claro:
+        return m, [queda]
+
+    def cabe(x):
+        return ALT_MIN <= x <= ALT_MAX and (agl is None or x > alt - agl + 300)
+    if not cabe(queda):
+        return None
+    hasta = n >= 1000 and (n - alt) * signo > 100 and cabe(n)
+    if not hasta:
+        return m, [queda]
+    return m, [n] if abs(n - queda) <= 200 else [n, queda]
+
+
+def _hacia_la_altura(o, alt):
+    """El régimen va siempre hacia la altura pedida, diga lo que diga el verbo: al revés, el avión se aleja
+    y no hay altura que lo frene. Si ya está en ella, sobra."""
+    if "vs" not in o or "alt" not in o or alt is None:
+        return
+    if abs(o["alt"] - alt) <= 200:
+        del o["vs"]
+    else:
+        o["vs"] = abs(o["vs"]) if o["alt"] > alt else -abs(o["vs"])
+
+
 def entender(texto, h=None):
-    """None = no es una orden. Si no, {"que": "ordenes", "ordenes": {...}} o {"que": "preguntar"|"no", "texto"}.
+    """None = no es una orden. Si no, {"que": "ordenes", "ordenes": {...}}, {"que": "preguntar"|"no", "texto"} o
+    {"que": "elegir", "texto", "opciones": [(botón, órdenes), (botón, órdenes)]} si se puede entender de dos formas.
 
     `ordenes`: ap (True/False), alt (ft), rumbo (grados), vel (kt), vs (ft/min con signo)."""
     h = h or {}
@@ -167,7 +223,8 @@ def entender(texto, h=None):
         o["ap"] = False
     elif prender:
         o["ap"] = True
-    sube, baja = re.search(r"\b(?:%s)\b" % _SUBIR, t), re.search(r"\b(?:%s)\b" % _BAJAR, t)
+    sin_vel = re.sub(_DE_VELOCIDAD, " ", t)
+    sube, baja = re.search(r"\b(?:%s)\b" % _SUBIR, sin_vel), re.search(r"\b(?:%s)\b" % _BAJAR, sin_vel)
 
     if re.search(r"\bmach\b", t):
         return _dudar("La velocidad en mach todavía no la manejo: dímela en nudos.")
@@ -209,10 +266,16 @@ def entender(texto, h=None):
     if m:
         o["vel"] = int(m.group(1))
     # Altura
-    m = saca(r"\b(?:nivel(?: de vuelo)?|fl)(?: (?:a|de))? (\d{2,3})\b")
+    m, cuanto = saca(r"\b(?:nivel(?: de vuelo)?|fl)(?: (?:a|de))? (\d{2,3})\b"), None
     if m:
         o["alt"] = int(m.group(1)) * 100
     else:
+        cuanto = _cuanto(resto, h)
+    if cuanto:
+        m, posibles = cuanto
+        resto = resto[:m.start()] + " | " + resto[m.end():]
+        o["alt"], cuanto = posibles[0], (int(m["n"]), bool(m.groupdict().get("sube")), posibles) if len(posibles) > 1 else None
+    elif not m:
         m = saca(r"\b(?:altura|altitud|nivel|crucero)(?:" + _RELLENO + r"|\s+)(\d+)(?: (?:pies|ft|feet))?\b") \
             or saca(r"\b(\d+) (?:pies|ft|feet)\b") \
             or saca(r"\b(?:%s|%s|manten\w*|nivela\w*|vuela|ve|%s)(?:%s|\s+)(\d+)\b" % (_SUBIR, _BAJAR, _AP, _RELLENO))
@@ -239,18 +302,31 @@ def entender(texto, h=None):
         if re.search(r"\b(?:cambia|ajusta|pon|establece|sube|baja|fija)\w*\b.*\b(altura|altitud|rumbo|velocidad)\b", t):
             return _dudar("¿A cuánto? Dime el número.")
         return None
-    if "vs" in o and o["vs"] > 0:
-        meta, alt = o.get("alt"), copiloto._num(h.get("alt"))
-        if baja and not sube:
-            o["vs"] = -o["vs"]
-        elif not sube and meta and alt:
-            o["vs"] *= -1 if meta < alt else 1
-        elif not sube:
-            return _dudar("¿Subiendo o bajando a %s pies por minuto?" % copiloto._miles(o["vs"]))
+    alt = copiloto._num(h.get("alt"))
+    if "vs" in o:
+        hay_meta = "alt" in o and alt is not None
+        if o["vs"] < 0 and hay_meta and o["alt"] > alt + 200:
+            return _dudar("Para %s hay que subir, y me pides bajar a %s pies por minuto. ¿Cuál de las dos?"
+                          % (copiloto._alt(o["alt"]), copiloto._miles(-o["vs"])))
+        if o["vs"] > 0 and not hay_meta:
+            if bool(sube) == bool(baja):
+                return _dudar("¿Subiendo o bajando a %s pies por minuto?" % copiloto._miles(o["vs"]))
+            o["vs"] *= 1 if sube else -1
     if o.get("ap") is False and len(o) > 1:
         return _dudar("Si quito el piloto automático, el resto lo vuelas tú. ¿Lo quito, o lo dejo puesto y cambio lo demás?")
-    if "vel" not in o and "rumbo" not in o:
+    if "alt" in o:
         o["sentido"] = 1 if sube and not baja else -1 if baja and not sube else 0
+    if cuanto:
+        n, subir, posibles = cuanto
+        opciones = [("%s a %s pies" % ("Sube" if subir else "Baja", copiloto._miles(n)), dict(o, alt=posibles[0])),
+                    ("%s %s pies más" % ("Sube" if subir else "Baja", copiloto._miles(n)), dict(o, alt=posibles[1]))]
+        for _, x in opciones:
+            _hacia_la_altura(x, alt)
+        verbo = "Subo" if subir else "Bajo"
+        return {"que": "elegir", "opciones": opciones, "pies": n,
+                "texto": "¿%s hasta %s pies, o %s %s pies más y quedamos en %s? No toqué nada."
+                         % (verbo, copiloto._miles(n), verbo.lower(), copiloto._miles(n), copiloto._alt(posibles[1]))}
+    _hacia_la_altura(o, alt)
     return {"que": "ordenes", "ordenes": o}
 
 
@@ -261,7 +337,9 @@ def revisar(o, h):
     """Devuelve (motivo para no hacerlo, motivo para confirmar). None, None = adelante."""
     tierra, alt, ias = h.get("on_ground"), copiloto._num(h.get("alt")), copiloto._num(h.get("ias"))
     agl, suelo = copiloto._num(h.get("agl")), copiloto._num(h.get("suelo_ft"))
-    dudas = []
+    dudas, meta = [], None
+    if tierra is False:
+        _hacia_la_altura(o, alt)          # otra vez: entre la pregunta y el «sí» el avión se siguió moviendo
     if o.get("ap"):
         if tierra is not False:
             return "En tierra no pongo el piloto automático. Despegamos y me lo pides.", None
@@ -272,18 +350,31 @@ def revisar(o, h):
     if "alt" in o:
         if not ALT_MIN <= o["alt"] <= ALT_MAX:
             return "%s pies no es una altura que pueda poner." % copiloto._miles(o["alt"]), None
-        o["alt"] = int(round(o["alt"] / 100.0) * 100)
-        if tierra is False:
-            debajo = alt - agl if alt is not None and agl is not None else None
-            if debajo is not None and o["alt"] <= debajo + 300:
-                return "A %s pies está el suelo: aquí abajo el terreno está a unos %s pies." % (
-                    copiloto._miles(o["alt"]), copiloto._miles(round(debajo, -2))), None
-            if alt is not None and o.get("sentido") and (o["alt"] - alt) * o["sentido"] < -100:
-                dudas.append("Vamos por %s: para %s hay que %s." % (
-                    copiloto._alt(alt), copiloto._alt(o["alt"]), "bajar" if o["alt"] < alt else "subir"))
-            tope = max([x for x in (suelo, debajo) if x is not None], default=None)
-            if alt is not None and o["alt"] < alt and tope is not None and o["alt"] < tope + MARGEN_SUELO:
-                dudas.append("%s pies queda bajo para esta zona y yo no veo las montañas." % copiloto._miles(o["alt"]))
+        meta = o["alt"] = int(round(o["alt"] / 100.0) * 100)
+    if "vs" in o:
+        if not VS_MIN <= abs(o["vs"]) <= VS_MAX:
+            return "%s pies por minuto no lo pongo: voy de 100 a 4.000." % copiloto._miles(abs(o["vs"])), None
+        if meta is None and tierra is False:
+            # Sin altura, lo único que frena al avión es la que haya en el panel
+            panel, verbo = h.get("panel") or {}, "subo" if o["vs"] > 0 else "bajo"
+            if panel.get("ap") is False and not o.get("ap"):
+                return ("El piloto automático está quitado. Si quieres que yo lo haga, dime «activa el piloto y %s a …» con la "
+                        "altura. No toqué nada." % ("sube" if o["vs"] > 0 else "baja")), None
+            meta = copiloto._num(panel.get("alt"))
+            if meta is None or alt is None or (meta - alt) * (1 if o["vs"] > 0 else -1) <= 200:
+                return "¿Hasta qué altura %s? La del panel no nos frena: dímela junto con los %s pies por minuto. No toqué nada." % (
+                    verbo, copiloto._miles(abs(o["vs"]))), None
+    if meta is not None and tierra is False:
+        debajo = alt - agl if alt is not None and agl is not None else None
+        if debajo is not None and meta <= debajo + 300:
+            return "A %s pies está el suelo: aquí abajo el terreno está a unos %s pies." % (
+                copiloto._miles(meta), copiloto._miles(round(debajo, -2))), None
+        if alt is not None and o.get("sentido") and (meta - alt) * o["sentido"] < -100:
+            dudas.append("Vamos por %s: para %s hay que %s." % (
+                copiloto._alt(alt), copiloto._alt(meta), "bajar" if meta < alt else "subir"))
+        tope = max([x for x in (suelo, debajo) if x is not None], default=None)
+        if alt is not None and meta < alt and tope is not None and meta < tope + MARGEN_SUELO:
+            dudas.append("%s pies queda bajo para esta zona y yo no veo las montañas." % copiloto._miles(meta))
     if "rumbo" in o:
         if not 0 <= o["rumbo"] <= 360:
             return "El rumbo va de 1 a 360.", None
@@ -293,8 +384,6 @@ def revisar(o, h):
             return "%d nudos no es una velocidad que pueda poner." % o["vel"], None
         if tierra is False and ias and (o["vel"] < 0.7 * ias or (ias > 180 and o["vel"] < 180)):
             dudas.append("%d nudos es lento: hay que ir con flaps para no caernos." % o["vel"])
-    if "vs" in o and not VS_MIN <= abs(o["vs"]) <= VS_MAX:
-        return "%s pies por minuto no lo pongo: voy de 100 a 4.000." % copiloto._miles(abs(o["vs"])), None
     return None, (" ".join(dudas) + " ¿Lo hago?") if dudas else None
 
 
@@ -304,19 +393,49 @@ def revisar(o, h):
 # Cada familia sabe leer su panel (`leer` -> dict con ap, alt, rumbo, vel, vs) y mandar en tres pasos:
 # los valores, el piloto automático y los modos. Los modos van después: al enganchar el piloto muchos
 # aviones agarran la altura y el rumbo que llevan. En tierra solo se dejan puestos los valores.
+INTENTOS = 4                 # veces que se vuelve a leer lo que llegó vacío
+
+
+def _leer_bien(leer, veces=INTENTOS):
+    """Vacío no es apagado: es que el juego tardó más de 100 ms en contestar. Se vuelve a preguntar.
+
+    Importa porque los botones de modo prenden Y apagan: creyendo que estaba apagado, la app apagaba ella misma
+    la bajada y el avión se quedaba nivelado (2026-12-24)."""
+    for _ in range(veces):
+        x = leer()
+        if x is not None:
+            return x
+    return None
+
+
 class Estandar:
     """Eventos de siempre del simulador: Asobo, Virtualcol, A330 de PMP..."""
     AP, ALT, RUMBO, VEL, VS = ("AUTOPILOT_MASTER", "AUTOPILOT_ALTITUDE_LOCK_VAR", "AUTOPILOT_HEADING_LOCK_DIR",
                                "AUTOPILOT_AIRSPEED_HOLD_VAR", "AUTOPILOT_VERTICAL_HOLD_VAR")
+    AP_ALTERNA = False           # True: el botón del piloto también lo quita, así que sin verlo no se toca
 
     def __init__(self, mando):
         self.m = mando
+
+    def _num(self, nombre):
+        return _leer_bien(lambda: copiloto._num(self.m.leer(nombre)))
+
+    def _prender(self, variable, evento):
+        """Oprime un botón de modo solo si se lee que está apagado. False = no se pudo ver, y no se tocó."""
+        v = self._num(variable)
+        if v is not None and not v:
+            self.m.enviar(evento)
+        return v is not None
 
     def leer(self):
         d = {k: copiloto._num(self.m.leer(v)) for k, v in
              (("ap", self.AP), ("alt", self.ALT), ("rumbo", self.RUMBO), ("vel", self.VEL), ("vs", self.VS))}
         d["ap"] = None if d["ap"] is None else bool(d["ap"])
         return d
+
+    def leer_solo(self, k):
+        """Un solo dato del panel: cada lectura espera un cuadro del juego."""
+        return copiloto._num(self.m.leer(getattr(self, k.upper())))
 
     def valores(self, o):
         if "alt" in o:
@@ -330,16 +449,18 @@ class Estandar:
         self.m.enviar("AUTOPILOT_ON" if prender else "AUTOPILOT_OFF")
 
     def modos(self, o, antes):
+        """False = no alcanzó a ver en qué modo está, y ese botón no lo tocó."""
+        visto = True
         if "rumbo" in o:
             self.m.enviar("AP_PANEL_HEADING_ON")
         if "vs" in o:
-            if not copiloto._num(self.m.leer("AUTOPILOT_VERTICAL_HOLD")):
-                self.m.enviar("AP_VS_HOLD")
+            visto = self._prender("AUTOPILOT_VERTICAL_HOLD", "AP_VS_HOLD")
             self.m.enviar("AP_VS_VAR_SET_ENGLISH", o["vs"])
-        elif o.get("mover") and not copiloto._num(self.m.leer("AUTOPILOT_FLIGHT_LEVEL_CHANGE")):
-            self.m.enviar("FLIGHT_LEVEL_CHANGE")
+        elif o.get("mover"):
+            visto = self._prender("AUTOPILOT_FLIGHT_LEVEL_CHANGE", "FLIGHT_LEVEL_CHANGE")
             if "vel" in o:                      # FLC agarra la velocidad que lleva y pisaría la pedida
                 self.m.enviar("AP_SPD_VAR_SET", o["vel"])
+        return visto
 
     def sigue_rumbo(self):
         """¿Está en modo rumbo? False = el piloto puso otro modo (NAV, LOC, aproximación). None = no se ve."""
@@ -357,6 +478,8 @@ class FlyByWire(Estandar):
     AP, ALT, RUMBO, VEL, VS = ("L:A32NX_AUTOPILOT_ACTIVE", "L:A32NX_FCU_AFS_DISPLAY_ALT_VALUE",
                                "L:A32NX_FCU_AFS_DISPLAY_HDG_TRK_VALUE", "L:A32NX_FCU_AFS_DISPLAY_SPD_MACH_VALUE",
                                "L:A32NX_FCU_AFS_DISPLAY_VS_FPA_VALUE")
+    AP_ALTERNA = True
+    ESTACIONES = 10              # de peso: el A32NX trae 10 y el A330-900 de Headwind 16; el A320 de Asobo 6 y los demás A330, 7
 
     def valores(self, o):
         for k, ev in (("alt", "ALT"), ("rumbo", "HDG"), ("vel", "SPD")):
@@ -375,6 +498,7 @@ class FlyByWire(Estandar):
                 self.m.enviar("A32NX.FCU_%s_SET" % ev, o[k])
         if o.get("mover") and "vs" not in o:
             self.m.enviar("A32NX.FCU_ALT_PULL")
+        return True
 
     def sigue_rumbo(self):
         v = copiloto._num(self.m.leer("L:A32NX_FMA_LATERAL_MODE"))
@@ -405,6 +529,9 @@ class Pmdg737(Estandar):
         return dict(d, ap=bool(d["cmd_a"] or d["cmd_b"]), vel=None if d["vel_apagada"] else d["vel"],
                     vs=None if d["vs_apagada"] else d["vs"])
 
+    def leer_solo(self, k):
+        return self.leer()[k]
+
     def sigue_rumbo(self):
         d = self.m.pmdg()
         return bool(d["hdg_sel"]) if d and d.get("hdg_sel") is not None else None
@@ -421,7 +548,10 @@ class Pmdg737(Estandar):
         self._boton(self.CMD_A if prender else self.DESCONECTAR)
 
     def modos(self, o, antes):
-        d = self.leer()
+        # Dos intentos: aquí una lectura sin respuesta ya esperó un segundo entero
+        d = _leer_bien(lambda: (lambda x: x if x["alt"] is not None else None)(self.leer()), 2)
+        if d is None:
+            return False
         if "rumbo" in o and not d.get("hdg_sel"):
             self._boton(self.HDG_SEL)
         if "vs" in o:
@@ -432,6 +562,7 @@ class Pmdg737(Estandar):
             self._boton(self.LVL_CHG)
         if "vel" in o:                                   # LVL CHG abre la ventana con la que lleva
             self._pon(self.IAS_SET, o["vel"])
+        return True
 
     def se_mueve(self):
         return True
@@ -446,9 +577,31 @@ def familia(titulo, tipo, mando):
         return None, "No puedo controlar este avión: de los PMDG solo sé manejar el 737."
     # Las libreas del FlyByWire se llaman de cualquier forma ("FWB Latam PT-TMN"): se reconoce porque su
     # panel publica la altura, que nunca baja de 100. Solo en Airbus: la variable queda viva al cambiar de avión.
-    if re.match(r"A(19|2\d|3\d)", tipo) and (copiloto._num(mando.leer(FlyByWire.ALT)) or 0) >= 100:
-        return FlyByWire, None
+    # Por eso se cuentan también las estaciones de peso, que son del avión cargado: si no, el A320 de Asobo volado
+    # después de un FlyByWire recibía botones que no tiene.
+    def num(nombre):
+        return _leer_bien(lambda: copiloto._num(mando.leer(nombre)))
+    if re.match(r"A(19|2\d|3\d)", tipo) and (num(FlyByWire.ALT) or 0) >= 100:
+        n = num("PAYLOAD_STATION_COUNT")
+        if not n or n >= FlyByWire.ESTACIONES:
+            return FlyByWire, None
     return Estandar, None
+
+
+def panel(h, mando):
+    """Lo que tiene puesto el panel del avión cargado, o {} si no se sabe manejar."""
+    clase, motivo = familia(h.get("avion"), h.get("tipo"), mando)
+    return {} if motivo else _panel(clase(mando))
+
+
+def _panel(f):
+    """Todo el panel. Se repite si no se vio el piloto automático: de eso depende si se tocan los modos."""
+    d = f.leer()
+    for _ in range(INTENTOS - 1):
+        if d["ap"] is not None:
+            break
+        d = f.leer()
+    return d
 
 
 # ----------------------------------------------------------------------------
@@ -489,35 +642,46 @@ def _espera(pregunta, dormir, veces=6):
 
 
 def ejecutar(o, h, mando, dormir=time.sleep, reloj=time.monotonic):
-    """Manda la orden y espera a verla en el avión. {"texto", "ok", "fallo": [temas]}"""
+    """Manda la orden y espera a verla en el avión. {"texto", "ok", "fallo": [temas], "puesto": {lo que sí tomó}}"""
     clase, motivo = familia(h.get("avion"), h.get("tipo"), mando)
     if motivo:
-        return {"texto": motivo, "ok": False, "fallo": []}
+        return {"texto": motivo, "ok": False, "fallo": [], "puesto": {}}
     f, o = clase(mando), {k: v for k, v in o.items() if k != "sentido"}
-    antes = f.leer()
+    antes = f.leer() if clase is Pmdg737 else _panel(f)
     if clase is Pmdg737 and antes["alt"] is None:
         return {"texto": "No puedo controlar el PMDG todavía: no me llegan los datos de su panel. Mira que el avión tenga "
                          "corriente; si acabas de activar la opción del SDK, vuelve a cargar el vuelo. No toqué nada.",
-                "ok": False, "fallo": []}
+                "ok": False, "fallo": [], "puesto": {}}
+    if o.get("ap") and antes["ap"] is None and f.AP_ALTERNA:
+        return {"texto": "No alcancé a ver si el piloto automático ya está puesto, y ese botón también lo quita. No toqué "
+                         "nada: pídemelo otra vez.", "ok": False, "fallo": [], "puesto": {}}
     pedidas = {k: v for k, v in o.items() if k in TEMA}
     if "ap" in o and antes["ap"] == o["ap"]:
         ya = "El piloto automático ya estaba %s." % ("puesto" if o["ap"] else "quitado")
         o.pop("ap")
         pedidas.pop("ap")
         if not pedidas:
-            return {"texto": ya, "ok": True, "fallo": []}
+            return {"texto": ya, "ok": True, "fallo": [], "puesto": {}}
     volando = h.get("on_ground") is False
     alt = copiloto._num(h.get("alt"))
-    # Perseguir la altura solo si hay que moverse y va a ir puesto el piloto
-    o["mover"] = "alt" in o and volando and (o.get("ap") or antes["ap"]) and (alt is None or abs(alt - o["alt"]) > 200)
+    con_modos = volando and o.get("ap") is not False and bool(o.get("ap") or antes["ap"])
+    if "vs" in pedidas and not con_modos:
+        pedidas.pop("vs")                 # sin el piloto no se manda: que no salga como que el avión no hizo caso
+        if not pedidas:
+            return {"texto": "No puse el régimen: %s. No toqué nada." % (
+                "el piloto automático está quitado" if antes["ap"] is False else "no alcancé a ver si el piloto automático está puesto"),
+                "ok": False, "fallo": [], "puesto": {}}
+    # Perseguir la altura solo si hay que moverse y va a ir puesto el piloto. Pasando por ella a buen ritmo también:
+    # en V/S, con la altura ya atrás, nada lo frena («mantén la altura» subiendo seguía subiendo)
+    pasando = abs(copiloto._num(h.get("vs")) or 0) > 500
+    o["mover"] = "alt" in o and con_modos and (alt is None or abs(alt - o["alt"]) > 200 or pasando)
 
     f.valores(o)
     if "ap" in o:
         f.piloto(o["ap"], antes)
         if o["ap"]:
             dormir(0.4)                   # que termine de engancharse antes de cambiarle el modo
-    if volando and o.get("ap") is not False and (o.get("ap") or antes["ap"]):
-        f.modos(o, antes)
+    visto = not con_modos or f.modos(o, antes) is not False
 
     fin = reloj() + ESPERA_S
     while True:
@@ -544,22 +708,64 @@ def ejecutar(o, h, mando, dormir=time.sleep, reloj=time.monotonic):
     if bien and not mal:
         if volando and hay["ap"] is False and "ap" not in pedidas:
             frases.append("Ojo: el piloto automático está quitado, así que el avión no lo va a seguir solo.")
-        elif o["mover"] and "alt" in bien and not _espera(f.se_mueve, dormir):
+        elif not visto or (o["mover"] and "alt" in bien and not _espera(f.se_mueve, dormir)):
             frases.append("Si no empieza a moverse, dale tú al botón de cambio de nivel.")
         if pedidas.get("vel", 0) > 250 and (alt or 99999) < 10000 and volando:
             frases.append("Recuerda que debajo de 10.000 pies el límite es 250.")
-    return {"texto": " ".join(frases), "ok": not mal and not ciego, "fallo": [TEMA[k] for k in mal]}
+    return {"texto": " ".join(frases), "ok": not mal and not ciego, "fallo": [TEMA[k] for k in mal],
+            "puesto": {k: pedidas[k] for k in bien + ciego}}
 
 
 # ----------------------------------------------------------------------------
 # "¿Lo hago?" "Sí"
 # ----------------------------------------------------------------------------
 VIGENCIA_S = 30.0
-_pendiente = {"ordenes": None, "hasta": 0.0}
+TARDE = "Pasó mucho rato desde que te pregunté. Dame la orden otra vez."
+_pendiente = {"ordenes": None, "opciones": None, "hasta": 0.0}
+_SI = (r"(si|dale|claro|hazlo|confirm\w+|ok|okay|listo|de una|afirmativo|correcto|sip|hagale)"
+       r"( (si|dale|claro|hazlo|por favor|capi|senor|que si|ya|de una))*")
+_NO = r"(no|cancela\w*|mejor no|dejalo|negativo)\b"
 
 
 def guardar_pendiente(ordenes, ahora=None):
-    _pendiente.update(ordenes=ordenes, hasta=(time.monotonic() if ahora is None else ahora) + VIGENCIA_S)
+    _pendiente.update(ordenes=ordenes, opciones=None, hasta=(time.monotonic() if ahora is None else ahora) + VIGENCIA_S)
+
+
+def guardar_opciones(r, ahora=None):
+    """`r`: lo que dio `entender` cuando la orden se podía entender de dos formas."""
+    _pendiente.update(ordenes=None, opciones=r, hasta=(time.monotonic() if ahora is None else ahora) + VIGENCIA_S)
+
+
+def _simple(texto):
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", numeros(copiloto._norm(texto))).split())
+
+
+def elegir(texto, ahora=None):
+    """¿Contestó cuál de las dos alturas? Devuelve lo mismo que `entender`; None = habló de otra cosa.
+    Vale tocar el botón o decirlo: «a 5.000», «5.000 más», «la segunda»."""
+    r, _pendiente["opciones"] = _pendiente["opciones"], None
+    if not r:
+        return None
+    t, cual = _simple(texto), None
+    cifras = re.findall(r"\d+", t)
+    botones = [_simple(b) for b, _ in r["opciones"]]
+    if t in botones:
+        cual = botones.index(t)
+    elif re.match(_NO, t):
+        return {"que": "no", "texto": NADA}
+    elif re.fullmatch(_SI, t):
+        pass                                     # no dice cuál: se vuelve a preguntar
+    elif re.search(_VERBO, t) or re.search(_PREGUNTA, re.sub(r"^si ", "", t)) or cifras not in ([], [str(r["pies"])]):
+        return None                              # una orden nueva, o una pregunta
+    elif re.search(r"(?:^|\b(?:la|el) )segund[oa]\b", t) or (cifras and re.search(r"\b(?:mas|otr[oa]s)\b", t)):
+        cual = 1
+    elif re.search(r"(?:^|\b(?:la|el) )primer[ao]?\b", t) or (cifras and re.search(r"\b(?:a|al|hasta)\b", t)):
+        cual = 0
+    else:
+        return None
+    if (time.monotonic() if ahora is None else ahora) > _pendiente["hasta"]:
+        return {"que": "preguntar", "texto": TARDE}
+    return r if cual is None else {"que": "ordenes", "ordenes": dict(r["opciones"][cual][1])}
 
 
 def responder_pendiente(texto, ahora=None):
@@ -570,9 +776,8 @@ def responder_pendiente(texto, ahora=None):
     if not o:
         return None
     t = " ".join(re.sub(r"[^a-z ]", " ", copiloto._norm(texto)).split())
-    if re.match(r"(no|cancela\w*|mejor no|dejalo|negativo)\b", t):
+    if re.match(_NO, t):
         return False
-    if re.fullmatch(r"(si|dale|claro|hazlo|confirm\w+|ok|okay|listo|de una|afirmativo|correcto|sip|hagale)"
-                    r"( (si|dale|claro|hazlo|por favor|capi|senor|que si|ya|de una))*", t):
+    if re.fullmatch(_SI, t):
         return o if (time.monotonic() if ahora is None else ahora) <= hasta else "tarde"
     return None

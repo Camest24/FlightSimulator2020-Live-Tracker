@@ -47,7 +47,7 @@ def plano_fbw(mando, tipo):
     de avión, así que además tiene que coincidir la cantidad de estaciones de peso."""
     if not re.match(r"A(20|3[23]0|33|339)", str(tipo or "").upper()):
         return None
-    if (_num(mando.leer(P + "FCU_AFS_DISPLAY_ALT_VALUE")) or 0) < 100:
+    if (_leer(mando, P + "FCU_AFS_DISPLAY_ALT_VALUE") or 0) < 100:
         return None
     return PLANOS.get(int(_leer(mando, "PAYLOAD_STATION_COUNT") or 0))
 

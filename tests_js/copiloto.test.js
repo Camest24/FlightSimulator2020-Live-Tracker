@@ -88,6 +88,30 @@ test('no habla encima de la tripulación y la deja seguir después', () => {
   assert.equal(js('cabHablando'), false);
 });
 
+// «Voy.» y enseguida «Piloto automático puesto»: la segunda se perdía y la voz quedaba ocupada todo el vuelo
+test('dos frases seguidas se dicen en orden y al final la voz queda libre', () => {
+  const app = cargarApp({ relojControlado: true });
+  const { js } = app;
+  js("var dicho = [], fines = []; cabDecir = (t, l, q, fin) => { dicho.push(t); fines.push(fin); };"
+    + " copDecir('uno'); copDecir('dos')");
+  assert.equal(js("dicho.join()"), 'uno');
+  js('fines[0]()');
+  app.timers.avanzar(1500);
+  assert.equal(js("dicho.join()"), 'uno,dos');
+  js('fines[1]()');
+  app.timers.avanzar(1500);
+  assert.deepEqual([js('cabHablando'), js('copHablando')], [false, false]);
+});
+
+test('al callarlo no sigue con lo que tenía en espera', () => {
+  const app = cargarApp({ relojControlado: true });
+  const { js } = app;
+  js("var dicho = [], fines = []; cabCortarVoz = () => {}; cabDecir = (t, l, q, fin) => { dicho.push(t); fines.push(fin); };"
+    + " copDecir('uno'); copDecir('dos'); copCallar(); fines[0]()");
+  app.timers.avanzar(5000);
+  assert.deepEqual([js("dicho.join()"), js('cabHablando')], ['uno', false]);
+});
+
 test('las preguntas rápidas cambian con el momento', () => {
   const { js } = cargarApp();
   js(EN_RUTA);

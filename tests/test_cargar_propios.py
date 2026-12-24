@@ -77,6 +77,15 @@ def test_repartos():
     assert cp.repartir_fbw(30000, cap, True) == {"LEFT_AUX": 960, "RIGHT_AUX": 960, "LEFT_MAIN": 11095, "RIGHT_MAIN": 11095, "CENTER": 5890}
 
 
+def test_una_lectura_que_no_llego_a_tiempo_no_lo_toma_por_otro_avion():
+    # El juego contesta vacío cuando va lento: leído como «no es un FlyByWire» se cargaba por el camino de los
+    # demás, que este avión ignora, y salía «este avión no se deja cargar».
+    a, vistas, leer = Airbus(), set(), Airbus.leer
+    a.leer = lambda n: leer(a, n) if n in vistas or vistas.add(n) else None
+    r = ca.cargar(a, PED, NADA, {"aircraft": "Mi librea", "ac_icao": "A20N"})
+    assert (r["comb"], r["carga"]) == ("bien", "bien")
+
+
 def test_el_asobo_despues_de_un_flybywire_no_se_confunde():
     a = Airbus()
     a.v["PAYLOAD_STATION_COUNT"] = 6             # la variable del FlyByWire quedó viva

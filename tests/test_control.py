@@ -1,5 +1,6 @@
 """El copiloto mueve el avión (server/control.py): qué se entiende, qué se niega y qué se comprueba."""
 import struct
+import threading
 
 import pytest
 
@@ -79,6 +80,120 @@ def test_ninguna_pregunta_de_siempre_mueve_el_avion():
 def test_revisar(o, cambia, no, duda):
     a, b = control.revisar(dict(o), dict(H, **cambia))
     assert (no in a if no else a is None) and (duda in b if duda else b is None), (a, b)
+
+
+# ---- La subida o la bajada va siempre hacia la altura pedida ----
+MAR = {"alt": 10000, "agl": 10000, "ias": 286, "on_ground": False, "rumbo_avion": 100, "avion": "Airbus A330", "tipo": "A333"}
+
+
+@pytest.mark.parametrize("frase,alt,vs", [
+    ("baja a 12000 a 1500 pies por minuto", 10000, 1500), ("sube a 5000 a 1500 pies por minuto", 12000, -1500),
+    ("baja a 12000 a 1500 pies por minuto y rumbo 270", 10000, 1500),
+    ("pon 12000 pies a 1500 por minuto y baja la velocidad a 250", 10000, 1500),
+    ("baja a 8000 a 1500 pies por minuto", 10000, -1500)])
+def test_el_regimen_nunca_aleja_de_la_altura_pedida(frase, alt, vs):
+    h = dict(MAR, alt=alt, agl=alt)
+    r = control.entender(frase, h)
+    assert r["que"] == "ordenes", r
+    control.revisar(r["ordenes"], h)
+    assert r["ordenes"]["vs"] == vs
+
+
+@pytest.mark.parametrize("frase,pregunta", [
+    ("baja a 12000 a 1500 pies por minuto y rumbo 270", True), ("rumbo 270 y sube a 8000", True),
+    ("baja la velocidad a 250 y pon 12000 pies", False), ("sube a 280 nudos y altura 9000 pies", False)])
+def test_si_el_verbo_dice_lo_contrario_pregunta_aunque_haya_rumbo_o_velocidad(frase, pregunta):
+    o = control.entender(frase, MAR)["ordenes"]
+    no, duda = control.revisar(o, MAR)
+    assert no is None and bool(duda and "hay que" in duda) is pregunta, duda
+
+
+def test_ya_en_la_altura_no_se_le_pone_regimen():
+    o = control.entender("sube a 10000 a 1500 pies por minuto", dict(MAR, alt=10080))["ordenes"]
+    control.revisar(o, dict(MAR, alt=10080))
+    assert o["alt"] == 10000 and "vs" not in o
+
+
+def test_menos_regimen_hacia_una_altura_mas_alta_se_pregunta():
+    r = control.entender("altura 12000 a menos 1500 pies por minuto", MAR)
+    assert r is None or r["que"] == "preguntar"
+    r = control.entender("pon altura 12000 y menos 1500 pies por minuto", MAR)
+    assert r["que"] == "preguntar" and "hay que subir" in r["texto"]
+
+
+@pytest.mark.parametrize("vs,panel,alt,agl,dice", [
+    (-1500, 14000, 10000, 10000, "¿Hasta qué altura bajo?"),        # la del panel queda arriba: no frena la bajada
+    (-1500, 10000, 10000, 10000, "¿Hasta qué altura bajo?"),        # la del panel es esta misma
+    (-1500, None, 10000, 10000, "¿Hasta qué altura bajo?"),         # no se ve
+    (2000, 8000, 10000, 10000, "¿Hasta qué altura subo?"),
+    (-1500, 5000, 10000, 5200, "está el suelo")])
+def test_subir_o_bajar_sin_altura_solo_si_algo_lo_frena(vs, panel, alt, agl, dice):
+    no, duda = control.revisar({"vs": vs}, dict(MAR, alt=alt, agl=agl, panel={"ap": True, "alt": panel}))
+    assert no and dice in no and duda is None, (no, duda)
+
+
+def test_subir_o_bajar_hasta_la_altura_del_panel():
+    assert control.revisar({"vs": -1500}, dict(MAR, panel={"ap": True, "alt": 6000})) == (None, None)
+    assert control.revisar({"vs": 2000}, dict(MAR, panel={"ap": True, "alt": 20000})) == (None, None)
+    no, duda = control.revisar({"vs": -1500}, dict(MAR, panel={"ap": True, "alt": 6000}, suelo_ft=5000))
+    assert no is None and "6.000 pies queda bajo" in duda
+    no, _ = control.revisar({"vs": -1500}, dict(MAR, panel={"ap": False, "alt": 6000}))
+    assert "piloto automático está quitado" in no
+
+
+# ---- «Baja 5.000 pies» no es «baja a 5.000» ----
+@pytest.mark.parametrize("frase,alt,queda", [
+    ("baja otros 5000 pies", 35000, 30000), ("baja 5.000 pies más", 35000, 30000), ("sube 2000 más", 20000, 22000),
+    ("sube otros cinco mil", 20000, 25000), ("vuela 2000 pies más alto", 20000, 22000), ("ve mil pies más abajo", 20000, 19000),
+    ("sube 2000 pies", 20000, 22000),                      # a 2.000 no se llega subiendo
+    ("baja 500 pies", 20000, 19500), ("baja 5000 pies", 10000, 5000),         # las dos dan lo mismo
+    ("sube a 5000 pies", 3000, 5000), ("sube 35000 pies", 20000, 35000), ("baja a unos 5000 pies", 35000, 5000),
+    ("baja a 5000 pies más o menos", 35000, 5000), ("sube la altura a 24000", 20000, 24000),
+    ("baja otros 5000 pies y rumbo 270", 35000, 30000)])
+def test_cuanto_bajar_no_es_hasta_donde(frase, alt, queda):
+    assert _ordenes(frase, dict(MAR, alt=alt, agl=alt))["alt"] == queda
+
+
+@pytest.mark.parametrize("frase,alt,a,mas", [
+    ("baja 5000 pies", 35000, 5000, 30000), ("baja cinco mil pies", 35000, 5000, 30000), ("sube 5000 pies", 3000, 5000, 8000),
+    ("baja la altura 5000 pies", 35000, 5000, 30000), ("baja unos 6000 pies", 35000, 6000, 29000)])
+def test_sin_el_a_pregunta_cual_de_las_dos(frase, alt, a, mas):
+    r = control.entender(frase, dict(MAR, alt=alt, agl=alt))
+    assert r["que"] == "elegir" and "¿" in r["texto"], r
+    assert [o["alt"] for _, o in r["opciones"]] == [a, mas]
+    # Los botones son órdenes completas: tocar uno viejo hace justo lo que dice
+    assert [_ordenes(b, dict(MAR, alt=alt, agl=alt))["alt"] for b, _ in r["opciones"]] == [a, mas]
+
+
+def test_con_el_suelo_en_medio_solo_queda_una_lectura():
+    """A 14.200 con el terreno a 5.200, «baja 3.000 pies» no puede ser «baja a 3.000»."""
+    assert _ordenes("baja 3000 pies")["alt"] == 11200
+    assert _ordenes("baja 9000 pies")["alt"] == 9000              # y 9.000 menos quedaría debajo del suelo
+
+
+@pytest.mark.parametrize("contesta,alt", [
+    ("a 5000", 5000), ("hasta cinco mil", 5000), ("Baja a 5.000 pies", 5000), ("5000 más", 30000), ("otros 5000", 30000),
+    ("Baja 5.000 pies más", 30000), ("la primera", 5000), ("sí, la segunda", 30000)])
+def test_se_contesta_con_el_boton_o_hablando(contesta, alt):
+    r = control.entender("baja 5000 pies a 1500 pies por minuto", dict(MAR, alt=35000, agl=35000))
+    control.guardar_opciones(r, ahora=100)
+    e = control.elegir(contesta, ahora=110)
+    assert e["que"] == "ordenes" and (e["ordenes"]["alt"], e["ordenes"]["vs"]) == (alt, -1500)
+    assert control.elegir(contesta, ahora=111) is None           # se gasta
+
+
+def test_contestar_otra_cosa_a_las_dos_opciones():
+    r = control.entender("baja 5000 pies", dict(MAR, alt=35000, agl=35000))
+    control.guardar_opciones(r, ahora=100)
+    assert control.elegir("sí", ahora=101)["que"] == "elegir"      # «sí» no dice cuál: se vuelve a preguntar
+    control.guardar_opciones(r, ahora=100)
+    assert control.elegir("no", ahora=101) == {"que": "no", "texto": control.NADA}
+    for otra in ("¿cómo vamos?", "baja a 9000", "hasta 9000", "dame un segundo", "¿cuál es la primera?", "más despacio"):
+        control.guardar_opciones(r, ahora=100)
+        assert control.elegir(otra, ahora=101) is None, otra
+        assert control.elegir("a 5000", ahora=102) is None
+    control.guardar_opciones(r, ahora=100)
+    assert "mucho rato" in control.elegir("la segunda", ahora=140)["texto"]
 
 
 # ---- Confirmar ----
@@ -218,6 +333,89 @@ def test_pmdg_sin_datos_no_toca_ningun_boton():
     assert "No puedo controlar el PMDG" in r["texto"] and not a.mandado
 
 
+# ---- Una lectura vacía es que el juego iba tarde, no que el botón esté apagado ----
+def _tarda(avion, nombre, veces=1):
+    """La variable `nombre` llega vacía las primeras `veces`. "pmdg": el bloque entero, después de la primera."""
+    quedan = [veces]
+    if nombre == "pmdg":
+        real, n = avion.pmdg, [0]
+
+        def bloque():
+            n[0] += 1
+            if n[0] > 1 and quedan[0]:
+                quedan[0] -= 1
+                return None
+            return real()
+        avion.pmdg = bloque
+        return avion
+    leer = avion.leer
+
+    def tarde(n):
+        if n == nombre and quedan[0]:
+            quedan[0] -= 1
+            return None
+        return leer(n)
+    avion.leer = tarde
+    return avion
+
+
+@pytest.mark.parametrize("cual,nombre,panel,orden,boton", [
+    ("std", "AUTOPILOT_VERTICAL_HOLD", {"vs_luz": 1, "vs": -1000}, {"alt": 9000, "vs": -1800}, "AP_VS_HOLD"),
+    ("std", "AUTOPILOT_FLIGHT_LEVEL_CHANGE", {"flc": 1}, {"alt": 20000}, "FLIGHT_LEVEL_CHANGE"),
+    ("std", "AUTOPILOT_MASTER", {}, {"alt": 20000}, None),
+    ("fbw", control.FlyByWire.AP, {}, {"ap": True}, "A32NX.FCU_AP_1_PUSH"),
+    ("pmdg", "pmdg", {"lvl_chg": 1, "hdg_sel": 1}, {"alt": 20000, "rumbo": 90}, "#%d" % (69632 + 391)),
+    ("pmdg", "pmdg", {"vs_luz": 1, "hdg_sel": 1}, {"alt": 9000, "vs": -1800, "rumbo": 90}, "#%d" % (69632 + 395))])
+def test_una_lectura_vacia_no_oprime_un_boton_que_ya_estaba(cual, nombre, panel, orden, boton):
+    a = _tarda(Avion(cual, ap=1, **panel), nombre)
+    r = _hacer(orden, a)
+    assert boton not in [e for e, _ in a.mandado] and a.p["ap"] == 1, a.mandado
+    assert all(a.p[k] == v for k, v in panel.items() if k != "vs"), a.p
+    assert r["ok"] or "Listo" in r["texto"], r
+    if boton is None:                      # sin saber que el piloto iba puesto, dejaba la altura y no subía
+        assert ("FLIGHT_LEVEL_CHANGE", 0) in a.mandado
+
+
+def test_si_no_se_ve_el_modo_no_se_toca_y_se_dice():
+    a = _tarda(Avion("std", ap=1, vs_luz=1), "AUTOPILOT_VERTICAL_HOLD", 99)
+    r = _hacer({"alt": 9000, "vs": -1800}, a)
+    assert "AP_VS_HOLD" not in [e for e, _ in a.mandado] and "Si no empieza a moverse" in r["texto"]
+    a = _tarda(Avion("fbw", ap=1), control.FlyByWire.AP, 99)
+    r = _hacer({"ap": True}, a)
+    assert not a.mandado and not r["ok"] and "pídemelo otra vez" in r["texto"]
+
+
+def test_con_el_piloto_quitado_no_dice_que_el_avion_no_hizo_caso():
+    a = Avion("std")
+    r = _hacer({"alt": 9000, "vs": -1500}, a)
+    assert "Listo: la altura" in r["texto"] and "no me dejó" not in r["texto"] and "está quitado" in r["texto"]
+
+
+def test_mantener_la_altura_subiendo_tambien_la_mantiene():
+    """A 14.200 y subiendo a 2.000 por minuto en V/S, dejar 14.200 en la perilla no frena nada: ya se pasó."""
+    a = Avion("std", ap=1, vs_luz=1, vs=2000)
+    _hacer({"alt": 14200}, a, vs=2000)
+    assert ("FLIGHT_LEVEL_CHANGE", 0) in a.mandado
+    a = Avion("std", ap=1)
+    _hacer({"alt": 14200}, a, vs=0)
+    assert ("FLIGHT_LEVEL_CHANGE", 0) not in a.mandado
+
+
+# ---- El A320 de Asobo no es el FlyByWire ----
+@pytest.mark.parametrize("estaciones,clase", [(6, control.Estandar), (7, control.Estandar), (10, control.FlyByWire),
+                                              (16, control.FlyByWire), (None, control.FlyByWire)])
+def test_las_variables_del_flybywire_siguen_vivas_en_otro_airbus(estaciones, clase):
+    """Quedan de un vuelo anterior de la misma sesión. El de Asobo trae 6 estaciones de peso y el FlyByWire 10."""
+    a = Avion("fbw")
+    leer = a.leer
+    a.leer = lambda n: estaciones if n == "PAYLOAD_STATION_COUNT" else leer(n)
+    assert control.familia("Airbus A320 Neo Asobo", "A20N", a)[0] is clase
+
+
+def test_el_flybywire_se_reconoce_aunque_la_primera_lectura_llegue_vacia():
+    assert control.familia("FWB Latam PT-TMN", "A20N", _tarda(Avion("fbw"), control.FlyByWire.ALT))[0] is control.FlyByWire
+
+
 def test_otro_pmdg_no_se_controla():
     a = Avion("std")
     r = control.ejecutar({"ap": True}, dict(H, avion="PMDG 777-300ER", tipo="B77W"), a)
@@ -279,6 +477,39 @@ def test_ruta_pide_confirmar_y_despues_lo_hace(cliente, sim):
     assert _di(cliente, "No")["texto"] == control.NADA and sim.v["AUTOPILOT_MASTER"] == 1
 
 
+def test_ruta_pregunta_cual_altura_con_dos_botones(cliente, sim):
+    sim.v["AUTOPILOT_MASTER"] = 1
+    appmod.state.update(alt=35000, agl=35000)
+    d = _di(cliente, "baja 5000 pies")
+    assert d["botones"] == ["Baja a 5.000 pies", "Baja 5.000 pies más"] and not d.get("confirmar") and not sim.eventos
+    assert _di(cliente, "sí")["botones"] == d["botones"] and not sim.eventos          # «sí» no dice cuál
+    assert "FL300" in _di(cliente, d["botones"][1])["texto"] and sim.v["AUTOPILOT_ALTITUDE_LOCK_VAR"] == 30000
+    # Contestar no se salta la revisión: 5.000 queda bajo para la zona y se confirma
+    navdata.NAV["airports"] = [{"icao": "SKXX", "lat": 6.1, "lon": -75.4, "elev_ft": "4000"}]
+    _di(cliente, "baja 5000 pies")
+    d = _di(cliente, "a cinco mil")
+    assert d["confirmar"] and "queda bajo" in d["texto"] and sim.v["AUTOPILOT_ALTITUDE_LOCK_VAR"] == 30000
+    assert _di(cliente, "baja 5000 pies", control=False)["texto"].startswith("Tengo las manos quietas")
+
+
+def test_ruta_bajar_sin_altura_mira_la_del_panel(cliente, sim):
+    sim.v.update(AUTOPILOT_MASTER=1, AUTOPILOT_VERTICAL_HOLD=0)
+    appmod.state.update(alt=14200, agl=14200)
+    d = _di(cliente, "baja a 1500 pies por minuto")                  # el panel está en 14.200: nada lo frena
+    assert "¿Hasta qué altura bajo?" in d["texto"] and not sim.eventos
+    sim.v["AUTOPILOT_ALTITUDE_LOCK_VAR"] = 9000.0
+    _di(cliente, "baja a 1500 pies por minuto")
+    assert ("AP_VS_VAR_SET_ENGLISH", -1500) in sim.eventos
+
+
+def test_ruta_el_regimen_va_hacia_la_altura_tambien_despues_del_si(cliente, sim):
+    sim.v.update(AUTOPILOT_MASTER=1, AUTOPILOT_VERTICAL_HOLD=0)
+    appmod.state.update(alt=10000, agl=10000)
+    assert _di(cliente, "baja a 12000 a 1500 pies por minuto")["confirmar"]
+    _di(cliente, "sí")
+    assert ("AP_VS_VAR_SET_ENGLISH", 1500) in sim.eventos and ("AP_VS_VAR_SET_ENGLISH", -1500) not in sim.eventos
+
+
 def test_ruta_avion_que_bloquea_explica_como_hacerlo_a_mano(cliente, sim):
     sim.obedece = False
     d = _di(cliente, "prende el piloto automático")
@@ -291,6 +522,51 @@ def test_ruta_sin_conexion_apagado_o_suelo_no_manda_nada(cliente, sim, monkeypat
     assert not sim.eventos
     monkeypatch.setattr(appmod, "sim_aq", None)
     assert "No tengo conexión" in _di(cliente, "sube a 20000")["texto"]
+
+
+def test_ruta_espera_su_turno_y_no_pierde_el_si(cliente, sim, monkeypatch):
+    """El hilo que sigue la ruta tiene el candado mientras lee el panel: 1 de cada 5 órdenes se perdía en los giros."""
+    sim.v["AUTOPILOT_MASTER"] = 1
+    _di(cliente, "quita el piloto automático")
+    appmod._control_lock.acquire()
+    threading.Timer(.3, appmod._control_lock.release).start()
+    assert "quitado" in _di(cliente, "sí")["texto"]
+    _di(cliente, "prende el piloto automático")
+    _di(cliente, "quita el piloto automático")
+    monkeypatch.setattr(appmod, "ESPERA_ORDEN_S", .05)
+    with appmod._control_lock:                       # si de verdad no se libera, lo dice y el «sí» sigue valiendo
+        d = _di(cliente, "sí")
+    assert "orden anterior" in d["texto"] and d["confirmar"] and sim.v["AUTOPILOT_MASTER"] == 1
+    assert "quitado" in _di(cliente, "sí")["texto"] and sim.v["AUTOPILOT_MASTER"] == 0
+
+
+def test_ruta_lo_que_pides_hablando_no_lo_pisa_el_que_sigue_la_ruta(cliente, sim, monkeypatch):
+    from server import piloto
+    monkeypatch.setitem(appmod._piloto, "s", None)
+    sim.v.update(AUTOPILOT_MASTER=1, AUTOPILOT_HEADING_LOCK=1)
+    appmod.state.update(lat=0.0, lon=0.0, alt=12000, agl=12000, gs=300, sin_posicion=False, connected=True, bank=0)
+    h = appmod._datos_piloto()
+
+    def seguir():
+        pts = piloto.limpiar([{"id": "A", "lat": 0, "lon": 1, "ft": 16000}, {"id": "P", "lat": 0, "lon": 3}])
+        appmod._piloto.update(s=piloto.Seguidor(pts, 16000.0, h, appmod._Mando()), mando=appmod._Mando())
+        for i in range(3):
+            appmod.state["lon"] += .001
+            appmod._paso_piloto(float(i))
+        assert appmod.state["piloto"]["estado"] == "sigue" and appmod.state["piloto"]["tuyo"] == []
+    seguir()
+    d = _di(cliente, "sube a 20000")
+    assert "altura queda tuya" in d["texto"] and appmod.state["piloto"]["tuyo"] == ["alt"]
+    d = _di(cliente, "rumbo 200")
+    assert "Volver a la ruta" in d["texto"] and appmod.state["piloto"]["tuyo"] == ["alt", "rumbo"]
+    for i in range(3, 30):
+        appmod.state["lon"] += .001
+        appmod._paso_piloto(float(i))
+    assert sim.v["AUTOPILOT_HEADING_LOCK_DIR"] == 200 and sim.v["AUTOPILOT_ALTITUDE_LOCK_VAR"] == 20000
+    n = appmod.state["piloto"]["n"]
+    _di(cliente, "quita el piloto automático")
+    _di(cliente, "sí")                               # ya lo dijo el copiloto: no hay un segundo aviso
+    assert appmod.state["piloto"]["estado"] == "fin" and appmod.state["piloto"]["n"] == n and appmod._piloto["s"] is None
 
 
 def test_mando_manda_negativos_y_lee_variables_internas(sim):

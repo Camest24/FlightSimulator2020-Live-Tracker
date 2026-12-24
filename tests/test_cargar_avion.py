@@ -3,7 +3,7 @@ import pytest
 
 import app as appmod
 from server import cargar_avion as ca, despacho, plan_vuelo
-from simfalso import SimFalso, conectar_sin_bucle
+from simfalso import SimFalso, conectar_sin_bucle, correr_telemetria
 from test_plan_vuelo import AP, _est
 
 GAL = {"LEFT_AUX": 228, "RIGHT_AUX": 228, "LEFT_MAIN": 1816, "RIGHT_MAIN": 1816, "CENTER": 2180}
@@ -120,6 +120,21 @@ def test_carga_solo_una_vez_y_otra_si_empiezas_el_vuelo_de_nuevo(vuelo):
     assert len(hechas) == 2
 
 
+@pytest.mark.parametrize("vacias, veces", [(range(0), 1), (range(70, 71), 1), (range(70, 90), 2)],
+                         ids=["seguido", "un tirón rodando", "el menú de verdad"])
+def test_un_tiron_rodando_no_vuelve_a_cargar_el_avion(vuelo, monkeypatch, reloj, vacias, veces):
+    """Una sola lectura sin posición es el juego que va lento, no el menú: tomada por menú, el avión se volvía
+    a cargar esperando antes de la pista y borraba lo que hubieras echado a mano."""
+    sim, hechas = vuelo
+
+    def avanza(sim, r, n):
+        sim.v["PLANE_LATITUDE"] = None if n in vacias else 6.1645
+        sim.v["GROUND_VELOCITY"] = 15.0 if 60 <= n < 80 else 0.0
+        appmod._revisar_carga(dormir=lambda s: None)
+    correr_telemetria(monkeypatch, reloj, sim, 130, avanza)
+    assert len(hechas) == veces
+
+
 @pytest.mark.parametrize("cambio", [{"on_ground": False}, {"gs": 12}, {"connected": False}, {"sin_posicion": True},
                                     {"lat": 4.7, "lon": -74.14}, {"aircraft": "PMDG 737-800", "ac_icao": "B738"},
                                     {"aircraft": "Pilatus PC-12", "ac_icao": "PC12", "ac_mtow_lb": 10450}])
@@ -163,4 +178,14 @@ def test_el_mando_escribe_y_lee_la_camara(monkeypatch):
     assert m.escribir("FUEL_TANK_CENTER_QUANTITY", 5.0) and sim.escritos == [("FUEL_TANK_CENTER_QUANTITY", 5.0)]
     assert ca.en_el_avion(m) is False
     sim.v["CAMERA STATE"] = 2
+    assert ca.en_el_avion(m) is True
+
+
+def test_en_la_pantalla_de_carga_una_lectura_vacia_no_cuenta_como_estar_en_el_avion():
+    # Justo ahí es cuando el juego contesta tarde
+    vistas = iter([None, 12, 12])
+    m = Mando(_sim())
+    m.leer = lambda n: next(vistas)
+    assert ca.en_el_avion(m) is False
+    m.leer = lambda n: None              # un juego que no la da: se cree que sí
     assert ca.en_el_avion(m) is True

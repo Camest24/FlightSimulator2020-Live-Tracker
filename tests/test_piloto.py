@@ -235,6 +235,163 @@ def test_un_avion_que_no_hace_caso_se_dice(sordo, dice):
     assert dichos[-1].startswith("No puedo controlar este avión") and dice in dichos[-1]
 
 
+def _tarda(av, nombre, cuales):
+    """La lectura número n de `nombre` llega vacía si `cuales(n)`: el juego tardó más de 100 ms."""
+    leer, n = av.leer, [0]
+
+    def tarde(x):
+        if x == nombre:
+            n[0] += 1
+            if cuales(n[0]):
+                return None
+        return leer(x)
+    av.leer = tarde
+    return n
+
+
+@pytest.mark.parametrize("nombre", ["AUTOPILOT_MASTER", "AUTOPILOT_HEADING_LOCK_DIR"])
+def test_el_panel_vacio_al_enganchar_no_suelta_la_ruta(nombre):
+    av = Avion(0.0, 0.0, alt=1200.0)
+    _tarda(av, nombre, lambda n: n <= 3)
+    s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
+    dichos, _ = _volar(av, s, 40)
+    assert av.ap["on"] and not s.fin and any("Voy a A" in x for x in dichos), dichos
+    av = Avion(0.0, 0.0, alt=1200.0)
+    _tarda(av, nombre, lambda n: True)
+    s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
+    dichos, _ = _volar(av, s, 40)
+    assert s.fin and "no me deja ver" in dichos[-1] and not av.ap["on"]
+
+
+@pytest.mark.parametrize("cual", range(2, 14, 2))
+def test_una_lectura_vacia_no_apaga_la_bajada(cual):
+    """El botón V/S prende y apaga: antes 3 de cada 9 veces entregaba el avión 3.000 pies más arriba."""
+    av = Avion(0.0, 0.0)
+    _tarda(av, "AUTOPILOT_VERTICAL_HOLD", lambda n: n == cual)
+    dichos, _ = _volar(av, piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av))
+    assert "La pista está al frente" in dichos[-1] and abs(av.alt - 1700) < 200
+
+
+def test_si_no_se_ve_el_modo_se_insiste_hasta_que_se_vea():
+    av = Avion(0.0, 0.0)
+    _tarda(av, "AUTOPILOT_FLIGHT_LEVEL_CHANGE", lambda n: n <= 25)
+    _volar(av, piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av), 120)
+    assert av.alt > 8000                              # antes, o lo apagaba o no volvía a intentarlo
+
+
+@pytest.mark.parametrize("clase", ["Avion", "AvionReal"])
+@pytest.mark.parametrize("rate", [1, 4])
+def test_la_perilla_que_mueves_en_un_giro_nunca_se_pisa(clase, rate):
+    """A 4x la pisaba casi la mitad de las veces: la giraba sin haber mirado en esa vuelta (2026-12-24)."""
+    for espera in range(3, 43, 1 if rate == 1 else 3):
+        av = globals()[clase](0.0, 0.0, alt=12000.0)
+        s, giro, puesto = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av), 0, False
+        for k in range(1500 * rate):
+            s.paso(av.h(sim_rate=rate), k / float(rate))
+            if s.g.i == 1 and not puesto:
+                giro += 1
+                if giro == espera:
+                    av.ap["hdg"], puesto = 200, True
+            elif puesto and (av.ap["hdg"] != 200 or "rumbo" in s.tuyo):
+                break
+            av.volar()
+        assert puesto and av.ap["hdg"] == 200 and "rumbo" in s.tuyo, (clase, rate, espera, av.ap["hdg"])
+
+
+@pytest.mark.parametrize("evento,k,mio", [("AP_VS_VAR_SET_ENGLISH", "vs", -700), ("AP_ALT_VAR_SET_ENGLISH", "alt", 9000)])
+def test_la_altura_y_el_ritmo_que_mueves_no_se_pisan_aunque_justo_tocara_cambiarlos(evento, k, mio):
+    """Mueves la perilla un segundo antes de que el piloto la fuera a cambiar: tiene que mirar antes de escribir."""
+    def vuelo(mueve=None):
+        av, veces, t0 = Avion(0.0, 0.0, viento=(60, 200)), [], [0]
+        normal = av.enviar
+        av.enviar = lambda ev, x=0: (veces.append(t0[0]) if ev == evento else None, normal(ev, x))[1]
+        s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
+        for t in range(3000):
+            t0[0] = t
+            s.paso(av.h(), float(t))
+            if s.fin or (mueve and t > mueve + 20):
+                break
+            if t == mueve:
+                av.ap[k] = mio
+            elif mueve and t > mueve:
+                assert av.ap[k] == mio, (mueve, t, av.ap[k])
+            av.volar()
+        return veces
+    tocan = vuelo()[1:]
+    assert len(tocan) >= 3
+    for t in tocan:
+        vuelo(t - 1)
+
+
+@pytest.mark.parametrize("evento", ["HEADING_BUG_SET", "AP_ALT_VAR_SET_ENGLISH"])
+def test_a_4x_tambien_se_da_cuenta_de_que_el_avion_no_obedece(evento):
+    """Llegan unas 2,3 posiciones por segundo y se piensa 4 veces: una repetida no es que el juego esté quieto."""
+    av = Avion(0.0, 0.0, sordo=(evento,))
+    s, t, prox, dicho = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av), 0.0, 0.0, None
+    while t < 30 and not s.fin:
+        if t >= prox:
+            vista, prox = av.h(sim_rate=4), prox + 1 / 2.3
+        dicho = s.paso(vista, t)
+        av.volar()
+        t += .25
+    assert s.fin and t < 15 and "no hizo caso" in dicho
+
+
+def test_un_corte_corto_no_suelta_la_ruta_a_ninguna_velocidad():
+    for rate in (1, 2, 4):
+        av = Avion(0.0, 0.0)
+        s, t = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av), 0.0
+        for _ in range(40 * rate):
+            s.paso(av.h(sim_rate=rate), t)
+            av.volar()
+            t += 1.0 / rate
+        corte = t
+        while t < corte + 8:                          # reconectar tarda al menos 3 s
+            assert s.paso(av.h(sim_rate=rate, connected=False), t) is None and not s.fin, (rate, t - corte)
+            t += 1.0 / rate
+        assert s.paso(av.h(sim_rate=rate), t) is None and not s.fin
+        while not s.fin:
+            t += 1.0 / rate
+            dicho = s.paso(av.h(sim_rate=rate, connected=False), t)
+            assert t < corte + 60
+        assert "Perdí la conexión" in dicho
+
+
+@pytest.mark.parametrize("rate,tope", [(1, 4.5), (4, 2.5)])
+def test_si_quitas_el_piloto_lo_nota_enseguida(rate, tope):
+    for espera in range(12):
+        av = Avion(0.0, 0.0)
+        s, t = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av), 0.0
+        for _ in range(100 * rate + espera):
+            s.paso(av.h(sim_rate=rate), t)
+            av.volar()
+            t += 1.0 / rate
+        av.ap["on"], fuera = 0, t
+        while not s.fin:
+            s.paso(av.h(sim_rate=rate), t)
+            av.volar()
+            t += 1.0 / rate
+        assert t - fuera <= tope, (rate, espera, t - fuera)
+
+
+def test_con_el_juego_quieto_no_se_juzga_al_avion():
+    """Congelado sin avisar que está en pausa (un cuadro cargando): ese rato no cuenta para contestar."""
+    av = Avion(0.0, 0.0, sordo=("HEADING_BUG_SET",))
+    s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)
+    for t in range(4):
+        s.paso(av.h(), float(t))
+        av.volar()
+    for t in range(4, 60):
+        assert s.paso(av.h(), float(t)) is None and not s.fin, t
+    av.sordo = ()
+    av.ap["hdg"] = s.puesto["rumbo"][0]
+    dichos, _ = [], av.volar()
+    for t in range(60, 90):
+        dichos.append(s.paso(av.h(), float(t)))
+        av.volar()
+    assert not s.fin and not any(x and "Moviste" in x for x in dichos), dichos
+
+
 def test_si_mueves_el_panel_mandas_tu():
     av = Avion(0.0, 0.0)
     s = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av)

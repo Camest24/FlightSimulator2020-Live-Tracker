@@ -262,14 +262,20 @@ class Guia:
 # ----------------------------------------------------------------------------
 # Mandarle al avión y vigilar que haga caso
 # ----------------------------------------------------------------------------
-LEER_CADA = 3.0              # s: leer el panel frena la telemetría unos cuadros
+LEER_CADA = 3.0              # s: leer el panel frena la telemetría unos cuadros. Con el tiempo acelerado, la mitad
 GRACIA = 6.0                 # s para que el avión muestre lo que se le mandó
+SIN_DATOS_S = 15.0           # s sin conexión antes de soltar la ruta: reconectar tarda más de 3
+CIEGO_S = 12.0               # s sin ver el panel
+QUIETO_S = 2.0               # s en el mismo punto: el juego está congelado. Menos es una posición que llegó repetida
 QUEDA = " El avión se queda con el rumbo y la altura que llevaba."
 
 
 class Seguidor:
-    """Una vuelta por segundo con `paso`. Devuelve un texto cuando hay algo que contar; al terminar
-    queda `fin` en True."""
+    """Una vuelta por segundo con `paso` (hasta cuatro con el tiempo acelerado). Devuelve un texto cuando hay
+    algo que contar; al terminar queda `fin` en True.
+
+    Cada vuelta: pensar qué habría que poner, mirar el panel, y recién ahí poner. Ninguna perilla se mueve sin
+    haberla mirado en la misma vuelta: si el piloto la acaba de mover, manda el piloto."""
 
     def __init__(self, puntos, crucero, h, mando, hechos=()):
         self.g = Guia(puntos, crucero, h, hechos)
@@ -283,7 +289,11 @@ class Seguidor:
         self.viejos = {"rumbo": [], "alt": [], "vs": []}      # lo que se mandó antes, que el panel puede mostrar todavía
         self.visto = set()           # lo que el avión ya demostró que obedece
         self.raro = {}
-        self.vs, self.t_vs, self.t_leer, self.t_ap, self.sin_datos = None, 0.0, 0.0, None, 0
+        self.vs, self.t_vs, self.t_leer, self.t_ap = None, 0.0, 0.0, None
+        self.t_sin = self.t_vivo = self.t_visto = None      # sin conexión desde, última vez que se movió, y que se vio el panel
+        self.quiere, self.v = None, None     # lo que habría que poner en esta vuelta: la perilla del rumbo, y la altura con su ritmo
+        self.mirado, self.vacio = set(), False
+        self.falta = {}              # modos que no se tocaron porque no se vio en cuál estaba
         self.pos, self.dicho = None, set()
         self.adelanto = 8.0          # se ajusta solo con lo que se incline este avión
 
@@ -299,27 +309,59 @@ class Seguidor:
 
     def paso(self, h, t):
         if not h.get("connected") or h.get("sin_posicion") or h.get("lat") is None or h.get("alt") is None:
-            self.sin_datos += 1
-            return self._acabar("Perdí la conexión con el simulador y dejé de seguir la ruta.") if self.sin_datos > 10 else None
-        self.sin_datos, antes, self.pos = 0, self.pos, (h["lat"], h["lon"])
+            # En segundos y no en vueltas: a 4x se dan cuatro por segundo, y soltaba la ruta antes de poder reconectar
+            self.t_sin = t if self.t_sin is None else self.t_sin
+            return self._acabar("Perdí la conexión con el simulador y dejé de seguir la ruta.") if t - self.t_sin > SIN_DATOS_S else None
+        self.t_sin, antes, self.pos = None, self.pos, (h["lat"], h["lon"])
         if antes and _nm(antes, self.pos) > 5 * max(1, h.get("sim_rate") or 1):
             return self._acabar("Cambiaste de lugar, así que solté la ruta. Actívame otra vez cuando quieras.")
         if h.get("pausado") or (antes == self.pos and self.estado != "armado"):
-            for k, (v, _) in list(self.puesto.items()):       # congelado: el avión no puede contestar
-                self.puesto[k] = (v, t)
             return None
+        quieto, self.t_vivo = 0.0 if self.t_vivo is None else t - self.t_vivo, t
+        if quieto > QUIETO_S:
+            self._correr(quieto)
         if self.estado == "armado":
             if h.get("on_ground") or (h.get("agl") or 0) < AGL_ENGANCHE:
+                self.t_visto = None
                 return None
-            return self._enganchar(h, t)
+            dice = self._enganchar(h, t)
+            if self.fin or self.estado == "armado" or self.t_ap is not None:
+                return dice
         if h.get("on_ground"):
             return self._acabar("Ya estás en tierra: piloto automático fuera.")
         if self.g.llegando(h):
             return self._acabar("La pista está al frente. El avión es tuyo: quita el piloto automático y aterriza.")
+        self.quiere, self.v, self.mirado = None, None, set()
+        if self.t_ap is None:
+            self._pensar(h)
         aviso = self._vigilar(h, t)
         if self.fin or (self.estado == "enganchando" and self.t_ap is not None):
             return aviso
         return self._mandar(h, t) or aviso
+
+    def _correr(self, s):
+        """El juego estuvo quieto `s` segundos: ese rato no le cuenta al avión para contestar."""
+        self.puesto = {k: (v, c + s) for k, (v, c) in self.puesto.items()}
+        self.viejos = {k: [(v, c + s) for v, c in x] for k, x in self.viejos.items()}
+        self.t_ap = None if self.t_ap is None else self.t_ap + s
+        self.t_visto = None if self.t_visto is None else self.t_visto + s
+
+    def _pensar(self, h):
+        """Lo que habría que poner ahora. Una sola vez por vuelta y antes de mirar: calculado dos veces cambiaba en
+        medio, y a veces giraba la perilla sin haber visto que el piloto la acababa de mover (2026-12-24)."""
+        if "rumbo" not in self.tuyo:
+            self._medir_banqueo(h)
+            self.quiere = self._perilla(h, self.g.lateral(h))
+        self.v = self.g.vertical(h)
+
+    def _toca_altura(self, t):
+        """(hay que cambiar la altura, hay que cambiar el ritmo)."""
+        v = self.v
+        if not v:
+            return False, False
+        cambia = self.puesto.get("alt", (None,))[0] != v["alt"]
+        return cambia, v["vs"] is not None and self.vs_tuyo != v["alt"] and (
+            cambia or self.vs is None or (abs(v["vs"] - self.vs) >= 100 and t - self.t_vs >= 10))
 
     def _enganchar(self, h, t):
         clase, motivo = control.familia(h.get("aircraft"), h.get("ac_icao"), self.m)
@@ -328,33 +370,44 @@ class Seguidor:
         self.f = clase(self.m)
         panel = self.f.leer()
         if panel["ap"] is None or panel["rumbo"] is None:
-            return self._acabar("No puedo controlar este avión: no me deja ver su piloto automático.")
-        self.estado, self.t_ap, self.t_leer = "enganchando", None, t
+            # Recién despegado el juego va lento y la primera lectura puede llegar vacía: se insiste unos segundos
+            self.t_visto = t if self.t_visto is None else self.t_visto
+            return self._acabar("No puedo controlar este avión: no me deja ver su piloto automático.") if t - self.t_visto > GRACIA else None
+        self.estado, self.t_ap, self.t_leer, self.t_visto = "enganchando", None, t, t
         if not panel["ap"]:
             self.f.piloto(True, panel)
             self.t_ap = t
-            return None
-        return self._mandar(h, t)
+        return None
 
     def _vigilar(self, h, t):
         """¿El avión hizo caso? ¿El piloto movió algo?"""
-        # Antes de girar la perilla hay que mirarla: si el piloto la acaba de mover, manda el piloto
         ya = self.puesto.get("rumbo")
-        gira = self.t_ap is None and ya is not None and "rumbo" not in self.tuyo and self._perilla(h, self.g.lateral(h)) != ya[0]
-        if t - self.t_leer < (1 if gira or self.t_ap is not None else LEER_CADA):
-            return None
+        gira = ya is not None and self.quiere is not None and self.quiere != ya[0]
+        if self.t_ap is not None:
+            cada = .9
+        elif self.vacio or any(self.raro.get(k) for k in ("ap", "modo", "rumbo", "alt", "vs")):
+            cada = 0                              # algo se vio raro: se confirma en la vuelta siguiente
+        else:
+            cada = LEER_CADA / min(2, max(1, h.get("sim_rate") or 1))
+        cambia, ritmo = self._toca_altura(t)
+        if t - self.t_leer < cada and not (cambia and "alt" in self.puesto or ritmo and "vs" in self.puesto):
+            # Girando, la perilla se mueve a cada rato: se mira solo esa, que es un cuadro del juego y no seis
+            return self._juzgar("rumbo", self.f.leer_solo("rumbo"), t) if gira else None
         self.t_leer = t
         panel = self.f.leer()
+        self.vacio = panel["ap"] is None or panel["rumbo"] is None
+        if panel["rumbo"] is not None:
+            self.t_visto = t
+        elif t - self.t_visto > CIEGO_S:
+            return self._acabar("Dejé de ver el panel del avión y solté la ruta." + QUEDA)
         if self.t_ap is not None:                 # esperando que prenda
             if panel["ap"]:
                 self.t_ap = None
-            elif t - self.t_ap > GRACIA:
+            elif panel["ap"] is False and t - self.t_ap > GRACIA:
                 return self._acabar("No puedo controlar este avión: le pedí el piloto automático y no lo puso.")
             return None
         if self._raro("ap", panel["ap"] is False):
             return self._acabar("Quitaste el piloto automático: el avión es tuyo.")
-        if self._raro("ciego", panel["rumbo"] is None, 4):
-            return self._acabar("Dejé de ver el panel del avión y solté la ruta." + QUEDA)
         if "rumbo" not in self.tuyo and self.puesto.get("rumbo"):
             sigue = self.f.sigue_rumbo()          # solo se juzga si antes se le vio el modo rumbo puesto
             if sigue:
@@ -366,29 +419,34 @@ class Seguidor:
             self.puesto.pop("vs", None)
             self.raro["vs"] = 0
         for k in ("rumbo", "alt", "vs"):
-            if k not in self.puesto or panel[k] is None:
-                continue
-            quiero, cuando = self.puesto[k]
-            self.viejos[k] = [x for x in self.viejos[k] if t - x[1] <= GRACIA]
-            if any(control._quedo(k, v, panel[k]) for v in [quiero] + [x[0] for x in self.viejos[k]]):
-                self.visto.add(k)
-                self.raro[k] = 0
-            elif self._raro(k, k in self.visto or t - cuando > GRACIA):
-                if k == "vs":
-                    self.puesto.pop("vs")
-                    if k not in self.visto:       # hay aviones que no muestran el V/S: no es que no obedezcan
-                        continue
-                    self.vs_tuyo = va_a
-                    return "Cambiaste el ritmo: queda tuyo hasta la próxima altura."
-                if k not in self.visto:
-                    return self._acabar("No puedo controlar este avión: le mandé %s y no hizo caso."
-                                        % ("el rumbo" if k == "rumbo" else "la altura"))
-                if k == "rumbo":
-                    return self._es_tuyo("Moviste el rumbo")
-                self.tuyo.add("alt")
-                self.g.alturas = False
-                del self.puesto["alt"]
-                return "Cambiaste la altura: queda tuya. Yo sigo con el rumbo."
+            dice = self._juzgar(k, panel[k], t)
+            if dice:
+                return dice
+        return None
+
+    def _juzgar(self, k, hay, t):
+        """¿El panel muestra lo que se le puso? Si no, o el avión no obedece o lo movió el piloto."""
+        if k not in self.puesto or hay is None:
+            return None
+        self.mirado.add(k)
+        quiero, cuando = self.puesto[k]
+        self.viejos[k] = [x for x in self.viejos[k] if t - x[1] <= GRACIA]
+        if any(control._quedo(k, v, hay) for v in [quiero] + [x[0] for x in self.viejos[k]]):
+            self.visto.add(k)
+            self.raro[k] = 0
+        elif self._raro(k, k in self.visto or t - cuando > GRACIA):
+            if k == "vs":
+                self.puesto.pop("vs")
+                if k not in self.visto:           # hay aviones que no muestran el V/S: no es que no obedezcan
+                    return None
+                self.vs_tuyo = self.puesto.get("alt", (None,))[0]
+                return "Cambiaste el ritmo: queda tuyo hasta la próxima altura."
+            if k not in self.visto:
+                return self._acabar("No puedo controlar este avión: le mandé %s y no hizo caso."
+                                    % ("el rumbo" if k == "rumbo" else "la altura"))
+            if k == "rumbo":
+                return self._es_tuyo("Moviste el rumbo")
+            return self._altura_tuya("Cambiaste la altura: queda tuya. Yo sigo con el rumbo.")
         return None
 
     def _perilla(self, h, quiero):
@@ -426,9 +484,41 @@ class Seguidor:
     def _es_tuyo(self, que):
         self.tuyo.add("rumbo")
         self.g.alturas = False
-        self.puesto.clear()
-        self.raro.clear()
+        for x in (self.puesto, self.raro, self.falta):
+            x.clear()
         return que + ": queda tuyo y ya no cambio la altura. Toca «Volver a la ruta» cuando quieras que siga."
+
+    def _altura_tuya(self, texto):
+        self.tuyo.add("alt")
+        self.g.alturas = False
+        for x, k in ((self.puesto, "alt"), (self.puesto, "vs"), (self.falta, "alto"), (self.raro, "alt"), (self.raro, "vs")):
+            x.pop(k, None)
+        return texto
+
+    def orden(self, o):
+        """El piloto le pidió esto al copiloto y ya está puesto: queda suyo, como si hubiera movido la perilla. Sin
+        avisarle, a 4x el copiloto decía «Listo: el rumbo 200» y el que sigue la ruta se lo quitaba."""
+        if self.fin or self.estado == "armado":
+            return None
+        if o.get("ap") is False:
+            return self._acabar(None)                 # ya se lo dijo el copiloto
+        if "rumbo" in o:
+            return self._es_tuyo("Ese rumbo")
+        if "alt" in o:
+            return self._altura_tuya("La altura queda tuya: yo sigo con el rumbo.") if self.g.alturas else None
+        if "vs" in o and self.g.alturas and "alt" in self.puesto:
+            self.vs_tuyo = self.puesto["alt"][0]
+            self.puesto.pop("vs", None)
+            return "Ese ritmo queda tuyo hasta la próxima altura."
+        return None
+
+    def _modos(self, o):
+        """Si no se alcanza a ver en qué modo está el avión, ese botón no se toca: se repite en la vuelta siguiente."""
+        k = "lado" if "rumbo" in o else "alto"
+        if self.f.modos(o, None) is False:
+            self.falta[k] = o
+        else:
+            self.falta.pop(k, None)
 
     def _anotar(self, k, v, t):
         ya = self.puesto.get(k)
@@ -452,47 +542,49 @@ class Seguidor:
             if abs(_tramo(self.g.desde, self.g._pt(self.g.i), (h["lat"], h["lon"]))[1]) < 8:
                 self.g.lateral(h)
             return aviso
-        ya = self.puesto.get("rumbo")
-        self._medir_banqueo(h)
-        rumbo = self._perilla(h, self.g.lateral(h))
+        if self.quiere is None:                       # enganchó en esta misma vuelta
+            self._pensar(h)
+        for o in list(self.falta.values()):
+            self._modos(o)
+        ya, rumbo = self.puesto.get("rumbo"), self.quiere
         # Si el panel muestra otra cosa se espera a saber por qué, en vez de pelearle la perilla al piloto
-        if ya is None or (rumbo != ya[0] and not self.raro.get("rumbo")):
+        if ya is None or (rumbo != ya[0] and "rumbo" in self.mirado and not self.raro.get("rumbo")):
             self.f.valores({"rumbo": rumbo})
             self._anotar("rumbo", rumbo, t)
             if ya is None:
-                self.f.modos({"rumbo": rumbo}, None)
+                self._modos({"rumbo": rumbo})
         if self.g.alturas and self.g.terreno(h):
             alto = int(math.ceil(h["alt"] / 100.0) * 100)
-            self.g.alturas = False
             self.f.valores({"alt": alto})
-            self.f.modos({"vs": 0}, None)
-            self.tuyo.add("alt")
-            self.puesto.pop("alt", None)
-            self.puesto.pop("vs", None)
-            return "¡Terreno! Hay menos de 1.500 pies al suelo y falta para la pista. Paré el descenso: la altura es tuya."
+            dice = self._altura_tuya("¡Terreno! Hay menos de 1.500 pies al suelo y falta para la pista. Paré el descenso: la altura es tuya.")
+            self._modos({"vs": 0})                    # después: si no se ve el modo, queda pendiente y se insiste
+            return dice
         q = self.g.corto(h) if h.get("vs") is not None else None
         if q and self._raro("corto", True, 5):
             aviso = aviso or self._una_vez("corto " + q["id"], "Vamos bajos para %s: la carta pide %s o más. Con menos velocidad subimos en menos distancia."
                                            % (q["id"], control.copiloto._alt(q["min"])))
         elif not q:
             self.raro["corto"] = 0
-        v = None if self.raro.get("alt") else self.g.vertical(h)
+        v, (cambia, ritmo) = self.v, self._toca_altura(t)
+        # Lo que el avión sí deja ver tiene que haberse visto en esta vuelta antes de moverlo
+        sin_mirar = "alt" in self.puesto and "alt" in self.visto and "alt" not in self.mirado
+        if not self.g.alturas or self.raro.get("alt") or (cambia and sin_mirar):
+            v = None
         if v:
-            cambia = self.puesto.get("alt", (None,))[0] != v["alt"]
             if cambia:
                 self.f.valores({"alt": v["alt"]})
                 self._anotar("alt", v["alt"], t)
                 self.vs_tuyo = self.vs_tuyo if self.vs_tuyo == v["alt"] else None
             if v["vs"] is None:
                 if cambia:
-                    self.f.modos({"mover": True}, None)
+                    self._modos({"mover": True})
                     self.vs = None
                     self.puesto.pop("vs", None)
-            elif self.vs_tuyo == v["alt"] or (self.raro.get("vs") and not cambia):
-                pass                              # el ritmo es del piloto (o se está viendo si lo movió)
-            elif cambia or self.vs is None or (abs(v["vs"] - self.vs) >= 100 and t - self.t_vs >= 10):
+            elif self.raro.get("vs"):
+                pass                              # se está viendo si el piloto lo movió
+            elif ritmo and (cambia or "vs" not in self.puesto or "vs" not in self.visto or "vs" in self.mirado):
                 primera, self.vs, self.t_vs = self.vs is None, v["vs"], t
-                self.f.modos({"vs": v["vs"]}, None)
+                self._modos({"vs": v["vs"]})
                 self._anotar("vs", v["vs"], t)
                 if primera:
                     aviso = aviso or self._una_vez("baja", "Empiezo a bajar a %s." % control.copiloto._alt(v["alt"]))

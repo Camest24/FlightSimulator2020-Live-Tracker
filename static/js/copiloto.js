@@ -11,7 +11,8 @@ let copMic = false;          // el micrófono abierto es del copiloto y no el de
 let copEstado = '';          // "Escuchando…", un error, etc.
 let copEsperando = false;    // pregunta enviada, sin respuesta todavía
 let copHablando = false;     // suena la voz del copiloto (cabHablando también es de la tripulación)
-let copHablaSeq = 0;         // para callar una respuesta vieja si llega otra
+let copHablaSeq = 0;         // para que una respuesta nueva reemplace a la que está esperando turno
+let copTurno = 0;            // sube al callarlo: lo que venía sonando ya no suelta el turno de otro
 const COP_MAX_CHARLA = 30;
 let copAvisa = (() => { try { return localStorage.getItem('copiloto.avisa') !== '0'; } catch (e) { return true; } })();
 let copVozOn = (() => { try { return localStorage.getItem('copiloto.voz') !== '0'; } catch (e) { return true; } })();
@@ -193,8 +194,10 @@ function copDecir(texto, intentos) {
   }
   cabHablando = true;
   copHablando = true;
+  const turno = copTurno;
   cabDecir(texto, 'es-MX', 'copiloto', () => {
-    if (seq !== copHablaSeq) return;       // ya lo callaron: no soltar el turno de otro
+    // Con `seq`, otra frase en espera dejaba la voz ocupada para siempre: ni esa ni la tripulación volvían a hablar
+    if (turno !== copTurno) return;        // ya lo callaron: no soltar el turno de otro
     copHablando = false;
     cabHablando = false;
     setTimeout(cabSiguiente, 600);
@@ -204,6 +207,7 @@ function copDecir(texto, intentos) {
 function copCallar() {
   copHablaSeq += 1;
   if (!copHablando) return;
+  copTurno += 1;
   copHablando = false;
   cabCortarVoz();
   cabHablando = false;

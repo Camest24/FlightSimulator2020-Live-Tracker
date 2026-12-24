@@ -3166,6 +3166,7 @@ class _Mando:
 
 _lvars = {}
 _control_lock = threading.Lock()     # una orden a la vez: dos a medias dejarían el panel mezclado
+ESPERA_ORDEN_S = 6.0         # lo que espera su turno: el que sigue la ruta lo tiene medio segundo cada vez que lee el panel
 
 
 def _suelo_cerca(lat, lon, nm=40.0):
@@ -3188,44 +3189,66 @@ def _orden_al_avion(texto, permitido=True):
         lat, lon, hdg, magvar = state.get("lat"), state.get("lon"), state.get("heading"), state.get("magvar")
     if hdg is not None:
         h["rumbo_avion"] = (hdg - (magvar or 0)) % 360      # el panel va en magnético
-    dicho = control.responder_pendiente(texto)
+    r = control.elegir(texto)            # ¿contestó «a 5.000» o «5.000 más»?
+    dicho = None if r else control.responder_pendiente(texto)
     if dicho is False:
         return {"texto": control.NADA}
     if dicho == "tarde":
-        return {"texto": "Pasó mucho rato desde que te pregunté. Dame la orden otra vez."}
+        return {"texto": control.TARDE}
     if dicho:
         ordenes, confirmado = dicho, True
     else:
-        r = control.entender(texto, h)
+        r = r or control.entender(texto, h)
         if not r:
             return None
-        if r["que"] != "ordenes":
+        if r["que"] not in ("ordenes", "elegir"):
             return {"texto": r["texto"]}
-        ordenes, confirmado = r["ordenes"], False
+        ordenes, confirmado = r.get("ordenes"), False
     if not permitido:
         return {"texto": "Tengo las manos quietas: prende «El copiloto maneja el avión» en Ajustes y te hago caso."}
     if sim_aq is None or sim_events is None or h["alt"] is None:
         return {"texto": "No tengo conexión con el simulador, así que no puedo mover nada."}
+    if ordenes is None:                  # «baja 5.000 pies» se entiende de dos formas
+        control.guardar_opciones(r)
+        return {"texto": r["texto"], "botones": [b for b, _ in r["opciones"]]}
     if lat is not None:
         h["suelo_ft"] = _suelo_cerca(lat, lon)
-    no, duda = control.revisar(ordenes, h)
-    if no:
-        return {"texto": no}
-    if duda and not confirmado:
-        control.guardar_pendiente(ordenes)
-        return {"texto": duda, "confirmar": True}
-    if not _control_lock.acquire(blocking=False):
-        return {"texto": "Todavía estoy con la orden anterior. Dame un segundo."}
-    mando = _Mando()
+    mando, tomado = _Mando(), False
     try:
+        if "vs" in ordenes and "alt" not in ordenes and h["on_ground"] is False:
+            h["panel"] = control.panel(h, mando)      # solo lo frena la altura que ya esté puesta
+        no, duda = control.revisar(ordenes, h)
+        if no:
+            return {"texto": no}
+        if duda and not confirmado:
+            control.guardar_pendiente(ordenes)
+            return {"texto": duda, "confirmar": True}
+        tomado = _control_lock.acquire(timeout=ESPERA_ORDEN_S)
+        if not tomado:
+            control.guardar_pendiente(ordenes)        # que un «sí» no se pierda: se puede repetir
+            return {"texto": "Todavía estoy con la orden anterior. ¿La hago ahora?", "confirmar": True}
         res = control.ejecutar(ordenes, h, mando)
+        queda = _avisar_al_piloto(res["puesto"])
     finally:
         mando.cerrar()
-        _control_lock.release()
+        if tomado:
+            _control_lock.release()
     guia = copiloto.guia_avion(h["tipo"], h["avion"])
     if res["fallo"] and guia:
         res["texto"] += " Hazlo tú así: " + guia["temas"][res["fallo"][0]]
-    return {"texto": res["texto"], "hecho": res["ok"]}
+    return {"texto": res["texto"] + (" " + queda if queda else ""), "hecho": res["ok"]}
+
+
+def _avisar_al_piloto(puesto):
+    """El que sigue la ruta tiene que saber lo que pediste hablando, o lo tomaría por suyo y lo cambiaría. Se llama
+    con `_control_lock` tomado, para que no alcance a dar una vuelta en medio. Devuelve lo que hay que decir."""
+    with _piloto_lock:
+        s = _piloto["s"]
+        if s is None or not puesto:
+            return None
+        dice = s.orden(puesto)
+        _publicar_piloto(None, _datos_piloto())
+        return dice
 
 
 # ----------------------------------------------------------------------------

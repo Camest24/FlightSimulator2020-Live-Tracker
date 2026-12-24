@@ -57,7 +57,7 @@ def por_que_no(est, s, solo=False):
 
 def en_el_avion(mando):
     """¿Ya se está en el avión y no en el mapa ni en la pantalla de carga? Sin dato, se cree que sí."""
-    c = _num(mando.leer("CAMERA STATE"))
+    c = _leer(mando, "CAMERA STATE")
     return c is None or int(c) in CAMARAS_EN_VUELO
 
 
