@@ -7,6 +7,9 @@ Abre la app normal en el puerto 5001, pero en vez de MSFS le pone un SimConnect 
 real: telemetry_loop, el toque de pista, el archivado del vuelo, el despacho, los
 anuncios, el crucero vivo y los pasajeros.
 
+Sobre el mapa hay una barrita: Iniciar vuelo, Ir a la pista, Ir en vuelo, Ir a aterrizar y la
+velocidad del tiempo. Sin viaje pedido vuela SKRG -> SKCL.
+
 En el botón del modo aerolínea (esquina de arriba a la derecha) aparece la pestaña
 "🧪 Prueba" con botones: volar el tramo del despacho completo solo (eligiendo cómo aterrizar), ir paso a paso (rodar, despegar,
 descender, aterrizar...), cambiar el sim rate y meter eventos (turbulencia, curva
@@ -133,8 +136,9 @@ def cabecera(ap, rumbo_deseado):
 
 TOQUES = {"suave": -130, "firme": -320, "duro": -520, "muy_duro": -720, "rebote": -460,
           "motor_y_al_aire": -150}
+T_PUERTA_YA = 15.0             # con "Iniciar vuelo": el usuario se cansó de verlo quieto
 T_PUERTA_AUTO = 120.0          # s de sim en la puerta antes de rodar (da para la bienvenida)
-NOMBRES = {"puerta": "En la puerta", "puerta_auto": "En la puerta, embarcando", "rodar": "Rodando a la pista", "despegar": "Carrera de despegue",
+NOMBRES = {"puerta": "En la puerta", "puerta_auto": "En la puerta, embarcando", "rodar": "Rodando a la pista", "en_pista": "En la pista, listo", "despegar": "Carrera de despegue",
            "subir": "Subiendo", "crucero": "Crucero", "descender": "Descendiendo",
            "aproximar": "Aproximación final", "flare": "Tocando pista", "al_aire": "Motor y al aire",
            "rebote": "Rebotando", "frenar": "Frenando", "rodar_llegada": "Rodando a la puerta"}
@@ -149,6 +153,7 @@ class AvionPrueba:
         self.abs = 63_000_000_000.0
         self.pausado = False
         self.auto = False
+        self.t_puerta = T_PUERTA_AUTO
         self.toque = "suave"
         self.ya_al_aire = False
         self.turb_hasta = self.curva_hasta = 0.0
@@ -196,6 +201,60 @@ class AvionPrueba:
         m = re.match(r"\d+", str(plan.get("pista_salida") or "")) if plan.get("firmado") else None
         self.rumbo_dep = int(m.group()) * 10.0 if m else None       # la pista que firmaste, no la que más le guste al avión
         return t
+
+    def preparar(self):
+        """Origen y destino para los botones del mapa: el tramo del despacho o, sin viaje, uno de muestra
+        desde donde está el avión (así siempre se puede volar)."""
+        if self.tramo() and self.origen and self.destino:
+            return
+        if not (self.origen and self.destino):
+            self.origen = self.origen or buscar_aeropuerto("SKRG")
+            self.destino = buscar_aeropuerto("SKBO" if self.origen and self.origen["icao"] == "SKCL" else "SKCL")
+        self.rumbo_dep = None
+
+    def saltar(self, a):
+        """Poner el avión directo en la cabecera, en crucero a mitad de camino o en la final."""
+        self.preparar()
+        if not (self.origen and self.destino):
+            return "Todavía estoy cargando los aeropuertos. Prueba en unos segundos."
+        o, d = self.origen, self.destino
+        hacia = rumbo(o["lat"], o["lon"], d["lat"], d["lon"])
+        self.colocar(o)
+        self.pausado = False
+        if a == "pista":
+            if self.pista_dep:
+                self.lat, self.lon, self.hdg = self.pista_dep[:3]
+            self.poner_modo("en_pista")
+            return None
+        self.en_tierra, self.auto = False, True
+        if a == "vuelo":
+            total = dist_nm(o["lat"], o["lon"], d["lat"], d["lon"])
+            self.lat, self.lon = avanzar(o["lat"], o["lon"], hacia, total * 0.4)
+            self.hdg = rumbo(self.lat, self.lon, d["lat"], d["lon"])
+            self.alt, self.gs = self.crucero_ft, self.cat_kt
+            self.poner_modo("crucero")
+        else:
+            self.pista_arr = cabecera(d, hacia)
+            lat, lon, hdg = self.pista_arr[:3] if self.pista_arr else (d["lat"], d["lon"], hacia)
+            self.lat, self.lon = avanzar(lat, lon, (hdg + 180) % 360, 10)
+            self.hdg, self.alt, self.gs, self.vs = hdg, d["elev"] + 3000, 180.0, 0.0
+            self.poner_modo("aproximar")
+        return None
+
+    def iniciar(self):
+        """Arranca de una vez: desde la puerta espera poco, desde la pista despega y en el aire sigue."""
+        self.pausado = False
+        if self.modo == "en_pista":
+            self.poner_modo("despegar")
+        elif self.modo == "puerta":
+            self.preparar()
+            if not (self.origen and self.destino):
+                return "Todavía estoy cargando los aeropuertos. Prueba en unos segundos."
+            self.colocar(self.origen)
+            self.poner_modo("puerta_auto")
+            self.t_puerta = T_PUERTA_YA
+        self.auto = True
+        return None
 
     def colocar(self, ap):
         self.lat, self.lon, self.elev_suelo = ap["lat"], ap["lon"], ap["elev"]
@@ -298,11 +357,11 @@ class AvionPrueba:
         elif not self.en_tierra:
             self.bank = 0.0
 
-        if m == "puerta":
+        if m in ("puerta", "en_pista"):
             self.gs = 0.0
         elif m == "puerta_auto":
             self.gs = 0.0
-            if self.t_modo >= T_PUERTA_AUTO:
+            if self.t_modo >= self.t_puerta:
                 self.poner_modo("rodar")
         elif m == "rodar":
             self.gs = acercar(self.gs, 40.0 if self.rodaje_rapido else 15.0, 3)
@@ -478,7 +537,7 @@ class AvionPrueba:
             "SIMULATION_RATE": self.rate_efectivo(),
             "LOCAL_TIME": self.local % 86400, "ZULU_TIME": (self.local + 5 * 3600) % 86400,
             "ABSOLUTE_TIME": self.abs, "ZULU_DAY_OF_YEAR": time.gmtime().tm_yday,
-            "LIGHT_LANDING": 1 if (self.alt - suelo < 10000 and self.modo not in ("puerta", "rodar", "rodar_llegada")) else 0,
+            "LIGHT_LANDING": 1 if (self.alt - suelo < 10000 and self.modo not in ("puerta", "puerta_auto", "rodar", "rodar_llegada")) else 0,
             "LIGHT_TAXI": 1 if self.modo in ("rodar", "rodar_llegada") else 0,
             "LIGHT_STROBE": 0 if self.en_tierra and self.gs < 30 else 1,
             "FUEL_TOTAL_QUANTITY": self.fuel,
@@ -515,12 +574,18 @@ class AvionPrueba:
         with self.lock:
             if accion == "rate":
                 self.rate = float(valor)
+            elif accion == "velocidad":      # la de la barrita del mapa manda, aunque esté sonando un anuncio
+                self.rate, self.sync_anuncios, self.pausado = float(valor), False, False
             elif accion == "toque":
                 self.toque = valor if valor in TOQUES else "suave"
             elif accion == "hora":
                 self.local = (self.local + float(valor) * 3600) % 86400
             elif accion == "pausa":
                 self.pausado = not self.pausado
+            elif accion == "iniciar":
+                return self.iniciar()
+            elif accion == "saltar":
+                return self.saltar(valor) if valor in ("pista", "vuelo", "final") else "Salto desconocido: %s" % valor
             elif accion in ("colocar", "auto"):
                 t = self.tramo()
                 if not t:
@@ -529,6 +594,7 @@ class AvionPrueba:
                 if accion == "auto":
                     self.auto = True
                     self.poner_modo("puerta_auto")
+                    self.t_puerta = T_PUERTA_AUTO
             elif accion == "paso":
                 if not self.destino:
                     self.tramo()
@@ -615,7 +681,8 @@ class AvionPrueba:
     def estado(self):
         with self.lock:
             dd = self.dist_destino()
-            return {"modo": NOMBRES.get(self.modo, self.modo),
+            return {"modo": NOMBRES.get(self.modo, self.modo), "quieto": self.modo in ("puerta", "en_pista"), "en_pista": self.modo == "en_pista",
+                    "origen": self.origen and self.origen["icao"],
                     "alt": round(self.alt), "agl": round(self.alt - self.suelo()), "gs": round(self.gs),
                     "vs": round(self.vs), "rate": self.rate, "pausado": self.pausado, "auto": self.auto,
                     "toque": self.toque, "hora": "%d:%02d" % (int(self.local // 3600) % 24, int(self.local % 3600 // 60)),
@@ -686,10 +753,32 @@ PANEL_JS = r"""
       if ((b.dataset.a === 'evento_raro' || b.dataset.a === 'simular_desembarque') && typeof paxPedir === 'function') paxPedir();
     });
   });
+  // Barrita sobre el mapa: arrancar y saltar sin entrar a Ajustes (lo pidió el usuario el 2026-12-23:
+  // el botón de volar estaba escondido y el avión se quedaba quieto en la puerta)
+  const vst = document.createElement('style'); vst.textContent = `
+  #prb-vuelo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--pila-alto,110px) + 26px);z-index:900;display:flex;align-items:center;gap:4px;
+    padding:5px;border-radius:17px;color:var(--text);white-space:nowrap;font-size:13px}
+  #prb-vuelo button{border:none;cursor:pointer;height:36px;min-width:36px;padding:0 11px;border-radius:12px;background:transparent;color:inherit;font:600 13px inherit;font-family:inherit}
+  #prb-vuelo button.on{background:rgba(56,189,248,.25);color:#7dd3fc}
+  #prb-vuelo button.ya{background:var(--amber);color:#1a1204}
+  #prb-vuelo span{padding:0 10px;opacity:.85} #prb-vuelo i{width:1px;height:20px;background:rgba(255,255,255,.16);margin:0 3px}
+  body.asiento-on #prb-vuelo{display:none}`; document.head.appendChild(vst);
+  const vu = document.createElement('div'); vu.id = 'prb-vuelo'; vu.className = 'glass';
+  vu.innerHTML = '<span id="prb-v-est"></span>' + B('iniciar','▶ Iniciar vuelo') + '<i></i>' + B('saltar','Ir a la pista','pista') + B('saltar','Ir en vuelo','vuelo') + B('saltar','Ir a aterrizar','final')
+    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚');
+  document.body.appendChild(vu); let queja = 0;
+  vu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return;
+    fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json())
+      .then(r => { if (r.motivo) { document.getElementById('prb-v-est').textContent = r.motivo; queja = Date.now() + 5000; } pedir(); }).catch(() => {}); });
+  function pintarVuelo(s){
+    const ini = vu.querySelector('[data-a=iniciar]'), est = document.getElementById('prb-v-est'); ini.hidden = !s.quieto && s.auto; ini.classList.add('ya'); ini.textContent = s.en_pista ? '▶ Despegar' : s.quieto ? '▶ Iniciar vuelo' : '▶ Seguir solo';
+    if (Date.now() > queja) est.textContent = s.modo + (s.destino && !s.quieto ? ' · a ' + s.destino + ', ' + s.dist + ' NM' : '') + (s.rate_ef < s.rate ? ' · 1x por ahora' : '');
+    vu.querySelectorAll('[data-a=velocidad]').forEach(b => b.classList.toggle('on', +b.dataset.v === s.rate)); vu.querySelector('[data-a=pausa]').classList.toggle('on', s.pausado);
+  }
   let ultimo = null;   // último /prueba/estado (lo usa el tutorial)
   function pedir(){
     fetch('/prueba/estado').then(r => r.json()).then(s => {
-      ultimo = s;
+      ultimo = s; pintarVuelo(s);
       document.getElementById('prb-est').innerHTML = s.modo + (s.auto ? ' · auto' : '') + (s.pausado ? ' · PAUSA' : '')
         + (s.rate_ef < s.rate ? ' · 1x (anuncio)' : '')
         + '<br>' + s.alt.toLocaleString('es') + ' ft (' + s.agl.toLocaleString('es') + ' AGL) · ' + s.gs + ' kt · ' + s.vs + ' fpm'
