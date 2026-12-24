@@ -1718,6 +1718,8 @@ def test_fase6_e2e_crucero_largo_4x_hitos_relax_y_regresion(monkeypatch):
     p.asientos = {"1A": 6, "5C": 2, "12F": 10}
     p.nombres = {"1A": "Diana Mora", "5C": "Mateo Silva", "12F": "Carlos Ríos"}
     p.perfiles = {"1A": "frecuente", "5C": "ejecutivo", "12F": "durmiente"}
+    # Las edades sorteadas al crear la cabina quedaban puestas: si a 12F le tocaba ser niño, hablaba otro y fallaba al azar
+    p.edades = {"1A": 40, "5C": 45, "12F": 50}
 
     # Hecho confirmado previo que debe sobrevivir todo el crucero largo
     p.decir("Soy pasajera Diamond en este vuelo largo.", "bien", "1A", clave="voz_saludo")
