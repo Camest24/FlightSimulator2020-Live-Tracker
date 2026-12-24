@@ -307,6 +307,7 @@ const ZONA = {
    ${CAR.costura === 3 ? '' : `if(vT>.5&&vP.y>.46){float l=${['abs(abs(vP.x)-.128)', 'vP.y<1.?abs(fract(vP.y*11.)-.5)/11.:9.', 'min(abs(abs(vP.x)-.128),vP.y<1.?abs(fract(vP.y*5.6)-.5)/5.6:9.)'][CAR.costura]};float li=smoothstep(.003,.0014,l);diffuseColor.rgb*=1.-.35*smoothstep(.013,.004,l);diffuseColor.rgb=mix(diffuseColor.rgb,costura,li*step(.35,fract((vP.y+vP.x)*52.))*${CAR.costura === 1 ? '.25' : '.75'});}`}`,
   gente: `if(vT>.5&&vT<1.5&&vP.y>.12){if(vH>.8)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.78,.74),step(.55,fract(vP.y*13.))*.8);else if(vH>.66){float q=step(.62,fract(vP.y*15.))+step(.62,fract(vP.x*15.));diffuseColor.rgb*=1.-.34*q;}else if(vH>.56&&vP.z<-.04&&abs(vP.x)<.075&&vP.y>.25&&vP.y<.36)diffuseColor.rgb=vec3(.8,.76,.68);}
    diffuseColor.rgb*=mix(.62,1.,smoothstep(-.05,.3,vP.y+step(2.5,vT)));` };
+// La luz de cada lado (`lado`) se reparte suave por el centro: con un corte en x = 0 el techo salía partido en dos
 const mate = (o, z, funde) => { const m = marca(new T.MeshPhongMaterial(Object.assign({ vertexColors: true, specular: 0x0c0c0c, shininess: 14 }, o)));
   m.customProgramCacheKey = () => z + (funde || ''); m.onBeforeCompile = sh => { if (funde) sh.uniforms.lod = LOD.r; sh.uniforms.det = uC.det; sh.uniforms.flash = uC.flash; sh.uniforms.dia = uC.dia; sh.uniforms.lado = uC.lado; sh.uniforms.tela = uC.tela; sh.uniforms.costura = uC.costura; sh.uniforms.leer = uC.leer; const V = 'varying float vT,vH;varying vec3 vP,vL;varying vec2 vD;\n'; if (z === 'silla') sh.uniforms.mia = uC.mia;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;' + (z === 'silla' ? 'uniform vec3 mia;' : '') + V).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -329,7 +330,7 @@ vL=(modelMatrix*vec4(vL,1.)).xyz;`);
       // Correr la lectura un poquito distinto en cada píxel lo vuelve penumbra, sin una sola lectura de más
       .replace('#include <lights_fragment_begin>', z === 'fijo' ? T.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', 'corrida(vDirectionalShadowCoord[ i ])') : '#include <lights_fragment_begin>')
       .replace('void main() {', 'vec4 corrida(vec4 c){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832,q=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5);return c+vec4(vec2(cos(r),sin(r))*sqrt(q)*.0009*c.w,0.,0.);}\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(leer.w>.01){float r=length(vL.xz-leer.xy);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.88,.68)*leer.w*(1.-smoothstep(.1,.2+.24*(leer.z-vL.y),r))*step(vL.y,leer.z);}\n' + (z === 'fijo' ? 'totalEmissiveRadiance+=vec3(.75,.86,1.)*flash*.16*smoothstep(1.83,1.98,abs(vP.x)-(' + DX.toFixed(3) + '))*step(vP.y,1.5);{float x=abs(vP.x)-(' + DX.toFixed(3) + ');vec2 q=vP.x<0.?lado:lado.yx;totalEmissiveRadiance+=diffuseColor.rgb*(dia*(.85+1.5*q.x)*smoothstep(1.857,1.95,x)*step(vP.y,1.75)+vec3(1.,.92,.78)*(q.y*.17*smoothstep(.7,1.75,x)+q.x*.035));}' : '')); }; return m; };
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(leer.w>.01){float r=length(vL.xz-leer.xy);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.88,.68)*leer.w*(1.-smoothstep(.1,.2+.24*(leer.z-vL.y),r))*step(vL.y,leer.z);}\n' + (z === 'fijo' ? 'totalEmissiveRadiance+=vec3(.75,.86,1.)*flash*.16*smoothstep(1.83,1.98,abs(vP.x)-(' + DX.toFixed(3) + '))*step(vP.y,1.5);{float x=abs(vP.x)-(' + DX.toFixed(3) + ');vec2 q=mix(lado,lado.yx,smoothstep(-.8,.8,vP.x));totalEmissiveRadiance+=diffuseColor.rgb*(dia*(.85+1.5*q.x)*smoothstep(1.857,1.95,x)*step(vP.y,1.75)+vec3(1.,.92,.78)*(q.y*.17*smoothstep(.7,1.75,x)+q.x*.035));}' : '')); }; return m; };
 const matCab = mate({ side: T.DoubleSide }, 'fijo'), matSilla = mate({}, 'silla'), matSillaF = [1, 2].map(i => mate({}, 'silla', i));
 let quita = '', ponerPiso, ponerSillas, ponerAla; // Los maleteros van parejos, sin mirar las filas; las puertas de emergencia de los grandes, en el espacio de su fila
 const TRAMOS = []; for (let z = ZF(1) - .4; z < Z1 - .3; z += PASO * 2) TRAMOS.push([z, Math.min(Z1 - .02, z + PASO * 2)]);
@@ -1205,12 +1206,20 @@ const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Obj
 {
   const P = [], V = [], I = []; for (const L of [-1, 1]) for (const z of VENT) { const n = P.length / 3, x = L * (PARED + .1); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, VY + b * .215 * WH, z + a * .152 * WX); V.push(a, b); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); g.setIndex(I);
-  const m = afuera(new T.ShaderMaterial({ uniforms: uV, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: 'varying vec3 w;varying vec2 u;void main(){w=position;u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+  const m = afuera(new T.ShaderMaterial({ extensions: { derivatives: true }, uniforms: uV, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: 'varying vec3 w;varying vec2 u;void main(){w=position;u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
     fragmentShader: CIELO + `uniform vec3 solA,asi;uniform vec4 rio;uniform vec2 golpes;uniform float helada,blanco,cab,tinte,lluvia;varying vec3 w;varying vec2 u;${Aire.GOTAS}void main(){vec3 v=normalize(w-cameraPosition);vec3 c=vec3(0.);float a=0.;
      vec3 r=vec3(-v.x,v.y,v.z);float fr=.05+.6*pow(1.-abs(v.x),3.);vec3 re=mix(asi*.8,vec3(.86,.83,.78),smoothstep(-.16,.12,r.y));
      if(r.y>.02){vec3 p=w+r*((2.2-w.y)/r.y);float tl=(abs(p.x)-${LEDS[LEDS.length - 1].toFixed(2)})*10.;re+=vec3(1.4,1.3,1.15)*exp(-tl*tl);}
      float k=fr*cab;c+=re*k;a+=k*.6;
-     float s=max(dot(v,solA),0.);float ra=az(floor(vec2(atan(u.y,u.x)*60.,length(u)*24.)));c+=cSol*(pow(s,10.)*.05+pow(s,70.)*(.05+.2*step(.8,ra)))*(1.-noche);
+     float s=max(dot(v,solA),0.);c+=cSol*(pow(s,10.)*.05+pow(s,70.)*.05)*(1.-noche);
+     // Rayones finos del acrílico: cada uno apunta a cualquier lado y solo brilla el que queda atravesado al sol; por eso
+     // se ven como aros alrededor de él. Antes salían en rayos desde el centro de la ventana, como fuegos artificiales
+     float px0=length(fwidth(w.zy));   // afuera del if: adentro, algunas tarjetas la dan mal
+     if(s>.955&&noche<.99){vec2 h=v.zy-solA.zy;h/=max(length(h),1e-4);float br=0.;
+       for(int i=0;i<3;i++){float fi=float(i);vec2 p=w.zy*(70.+37.*fi)+fi*7.3,ce=floor(p),f=fract(p)-.5;float an=az(ce+fi*13.1)*3.1416;vec2 di=vec2(cos(an),sin(an));
+         float px=px0*(70.+37.*fi),l=abs(dot(f,vec2(-di.y,di.x))+(az(ce+3.7)-.5)*.3),an2=max(px*.8,.012);
+         br+=smoothstep(an2,0.,l)*min(1.,.03/an2)*smoothstep(.36,.1,abs(dot(f,di)))*pow(1.-abs(dot(di,h)),5.)*step(.35,az(ce+9.2));}
+       c+=cSol*br*.55*smoothstep(.955,.998,s)*(1.-noche);}
      float d=pow(pow(abs(u.x),2.9)+pow(abs(u.y),2.9),.3448);vec2 q=(u-vec2(0.,-.78))*vec2(.152,.215);float o=length(q);
      if(helada>.01){float n=fb(u*vec2(7.,10.)+w.z);float f=max(smoothstep(.55,1.0,d+(n-.5)*.8),smoothstep(.045,.012,o)*.8)*helada*(.55+.45*az(floor(gl_FragCoord.xy*.7)));vec3 e=mix(vec3(.85,.9,.96),cSol,.3)*mix(.85,.22,noche);f*=.62;c=mix(c,e,f);a=mix(a,1.,f);}
      float hu=smoothstep(.0052,.004,o);c*=1.-hu*.8;a=mix(a,.85,hu);
