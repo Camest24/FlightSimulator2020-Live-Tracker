@@ -29,7 +29,7 @@ function carrito(k, q, w, i = 0) {
   const { T, cojin, marcaC } = k, a = w - .022, ME = ['#d3d6da', '#c8ccd1', '#dadde0'][i % 3];
   q(cojin(a, .9, .024, .012, .006), ME, 0, .54, 0); q(cojin(a - .05, .74, .006, .012, .002), '#e4e6e9', 0, .56, .013); q(cojin(a - .05, .006, .008, .002, .001), '#9a9fa6', 0, .56, .017); q(cojin(a - .09, .03, .026, .012, .006), '#3a3e46', 0, .9, .026);
   for (const l of [-1, 1]) { q(new T.CylinderGeometry(.014, .014, .012, 14), '#9a9fa6', l * (a / 2 - .035), 1.0, .018, Math.PI / 2); q(cojin(.017, .062, .012, .006, .003), '#d5262c', l * (a / 2 - .035), .985, .028); q(cojin(.045, .02, .04, .006, .004), l < 0 ? '#d5262c' : '#1f9d55', l * .042, .062, .03); q(new T.CylinderGeometry(.036, .036, .02, 14), '#1d2024', l * (a / 2 - .04), .038, -.02, 0, 0, Math.PI / 2); q(new T.CylinderGeometry(.012, .012, .024, 10), '#b9bdc2', l * (a / 2 - .04), .038, -.02, 0, 0, Math.PI / 2); }
-  for (let j = 0; j < 4; j++) q(cojin(a - .12, .007, .006, .003, .001), '#7e848c', 0, .2 + j * .02, .0175); q(cojin(.1, .06, .005, .005, .001), '#fbfaf6', 0, .77, .018); q(cojin(.09, .014, .003, .003, .001), marcaC, 0, .788, .0215); q(cojin(.03, .07, .014, .008, .004), '#b9bdc2', a / 2 - .035, .5, .02);
+  for (let j = 0; j < 4; j++) q(cojin(a - .12, .007, .006, .003, .001), '#7e848c', 0, .2 + j * .02, .0175); q(cojin(.1, .06, .005, .005, .001), '#fbfaf6', 0, .77, .018); q(cojin(.09, .014, .003, .003, .001), marcaC, 0, .788, .023); q(cojin(.03, .07, .014, .008, .004), '#b9bdc2', a / 2 - .035, .5, .02);
 }
 /* La puerta vista desde adentro: x a lo ancho, y arriba, z hacia la cabina. `solo`: sin la hoja ni la ventanita (ya las tiene) */
 function puerta(k, q, dec, { alto, solo, chata }) {

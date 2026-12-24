@@ -15,7 +15,7 @@ function crear(g) {
   const esquina = q => (q.bano ? g.pasillos[q.pasillo] - g.bano.x : g.pasillos[q.pasillo] - g.puertaX + g.afuera), quiebre = q => (q.bano ? g.bano.z : g.puertaZ);
   const rDe = (q, z) => esquina(q) + z - quiebre(q);
   // Dónde está parado y para dónde mira (0: hacia adelante del avión, media vuelta: hacia la cola)
-  yo.sitio = (q, r = q.r) => { const e = esquina(q), u = suave(-.4, .4, r - e); return { x: g.pasillos[q.pasillo] - Math.max(0, e - r), z: quiebre(q) + Math.max(0, r - e), gira: q.sube ? -Math.PI / 2 * (1 + u) : Math.PI / 2 * (1 - u), afuera: q.bano ? 0 : Math.max(0, g.afuera - r) }; };
+  yo.sitio = (q, r = q.r) => { const e = esquina(q), u = suave(-.4, .4, r - e); return { x: (r > e && g.centro ? g.centro(q.pasillo, quiebre(q) + r - e) : g.pasillos[q.pasillo]) - Math.max(0, e - r), z: quiebre(q) + Math.max(0, r - e), gira: q.sube ? -Math.PI / 2 * (1 + u) : Math.PI / 2 * (1 - u), afuera: q.bano ? 0 : Math.max(0, g.afuera - r) }; };
   const juntos = (q, o) => q !== o && o.lado > .3 && !q.bano === !o.bano && (q.pasillo === o.pasillo || Math.max(q.r, o.r) < Math.min(esquina(q), esquina(o)));
   const libre = (q, r) => !l.some(o => juntos(q, o) && Math.abs(o.r - r) < HUECO);
   /* `q`: {id, silla: z de su fila, pasillo: cuál, sube}. Quien baja espera sentado a que le den paso. `guarda`: segundos
@@ -67,6 +67,20 @@ function pies(zonas, bocas) {
     return hizo; };
   return { cabe, mover };
 }
-const API = { crear, pies, PASO, HUECO, PACIENCIA };
+/* Los huecos de verdad entre las sillas. Los pasillos salen de las filas de turista, pero en ejecutiva hay menos sillas y
+   el espacio libre es más ancho y queda en otro lado: caminar por la franja de turista era chocar contra el aire.
+   `filas`: [{z, ocupa: [[x0, x1]...]}] de adelante hacia atrás; `muros`: z del primero y el último, y de los de entre clases.
+   Devuelve `zonas` (para `pies`), `tramos` (z0, z1 y por dónde va cada pasillo) y `centro(i, z)` */
+function calles({ pasillos, filas, muros, pared, cuerpo = .17 }) {
+  const libres = l => { const r = []; let x = -pared; for (const [a, b] of l.slice().sort((p, q) => p[0] - q[0])) { if (a - x > cuerpo * 2 + .02) r.push([x + cuerpo, a - cuerpo]); x = Math.max(x, b); } if (pared - x > cuerpo * 2 + .02) r.push([x + cuerpo, pared - cuerpo]); return r; };
+  const zonas = [], tramos = []; for (let m = 0; m < muros.length - 1; m++) { const z0 = muros[m], z1 = muros[m + 1], l = filas.filter(f => f.z > z0 && f.z < z1); if (!l.length) continue;
+    l.forEach((f, i) => { const a = i ? (l[i - 1].z + f.z) / 2 - .02 : z0 + .24, b = i < l.length - 1 ? (f.z + l[i + 1].z) / 2 + .02 : z1 - .24; if (b > a) for (const [x0, x1] of libres(f.ocupa)) if (pasillos.some(p => p > x0 - .5 && p < x1 + .5)) zonas.push([x0, x1, a, b]);      // un rincón entre dos sillas no es por donde se pasa
+    });
+    // Por dónde va la gente: el medio del hueco que tienen en común todas las filas del tramo
+    const todas = libres(l.flatMap(f => f.ocupa)); tramos.push({ z0, z1, x: pasillos.map(p => { const g = todas.reduce((a, q) => { const d = Math.max(0, q[0] - p, p - q[1]); return d < a[0] ? [d, q] : a; }, [.35, null])[1]; return !g || g[1] - g[0] > 1.6 ? p : (g[0] + g[1]) / 2; }) }); }
+  const centro = (i, z) => { const p = pasillos[i], t = tramos.find(q => z > q.z0 && z < q.z1); return t ? p + (t.x[i] - p) * suave(.25, 1.05, Math.min(z - t.z0, t.z1 - z)) : p; };
+  return { zonas, tramos, centro };
+}
+const API = { crear, calles, pies, PASO, HUECO, PACIENCIA };
 raiz.Pasillo = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

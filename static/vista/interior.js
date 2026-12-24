@@ -16,7 +16,7 @@ const tapado = (telas, ojo) => { const z0 = {}; for (const c of telas) if (!c.at
 const luzDe = (i, n, pasos) => (n < 2 ? 0 : (i / (n - 1) * 2 - 1) * pasos);
 
 function crear(k) {
-  const { T, pieza, unir, juntar, cojin, tejido, M, marca, mate, matCab, CAR, PARED, ANCHO, CHICO, Z0, Z1, ZF, FILAS, ROTULO, SILLAS, hay, PASILLOS, PANEL, REJA, PUERTAS, SALIDAS, VENT, VY, WH, WX, mx, my, DT, DY, TRAMOS, muroZ, marcaC, seVe, rot, graf, recorte, popa, taller, proaZ, azar } = k;
+  const { T, pieza, unir, juntar, cojin, tejido, M, marca, mate, matCab, CAR, PARED, ANCHO, CHICO, Z0, Z1, ZF, FILAS, CALLES, ROTULO, SILLAS, hay, PASILLOS, PANEL, REJA, PUERTAS, SALIDAS, VENT, VY, WH, WX, mx, my, DT, DY, TRAMOS, muroZ, marcaC, seVe, rot, graf, recorte, popa, taller, proaZ, azar } = k;
   const G = new T.Group(), est = [], dec = [], V3 = (x, y, z) => new T.Vector3(x, y, z), base = (o, r, u) => new T.Matrix4().makeBasis(r, u, r.clone().cross(u)).setPosition(o), en = B => (geo, c, x, y, z, rx = 0, ry = 0, rz = 0) => est.push(pieza(geo, c, B.clone().multiply(M(x, y, z, rx, ry, rz)), false));
   const caja = (x0, x1, y0, y1, z0, z1, c, t) => pieza(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), c, M((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), false, t);
 
@@ -57,7 +57,7 @@ function crear(k) {
   const colgar = c => { const w = 2 * MP - .04; c.m.scale.set(w * (.2 + .8 * c.u), ALTA - .14, 1.5 - .6 * c.u); }; telas.forEach(colgar);
 
   // ---- El piso: una franja a cada lado del pasillo que guarda la luz del día y brilla cuando se apagan; antes eran bombillitos
-  const matPiso = marca(new T.MeshBasicMaterial({ color: 0xffffff })), piso = []; for (const x of PASILLOS) for (const l of [-1, 1]) { const a = x + l * (ANCHO || CHICO ? .185 : .225); if (CAR.camino === 'franja') { piso.push(caja(a - .011, a + .011, .006, .0085, Z0 + .1, Z1 - .1, '#fff')); est.push(caja(a - .017, a + .017, .003, .0068, Z0 + .1, Z1 - .1, '#6d7078')); } else for (let z = Z0 + .3; z < Z1 - .2; z += .5) { piso.push(caja(a - .008, a + .008, .008, .013, z - .02, z + .02, '#fff')); est.push(caja(a - .014, a + .014, .003, .009, z - .032, z + .032, '#5d6068')); } }
+  const matPiso = marca(new T.MeshBasicMaterial({ color: 0xffffff })), piso = []; for (const [x, A0, B0] of PASILLOS.flatMap((p, i) => CALLES.tramos.map(t => { const c = Math.abs(t.x[i] - p) > .04; return [c ? t.x[i] : p, t.z0 + (c ? .62 : t.z0 === Z0 ? .1 : 0), t.z1 - (c ? .62 : t.z1 === Z1 ? .1 : 0)]; }))) for (const l of [-1, 1]) { const a = x + l * (ANCHO || CHICO ? .185 : .225); if (CAR.camino === 'franja') { piso.push(caja(a - .011, a + .011, .008, .012, A0, B0, '#fff')); est.push(caja(a - .017, a + .017, .003, .0098, A0, B0, '#6d7078')); } else for (let z = A0 + .2; z < B0 - .1; z += .5) { piso.push(caja(a - .008, a + .008, .008, .014, z - .02, z + .02, '#fff')); est.push(caja(a - .014, a + .014, .003, .0105, z - .032, z + .032, '#5d6068')); } }
   { const q = new T.Mesh(unir(piso), matPiso); q.renderOrder = 5; G.add(q); }
 
   // ---- El panel de cada puesto, de cerca: bolas de aire que apuntan distinto, sus lamparitas, el botón de llamar y el altavoz

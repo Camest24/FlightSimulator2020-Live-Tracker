@@ -69,3 +69,12 @@ test('quien va atrás deja lugar para la maleta de ruedas del de adelante', () =
   let m = 9; for (let i = 0; i < 400; i++) { p.paso(.05); const [a, b] = [p.quien(0), p.quien(1)]; if (a && b && a.lado === 1 && b.lado === 1) m = Math.min(m, b.r - a.r); } assert.ok(m >= .82 - 1e-9 && m < 1, String(m));
 });
 test('al baño nadie va con la maleta', () => { const p = P.crear(G), q = p.meter({ id: 0, silla: 3, pasillo: 0, sube: true, saca: 2 }); assert.equal(q.saca, 0); });
+test('en ejecutiva se camina por todo el hueco que dejan las sillas, y la gente va por el medio', () => {
+  // Un 787: turista 3-3-3 y ejecutiva 1-2-1. El pasillo de turista está en 0,955; el hueco de ejecutiva va de 0,84 a 2,05
+  const w = .353, j = z => ({ z, ocupa: [[-2.4 - w, -2.4 + w], [-.49 - w, .49 + w], [2.4 - w, 2.4 + w]] }), y = z => ({ z, ocupa: [-2.4, -1.91, -1.42, -.49, 0, .49, 1.42, 1.91, 2.4].map(x => [x - .27, x + .27]) });
+  const pas = [-.955, .955], c = P.calles({ pasillos: pas, pared: 2.58, muros: [-10, -5, 5], filas: [j(-9), j(-7.7), j(-6.4), y(-4.3), y(-3.5), y(-2.7)] }), pi = P.pies(() => c.zonas.concat(pas.map(x => [x - .13, x + .13, -11, 6])), pas);
+  for (const x of [1.05, 1.45, 1.85]) assert.ok(pi.cabe(x, -8), 'x ' + x); assert.ok(!pi.cabe(2.4, -8) && !pi.cabe(.49, -8) && !pi.cabe(1.42, -3.5));
+  assert.ok(Math.abs(c.centro(1, -7.5) - 1.445) < .02); for (const z of [-10, -5, -3]) assert.ok(Math.abs(c.centro(1, z) - .955) < 1e-9);
+  for (let z = -10.5; z < 5; z += .05) for (const i of [0, 1]) assert.ok(pi.cabe(c.centro(i, z), z), 'se sale en ' + z);
+  const p = { x: 1.8, z: -8 }; for (let i = 0; i < 300; i++) pi.mover(p, 0, .04); assert.ok(p.z > 0, 'quedó en ' + p.z);
+});
