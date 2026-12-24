@@ -19,6 +19,7 @@ import threading
 
 from server import libreas
 
+CHICO_LB = 30000         # por debajo (CJ4, Caravan, TBM) la cabina entera cabe en LARGO_MIN: un «no» no prueba nada
 LARGO_MIN = 4            # metros distintos con sillas; las de los pilotos y el asiento plegable no llegan a 3
 _SILLAS = re.compile(r"seat|silla|chair|sofa|econom|cabin_?pax|pax_?cabin", re.I)
 _NO_SILLAS = re.compile(r"belt|pilot|cockpit|jump|capt|_fo_|switch|knob|sign|decal|crew", re.I)
@@ -176,12 +177,14 @@ def _buscar(titulo):
             _buscando.discard(titulo)
 
 
-def del_avion(titulo):
-    """{"listo", "cabina"}. La primera vez responde que está buscando y sigue sola en un hilo."""
+def del_avion(titulo, mtow_lb=None):
+    """{"listo", "cabina"}. En un avión chico el «no» se vuelve «no se sabe» (CHICO_LB).
+    La primera vez responde que está buscando y sigue sola en un hilo."""
     t = (titulo or "").strip().lower()
     with _lock:
         if not t or t in _sabidos:
-            return {"listo": True, "cabina": _sabidos.get(t)}
+            c = _sabidos.get(t)
+            return {"listo": True, "cabina": None if c is False and 0 < (mtow_lb or 0) < CHICO_LB else c}
         if not _buscando:            # de a uno: dos hilos leerían el disco dos veces
             _buscando.add(t)
             threading.Thread(target=_buscar, args=(t,), daemon=True).start()

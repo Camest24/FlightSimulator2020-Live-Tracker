@@ -75,3 +75,12 @@ def test_primero_busca_y_despues_contesta(tmp_path, monkeypatch):
         time.sleep(.02)
     assert r == {"listo": True, "cabina": True}
     assert interiores.del_avion("") == {"listo": True, "cabina": None}
+
+
+def test_en_un_avion_chico_el_no_se_calla(monkeypatch):
+    """El CJ4 y la Caravan tienen sillas y el largo no alcanza para verlas: mejor no decir nada."""
+    monkeypatch.setattr(interiores, "_sabidos", {"cj4": False, "a320": False, "king air": True})
+    assert interiores.del_avion("CJ4", 17110)["cabina"] is None
+    assert interiores.del_avion("A320", 174000)["cabina"] is False
+    assert interiores.del_avion("King Air", 15000)["cabina"] is True
+    assert interiores.del_avion("A320", None)["cabina"] is False

@@ -1074,8 +1074,8 @@ def api_ventanilla():
 def api_interior():
     """¿El avión cargado trae cabina de pasajeros en el propio simulador? (server/interiores.py)"""
     with lock:
-        titulo = state.get("aircraft")
-    return jsonify(interiores.del_avion(titulo))
+        titulo, peso = state.get("aircraft"), state.get("ac_mtow_lb")
+    return jsonify(interiores.del_avion(titulo, peso))
 
 
 @app.route("/api/planos/<int:x>/<int:y>")
