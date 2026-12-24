@@ -297,6 +297,7 @@ const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.w
   x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
 // `mia`: dónde está tu propia silla y hasta qué alto se dibuja. Al mirar hacia atrás, su apoyacabezas (casi negro de noche)
 // tapaba media ventana: sentado, el espaldar llega solo hasta la orilla del vidrio
+// Lo de arriba se aplasta al 5 %, no a cero: todas las piezas en el mismo plano peleaban por verse (z-fighting)
 const uC = { t: { value: 0 }, mia: { value: new T.Vector3(0, 9, 999) }, det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, lado: { value: new T.Vector2() }, luzAla: { value: new T.Color(1, 1, 1) }, timon: { value: new T.Vector4() }, golpes: { value: new T.Vector2() }, alaOjo: { value: 1 }, leer: { value: new T.Vector4() } };      // leer: la luz de lectura de tu puesto (x, z, alto de la lámpara, cuánto)
 const ZONA = {
   fijo: `float x=abs(vP.x)-(${DX.toFixed(3)}),yy=${CHICO ? `vP.y<${MO.base.toFixed(3)}?vP.y:(vP.y-${MO.base.toFixed(3)})/${MO.tec.toFixed(3)}+1.5` : 'vP.y-' + DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
@@ -317,7 +318,7 @@ vH=fract(dot(instanceColor,vec3(37.1,91.7,13.3))*7.);
 #endif
 vL=position;
 #ifdef USE_INSTANCING
-${z === 'silla' ? 'if(distance((modelMatrix*instanceMatrix[3]).xz,mia.xz)<.05)transformed.y=vL.y=min(vL.y,mia.y);' : ''}
+${z === 'silla' ? 'if(distance((modelMatrix*instanceMatrix[3]).xz,mia.xz)<.05&&vL.y>mia.y)transformed.y=vL.y=mia.y+(vL.y-mia.y)*.05;' : ''}
 vL=(instanceMatrix*vec4(vL,1.)).xyz;
 #endif
 vL=(modelMatrix*vec4(vL,1.)).xyz;`);
