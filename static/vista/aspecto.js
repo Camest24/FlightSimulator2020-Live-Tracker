@@ -34,6 +34,9 @@ function gesto(animo, susto, duerme, t, fase, po = 0) {
   const a = animo == null ? 65 : animo, s = Math.sin(t * .13 + fase * 5);
   return a >= 74 ? (s > -.4 ? 'feliz' : 'normal') : a >= 58 ? (s > .45 ? 'feliz' : 'normal') : a >= 42 ? 'normal' : s > -.5 ? 'triste' : 'normal';
 }
-const API = { aspecto, gesto, asustado, semilla, CORTO, LARGO, MONO, RIZADO, CALVO };
+// Qué trae cada quien: no todo el mundo viaja con maleta. La maleta de ruedas va siempre en el maletero; el morral, a
+// veces ahí y a veces a los pies; el bolso nunca se suelta. Los niños van con las manos libres
+function equipaje(sem, nino) { const d = nino ? 1 : dado(sem, 14); return d < .4 ? { es: 'maleta', arriba: true } : d < .66 ? { es: 'morral', arriba: dado(sem, 15) < .5 } : d < .86 ? { es: 'bolso', arriba: false } : { es: '', arriba: false }; }
+const API = { aspecto, equipaje, gesto, asustado, semilla, CORTO, LARGO, MONO, RIZADO, CALVO };
 raiz.Aspecto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

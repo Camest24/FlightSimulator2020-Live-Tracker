@@ -54,6 +54,7 @@ function crear(ctx, salida, carpeta) {
     if (que === 'timbre') timbre();
     if (que === 'paso') { chasquido(t - .05, 170 + r() * 60, 1.2, .05, .07, r() * .3 - .15); }
     if (que === 'puerta') { golpe(.45); chasquido(t + .02, 900, 2, .12, .08, 0); chasquido(t + 1.45, 500, 1.4, .16, .12, 0); }
+    if (que === 'compuerta') { chasquido(t, 1900, 3, .16, .04, .2); chasquido(t + .05, 700, 1.6, .1, .09, .2); setTimeout(() => golpe(.22), 420); }
     if (que === 'toc') for (const c of [0, .22, .44]) setTimeout(() => golpe(.35), c * 1000);
     // El baño: el chorrito de la llave y la descarga, que chupa de golpe y se corta
     const soplar = (h0, h1, v, dura, sube) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = blanco; f.loop = true; fi.type = 'bandpass'; fi.Q.value = .6; fi.frequency.setValueAtTime(h0, t); fi.frequency.exponentialRampToValueAtTime(h1, t + dura); g.gain.setValueAtTime(.0005, t); g.gain.exponentialRampToValueAtTime(v, t + sube); g.gain.setValueAtTime(v, t + dura - .5); g.gain.exponentialRampToValueAtTime(.0005, t + dura); f.connect(fi); fi.connect(g); g.connect(total); f.start(t, r() * 2); f.stop(t + dura + .1); };
@@ -64,12 +65,15 @@ function crear(ctx, salida, carpeta) {
     if (que === 'hebillas') for (let i = 0, n_ = 8 + 34 * llena; i < n_; i++) { const c = t + .15 + Math.pow(r(), 1.7) * 4.5, v = .08 + r() * r() * .3, l = r() * 1.6 - .8; chasquido(c, 2600 + r() * 1400, 3, v, .035, l); chasquido(c + .045 + r() * .03, 1500 + r() * 700, 4, v * .8, .05, l); }
     if (que === 'mensajes') for (let i = 0, n_ = Math.round(4 + 9 * llena); i < n_; i++) { const c = i ? 2 + r() * 38 : .2, v = .05 + r() * r() * .14, h = [880, 988, 1175, 1319, 1568][r() * 5 | 0], q = r(); if (q < .35) { nota(h, c, .5, v); nota(h * 1.335, c + .11, .7, v); } else if (q < .6) nota(h * 1.5, c, .9, v); else if (q < .8) { nota(h, c, .25, v); nota(h * .75, c + .14, .25, v); nota(h * 1.5, c + .28, .6, v); } else for (const k of [0, .3]) for (let j = 0; j < 9; j++) chasquido(t + c + k + j * .018, 190, 6, v * 2.2, .02, r() * 1.4 - .7); }
     if (que === 'mascaras') { golpe(.9); for (let i = 0; i < 26; i++) chasquido(t + r() * .7, 900 + r() * 1600, 2, .08 + r() * .16, .07, r() * 1.6 - .8); for (const k of [.9, 2.3, 3.7]) setTimeout(timbre, k * 1000); } };
-  let ant = null, tAnt = 0, acel = 0, mueveFlap = 0;
-  return { suena,
+  let ant = null, tAnt = 0, acel = 0, mueveFlap = 0, arr = null;
+  // Para dormir (la pantalla del asiento): lluvia, mar o brisa. El mar sube y baja con dos olas que nunca coinciden
+  const arrullo = que => { if (!arr) { if (!que) return; arr = { l: capa(blanco, 'bandpass', 2600, .35), g: capa(pardo, 'bandpass', 700, .4), m: capa(blanco, 'lowpass', 620, .3), b: capa(pardo, 'lowpass', 420, .5) }; for (const [hz, v] of [[.093, .05], [.061, .04]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = hz; g.gain.value = 0; o.connect(g); g.connect(arr.m.g); o.start(); (arr.ola = arr.ola || []).push([g.gain, v]); } }
+    va(arr.l.g, que === 'lluvia' ? .1 : 0, 1.5); va(arr.g.g, que === 'lluvia' ? .16 : 0, 1.5); va(arr.m.g, que === 'mar' ? .1 : 0, 1.5); arr.ola.forEach(([g, v]) => va(g, que === 'mar' ? v : 0, 1.5)); va(arr.b.g, que === 'brisa' ? .5 : 0, 1.5); };
+  return { suena, arrullo,
     // `atras`: 0 adelante del ala, 1 detrás; `calla`: el volumen, menos si alguien habla, 0 en silencio;
     // `gente`: qué tan llena va la cabina, de 0 a 1; `susto`: lo que da `nervios`
     paso(d, ahora, atras, calla, gente = .8, susto = 0) {
-      if (ant && ahora - tAnt > .25) { const a = ((d.gs || 0) - (ant.gs || 0)) / (ahora - tAnt); acel += (lim(a, -8, 8) - acel) * .4;
+      if (ant && ahora - tAnt > .25) { const a = ((d.gs || 0) - (ant.gs || 0)) / (ahora - tAnt) / Math.max(1, d.ritmo || 1); acel += (lim(a, -8, 8) - acel) * .4;
         if (ant.cinturones !== d.cinturones) timbre();
         if (!ant.suelo && d.suelo) golpe(lim(.5 + Math.abs(ant.vs || 0) / 700, .5, 1.5));
         if (Math.abs((ant.tren || 0) - (d.tren || 0)) > .5) golpe(.7);

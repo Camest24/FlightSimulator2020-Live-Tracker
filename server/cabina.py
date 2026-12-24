@@ -606,16 +606,21 @@ def senal_cinturones(valor, en_aire, fase, vuelo=None):
 _ciudades = {"n": -1, "lista": []}
 
 
-def buscar_lugar(lat, lon, max_nm=150.0):
-    """Ciudad de referencia más cercana: aeropuertos medianos y grandes con municipio (son
-    ciudades que la gente conoce; los pequeños son fincas y pistas de nombre raro)."""
+def ciudades():
+    """Los aeropuertos que cuentan como ciudad: medianos y grandes con municipio (son ciudades que la
+    gente conoce; los pequeños son fincas y pistas de nombre raro). Se rehace si cambia la base."""
     aps = navdata.NAV.get("airports") or []
     if _ciudades["n"] != len(aps):
         _ciudades["lista"] = [a for a in aps if a.get("type") in ("medium_airport", "large_airport")
                               and a.get("city")]
         _ciudades["n"] = len(aps)
+    return _ciudades["lista"]
+
+
+def buscar_lugar(lat, lon, max_nm=150.0):
+    """Ciudad de referencia más cercana."""
     mejor, mejor_d = None, max_nm
-    for a in _ciudades["lista"]:
+    for a in ciudades():
         if abs(a["lat"] - lat) > 3 or abs(a["lon"] - lon) > 3:   # descarte rápido
             continue
         d = crucero.dist_nm(lat, lon, a["lat"], a["lon"])

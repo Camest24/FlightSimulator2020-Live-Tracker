@@ -21,7 +21,9 @@ function crear(g) {
   /* `q`: {id, silla: z de su fila, pasillo: cuál, sube}. Quien baja espera sentado a que le den paso. `guarda`: segundos
      que se demora en el pasillo subiendo su maleta (y tranca a los de atrás). `visitas`: filas donde se detiene quien
      limpia, `rato` segundos en cada una; después de la última se devuelve. `yo.meter(q, z)`: ya va a pie por ahí */
-  yo.meter = (q, z) => { q.hasta = rDe(q, q.silla); Object.assign(q, { r: z !== undefined ? rDe(q, z) : q.sube ? 0 : q.hasta, lado: q.sube || z !== undefined ? 1 : 0, anda: 0, paso: 0, alza: 0, espera: 0, vel: q.vel || 1 }); (q.sube && z === undefined ? cola : l).push(q); return q; };
+  // `saca`: al bajarse, los segundos que tarda en alcanzar su maleta, ya parado en el pasillo. `arrastra`: metros que
+  // ocupa detrás la maleta de ruedas, para que el de atrás no la pise
+  yo.meter = (q, z) => { if (z !== undefined || q.sube) q.saca = 0; q.hasta = rDe(q, q.silla); Object.assign(q, { r: z !== undefined ? rDe(q, z) : q.sube ? 0 : q.hasta, lado: q.sube || z !== undefined ? 1 : 0, anda: 0, paso: 0, alza: 0, espera: 0, vel: q.vel || 1 }); (q.sube && z === undefined ? cola : l).push(q); return q; };
   yo.quien = id => l.find(q => q.id === id) || cola.find(q => q.id === id) || null;
   // `k` acelera todo (el tiempo del simulador). Devuelve quiénes terminaron en este paso
   yo.paso = (dt, k = 1) => {
@@ -30,7 +32,7 @@ function crear(g) {
     // Primero el que va adelante, para que el de atrás ocupe el hueco que deja
     l.sort((a, b) => (a.sube && b.sube ? b.r - a.r : 0) || (a.sube ? 1 : 0) - (b.sube ? 1 : 0) || a.r - b.r);
     const andar = (q, meta) => { const s = q.sube ? 1 : -1, r = s > 0 ? Math.min(meta, q.r + PASO * q.vel * dt) : Math.max(meta, q.r - PASO * q.vel * dt);
-      if (l.some(o => juntos(q, o) && !o.sube === !q.sube && (o.r - q.r) * s >= 0 && (o.r - r) * s < HUECO)) return;
+      if (l.some(o => juntos(q, o) && !o.sube === !q.sube && (o.r - q.r) * s >= 0 && (o.r - r) * s < HUECO + (o.saca > 0 ? 0 : o.arrastra || 0))) return;
       // Cortesía: al que lleva rato esperando para salir de su fila, el de atrás le da paso
       if (s < 0 && q.r > g.pasillos[q.pasillo] - g.puertaX + g.afuera && l.some(o => o.cede && o !== q && o.pasillo === q.pasillo && q.r - o.r >= HUECO && r - o.r < HUECO)) return;
       if (yo.estorba && !q.mio && yo.estorba(q, yo.sitio(q, r)) && q.espera < PACIENCIA) { q.espera += real; return; } if (q.espera > 0 && !(yo.estorba && yo.estorba(q, yo.sitio(q, r)))) q.espera = 0;
@@ -42,6 +44,7 @@ function crear(g) {
         else if (q.guarda > 0) { q.total = q.total || q.guarda; q.guarda = Math.max(0, q.guarda - dt); q.alza = 1 - q.guarda / q.total; }
         else { q.lado = Math.max(0, q.lado - dt / LADO_S); if (q.lado === 0) fin.push(q); } }
       else if (q.lado < 1) { if (q.lado > .3 || libre(q, q.r) && !(q.tapado && (q.tras = (q.tras || 0) + dt) < 9 && q.tapado())) q.lado = Math.min(1, q.lado + dt / LADO_S); else { q.quieto = (q.quieto || 0) + dt; q.cede = q.quieto > (q.mio ? 2 : 9) && !l.some(o => o !== q && o.cede && o.pasillo === q.pasillo && Math.abs(o.r - q.r) < 1.5); } if (q.lado > .3) q.cede = false; }
+      else if (q.saca > 0) { q.total = q.total || q.saca; q.saca = Math.max(0, q.saca - dt); q.alza = q.saca / q.total; }
       else { andar(q, 0); if (q.r <= 0) fin.push(q); } }
     for (const q of fin) l.splice(l.indexOf(q), 1); return fin;
   };

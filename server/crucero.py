@@ -177,6 +177,11 @@ class CruceroVivo:
         if self.ult_t is not None:
             self.t_sim += min(5.0, max(0.0, t - self.ult_t)) * rate
         self.ult_t = t
+        # Acelerado, entre una muestra y otra pasa más vuelo y la vs salta más aunque el aire esté quieto: el
+        # umbral crece igual que la velocidad del tiempo, y al cambiarla se empieza a medir de nuevo
+        if rate != getattr(self, "ritmo", rate):
+            self.vs.clear()
+        self.ritmo = rate
         salida = []
         rest = self.restante_min(muestra, destino)
 
@@ -199,7 +204,7 @@ class CruceroVivo:
         if len(self.vs) == self.vs.maxlen:
             v = list(self.vs)
             salto = sum(abs(v[i] - v[i - 1]) for i in range(1, len(v))) / (len(v) - 1)
-            if salto > TURB_VS_SALTO:
+            if salto > TURB_VS_SALTO * rate:
                 self.calma_desde = None
                 if not self.en_turb and (self.turb_desde is None
                                          or self.t_sim - self.turb_desde >= TURB_ENFRIAR_MIN * 60):

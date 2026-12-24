@@ -127,10 +127,35 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
         "flaps": _num(est.get("flaps")), "frenos": _num(est.get("frenos_aire")), "tren": _num(est.get("gear_pct")),
         "luces": est.get("lights"), "cinturones": senal, "hora": _num(est.get("local_time")),
         "sol": sol(est["lat"], est["lon"], est.get("zulu_time"), est.get("zulu_dia")),
+        "zulu": _num(est.get("zulu_time")), "dia": _num(est.get("zulu_dia")),      # el cielo de la pantalla del asiento
         "aire": {"nube": est.get("en_nube"), "vis_m": _num(est.get("visibility_m")), "precip": _num(est.get("precip")),
                  "temp_c": _num(est.get("temp_c")), "viento_kt": _num(est.get("wind_kt")), "viento": _num(est.get("wind_dir"))},
         "viaje": _viaje(est, ctx, pos_de),
     }
+
+
+def lugares(ciudades, lat, lon, tope=14, max_nm=130.0):
+    """Las ciudades alrededor: nombre, a cuántos km y hacia dónde (grados desde el norte). Las grandes van primero al
+    escoger, porque son las que uno reconoce desde arriba; al final, de cerca a lejos y sin repetir."""
+    l = []
+    for a in ciudades:
+        if abs(a["lat"] - lat) > 2.5:
+            continue
+        nm = _haversine_nm(lat, lon, a["lat"], a["lon"])
+        if 2 < nm <= max_nm:
+            l.append((nm * (0.5 if a.get("type") == "large_airport" else 1), nm, a))
+    vistas, r = set(), []
+    for _, nm, a in sorted(l, key=lambda q: q[0]):
+        n = pasaporte.ciudad(a)
+        if not n or n in vistas:
+            continue
+        vistas.add(n)
+        f1, f2, dl = math.radians(lat), math.radians(a["lat"]), math.radians(a["lon"] - lon)
+        az = math.degrees(math.atan2(math.sin(dl) * math.cos(f2), math.cos(f1) * math.sin(f2) - math.sin(f1) * math.cos(f2) * math.cos(dl)))
+        r.append({"ciudad": n, "km": round(nm * 1.852, 1), "hacia": round(az % 360, 1)})
+        if len(r) >= tope:
+            break
+    return sorted(r, key=lambda q: q["km"])
 
 
 def animo(pax):

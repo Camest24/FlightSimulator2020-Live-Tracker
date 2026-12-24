@@ -28,3 +28,8 @@ test('la cara sigue a cómo se siente cada uno', () => {
   assert.ok(ve(90).has('feliz') && !ve(90).has('triste')); assert.ok(ve(20).has('triste') && !ve(20).has('feliz')); assert.deepEqual([...ve(50)], ['normal']);
   assert.equal(gesto(90, .8, true, 0, 0), 'susto'); assert.equal(gesto(90, .8, false, 0, 0, .9), 'triste'); assert.equal(gesto(90, 0, true, 0, 0), 'normal'); assert.ok(ve(null).size);
 });
+test('no todo el mundo viaja con maleta, y cada quien trae siempre lo mismo', () => {
+  const { equipaje } = require('../static/vista/aspecto.js'), n = {}; let arriba = 0; for (let i = 0; i < 4000; i++) { const e = equipaje(i * 7919, false); assert.deepEqual(e, equipaje(i * 7919, false)); n[e.es] = (n[e.es] || 0) + 1; if (e.arriba) arriba++; if (e.es === 'maleta') assert.ok(e.arriba); if (e.es === 'bolso' || !e.es) assert.ok(!e.arriba); }
+  const de = k => n[k] / 4000; assert.ok(Math.abs(de('maleta') - .4) < .04 && Math.abs(de('morral') - .26) < .04 && Math.abs(de('bolso') - .2) < .04 && Math.abs(de('') - .14) < .04, JSON.stringify(n)); assert.ok(arriba < 2400);
+  for (let i = 0; i < 50; i++) assert.equal(equipaje(i, true).es, '');
+});

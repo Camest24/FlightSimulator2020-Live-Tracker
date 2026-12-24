@@ -2184,8 +2184,10 @@ class Pasajeros:
         if not cumple:
             self.sostener.pop(motivo, None)
             return False
+        # Los segundos son de los de verdad: a x4, tres segundos del vuelo son una sola lectura, y un salto
+        # de un dato (que acelerado pasa) armaba una emergencia
         desde = self.sostener.setdefault(motivo, self.t_sim)
-        return self.t_sim - desde >= segundos
+        return self.t_sim - desde >= segundos * getattr(self, "ritmo", 1.0)
 
     def _comentar(self, clave, t, grande=False):
         if self.sin_pasajeros:
@@ -3528,7 +3530,7 @@ class Pasajeros:
         nuevos = []
         if _num(muestra.get("lat")) is None or muestra.get("pausado"):
             return nuevos
-        rate = max(1.0, _num(muestra.get("sim_rate"), 1.0))
+        rate = self.ritmo = max(1.0, _num(muestra.get("sim_rate"), 1.0))
         dt = 0.0
         if self.ult_t is not None:
             dt = min(5.0, max(0.0, t - self.ult_t)) * rate
@@ -3655,7 +3657,8 @@ class Pasajeros:
             self.en_el_aire = True
             gf = _num(muestra.get("g_force"))
             if (agl < 8000 and self._sostenido("descenso_critico", vs < DESCENSO_CRITICO_VS, 3)) \
-                    or (gf is not None and (gf >= G_FORCE_CRITICA or gf <= -0.5)):
+                    or self._sostenido("g_critica", gf is not None and (gf >= G_FORCE_CRITICA or gf <= -0.5),
+                                       0 if getattr(self, "ritmo", 1.0) <= 1 else 2):
                 if self._puntos("suavidad", "Descenso o carga G crítica", -18, enfriar_s=90):
                     self._impulso(-22)
                     ce = self._escalar_emergencia("EMERGENCIA_ACTIVA", "descenso_critico", t,

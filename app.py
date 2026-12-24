@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz, youtube
+from server import aviones, cabina, cargar_avion, carrera, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1146,6 +1146,38 @@ def api_youtube():
 def api_youtube_mini(video):
     b = youtube.mini(video)
     return Response(b, mimetype="image/jpeg", headers={"Cache-Control": "max-age=%d" % (21600 if video.startswith("UU") else 86400)}) if b else ("", 404)
+
+
+@app.route("/api/spotify", methods=["GET", "POST"])
+def api_spotify():
+    """Las listas de Spotify de la pantalla del asiento. POST {enlace} agrega una, POST {quitar: id} la saca."""
+    if request.method == "GET":
+        return jsonify({"ok": True, "lista": spotify.lista()})
+    d = request.get_json(silent=True)
+    d = d if isinstance(d, dict) else {}
+    try:
+        lista = spotify.quitar(str(d["quitar"])) if d.get("quitar") else spotify.guardar(d.get("enlace"))
+    except spotify.SpotifyError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, "lista": lista})
+
+
+@app.route("/api/spotify/<cual>.jpg")
+def api_spotify_portada(cual):
+    b = spotify.portada(cual)
+    return Response(b, mimetype="image/jpeg", headers={"Cache-Control": "max-age=86400"}) if b else ("", 404)
+
+
+@app.route("/api/lugares")
+def api_lugares():
+    """Las ciudades que quedan alrededor del avión, para «Qué se ve afuera» en la pantalla del asiento."""
+    try:
+        lat, lon = float(request.args["lat"]), float(request.args["lon"])
+    except (KeyError, ValueError):
+        return jsonify({"ok": False}), 400
+    if not (abs(lat) <= 90 and abs(lon) <= 180):
+        return jsonify({"ok": False}), 400
+    return jsonify({"ok": True, "lista": ventanilla.lugares(cabina.ciudades(), lat, lon)})
 
 
 @app.route("/api/planos/<int:x>/<int:y>")

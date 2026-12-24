@@ -800,6 +800,7 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
   }
   // Se recuerda el centro y no el borde izquierdo: al quitarle el botón de Capas la barra se
   // achicó y quedó corrida (2026-12-22). Cerca del medio de la pantalla, se pega al medio.
+  // Y se guarda como parte del ancho (`fx`), no en píxeles: en una ventana más grande quedaba a un lado (2026-12-24)
   const IMAN=40;
   function ubicarCentro(c, el, cx, y){
     const medio=window.innerWidth/2;
@@ -808,7 +809,7 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
   }
   function recordar(c, el, d){
     const r=el.getBoundingClientRect();
-    delete d.x; d.cx=r.left+r.width/2; d.y=r.top; escribir(c,d);
+    delete d.x; delete d.cx; d.fx=(r.left+r.width/2)/window.innerWidth; d.y=r.top; escribir(c,d);
   }
   // Vuelve a su lugar de siempre
   function limpiar(c, el){
@@ -821,14 +822,11 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
     if(pantallaChica()){ limpiar(c,el); el.dataset.orient=c.def; return; }
     const d=leer(c);
     orientar(c, el, d.o||c.def);
-    if((d.cx!=null || d.x!=null) && d.y!=null){
+    // Las guardadas en píxeles no dicen de qué ancho eran: acostada, vuelve al centro
+    if(d.fx==null && (d.cx!=null || d.x!=null)){ delete d.cx; delete d.x; delete d.y; escribir(c,d); }
+    if(d.fx!=null && d.y!=null){
       soltar(c,el);
-      requestAnimationFrame(()=>{
-        // Guardada antes del cambio: solo el borde, con la barra 50 px más ancha (el botón de Capas)
-        const cx=d.cx!=null ? d.cx : d.x+(el.getBoundingClientRect().width+(el.dataset.orient==='h'?50:0))/2;
-        ubicarCentro(c,el,cx,d.y);
-        if(d.cx==null) recordar(c,el,d);
-      });
+      requestAnimationFrame(()=>ubicarCentro(c,el,d.fx*window.innerWidth,d.y));
     }
     else limpiar(c,el);
   }

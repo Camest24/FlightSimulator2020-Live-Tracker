@@ -54,3 +54,14 @@ test('en cada lado de la fila entra primero el de la ventana, y para salir esper
   const o = f.cola.map(q => q.id); assert.equal(o[0], '5C'); assert.ok(o.indexOf('1A') < o.indexOf('1B') && o.indexOf('1B') < o.indexOf('1C'));
   f.vaciar(); let c; const a = f.meter({ id: 'A', silla: 0, pasillo: 0, sube: false, tapado: () => c.lado < .6 }); c = f.meter({ id: 'C', silla: 0, pasillo: 0, sube: false }); f.paso(.1); assert.equal(a.lado, 0); for (let i = 0; i < 200 && a.lado < .5; i++) f.paso(.1); assert.ok(a.lado >= .5 && c.r < a.r);
 });
+test('al bajarse unos sacan su maleta del maletero, y nadie se queda trancado ni pisa la del otro, tampoco a x4', () => {
+  for (const k of [1, 4]) { const p = P.crear(G); for (let i = 0; i < 180; i++) p.meter({ id: i, silla: -8 + (i / 6 | 0) * .8, pasillo: 0, sube: false, saca: i % 5 < 3 ? 1.3 + i % 4 * .7 : 0, arrastra: i % 5 < 2 ? .3 : 0 });
+    let n = 0, sacando = 0, t = 0; for (; t < 900 && n < 180; t += .05) { n += p.paso(.05, k).length; const v = p.l.filter(q => q.lado === 1).sort((a, b) => a.r - b.r);
+      for (const q of v) if (q.saca > 0 && q.alza > 0) { sacando++; assert.ok(Math.abs(q.r - q.hasta) < 1e-9 && q.alza <= 1); } }
+    assert.equal(n, 180); assert.ok(sacando > 100); assert.ok(t < 700 / k + 60, k + ': ' + t); }
+});
+test('quien va atrás deja lugar para la maleta de ruedas del de adelante', () => {
+  const p = P.crear(G); p.meter({ id: 0, silla: 0, pasillo: 0, sube: false, arrastra: .3, vel: .6 }); p.meter({ id: 1, silla: 4, pasillo: 0, sube: false });
+  let m = 9; for (let i = 0; i < 400; i++) { p.paso(.05); const [a, b] = [p.quien(0), p.quien(1)]; if (a && b && a.lado === 1 && b.lado === 1) m = Math.min(m, b.r - a.r); } assert.ok(m >= .82 - 1e-9 && m < 1, String(m));
+});
+test('al baño nadie va con la maleta', () => { const p = P.crear(G), q = p.meter({ id: 0, silla: 3, pasillo: 0, sube: true, saca: 2 }); assert.equal(q.saca, 0); });

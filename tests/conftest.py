@@ -90,6 +90,7 @@ def datos_temporales(tmp_path, monkeypatch):
     monkeypatch.setattr(appmod.destinos, "CARPETA", str(d / "destinos"))
     monkeypatch.setattr(appmod.destinos, "_pedidas", {})
     monkeypatch.setattr(appmod.youtube, "ARCHIVO", str(d / "youtube.json"))
+    monkeypatch.setattr(appmod.spotify, "ARCHIVO", str(d / "spotify.json"))
     monkeypatch.setattr(cabina, "AUDIO_DIR", str(d / "audio"))
     monkeypatch.setattr(perfiles, "PERFILES_FILE", str(d / "perfiles.json"))
     monkeypatch.setattr(perfiles, "AVATARES_DIR", str(d / "avatares"))

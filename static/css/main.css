@@ -283,11 +283,18 @@
   /* Un pasajero te preguntó algo (charla.py) */
   #aero-mic-btn.te-hablan:not(.on){ color:var(--amber); animation:mic-respira 2.4s ease-in-out infinite; }
   @keyframes mic-respira{ 50%{ box-shadow:0 0 0 5px rgba(251,191,36,0.28); } }
-  #aero-aviso{ position:absolute; top:86px; right:16px; z-index:1700; max-width:min(60vw,380px); padding:10px 14px;
+  /* El subtítulo y los comentarios van en una sola columna, uno debajo del otro: cada uno con su sitio
+     fijo, un subtítulo de tres renglones tapaba el comentario de abajo (2026-12-24) */
+  #aero-globos{ position:absolute; top:86px; right:16px; z-index:1700; display:flex; flex-direction:column; align-items:flex-end; gap:8px; pointer-events:none; }
+  #aero-globos > *{ pointer-events:auto; }
+  /* Recargar la página sin reabrir la app deja el HTML de antes, sin la columna */
+  body > #aero-aviso, body > #aero-reacciones{ position:absolute; top:86px; right:16px; z-index:1700; }
+  body > #aero-reacciones{ top:146px; z-index:1650; }
+  #aero-aviso{ max-width:min(60vw,380px); padding:10px 14px;
     border-radius:14px; font-size:13.5px; line-height:1.35; color:var(--text); cursor:pointer; }
   #aero-aviso.hidden{ display:none; }
   #aero-aviso small{ display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; opacity:.65; margin-bottom:2px; }
-  #aero-reacciones{ position:absolute; top:146px; right:16px; z-index:1650; width:min(60vw,360px);
+  #aero-reacciones{ width:min(60vw,360px);
     display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
   #aero-reacciones.hidden{ display:none; }
   /* Quién habla: --qh es su tono (aeroTono en despacho.js) */
@@ -1499,7 +1506,7 @@
   border-radius:22px; padding:14px; display:flex; flex-direction:column; gap:10px; color:var(--text); }
 #aero-cop.hidden, #cop-estado.hidden{ display:none; }
 /* Con el panel abierto, los avisos y comentarios se corren a su izquierda en vez de taparlo */
-body.cop-abierto #aero-aviso, body.cop-abierto #aero-reacciones{ right:calc(min(92vw,390px) + 28px); }
+body.cop-abierto #aero-globos{ right:calc(min(92vw,390px) + 28px); }
 .cop-cab{ display:flex; align-items:center; gap:10px; }
 .cop-cab > div{ flex:1; min-width:0; }
 .cop-cab b{ display:block; font-size:15.5px; }
@@ -1760,7 +1767,6 @@ body.asiento-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#a
 #ven-marco{ position:fixed; inset:0; width:100%; height:100%; border:0; z-index:1650; background:#1b2838; }
 body.ventanilla-on #map{ visibility:hidden; }
 body.ventanilla-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#aero-cop,#legend,#sim-estado-pill,#search-panel,#wp-barra){ display:none !important; }
-body.ventanilla-on #aero-reacciones{ z-index:1700; }
 #ven-menu{ position:fixed; z-index:2300; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px 12px; border-radius:18px; color:var(--text); animation:aero-entra .16s ease-out; }
 #ven-menu small{ font-size:12px; color:var(--text-dim); white-space:nowrap; }
 #ven-menu small:empty{ display:none; }
