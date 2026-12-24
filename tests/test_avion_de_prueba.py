@@ -106,3 +106,21 @@ def test_la_aerolinea_es_la_del_avion_elegido(avion, monkeypatch, tmp_path):
     assert (c["slug"], c["vuelo"], c["destino_icao"]) == ("copa", None, "SKCL")
     avion.accion("avion", "")
     assert cabina.contexto(copa, est)["slug"] == "avianca"
+
+
+def test_la_sorpresa_espera_a_que_mires_y_despues_sigue_el_vuelo(avion):
+    assert avion.accion("sorpresa") is None and avion.modo == "crucero" and avion.alt >= 33000
+    avion.revisar_sorpresa(100)
+    assert avion.sorpresa == "lista"                            # nadie está mirando
+    for t in range(100, 112):
+        avion.mirando(t)
+        avion.revisar_sorpresa(t)
+    assert avion.sorpresa == "va" and avion.rate_efectivo() == 1
+    peor = 0
+    for _ in range(4 * 40):
+        avion.abs += .25
+        avion.paso(.25)
+        peor = min(peor, avion.vs)
+    assert peor < -9500 and avion.sorpresa is None and avion.alt > 25000 and abs(avion.vs) < 3000
+    avion.accion("sorpresa"), avion.accion("sorpresa")
+    assert avion.sorpresa is None                               # tocarlo otra vez lo cancela

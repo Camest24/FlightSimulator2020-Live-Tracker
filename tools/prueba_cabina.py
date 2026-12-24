@@ -157,6 +157,8 @@ class AvionPrueba:
         self.toque = "suave"
         self.ya_al_aire = False
         self.turb_hasta = self.curva_hasta = 0.0
+        # Botón «Sorpresa»: lista espera a que mires por la ventana, y ahí empieza (sin eso pasaba detrás del mapa)
+        self.sorpresa, self.sorpresa_hasta, self.vista_desde, self.vista_ult = None, 0.0, 0.0, 0.0
         self.rodaje_rapido = self.v300 = False
         self.cinturones = None        # None = el avión no expone la señal (se usan los 10.000 ft)
         self.titulo, self.icao_tipo, self.mtow = "Airbus A320 Neo", "A20N", 174000.0
@@ -246,6 +248,7 @@ class AvionPrueba:
 
     def saltar(self, a):
         """Poner el avión directo en la cabecera, en crucero a mitad de camino o en la final."""
+        self.sorpresa = None
         self.preparar()
         if not (self.origen and self.destino):
             return "Todavía estoy cargando los aeropuertos. Prueba en unos segundos."
@@ -533,6 +536,11 @@ class AvionPrueba:
             self.bank = 50.0
             self.hdg = (self.hdg + 2.5 * dt) % 360
 
+        if self.sorpresa == "va" and not self.en_tierra:
+            self.vs = max(-9800.0, vs0 - 3500 * dt) if t_abs < self.sorpresa_hasta else min(0.0, vs0 + 1600 * dt)
+            if t_abs >= self.sorpresa_hasta and self.vs >= 0:
+                self.sorpresa = None
+
         # Mover
         if not self.en_tierra:
             self.alt = max(suelo, self.alt + self.vs / 60.0 * dt)
@@ -555,7 +563,19 @@ class AvionPrueba:
             self.gs = min(self.gs, 8.0)       # curva cerrada: despacio
         return False
 
+    def mirando(self, ahora):
+        """La vista de pasajero pidió datos: está abierta."""
+        if ahora - self.vista_ult > 3:
+            self.vista_desde = ahora
+        self.vista_ult = ahora
+
+    def revisar_sorpresa(self, ahora):
+        if self.sorpresa == "lista" and ahora - self.vista_ult < 2 and ahora - self.vista_desde > 9 and not self.pausado:
+            self.sorpresa, self.sorpresa_hasta = "va", self.abs + 16
+
     def rate_efectivo(self):
+        if self.sorpresa:
+            return min(self.rate, 1.0)
         # Mientras la página dice un anuncio, 1x: si no, a 16x la seguridad sonaba con el
         # avión ya subiendo y los anuncios atrasados se descartaban
         if self.sync_anuncios and time.time() < self.hablando_hasta:
@@ -607,6 +627,7 @@ class AvionPrueba:
             ahora = time.time()
             dt_real, ult = min(0.5, ahora - ult), ahora
             with self.lock:
+                self.revisar_sorpresa(ahora)
                 if not self.pausado:
                     dt = dt_real * self.rate_efectivo()
                     self.local += dt
@@ -660,6 +681,16 @@ class AvionPrueba:
                     self.auto = valor not in ("puerta",)
                     if valor == "puerta":
                         self.gs = 0.0
+            elif accion == "sorpresa":
+                if self.sorpresa:
+                    self.sorpresa = None
+                    return None
+                if self.en_tierra or self.modo != "crucero":
+                    motivo = self.saltar("vuelo")
+                    if motivo:
+                        return motivo
+                self.alt, self.vs, self.pausado = max(self.alt, 33000.0), 0.0, False
+                self.ap["on"], self.sorpresa, self.vista_ult = False, "lista", 0.0
             elif accion == "turbulencia":
                 self.turb_hasta = self.abs + 60 * max(1.0, self.rate)
             elif accion == "curva":
@@ -740,7 +771,7 @@ class AvionPrueba:
                     "destino": self.destino and self.destino["icao"], "dist": round(dd) if dd is not None else None,
                     "rodaje_rapido": self.rodaje_rapido, "v300": self.v300, "cinturones": self.cinturones, "obedece": self.obedece,
                     "sync": self.sync_anuncios, "rate_ef": self.rate_efectivo(),
-                    "fase_cabina": cabina.cabina.get("fase")}
+                    "sorpresa": self.sorpresa, "fase_cabina": cabina.cabina.get("fase")}
 
 
 
@@ -819,7 +850,7 @@ PANEL_JS = r"""
   body.asiento-on #prb-vuelo,body.asiento-on #prb-avion{display:none}`; document.head.appendChild(vst);
   const vu = document.createElement('div'); vu.id = 'prb-vuelo'; vu.className = 'glass';
   vu.innerHTML = '<button id="prb-v-av" aria-expanded="false"></button><i></i><span id="prb-v-est"></span>' + B('iniciar','▶ Iniciar vuelo') + '<i></i>' + B('saltar','Ir a la pista','pista') + B('saltar','Ir en vuelo','vuelo') + B('saltar','Ir a aterrizar','final')
-    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚');
+    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚') + '<i></i>' + B('sorpresa','Sorpresa');
   document.body.appendChild(vu); let queja = 0;
   vu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return;
     fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json())
@@ -836,7 +867,8 @@ PANEL_JS = r"""
   function pintarVuelo(s){
     document.getElementById('prb-v-av').textContent = '✈ ' + s.avion.replace(/^(Airbus|Boeing) /, '') + ' ▾'; document.getElementById('prb-v-av').setAttribute('aria-expanded', !pa.hidden);
     const ini = vu.querySelector('[data-a=iniciar]'), est = document.getElementById('prb-v-est'); ini.hidden = !s.quieto && s.auto; ini.classList.add('ya'); ini.textContent = s.en_pista ? '▶ Despegar' : s.quieto ? '▶ Iniciar vuelo' : '▶ Seguir solo';
-    if (Date.now() > queja) est.textContent = s.modo + (s.destino && !s.quieto ? ' · a ' + s.destino + ', ' + s.dist + ' NM' : '') + (s.rate_ef < s.rate ? ' · 1x por ahora' : '');
+    vu.querySelector('[data-a=sorpresa]').classList.toggle('on', !!s.sorpresa);
+    if (Date.now() > queja) est.textContent = s.sorpresa === 'lista' ? 'Entra a «Ver vista» y espera' : s.modo + (s.destino && !s.quieto ? ' · a ' + s.destino + ', ' + s.dist + ' NM' : '') + (s.rate_ef < s.rate ? ' · 1x por ahora' : '');
     vu.querySelectorAll('[data-a=velocidad]').forEach(b => b.classList.toggle('on', +b.dataset.v === s.rate)); vu.querySelector('[data-a=pausa]').classList.toggle('on', s.pausado);
   }
   let ultimo = null;   // último /prueba/estado (lo usa el tutorial)
@@ -1094,6 +1126,11 @@ def instalar_rutas(avion):
             por_tipo.setdefault(e["tipo"], set()).add((e["aerolinea"], e["librea"]))
         orden = [t for t in flota.TIPOS if t in por_tipo] + sorted(set(por_tipo) - set(flota.TIPOS))
         return jsonify([{"tipo": t, "nombre": flota.TIPOS.get(t, {}).get("nombre") or t, "libreas": sorted(por_tipo[t])} for t in orden])
+
+    @flask_app.before_request
+    def alguien_mira():
+        if request.path == "/api/ventanilla":
+            avion.mirando(time.time())
 
     @flask_app.route("/ipad")
     def prueba_ipad():
