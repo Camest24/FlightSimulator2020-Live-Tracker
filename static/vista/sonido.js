@@ -54,6 +54,11 @@ function crear(ctx, salida, carpeta) {
     if (que === 'timbre') timbre();
     if (que === 'paso') { chasquido(t - .05, 170 + r() * 60, 1.2, .05, .07, r() * .3 - .15); }
     if (que === 'puerta') { golpe(.45); chasquido(t + .02, 900, 2, .12, .08, 0); chasquido(t + 1.45, 500, 1.4, .16, .12, 0); }
+    if (que === 'toc') for (const c of [0, .22, .44]) setTimeout(() => golpe(.35), c * 1000);
+    // El baño: el chorrito de la llave y la descarga, que chupa de golpe y se corta
+    const soplar = (h0, h1, v, dura, sube) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = blanco; f.loop = true; fi.type = 'bandpass'; fi.Q.value = .6; fi.frequency.setValueAtTime(h0, t); fi.frequency.exponentialRampToValueAtTime(h1, t + dura); g.gain.setValueAtTime(.0005, t); g.gain.exponentialRampToValueAtTime(v, t + sube); g.gain.setValueAtTime(v, t + dura - .5); g.gain.exponentialRampToValueAtTime(.0005, t + dura); f.connect(fi); fi.connect(g); g.connect(total); f.start(t, r() * 2); f.stop(t + dura + .1); };
+    if (que === 'agua') soplar(3200, 2700, .16, 3, .12);
+    if (que === 'descarga') { chasquido(t, 700, 2, .2, .06, 0); soplar(420, 1500, .85, 2.3, .35); setTimeout(() => golpe(.7), 2150); }
     if (que === 'vaso') for (let i = 0; i < 9; i++) chasquido(t + i * .11 + r() * .03, 1200 + i * 90 + r() * 300, 5, .03, .1, .2);
     if (que === 'aplauso') aplaudir(Math.round(10 + 34 * llena));
     if (que === 'hebillas') for (let i = 0, n_ = 8 + 34 * llena; i < n_; i++) { const c = t + .15 + Math.pow(r(), 1.7) * 4.5, v = .08 + r() * r() * .3, l = r() * 1.6 - .8; chasquido(c, 2600 + r() * 1400, 3, v, .035, l); chasquido(c + .045 + r() * .03, 1500 + r() * 700, 4, v * .8, .05, l); }

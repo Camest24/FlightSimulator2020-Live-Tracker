@@ -41,10 +41,14 @@ function crear(g) {
         else if (q.visitas) { q.alza = 0; q.hace = (q.hace || 0) + dt; if (q.hace > q.rato) { q.hace = 0; q.visitas.shift(); if (!q.visitas.length) { q.visitas = null; q.sube = false; q.hasta = 0; } } }
         else if (q.guarda > 0) { q.total = q.total || q.guarda; q.guarda = Math.max(0, q.guarda - dt); q.alza = 1 - q.guarda / q.total; }
         else { q.lado = Math.max(0, q.lado - dt / LADO_S); if (q.lado === 0) fin.push(q); } }
-      else if (q.lado < 1) { if (q.lado > .3 || libre(q, q.r)) q.lado = Math.min(1, q.lado + dt / LADO_S); else { q.quieto = (q.quieto || 0) + dt; q.cede = q.quieto > (q.mio ? 2 : 9) && !l.some(o => o !== q && o.cede && o.pasillo === q.pasillo && Math.abs(o.r - q.r) < 1.5); } if (q.lado > .3) q.cede = false; }
+      else if (q.lado < 1) { if (q.lado > .3 || libre(q, q.r) && !(q.tapado && (q.tras = (q.tras || 0) + dt) < 9 && q.tapado())) q.lado = Math.min(1, q.lado + dt / LADO_S); else { q.quieto = (q.quieto || 0) + dt; q.cede = q.quieto > (q.mio ? 2 : 9) && !l.some(o => o !== q && o.cede && o.pasillo === q.pasillo && Math.abs(o.r - q.r) < 1.5); } if (q.lado > .3) q.cede = false; }
       else { andar(q, 0); if (q.r <= 0) fin.push(q); } }
     for (const q of fin) l.splice(l.indexOf(q), 1); return fin;
   };
+  /* Quién sube primero: los de atrás, y en cada lado de la fila el de la ventana antes que el del pasillo, para que nadie
+     tenga que atravesar a otro. Cada quien trae `silla` (z) y `x`. `revuelto(q)`: metros que se desordena, como en la vida real */
+  yo.ordenar = revuelto => { const xp = q => g.pasillos[q.pasillo], grupo = q => Math.round(q.silla * 20) + '/' + q.pasillo + (q.x < xp(q) ? 'i' : 'd'); cola.sort((a, b) => b.silla - a.silla + revuelto(b) - revuelto(a)); const m = new Map(); cola.forEach((q, i) => { const k = grupo(q); (m.get(k) || m.set(k, []).get(k)).push(i); });
+    for (const l_ of m.values()) { const gente = l_.map(i => cola[i]).sort((a, b) => Math.abs(b.x - xp(b)) - Math.abs(a.x - xp(a))); l_.forEach((i, n) => { cola[i] = gente[n]; }); } };
   yo.sacar = q => { for (const x of [l, cola]) { const i = x.indexOf(q); if (i >= 0) x.splice(i, 1); } };
   yo.vaciar = () => { l.length = cola.length = 0; };
   return yo;

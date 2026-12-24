@@ -853,7 +853,7 @@ PANEL_JS = r"""
     + '<div class="prb-t">Eventos</div><div class="prb-g">'
     + B('turbulencia','Turbulencia 1 min')+B('curva','Curva 50°')+B('rodaje_rapido','Rodaje rápido')+B('v300','300 kt <10k')+B('cinturones','Señal cinturones')+B('obedece','Bloquear al copiloto')+'</div>'
     + '<div class="prb-t">Eventos raros en cabina</div><div class="prb-g">'
-    + B('evento_raro','Desmayo','desmayo')+B('evento_raro','Crisis de pánico','crisis_panico')+B('evento_raro','Conflictivo','pasajero_conflictivo')+B('evento_raro','Quitar aviso','limpiar')+B('simular_desembarque','Simular desembarque')+'</div>'
+    + B('evento_raro','Desmayo','desmayo')+B('evento_raro','Crisis de pánico','crisis_panico')+B('evento_raro','Conflictivo','pasajero_conflictivo')+B('evento_raro','Amenaza (falsa)','amenaza')+B('evento_raro','Quitar aviso','limpiar')+B('simular_desembarque','Simular desembarque')+'</div>'
     + '<div class="prb-t">Vuelo especial</div><div class="prb-g">'
     + B('especial','🎄 Navidad','navidad')+B('especial','⚽ Hinchas','hinchas')+B('especial','✨ Primer vuelo','primer_vuelo')+B('especial','El que toque','')+'</div>'
     + '<div class="prb-t">El día se complica</div><div class="prb-g">'

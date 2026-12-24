@@ -21,14 +21,18 @@ function direccion(v, origen) {
   return SITIO + '/embed/' + (v.video ? encodeURIComponent(v.video) : 'videoseries') + '?' + q.join('&');
 }
 function crear(w, h) {
-  let f = null, cual = null, antes = '', estado = -1, seguia = false; const yo = {};
+  let f = null, cual = null, antes = '', estado = -1, seguia = false, titulo = '', saltos = 0; const yo = {};
   const manda = (func, args = []) => { if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), SITIO); };
-  addEventListener('message', e => { if (!f || e.source !== f.contentWindow || e.origin !== SITIO) return; try { const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data, i = d && d.info; if (i && typeof i.playerState === 'number') estado = i.playerState; else if (d && d.event === 'onStateChange' && typeof i === 'number') estado = i; } catch (x) { /* otro mensaje */ } });
-  const quitar = () => { if (f) f.remove(); f = null; cual = null; antes = ''; estado = -1; seguia = false; };
+  addEventListener('message', e => { if (!f || e.source !== f.contentWindow || e.origin !== SITIO) return; try { const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data, i = d && d.info; if (i && i.videoData && i.videoData.title) titulo = String(i.videoData.title).slice(0, 120); if (i && typeof i.playerState === 'number') estado = i.playerState; else if (d && d.event === 'onError' && cual && cual.lista && saltos++ < 6) manda('nextVideo');      // uno que su dueño no deja ver aquí: sigue el otro
+    else if (d && d.event === 'onStateChange' && typeof i === 'number') estado = i; } catch (x) { /* otro mensaje */ } });
+  const quitar = () => { if (f) f.remove(); f = null; cual = null; antes = ''; estado = -1; seguia = false; titulo = ''; saltos = 0; };
   const abrir = v => { quitar(); cual = v; f = document.createElement('iframe'); f.id = 'tubo'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.title = v.titulo || 'YouTube'; f.style.cssText = 'position:fixed;left:0;top:0;border:0;background:#000;transform-origin:0 0;z-index:1;visibility:hidden;width:' + w + 'px;height:' + h + 'px';
     // El reproductor solo cuenta si está andando o en pausa a quien le dice que lo escucha
     f.onload = () => { if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), SITIO); }; f.src = direccion(v, location.origin); document.body.append(f); };
   yo.toca = () => (estado === 1 || estado === 3 ? manda('pauseVideo') : manda('playVideo'));
+  // En una lista (o un canal), el que sigue o el de antes
+  yo.otro = n => { saltos = 0; manda(n > 0 ? 'nextVideo' : 'previousVideo'); };
+  Object.defineProperty(yo, 'titulo', { get: () => titulo });
   yo.callar = si => { if (!f) return; if (si) { seguia = estado === 1 || estado === 3; if (seguia) manda('pauseVideo'); } else if (seguia) { seguia = false; manda('playVideo'); } };
   Object.defineProperty(yo, 'sonando', { get: () => !!f && (estado === 1 || estado === 3) });
   // Una vez por cuadro: qué video, dónde están las esquinas (null: no se ve) y si recibe los toques

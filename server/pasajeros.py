@@ -436,7 +436,19 @@ EVENTOS_RAROS = {
         "prefiere": "exigente",
         "humor": -12,
     },
+    # Lo pidió el usuario: más o menos una vez cada mil vuelos. Siempre resulta falsa: se avisa, se revisa la cabina, se
+    # aterriza y, ya parados, los expertos no encuentran nada (`_cerrar_amenaza`). Nunca hay nada de verdad a bordo
+    "amenaza": {
+        "titulo": "Amenaza contra el vuelo",
+        "prob": 0.0005,
+        "fases": ("crucero",),
+        "requiere_desvio": True,
+        "bonus_si_hay_medico": False,
+        "prefiere": None,
+        "humor": -14,
+    },
 }
+AMENAZA_REVISION_S = 45.0     # s quieto en tierra hasta que dan el avión por seguro
 DESEMBARQUE_PAX_POR_S = 2.5   # pasajeros por segundo de sim al desembarcar en puerta
 # Servicio a bordo interactivo (Fase 1): habilitado en crucero estable en vuelos >= 40 min
 ESTADOS_SERVICIO = ("NO_INICIADO", "OFRECIENDO_BEBIDA_SNACK", "SERVICIO_COMPLETADO", "SUSPENDIDO_TURBULENCIA")
@@ -2452,6 +2464,9 @@ class Pasajeros:
         elif clave == "crisis_panico":
             mensaje = ("%s en el %s sufre una crisis de pánico. La tripulación está "
                        "calmando la situación." % (quien, asiento))
+        elif clave == "amenaza":
+            mensaje = ("Operaciones recibió una llamada anónima con una amenaza contra este vuelo. La tripulación revisa "
+                       "la cabina con calma y pide aterrizar en el aeropuerto más cercano que sirva.")
         else:
             mensaje = ("%s en el %s está causando disturbios en cabina. La tripulación "
                        "pide evaluar un desvío." % (quien, asiento))
@@ -2462,8 +2477,9 @@ class Pasajeros:
             "clave": clave,
             "titulo": cfg["titulo"],
             "mensaje": mensaje,
-            "asiento": asiento,
-            "nombre": nombre,
+            # Una amenaza no es culpa de nadie: no se señala a ningún pasajero
+            "asiento": None if clave == "amenaza" else asiento,
+            "nombre": None if clave == "amenaza" else nombre,
             "requiere_desvio": bool(cfg["requiere_desvio"]),
             "medico_a_bordo": hay_medico,
             "medico_asiento": med_asiento,
@@ -2472,6 +2488,8 @@ class Pasajeros:
         }
         if cfg["requiere_desvio"]:
             self._escalar_emergencia("EMERGENCIA_ACTIVA", "emergencia_cabina_" + clave, t, severidad=0.0, emitir=False)
+        if clave == "amenaza":
+            return self.decir("Están abriendo todos los maleteros y nadie nos dice por qué.", "mal", asiento, clave=clave)
         return self.decir(mensaje, "mal", asiento, clave=clave)
 
     def _calcular_consecuencias(self, causa, severidad):
@@ -3150,6 +3168,22 @@ class Pasajeros:
                 "delta_humor": info["delta_humor"], "micro_charla": micro,
                 "reacciones": reacciones, "fuente": "local"})
 
+    def _cerrar_amenaza(self, quieto, dt):
+        """Ya en tierra y quietos, revisan el avión y no hay nada: la gente se puede bajar como siempre."""
+        ev = self.evento_raro
+        if not ev or ev["clave"] != "amenaza" or not ev["requiere_desvio"]:
+            return None
+        ev["revisado_s"] = ev.get("revisado_s", 0.0) + dt if quieto else 0.0
+        if ev["revisado_s"] < AMENAZA_REVISION_S:
+            return None
+        ev.update(requiere_desvio=False, titulo="Falsa alarma",
+                  mensaje="Los expertos revisaron el avión de punta a punta y no había nada. Bien hecho, capitán.")
+        if self.estado_emergencia == "EMERGENCIA_ACTIVA" and not self.consecuencias:
+            self.estado_emergencia = "NORMAL"
+        self._impulso(16)
+        gente = sorted(self._adultos())
+        return self.decir("Era falsa alarma. Qué susto, pero qué bien lo manejaron.", "bien", self._rng.choice(gente), clave="amenaza_falsa") if gente else None
+
     def _revisar_evento_raro(self, fase, dt, t):
         if (self.sin_pasajeros or self.evento_raro_usado or not self.asientos
                 or dt <= 0 or EVENTO_RARO_ESCALA <= 0):
@@ -3660,7 +3694,7 @@ class Pasajeros:
                 if self._puntos("procedimientos", "Rodaje a más de 30 kt", -3, enfriar_s=60):
                     self._impulso(-4)
                     com("rodaje_rapido")
-        ev = self._revisar_evento_raro(fase, dt, t)
+        ev = self._revisar_evento_raro(fase, dt, t) or self._cerrar_amenaza(bool(en_tierra) and gs < 1 and self.toco, dt)
         if ev:
             nuevos.append(ev)
         # Modo nocturno y silencio automático: activo solo en crucero estable NORMAL de 21:30 a 05:30;

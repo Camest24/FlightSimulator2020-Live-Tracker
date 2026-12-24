@@ -333,7 +333,7 @@ def test_personalidades_sesgo_y_triggers():
 
 def test_eventos_raros_definicion_y_desmayo_con_medico():
     ev = pasajeros.EVENTOS_RAROS
-    assert set(ev) == {"desmayo", "crisis_panico", "pasajero_conflictivo"}
+    assert set(ev) == {"desmayo", "crisis_panico", "pasajero_conflictivo", "amenaza"}
     assert ev["desmayo"]["requiere_desvio"] and ev["desmayo"]["bonus_si_hay_medico"]
     assert ev["desmayo"]["fases"] == ("crucero", "descenso")
     assert not ev["crisis_panico"]["requiere_desvio"] and ev["crisis_panico"]["prefiere"] == "nervioso"
@@ -712,7 +712,9 @@ def test_prueba_cabina_resolver_ssl_opcional(tmp_path):
 
 def test_memoria_de_perfiles_y_eventos_raros_baja_prob():
     # Probabilidades bajas (~0.5%) en EVENTOS_RAROS
-    probs = [cfg["prob"] for cfg in pasajeros.EVENTOS_RAROS.values()]
+    probs = [cfg["prob"] for k, cfg in pasajeros.EVENTOS_RAROS.items() if k != "amenaza"]
+    # La amenaza, una vez cada mil vuelos más o menos (son dos ventanas por hora de crucero)
+    assert pasajeros.EVENTOS_RAROS["amenaza"]["prob"] == 0.0005
     assert all(0.003 <= pr <= 0.007 for pr in probs)
     assert abs(sum(probs) / len(probs) - 0.005) < 0.001
 
@@ -1872,3 +1874,21 @@ def test_el_servicio_que_sale_solo_tambien_reparte():
     for s in range(200, 380):
         p.paso(m, float(s), "crucero", ctx={"duracion_min": 90})
     assert p.reparto() == {"pasa": None, "servido": 1.0}
+
+
+def test_la_amenaza_siempre_es_falsa_y_no_senala_a_nadie():
+    p = pasajeros.Pasajeros()
+    p.reiniciar(semilla=11)
+    p.asientos = {"1A": 0, "1B": 0, "2C": 0}
+    p._activar_evento_raro("amenaza", 10.0)
+    ev = p.evento_raro
+    assert ev["requiere_desvio"] and ev["asiento"] is None and ev["nombre"] is None
+    assert p.estado_emergencia == "EMERGENCIA_ACTIVA" and p.consecuencias is None
+    p._iniciar_desembarque()
+    assert not (p.desembarque or {}).get("activo")
+    assert p._cerrar_amenaza(True, 30.0) is None and p._cerrar_amenaza(False, 5.0) is None
+    assert p._cerrar_amenaza(True, 44.0) is None
+    assert p._cerrar_amenaza(True, 5.0)["tono"] == "bien"
+    assert not ev["requiere_desvio"] and p.estado_emergencia == "NORMAL" and p._cerrar_amenaza(True, 99.0) is None
+    p._iniciar_desembarque()
+    assert p.desembarque["activo"]

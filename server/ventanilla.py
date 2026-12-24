@@ -155,5 +155,7 @@ def cabina(plano, pax, ctx):
         # El último es un número propio de cada persona (sale del nombre, sin mandarlo): siempre se ve igual
         "gente": [[a, generos.get(a), edades.get(a), zlib.crc32(nombres[a].encode()) if nombres.get(a) else None] for a in ids],
         "animo": animo(pax), "emergencia": pax.get("estado_emergencia") not in (None, "NORMAL", "PRECAUCION"),
+        # Con una amenaza (siempre falsa) la tripulación revisa los maleteros hasta que dan el avión por seguro
+        "revisan": bool((pax.get("evento_raro") or {}).get("clave") == "amenaza" and pax["evento_raro"].get("requiere_desvio")),
         "fuera": list((pax.get("desembarque") or {}).get("asientos_fuera") or []),
     }

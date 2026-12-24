@@ -25,3 +25,11 @@ test('el tablero pone raya en lo que el simulador no manda', () => {
   Proa.tablero(x, {}); assert.ok(l.includes('---') && !l.some(s => /NaN|undefined|null/.test(s))); l.length = 0;
   Proa.tablero(x, { ias: 250, alt_cabina: 12000, rumbo: 90, tren: 1, flaps: .5, g: 1, viaje: { destino: 'Bogotá', min: 20 }, aire: {} }); assert.ok(l.includes('250') && l.includes('12000') && l.includes('ABAJO') && l.includes('HDG 090'));
 });
+for (const n of Object.keys(AVIONES)) test(n + ': al baño solo se entra con la puerta abierta, y adentro se cabe', () => {
+  const { m, A, p } = armar(n), entra = () => camina(p, 0, m.bano.z, [[-1, 0, 200]]); assert.ok(entra().x > -m.pa, 'cerrada'); A.bano = 1; const y = entra(); assert.ok(y.x < -m.pa - .15, 'x ' + y.x); assert.ok(camina(p, y.x, y.z, [[1, 0, 200]]).x > -m.pa + .1, 'y se sale');
+});
+test('747: la escalera sube hasta el otro piso, y la de arriba baja lo mismo', () => {
+  const g = { PARED: 3.05, ANCHO: 1, CHICO: 0, PASILLOS: [-1.4, 1.4], Z0: -11.7, Z1: 13, mando: false, techo: 2.3, escalera: 'sube' }, m = Proa.medidas(g), A = { puerta: 0, mando: 0 }, p = Pasillo.pies(() => Proa.zonas(m, g, A), g.PASILLOS);
+  const y = camina(p, 0, m.zp, [[0, -1, 400]]); assert.ok(Proa.llego(m, y.x, y.z, g.PARED)); assert.ok(Math.abs(Proa.subida(m, y.z) - 2.65) < .01); assert.equal(Proa.subida(m, m.zc + .2), 0);
+  const h = Object.assign({}, g, { PARED: 1.76, ANCHO: 0, PASILLOS: [0], mando: true, escalera: 'baja' }), n = Proa.medidas(h), q = Pasillo.pies(() => Proa.zonas(n, h, { puerta: 1, mando: 0 }), h.PASILLOS), z = camina(q, 0, n.zp, [[-1, 0, 400]]); assert.ok(Proa.llego(n, z.x, z.z, h.PARED)); assert.equal(Proa.subida(n, n.zc - 2), 0);
+});

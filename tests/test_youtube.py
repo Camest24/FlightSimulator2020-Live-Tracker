@@ -15,6 +15,11 @@ def api():
     return appmod.app.test_client()
 
 
+@pytest.fixture(autouse=True)
+def sin_los_de_fabrica(monkeypatch):
+    monkeypatch.setattr(youtube, "DE_FABRICA", [])
+
+
 def _youtube(monkeypatch, titulo="Un video", codigo=None):
     pedidos = []
 
@@ -72,3 +77,32 @@ def test_la_miniatura_solo_pide_identificadores_de_video(api, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", lambda u, timeout=0: (pedidos.append(u), io.BytesIO(b"jpg"))[1])
     assert api.get("/api/youtube/dQw4w9WgXcQ.jpg").data == b"jpg"
     assert api.get("/api/youtube/no-vale.jpg").status_code == 404 and len(pedidos) == 1
+
+
+def test_trae_canales_puestos_y_se_pueden_quitar(api, monkeypatch):
+    monkeypatch.setattr(youtube, "DE_FABRICA", [("Uno", "a" * 22), ("Dos", "b" * 22)])
+    l = api.get("/api/youtube").get_json()["lista"]
+    assert [x["titulo"] for x in l] == ["Uno", "Dos"] and l[0]["lista"] == "UULF" + "a" * 22
+    assert [x["titulo"] for x in api.post("/api/youtube", json={"quitar": l[0]["id"]}).get_json()["lista"]] == ["Dos"]
+    api.post("/api/youtube", json={"quitar": l[1]["id"]})
+    assert api.get("/api/youtube").get_json()["lista"] == []
+
+
+@pytest.mark.parametrize("escrito", ["@SamChui", "Sam Chui", "https://www.youtube.com/@SamChui/videos"])
+def test_un_canal_se_agrega_por_su_nombre(api, monkeypatch, escrito):
+    pedidos, uc = [], "UC" + "x" * 22
+
+    def abrir(req, timeout=0):
+        pedidos.append(req.full_url)
+        return io.BytesIO(b'<link href="/feeds/videos.xml?channel_id=' + uc.encode() + b'">' if "/@" in req.full_url else json.dumps({"title": "Uploads from Sam Chui", "author_name": "Sam Chui"}).encode())
+    monkeypatch.setattr(urllib.request, "urlopen", abrir)
+    x = api.post("/api/youtube", json={"enlace": escrito}).get_json()["lista"][0]
+    assert x["titulo"] == "Sam Chui" and x["lista"] == x["mini"] == "UULF" + "x" * 22
+    assert pedidos[0] == "https://www.youtube.com/@SamChui" and "UULFxxx" in pedidos[1]
+
+
+def test_un_canal_que_no_existe_lo_dice(api, monkeypatch):
+    _youtube(monkeypatch, codigo=404)
+    r = api.post("/api/youtube", json={"enlace": "no existe este"})
+    assert r.status_code == 400 and "@noexisteeste" in r.get_json()["motivo"]
+    assert api.post("/api/youtube", json={"enlace": "https://malo.com/x"}).status_code == 400 and youtube.lista() == []

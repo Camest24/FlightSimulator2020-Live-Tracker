@@ -1145,7 +1145,7 @@ def api_youtube():
 @app.route("/api/youtube/<video>.jpg")
 def api_youtube_mini(video):
     b = youtube.mini(video)
-    return Response(b, mimetype="image/jpeg", headers={"Cache-Control": "max-age=86400"}) if b else ("", 404)
+    return Response(b, mimetype="image/jpeg", headers={"Cache-Control": "max-age=%d" % (21600 if video.startswith("UU") else 86400)}) if b else ("", 404)
 
 
 @app.route("/api/planos/<int:x>/<int:y>")
