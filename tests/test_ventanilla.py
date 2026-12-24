@@ -1,6 +1,8 @@
 """Ventanilla: el paquete único que recibe la vista de pasajero (server/ventanilla.py)."""
 import math
 
+import pytest
+
 import app as appmod
 from server import ventanilla
 from tests import simfalso
@@ -60,3 +62,17 @@ def test_solo_se_espera_lo_que_mueve_al_avion():
     leidas = set(re.findall(r'_safe_get\(aq, "([A-Z_]+)"\)', inspect.getsource(appmod.telemetry_loop)))
     assert leidas - set(appmod.FRECUENCIA_S) == {"INDICATED_ALTITUDE", "PLANE_HEADING_DEGREES_TRUE", "PLANE_BANK_DEGREES",
                                                  "PLANE_PITCH_DEGREES", "PLANE_ALTITUDE", "GROUND_VELOCITY", "VERTICAL_SPEED"}
+
+
+def test_luces_de_ciudad_para_la_noche(monkeypatch):
+    """La vista prende las luces sola: el mosaico no depende de la hora, y si la NASA no contesta no se guarda vacío."""
+    np = pytest.importorskip("numpy")
+    from server import noche
+    monkeypatch.setattr(noche, "_cache", noche.OrderedDict())
+    monkeypatch.setattr(noche, "_nasa", lambda z, x, y: None)
+    assert noche.mosaico("ciudad", 8, 75, 124, 0, 1) is None
+    foto = np.zeros((256, 256, 3), dtype=np.float32)
+    foto[:, 128:] = 250
+    monkeypatch.setattr(noche, "_nasa", lambda z, x, y: foto)
+    im = noche.Image.open(noche.io.BytesIO(noche.mosaico("ciudad", 8, 75, 124, 0, 1)))
+    assert im.mode == "L" and im.getpixel((10, 10)) == 0 and im.getpixel((200, 10)) == 255

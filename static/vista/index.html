@@ -480,18 +480,21 @@ function relieve(foto, alto, lado, x0, z0, div, hueco, urb) {
     const c = new T.Box3(), v = new T.Vector3(); for (const i of ix) c.expandByPoint(v.fromArray(P, i * 3)); h.boundingBox = c; h.boundingSphere = c.getBoundingSphere(new T.Sphere()); tierra.add(new T.Mesh(h, m)); }); return (X, Z) => H((X - x0) / lado, (Z - z0) / lado);
 }
 
-// Fuera de Medellín todavía no hay paisaje: un suelo sencillo a la altura que dice el simulador, verde o
+// Mientras bajan las fotos (o sin internet): un suelo sencillo a la altura que dice el simulador, verde o
 // mar, que se borra en la neblina. Lo que se ve ahí no es un lugar real y la pantalla lo avisa.
 const suelo = VIVO && (() => {
   const P = [], I = [], A = 72, F = [0, .01, .03, .08, .2, .5, 1, 2, 4, 7, 11, 16, 22, 30, 40, 52, 70]; F.forEach((r, j) => { for (let i = 0; i < A; i++) { const a = i / A * 6.28319; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); if (j) { const k = (i + 1) % A, q = j * A; I.push(q - A + i, q - A + k, q + i, q - A + k, q + k, q + i); } } });
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I);
-  const m = afuera(new T.ShaderMaterial({ side: T.DoubleSide, uniforms: Object.assign({ nivel: { value: 0 }, mar: { value: 0 }, caja: { value: new T.Vector4(LX, LZ, LX + LEJOS, LZ + LEJOS) }, real: { value: 0 } }, U),
+  const m = afuera(new T.ShaderMaterial({ side: T.DoubleSide, uniforms: Object.assign({ nivel: { value: 0 }, mar: { value: 0 } }, U),
     vertexShader: 'uniform float nivel;varying vec3 w;void main(){w=vec3(position.x+cameraPosition.x,nivel-dot(position.xz,position.xz)/12742.,position.z+cameraPosition.z);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: CIELO + `uniform float mar,real;uniform vec4 caja;varying vec3 w;void main(){if(real>.5&&w.x>caja.x&&w.z>caja.y&&w.x<caja.z&&w.z<caja.w)discard;vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
+    fragmentShader: CIELO + `uniform float mar;varying vec3 w;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
      float a=fb(w.xz*.33333),b=fb(w.xz*2.66667+7.),c=fb(w.xz*21.33333),e=fb(w.xz*170.66667);vec3 k=mix(vec3(.17,.25,.12),vec3(.36,.36,.2),smoothstep(.4,.62,a*.6+b*.4));k*=.72+c*.4*exp(-L/12.)+e*.35*exp(-L*2.);
      vec3 m=mix(vec3(.02,.09,.16),vec3(.05,.17,.25),b)*(.9+.2*c*exp(-L/6.));vec3 o=mix(k,m,mar)*(cAmb+cSol*max(sol.y,0.)*1.05);
      float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
-  const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return m.uniforms; })();
+  const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return Object.assign(m.uniforms, { malla: { value: q } }); })();
+// El paisaje real de cualquier ruta vive aparte (paisaje.js); la muestra de Medellín no lo necesita
+if (VIVO) await new Promise((si, no) => { const e = document.createElement('script'); e.src = 'paisaje.js'; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
+const paisaje = VIVO && Paisaje.crear({ T, U, CIELO, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }); if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
 
 // Nubes: racimos de copos que miran a la cámara, con luz arriba y sombra abajo
 let nubes; const NB = [], VUELTA = 96;
@@ -510,8 +513,9 @@ let nubes; const NB = [], VUELTA = 96;
      vec3 c=mix(mix(cAlto,cOp,.6)*.86+cAmb*.12,cSol*.98+cAmb*.12,luz)+cHalo*bor;c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
      float k=1.-exp(-pow(L/(bruma*1.25),1.5));c=mix(c,cielo(d),k);gl_FragColor=vec4(min(c,1.),a*.92*smoothstep(.15,.9,L)*(1.-k*.75));}` }));
   nubes = new T.Mesh(ge, m); nubes.frustumCulled = false; nubes.renderOrder = 5; mundo.add(nubes);
+  nubes.sube = 0; nubes.correr = (dx, dz) => { for (const n of NB) { n.c[0] += dx; n.c[1] += dz; n.p[0] += dx; n.p[2] += dz; } };
   nubes.ordenar = p => { if (VIVO) for (const n of NB) for (const k of [0, 1]) { const salto = Math.round(((k ? p.z : p.x) - n.c[k]) / VUELTA) * VUELTA; if (salto) { n.c[k] += salto; n.p[k * 2] += salto; } }      // siempre hay nubes alrededor
-    for (const n of NB) n.d = (n.p[0] - p.x) ** 2 + (n.p[1] - p.y) ** 2 + (n.p[2] - p.z) ** 2; NB.sort((m, n) => n.d - m.d); NB.forEach((n, i) => { A.setXYZW(i, ...n.p, n.s); B.setXY(i, n.g, n.h); }); A.needsUpdate = B.needsUpdate = true; };
+    for (const n of NB) n.d = (n.p[0] - p.x) ** 2 + (n.p[1] + nubes.sube - p.y) ** 2 + (n.p[2] - p.z) ** 2; NB.sort((m, n) => n.d - m.d); NB.forEach((n, i) => { A.setXYZW(i, n.p[0], n.p[1] + nubes.sube, n.p[2], n.s); B.setXY(i, n.g, n.h); }); A.needsUpdate = B.needsUpdate = true; };
 }
 
 // ---------------------------------------------------------------- Luz por hora
@@ -535,7 +539,7 @@ function luzSol(sl) { const dia = suave(8, 28, sl.el), no = suave(0, -10, sl.el)
   h.az = no > .5 ? 250 : sl.az; h.el = no > .5 ? 38 : Math.max(1, sl.el); h.cSol = h.cSol.map(v => v * f); h.di = [h.di[0], h.di[1] * f]; return h; }
 function ponerHora() { if (!VIVO) HOY = HORAS[E.hora]; conSombra();
   const h = HOY, a = h.az * RAD, e = h.el * RAD; sol.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
-  U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche > .1) ponerVias(); U.franja.value = h.franja || 0;
+  U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche > .02 && (!VIVO || paisaje.medellin)) ponerVias(); U.franja.value = h.franja || 0;
   hemi.color.set(h.he[0]).convertSRGBToLinear(); hemi.groundColor.set(h.he[1]).convertSRGBToLinear(); hemi.intensity = h.he[2]; dir.color.set(h.di[0]).convertSRGBToLinear(); dir.intensity = h.di[1]; if (h.noche) hemi.color.lerp(new T.Color(aero().techo).convertSRGBToLinear(), h.noche * (1 - prendidas)); matLuz.color.set(h.led).lerp(new T.Color(aero().led), h.noche * (1 - prendidas)).convertSRGBToLinear(); if (prendidas) { hemi.color.lerp(new T.Color(0xfff2e2).convertSRGBToLinear(), prendidas * h.noche); hemi.intensity = mez(hemi.intensity, 1.0, prendidas * h.noche); }
 }
 
@@ -594,11 +598,13 @@ function vivo(dt, t) {
   if (t > TU.reloj) { TU.reloj = t + 1; const pr = d.suelo ? 1 : 0; prendidas += lim(pr - prendidas, -.25, .25); if (d.sol) HOY = luzSol(d.sol); ponerHora(); pintarHud(); }
 }
 function leerVivo(t, dt) {
-  const v = TU.off === null ? null : suav.en(t - TU.off, dt); if (!v) return; let [x, y, z, rum, ban, cab, agl] = v; const cerca = x > LX - 90 && z > LZ - 90 && x < LX + LEJOS + 90 && z < LZ + LEJOS + 90, real = x > LX && z > LZ && x < LX + LEJOS && z < LZ + LEJOS;
-  tierra.visible = cerca; suelo.real.value = cerca ? 1 : 0;
-  if (!cerca) { x = ((x % VUELTA) + VUELTA) % VUELTA; z = ((z % VUELTA) + VUELTA) % VUELTA; }      // lejos, coordenadas chicas: con números grandes la tarjeta tiembla
+  const v = TU.off === null ? null : suav.en(t - TU.off, dt); if (!v) return; let [x, y, z, rum, ban, cab, agl] = v;
+  const q = paisaje.poner(x / TES + 4744, z / TES + 7900); x = q.x; z = q.z; if (q.salto) nubes.correr(...q.salto);
+  paisaje.paso(agl >= 0 ? agl : y, performance.now(), [Math.sin(rum * RAD - C.y), -Math.cos(rum * RAD - C.y)]); const real = paisaje.listo, piso = real ? paisaje.piso(agl, dt) : null; suelo.malla.value.visible = !real;
   if (agl >= 0) { const n = y - agl; suelo.nivel.value = TU.listo ? suelo.nivel.value + (n - suelo.nivel.value) * (1 - Math.exp(-dt * 2)) : n; TU.listo = true; suelo.mar.value += ((n < .004 && !TU.d.suelo ? 1 : 0) - suelo.mar.value) * (1 - Math.exp(-dt)); 
-    agl = Math.max(agl, .0035); y = real ? mez(y, alturaLejos(x, z) + agl, suave(.7, .15, agl)) : Math.max(y, suelo.nivel.value + .0035); }
+    nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
+    // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
+    agl = Math.max(agl, .0035); if (piso === null) y = Math.max(y, suelo.nivel.value + .0035); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032); }
   V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }
@@ -609,7 +615,7 @@ function pintarHud() {
   if (d.alt_cabina != null && !d.suelo) dato(miles(d.alt_cabina), 'ft'); else if (d.suelo) dato('En tierra', '');
   if (d.gs != null) dato(Math.round(d.gs * 1.852), 'km/h'); if (mins && !d.suelo) { dato(mins, 'para llegar'); if (d.hora != null) dato(j.llega || reloj(d.hora + j.min * 60), 'llegada', 'sobra'); }
   if (performance.now() / 1000 - TU.viejo > 4) dato('Sin señal', 'esperando al simulador'); else if (d.pausado) dato('En pausa', '');
-  n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real === false ? ' · paisaje de relleno' : '') + '</span></div>'); $('hud').innerHTML = n.join('');
+  n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real ? '' : ' · bajando el paisaje') + '</span></div>'); $('hud').innerHTML = n.join('');
 }
 if (VIVO) {
   addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') TU.viaje = e.data.viaje || null; });
@@ -663,7 +669,8 @@ function leer(t, dt) {
 }
 function pantalla() {
   const g = px.createLinearGradient(0, 0, 0, 192); g.addColorStop(0, '#10233c'); g.addColorStop(1, '#0a1728'); px.fillStyle = g; px.fillRect(0, 0, 320, 192);
-  if (pantalla.foto && (!VIVO || TU.real)) { const l = 700, sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096; px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); px.globalAlpha = .95; const e = E.modo === 'crucero' ? 1500 : 1000; px.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - e * .47 / 8, e / 4, e * .47 / 4, 0, 0, 320, 150); px.restore(); }
+  if (VIVO && TU.real) { px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); paisaje.mapa(px, 320, 150); px.restore(); }
+  if (pantalla.foto && !VIVO) { const l = 700, sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096; px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); px.globalAlpha = .95; const e = E.modo === 'crucero' ? 1500 : 1000; px.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - e * .47 / 8, e / 4, e * .47 / 4, 0, 0, 320, 150); px.restore(); }
   if (VIVO && !TU.real) { px.strokeStyle = 'rgba(255,255,255,.10)'; px.lineWidth = 1; for (let i = -1; i < 9; i++) { const o = (V.pos.z * 6 % 40 + 40) % 40; px.beginPath(); px.moveTo(0, i * 40 + o); px.lineTo(320, i * 40 + o); px.moveTo(i * 40, 0); px.lineTo(i * 40, 150); px.stroke(); } }
   px.save(); px.translate(160, 75); px.rotate(V.rum); px.fillStyle = '#fff'; px.beginPath(); px.moveTo(0, -15); px.lineTo(3, -4); px.lineTo(14, 5); px.lineTo(3, 3); px.lineTo(2, 11); px.lineTo(6, 15); px.lineTo(-6, 15); px.lineTo(-2, 11); px.lineTo(-3, 3); px.lineTo(-14, 5); px.lineTo(-3, -4); px.fill(); px.restore();
   px.fillStyle = '#fff'; px.font = '600 19px system-ui,sans-serif'; px.fillText(VIVO ? String((TU.d.viaje || {}).destino || CAB.nombre || '').slice(0, 17) : 'Medellín', 14, 177); px.textAlign = 'right'; px.fillText(miles(VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84) + ' ft', 306, 177); px.textAlign = 'left'; pantTex.needsUpdate = true;
@@ -726,15 +733,16 @@ function cuadro(ms) {
   requestAnimationFrame(cuadro);
 }
 const traer = n => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); let v = 0; i.onerror = () => v++ < 2 ? setTimeout(() => { i.src = n + '?' + v; }, 700) : no(new Error(n)); i.src = n; });
-Promise.all(['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto.png'].map(traer)).then(([f, a, F, A]) => {
+Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto.png'].map(traer)).then(([f, a, F, A]) => {
+  if (!VIVO) {
   const c = CERCA, dentro = (x, z, g) => g ? x > .8 && z > .8 && x < c - 2.2 && z < c - 2.2 : x > 0 && z > 0 && x < c && z < c;
   alturaLejos = relieve(F, A, LEJOS, LX, LZ, 200, dentro, 1); alturaDe = relieve(f, a, CERCA, 0, 0, 300, null, 3);
-  const p = document.createElement('canvas'); p.width = p.height = 1024; p.getContext('2d').drawImage(f, 0, 0, 1024, 1024); pantalla.foto = p;
+  const p = document.createElement('canvas'); p.width = p.height = 1024; p.getContext('2d').drawImage(f, 0, 0, 1024, 1024); pantalla.foto = p; }
   V.alt = MODOS[E.modo].alt; V.ban = MODOS[E.modo].ban; V.r = MODOS[E.modo].r || 6.6; ponerAero(); gente.poner(); mirada(); persi.baja = +(Q0.get('persiana') || 0); ponerPersi(); C.y = C.ty; C.p = C.tp;
   if (VIVO) { V.nube = V.mueve = 0; TU.empezar(); leerVivo(performance.now() / 1000, .02); decir({ que: 'listo' }); }
   requestAnimationFrame(t => { ant = t / 1000; cuadro(t); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
-window.PRUEBA = R;
+window.PRUEBA = R; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
 })();
 </script>
 </body>

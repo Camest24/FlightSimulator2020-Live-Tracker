@@ -160,7 +160,17 @@ def _luces(z, x, y, t, d):
     return _png(Image.fromarray(rgba, "RGBA"))
 
 
-CAPAS = {"sombra": _sombra, "luces": _luces}
+def _ciudad(z, x, y, _t, _d):
+    """Qué tan iluminada está cada zona, en grises y sin importar la hora: la vista de pasajero
+    (static/vista/paisaje.js) prende las luces ella misma, con el sol del vuelo."""
+    rgb = _nasa(z, x, y) if z <= NASA_ZOOM_MAX else None
+    if rgb is None:
+        return None                         # que el navegador no guarde un mosaico vacío por un fallo de red
+    brillo = (0.3 * rgb[..., 0] + 0.59 * rgb[..., 1] + 0.11 * rgb[..., 2]) / 255.0
+    return _png(Image.fromarray((np.clip((brillo - 0.13) / 0.6, 0, 1) * 255).astype(np.uint8), "L"))
+
+
+CAPAS = {"sombra": _sombra, "luces": _luces, "ciudad": _ciudad}
 
 
 def mosaico(capa, z, x, y, t, d):
@@ -177,6 +187,8 @@ def mosaico(capa, z, x, y, t, d):
         png = fn(z, x, y, float(t) % 86400, int(d))
     except Exception:
         png = vacio()
+    if png is None:
+        return None
     with _cache_lock:
         _cache[clave] = png
         while len(_cache) > CACHE_MAX:
