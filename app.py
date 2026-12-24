@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, relieve, servicio, simbrief, vista, voz
+from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -534,6 +534,11 @@ SIMVARS_CADA_1S = (
     "SIM_ON_GROUND", "GEAR_CENTER_POSITION", "AIRSPEED_INDICATED", "AIRSPEED_MACH",
     "SIMULATION_RATE", "ABSOLUTE_TIME", "PLANE_ALT_ABOVE_GROUND",
     "LIGHT_LANDING", "LIGHT_BEACON", "LIGHT_STROBE", "LIGHT_NAV", "LIGHT_TAXI",
+    # Lo que solo mira la ventanilla (server/ventanilla.py), y el clima y la fuerza G. Estos últimos no
+    # estaban en ninguna lista: se esperaban uno por uno y atrasaban la posición del avión (2026-12-23)
+    "TRAILING_EDGE_FLAPS_LEFT_PERCENT", "SPOILERS_LEFT_POSITION", "AMBIENT_IN_CLOUD",
+    "G_FORCE", "AMBIENT_WIND_VELOCITY", "AMBIENT_WIND_DIRECTION", "AMBIENT_TEMPERATURE",
+    "AMBIENT_VISIBILITY", "AMBIENT_PRECIP_STATE",
     "CABIN_SEATBELTS_ALERT_SWITCH",   # anuncio de cinturones (modo aerolínea); muchos aviones no la conectan
 )
 # 3 s: cambia despacio (combustible, hora local para la ETA y el día/noche, tramo del GPS)
@@ -545,7 +550,7 @@ SIMVARS_CADA_3S = (
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
-                    "TITLE", "ATC_MODEL", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR",
+                    "TITLE", "ATC_MODEL", "ATC_AIRLINE", "ATC_FLIGHT_NUMBER", "ATC_ID", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR",
                     # Carga útil (total − vacío − combustible): cuántos pasajeros van (modo aerolínea)
                     "TOTAL_WEIGHT", "EMPTY_WEIGHT", "FUEL_TOTAL_QUANTITY_WEIGHT")
 FRECUENCIA_S = dict([(n, 1) for n in SIMVARS_CADA_1S] + [(n, 3) for n in SIMVARS_CADA_3S]
@@ -588,6 +593,7 @@ def telemetry_loop():
             with sim_lock:
                 lat = aq.get("PLANE_LATITUDE")
                 lon = aq.get("PLANE_LONGITUDE")
+            leido = time.time()       # la ventanilla une las lecturas por la hora en que se tomaron
 
             # Llegamos hasta acá sin excepción => SimConnect está respondiendo.
             consecutive_errors = 0
@@ -623,6 +629,12 @@ def telemetry_loop():
             bank = _safe_get(aq, "PLANE_BANK_DEGREES")
             if bank is not None:
                 bank = math.degrees(bank)
+            # Cabeceo y altura verdadera: solo los usa la ventanilla. El sim da el cabeceo en
+            # radianes y negativo con la nariz arriba; acá queda en grados y positivo arriba.
+            pitch = _safe_get(aq, "PLANE_PITCH_DEGREES")
+            if pitch is not None:
+                pitch = -math.degrees(pitch)
+            alt_real = _safe_get(aq, "PLANE_ALTITUDE")
             gs = _safe_get(aq, "GROUND_VELOCITY")
             ias = _safe_get(aq, "AIRSPEED_INDICATED")
             vs = _safe_get(aq, "VERTICAL_SPEED")
@@ -720,6 +732,9 @@ def telemetry_loop():
             temp_c = _safe_get(aq, "AMBIENT_TEMPERATURE")
             vis_m = _safe_get(aq, "AMBIENT_VISIBILITY")
             precip = _safe_get(aq, "AMBIENT_PRECIP_STATE")
+            en_nube = _safe_get(aq, "AMBIENT_IN_CLOUD")
+            flaps = _safe_get(aq, "TRAILING_EDGE_FLAPS_LEFT_PERCENT")
+            frenos = _safe_get(aq, "SPOILERS_LEFT_POSITION")
 
             # Combustible + autonomía (cada campo protegido por si el avión no lo expone)
             fuel_gal = _safe_get(aq, "FUEL_TOTAL_QUANTITY")
@@ -746,6 +761,12 @@ def telemetry_loop():
                 state["alt"] = alt
                 state["heading"] = heading
                 state["bank"] = bank
+                state["pitch"] = pitch
+                state["alt_real"] = alt_real
+                state["leido"] = leido
+                state["en_nube"] = bool(en_nube) if en_nube is not None else None
+                state["flaps"] = flaps
+                state["frenos_aire"] = frenos
                 state["gs"] = gs
                 state["ias"] = ias
                 state["vs"] = vs
@@ -1030,6 +1051,28 @@ VISTA_URL = "/static/vista/index.html"
 @app.route("/vista")
 def vista_pasajero():
     return redirect(VISTA_URL)
+
+
+@app.route("/api/ventanilla")
+def api_ventanilla():
+    """Todo lo que necesita la vista de pasajero, en un solo pedido (server/ventanilla.py). La página lo
+    pide 5 veces por segundo; la cabina con su gente solo cuando la pide (?cabina=1)."""
+    with lock:
+        est = {k: v for k, v in state.items() if k != "route"}
+    with cabina.lock_cabina:
+        ctx = dict(cabina.cabina.get("contexto") or {})
+    paquete = ventanilla.vuelo(est, ctx, _aeropuerto_ventanilla)
+    if request.args.get("cabina"):
+        tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
+        mtow = est.get("ac_mtow_lb")
+        plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
+        paquete["cabina"] = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
+    return jsonify(paquete)
+
+
+def _aeropuerto_ventanilla(icao):
+    a = cabina._aeropuerto_por_icao(icao)
+    return (a["lat"], a["lon"]) if a else None
 
 
 @app.route("/api/vista/medida", methods=["POST"])

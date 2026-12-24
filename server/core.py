@@ -32,6 +32,10 @@ state = {
     "lon": None,
     "alt": None,          # pies
     "heading": None,      # grados verdaderos
+    "pitch": None,        # cabeceo en grados, positivo con la nariz arriba (ventanilla)
+    "alt_real": None,     # pies sobre el mar de verdad (`alt` es lo que marca el altímetro)
+    "leido": None,        # epoch de la lectura de la posición
+    "en_nube": None, "flaps": None, "frenos_aire": None,
     "gs": None,           # ground speed en nudos
     "ias": None,          # velocidad indicada en nudos
     "vs": None,           # velocidad vertical en pies/minuto

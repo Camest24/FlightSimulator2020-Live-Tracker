@@ -764,6 +764,7 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
             "motivo_asignacion": ctx.get("motivo_asignacion"),
             "aviso_compatibilidad": ctx.get("aviso_compatibilidad"),
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
+            "slug": ctx.get("slug"), "destino_pos": ctx.get("destino_pos"),      # ventanilla
             "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
         }
     return est_nuevo, accion
@@ -950,6 +951,7 @@ def procesar(muestra, t, est_despacho=None):
             "origen_icao": ctx.get("origen_icao"), "destino_icao": ctx.get("destino_icao"),
             "origen": ctx.get("origen"), "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
+            "slug": ctx.get("slug"), "destino_pos": ctx.get("destino_pos"),      # ventanilla
             "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
             "destino_original": (cabina.get("contexto") or {}).get("destino_original"),
         }
