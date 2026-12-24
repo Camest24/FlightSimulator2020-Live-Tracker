@@ -45,11 +45,13 @@ class SimFalso:
         self.eventos = []            # eventos que la app disparó
         self.al_evento = None        # f(evento, valor): para un avión que obedece al copiloto
         self.conexiones = 0          # cuántas veces se creó SimConnect()
+        self.atraso = False          # True: lo que se pide sin esperar llega en la vuelta siguiente, como en el juego
+        self.vuelta = 0
 
     def leer(self, nombre):
         if self.fallar:
             raise OSError("SimConnect no responde")
-        return self.v.get(nombre)
+        return self.v.get(nombre, self.v.get(nombre.replace(" ", "_")))
 
     # Ayudas para mover el avión en las pruebas
     def poner_rumbo(self, grados):
@@ -72,7 +74,7 @@ class _SMFalso:
         return self.sim.paused
 
     def request_data(self, req):
-        pass
+        req.pedir()
 
     # Órdenes del copiloto (_Mando en app.py): cualquier evento por nombre, con su valor
     def map_to_sim_event(self, nombre):
@@ -86,29 +88,19 @@ class _SMFalso:
         return True
 
 
-class _RequestFalso:
-    """Request de una variable interna del avión (L:...)."""
-    def __init__(self, deff, sm, _time=0, _settable=False):
-        self.nombre, self.sm = deff[0].decode(), sm
+class _Pedido:
+    """La respuesta de un pedido: la de ahora mismo o, con `sim.atraso`, la que había al pedirla."""
+    dato, llega = None, None
 
-    @property
-    def value(self):
-        return self.sm.sim.leer(self.nombre)
-
-    @value.setter
-    def value(self, v):
-        self.sm.sim.escritos.append((self.nombre, v))
-        self.sm.sim.v[self.nombre] = v
-
-
-class _ReqFalso:
-    """Lo que devuelve aq.find(): _leer_sin_esperar() usa outData, _deff_test y sm."""
-    def __init__(self, aq, nombre):
-        self.aq, self.nombre, self.sm = aq, nombre, aq.sm
+    def pedir(self):
+        self.dato, self.llega = self.sm.sim.leer(self.nombre), self.sm.sim.vuelta + 1
 
     @property
     def outData(self):
-        return self.aq.sim.leer(self.nombre)
+        sim = self.sm.sim
+        if not sim.atraso:
+            return sim.leer(self.nombre)
+        return self.dato if self.llega is not None and sim.vuelta >= self.llega else None
 
     @outData.setter
     def outData(self, _v):
@@ -116,6 +108,35 @@ class _ReqFalso:
 
     def _deff_test(self):
         return True
+
+
+class _RequestFalso(_Pedido):
+    """Request de una variable que la librería no trae (L:... o SIMVARS_FUERA)."""
+    def __init__(self, deff, sm, _time=0, _settable=False):
+        self.nombre, self.sm = deff[0].decode(), sm
+
+    @property
+    def value(self):
+        self.pedir()
+        self.llega = self.sm.sim.vuelta      # se esperó: ya está
+        return self.dato
+
+    @value.setter
+    def value(self, v):
+        self.sm.sim.escritos.append((self.nombre, v))
+        self.sm.sim.v[self.nombre] = v
+
+
+class _ReqFalso(_Pedido):
+    """Lo que devuelve aq.find(): _leer_sin_esperar() usa outData, _deff_test y sm."""
+    def __init__(self, aq, nombre):
+        self.aq, self.nombre, self.sm = aq, nombre, aq.sm
+
+    @property
+    def value(self):
+        self.pedir()
+        self.llega = self.sm.sim.vuelta      # se esperó: ya está
+        return self.dato
 
 
 class _AQFalso:
@@ -128,6 +149,8 @@ class _AQFalso:
         return self.sim.leer(nombre)
 
     def find(self, nombre):
+        if nombre in appmod.SIMVARS_FUERA:
+            return None                      # la librería no las trae: van por _fuera_de_lista
         if nombre not in self._reqs:
             self._reqs[nombre] = _ReqFalso(self, nombre)
         return self._reqs[nombre]
@@ -200,6 +223,7 @@ def correr_telemetria(monkeypatch, reloj, sim, vueltas, al_avanzar=None):
     def sleep_falso(s):
         reloj.avanzar(s)
         cuenta["n"] += 1
+        sim.vuelta += 1
         if al_avanzar is not None:
             al_avanzar(sim, reloj, cuenta["n"])
         if cuenta["n"] >= vueltas:

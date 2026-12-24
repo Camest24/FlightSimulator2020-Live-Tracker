@@ -129,6 +129,8 @@ def estado_limpio(monkeypatch):
             monkeypatch.setattr(appmod, nombre, valor)
     if hasattr(appmod, "vs_en_el_aire"):
         appmod.vs_en_el_aire.clear()
+    if hasattr(appmod, "toque"):
+        appmod.toque.update(antes=None, pendiente=None, aire=None)
     # El clima (si todavía existe) nunca sale a internet ni crea hilos en las pruebas
     for nombre in ("_update_weather", "fetch_nearest_metar"):
         if hasattr(appmod, nombre):

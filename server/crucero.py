@@ -29,6 +29,12 @@ MIN_RESTANTE_SERVICIO = 15.0
 # vuelos simulados tranquilos el salto medio no pasa de ~135 fpm; ajustar con uno real.
 TURB_VS_SALTO = 300.0        # fpm entre muestras (1 por segundo)
 TURB_VENTANA = 20            # muestras (1 por segundo)
+# Acelerado, entre dos muestras pasa más vuelo y el piloto automático se mece: con el umbral de
+# siempre todo era turbulencia, y subiéndolo igual que la velocidad del tiempo la de verdad se
+# callaba (rachas de ~3 s no saltan 4 veces más por mirarlas cada 4 s). La diferencia la hace la
+# fuerza G: el aire movido sacude; el vaivén del automático casi no (2026-12-24).
+TURB_RACHA_S = 3.0           # s que dura una racha
+TURB_G = 0.15                # g de más o de menos, en promedio: lo que sacude ese mismo aire a x1
 TURB_ENFRIAR_MIN = 15.0
 TURB_CALMA_MIN = 4.0
 FRONTERA_CADA_MIN = 1.0      # cada cuánto se mira el país
@@ -132,6 +138,7 @@ class CruceroVivo:
         self.servicio = False
         self.prox_aviso = PRIMER_AVISO_MIN * 60
         self.vs = deque(maxlen=TURB_VENTANA)
+        self.g = deque(maxlen=TURB_VENTANA)      # la fuerza G de esas mismas muestras
         self.turb_desde = None       # t_sim del último aviso de turbulencia
         self.calma_desde = None
         self.en_turb = False
@@ -172,6 +179,7 @@ class CruceroVivo:
         if fase != "crucero":
             self.ult_t = None
             self.vs.clear()
+            self.g.clear()
             return []
         rate = max(1.0, _num(muestra.get("sim_rate"), 1.0))
         if self.ult_t is not None:
@@ -181,6 +189,7 @@ class CruceroVivo:
         # umbral crece igual que la velocidad del tiempo, y al cambiarla se empieza a medir de nuevo
         if rate != getattr(self, "ritmo", rate):
             self.vs.clear()
+            self.g.clear()
         self.ritmo = rate
         salida = []
         rest = self.restante_min(muestra, destino)
@@ -198,13 +207,18 @@ class CruceroVivo:
                 salida.append(("capitan_vuelo", self.datos(muestra, destino, buscar_lugar, idioma)))
 
         # Turbulencia: la vs salta para arriba y para abajo (no un cambio de nivel parejo)
-        vs = _num(muestra.get("vs"))
+        vs, g = _num(muestra.get("vs")), _num(muestra.get("g_force"))
         if vs is not None:
             self.vs.append(vs)
+            # Sin la que pide la curva: a 30 grados son 1,15 y nadie tiembla
+            curva = 1 / max(0.5, math.cos(math.radians(_num(muestra.get("bank"), 0.0))))
+            self.g.append(None if g is None else abs(g / curva - 1))
         if len(self.vs) == self.vs.maxlen:
             v = list(self.vs)
             salto = sum(abs(v[i] - v[i - 1]) for i in range(1, len(v))) / (len(v) - 1)
-            if salto > TURB_VS_SALTO * rate:
+            sacude = len(self.g) == len(v) and None not in self.g and sum(self.g) / len(v) > TURB_G
+            rachas = math.sqrt((1 - math.exp(-rate / TURB_RACHA_S)) / (1 - math.exp(-1 / TURB_RACHA_S)))
+            if salto > TURB_VS_SALTO * (rachas if sacude else rate):
                 self.calma_desde = None
                 if not self.en_turb and (self.turb_desde is None
                                          or self.t_sim - self.turb_desde >= TURB_ENFRIAR_MIN * 60):

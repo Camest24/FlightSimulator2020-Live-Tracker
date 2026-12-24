@@ -946,7 +946,8 @@ def procesar(muestra, t, est_despacho=None):
     if (muestra or {}).get("fplan") and est_despacho is not None:
         est_despacho, _ = sincronizar_plan_msfs(muestra, est_despacho, guardar=False)
     at = muestra.get("aterrizaje") or {}
-    muestra = dict(muestra, toque_fpm=at.get("fpm"), **_para_el_detector(muestra, est_despacho))
+    muestra = dict(muestra, toque_fpm=at.get("fpm"), toque_id=at.get("t"), rebotes=at.get("rebotes"),
+                   **_para_el_detector(muestra, est_despacho))
     if _vuelo.pop("recargar", False):
         # Se cargó un guardado (o cambió el piloto): el detector se ubica de nuevo donde está
         # el avión. Lo pide otro hilo, por eso se hace acá y no allá.

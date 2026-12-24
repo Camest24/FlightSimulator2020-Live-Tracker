@@ -463,6 +463,7 @@ TOQUE_DURO_FPM = 600.0
 IMPACTO_FPM = 1100.0
 DESCENSO_CRITICO_VS = -4500.0
 G_FORCE_CRITICA = 2.2
+T_GOLPE_G = 2.0              # s reales para creerle a una lectura suelta de fuerza G (ver _golpe_de_g)
 # Cabina Viva (micrófono del capitán): 8 categorías claras, memoria corta de anuncios,
 # micro-charlas cruzadas (~30%) y anti-repetición estricta (prohibidas muletillas robóticas).
 PROB_MICRO_CHARLA = 0.30
@@ -1834,6 +1835,8 @@ class Pasajeros:
         self.puntos = []             # [(categoria, motivo, puntos)]
         self.enfriar = {}            # motivo -> t_sim hasta el que no se repite
         self.sostener = {}           # motivo -> t_sim desde el que se cumple
+        self.golpe = None            # (t, g) de una lectura disparada de fuerza G que se está mirando
+        self.ritmo_t = None          # t de la última vez que cambió la velocidad del tiempo
         self.comentarios = []        # [{id, texto, tono, t}]
         self.ultimo_id = 0
         self.ult_comentario_t = None
@@ -2188,6 +2191,18 @@ class Pasajeros:
         # de un dato (que acelerado pasa) armaba una emergencia
         desde = self.sostener.setdefault(motivo, self.t_sim)
         return self.t_sim - desde >= segundos * getattr(self, "ritmo", 1.0)
+
+    def _golpe_de_g(self, g, t):
+        """¿Hubo un golpe de fuerza G? A x1 basta una lectura, pero el juego da alguna disparada justo al
+        cambiar la velocidad del tiempo, y las dos cosas llegan por aparte: la app puede creer que sigue
+        a x1 un par de segundos más. Por eso se espera ese rato antes de creerle. Devuelve la fuerza."""
+        if g is not None and (g >= G_FORCE_CRITICA or g <= -0.5) and self.golpe is None:
+            self.golpe = (t, g)
+        if self.golpe is None or t - self.golpe[0] < T_GOLPE_G:
+            return None
+        (cuando, fuerza), self.golpe = self.golpe, None
+        cambio = self.ritmo_t is not None and abs(self.ritmo_t - cuando) <= T_GOLPE_G + 1
+        return None if cambio or self.ritmo > 1 else fuerza
 
     def _comentar(self, clave, t, grande=False):
         if self.sin_pasajeros:
@@ -3530,7 +3545,13 @@ class Pasajeros:
         nuevos = []
         if _num(muestra.get("lat")) is None or muestra.get("pausado"):
             return nuevos
-        rate = self.ritmo = max(1.0, _num(muestra.get("sim_rate"), 1.0))
+        rate = max(1.0, _num(muestra.get("sim_rate"), 1.0))
+        if rate != getattr(self, "ritmo", rate):
+            # Lo que se venía contando era a otra velocidad: un instante de antes de acelerar y otro
+            # de después sumaban como si hubiera durado todo ese rato
+            self.sostener.clear()
+            self.ritmo_t = t
+        self.ritmo = rate
         dt = 0.0
         if self.ult_t is not None:
             dt = min(5.0, max(0.0, t - self.ult_t)) * rate
@@ -3655,36 +3676,50 @@ class Pasajeros:
                 com("servicio")
         if not en_tierra:
             self.vs_aire = vs
-        if not en_tierra and fase not in (None, "puerta"):
+        # Lo que se castiga por durar se mira en cada vuelta, con todas sus condiciones adentro: si alguna
+        # quedaba afuera, la cuenta se congelaba y un segundo de más tarde alcanzaba (2026-12-24)
+        cfg_pv = PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]
+        volando = not en_tierra and fase not in (None, "puerta")
+        rodando = (en_tierra and fase in ("rodaje_salida", "rodaje_llegada")
+                   and self.t_sim - self.fase_desde >= T_RODAJE_GRACIA)
+        gf = _num(muestra.get("g_force")) if volando else None
+        golpe = self._golpe_de_g(gf, t)
+        dura = {
+            "descenso_critico": self._sostenido("descenso_critico", volando and agl < 8000 and vs < DESCENSO_CRITICO_VS, 3),
+            "g_critica": self._sostenido("g_critica", gf is not None and (gf >= G_FORCE_CRITICA or gf <= -0.5), 2),
+            # Inclinación: tolerancias según perfil de vuelo (carrera vs. casual_hermano)
+            "banco45": self._sostenido("banco45", volando and menores and bank > cfg_pv["banco_alerta"], 2),
+            "banco30": self._sostenido("banco30", volando and menores and bank > cfg_pv["banco_aviso"], 3),
+            # Bajar a más de 3000 ft/min cerca del suelo
+            "caida": self._sostenido("caida", volando and menores and agl < 10000 and vs < -3000, 4),
+            # 250 kt bajo 10.000 ft (MSL), fuera del despegue
+            "v250": self._sostenido("v250", volando and menores and alt < 10000 and fase != "despegue" and ias > 260, 10),
+            "rodaje": self._sostenido("rodaje", rodando and menores and gs > 30, 8),
+        }
+        if volando:
             self.en_el_aire = True
-            gf = _num(muestra.get("g_force"))
-            if (agl < 8000 and self._sostenido("descenso_critico", vs < DESCENSO_CRITICO_VS, 3)) \
-                    or self._sostenido("g_critica", gf is not None and (gf >= G_FORCE_CRITICA or gf <= -0.5),
-                                       0 if getattr(self, "ritmo", 1.0) <= 1 else 2):
+            if dura["descenso_critico"] or dura["g_critica"] or golpe is not None:
+                gf = gf if golpe is None else golpe
                 if self._puntos("suavidad", "Descenso o carga G crítica", -18, enfriar_s=90):
                     self._impulso(-22)
                     ce = self._escalar_emergencia("EMERGENCIA_ACTIVA", "descenso_critico", t,
                                                   severidad=0.0, detalle=f"vs={round(vs)} g={gf}")
                     if ce:
                         nuevos.append(ce)
-            # Inclinación: tolerancias según perfil de vuelo (carrera vs. casual_hermano)
-            cfg_pv = PERFIL_VUELO_CFG[normalizar_perfil_vuelo(self.perfil_vuelo)]
-            if menores and self._sostenido("banco45", bank > cfg_pv["banco_alerta"], 2):
+            if dura["banco45"]:
                 if self._puntos("suavidad", "Inclinación de más de 45°", -8, enfriar_s=120):
                     self._impulso(-15)
                     self._escalar_emergencia("PRECAUCION", "banco_fuerte", t, severidad=0.0, emitir=False)
                     com("banco_fuerte", grande=True)
-            elif menores and self._sostenido("banco30", bank > cfg_pv["banco_aviso"], 3):
+            elif dura["banco30"]:
                 if self._puntos("suavidad", "Inclinación de más de 30°", -3, enfriar_s=90):
                     self._impulso(-6)
                     com("banco")
-            # Bajar a más de 3000 ft/min cerca del suelo
-            if menores and agl < 10000 and self._sostenido("caida", vs < -3000, 4):
+            if dura["caida"]:
                 if self._puntos("suavidad", "Descenso de más de 3000 ft/min bajo 10.000 ft", -3, enfriar_s=120):
                     self._impulso(-6)
                     com("caida")
-            # 250 kt bajo 10.000 ft (MSL), fuera del despegue
-            if menores and alt < 10000 and fase not in ("despegue",) and self._sostenido("v250", ias > 260, 10):
+            if dura["v250"]:
                 self._puntos("procedimientos", "Más de 250 kt bajo 10.000 ft", -5, enfriar_s=300)
         elif en_tierra and self.toco and gs > 35 and (muestra.get("fuera_pista") or bank > 15):
             if self._puntos("aterrizaje", "Salida de pista tras toque", -30, enfriar_s=120):
@@ -3693,12 +3728,10 @@ class Pasajeros:
                                               severidad=0.25, detalle=f"gs={round(gs)} kt")
                 if ce:
                     nuevos.append(ce)
-        elif en_tierra and fase in ("rodaje_salida", "rodaje_llegada") \
-                and self.t_sim - self.fase_desde >= T_RODAJE_GRACIA:
-            if menores and self._sostenido("rodaje", gs > 30, 8):
-                if self._puntos("procedimientos", "Rodaje a más de 30 kt", -3, enfriar_s=60):
-                    self._impulso(-4)
-                    com("rodaje_rapido")
+        elif dura["rodaje"]:
+            if self._puntos("procedimientos", "Rodaje a más de 30 kt", -3, enfriar_s=60):
+                self._impulso(-4)
+                com("rodaje_rapido")
         ev = self._revisar_evento_raro(fase, dt, t) or self._cerrar_amenaza(bool(en_tierra) and gs < 1 and self.toco, dt)
         if ev:
             nuevos.append(ev)

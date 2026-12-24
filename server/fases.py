@@ -125,6 +125,8 @@ class DetectorFases:
         self.crucero_bajo = False  # se dio el crucero por debajo de lo planeado: quizás solo paró
         self.motores_vistos = False     # muchos aviones no dicen nunca que los tienen prendidos
         self.llegada_segura = False     # se llegó a la puerta de verdad, no solo a quedarse quieto
+        self.toque_viejo = None    # el último toque anotado que ya no es de este aterrizaje
+        self.reboto = False        # el rebote de este aterrizaje ya se avisó
 
     # (lat, lon) -> ¿está sobre una pista? La pone server/cabina.py (con las pistas de
     # OurAirports); sin ella nunca se cree estar en la pista. Se llama solo al deducir.
@@ -230,6 +232,9 @@ class DetectorFases:
             "crucero_previsto": _num(muestra.get("crucero_previsto")),
             "nm_destino": _num(muestra.get("nm_destino")),
             "elev_destino": _num(muestra.get("elev_destino"), 0.0),
+            # Los rebotes que contó la telemetría y de qué toque son (None: nadie los cuenta)
+            "rebotes": _num(muestra.get("rebotes")),
+            "toque_id": muestra.get("toque_id"),
         }
         if m["motores"]:
             self.motores_vistos = True
@@ -336,9 +341,10 @@ class DetectorFases:
         elif f == "aterrizaje":
             if not m["en_tierra"]:
                 if self.toque_t is not None and t - self.toque_t < T_REBOTE:
-                    if self.cond != "rebote":
-                        eventos.append({"evento": "rebote", "t": t})
-                        self.cond, self.cond_desde, self.cond_pc = "rebote", t, self.t_pc
+                    # Si la telemetría los cuenta, el rebote es cuando vuelve a tocar: así tocar
+                    # y despegar otra vez no es uno
+                    if m["rebotes"] is None:
+                        self._reboto(t, eventos)
                 elif m["vs"] > VS_ASCENSO:   # toque y despegue
                     self._a("ascenso", t, eventos, silencioso=True)
             elif m["gs"] < GS_CARRERA:
@@ -388,10 +394,20 @@ class DetectorFases:
         # Tocar tierra desde cualquier fase en el aire
         if self.fase in ("ascenso", "crucero", "descenso", "aproximacion") and m["en_tierra"]:
             self.toque_t = t
-            self.sigue_rodando = self.llegada_segura = False
+            self.sigue_rodando = self.llegada_segura = self.reboto = False
             eventos.append({"evento": "toque", "fpm": muestra.get("toque_fpm"), "t": t})
             self._a("aterrizaje", t, eventos)
+        # El rebote que cabe entre dos miradas: a x4 uno de 3,5 s dura menos de un segundo
+        if not m["en_tierra"] and m["agl"] > 300:
+            self.toque_viejo = m["toque_id"]
+        elif self.fase in ("aterrizaje", "rodaje_llegada") and m["rebotes"] and m["toque_id"] != self.toque_viejo:
+            self._reboto(t, eventos)
         return eventos
+
+    def _reboto(self, t, eventos):
+        if not self.reboto:
+            self.reboto = True
+            eventos.append({"evento": "rebote", "t": t})
 
     def _en_el_aire(self, m, t, eventos):
         if not self.subio_10k and m["alt"] >= ALT_10K and m["agl"] >= AGL_CINTURONES and m["vs"] > 0:

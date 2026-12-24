@@ -67,6 +67,7 @@ def cerrar_y_abrir(cerrando=False):
         if hasattr(appmod, nombre):
             setattr(appmod, nombre, valor)
     appmod.vs_en_el_aire.clear()
+    appmod.toque.update(antes=None, pendiente=None, aire=None)
     flight_store.reanudado.clear()
     flight_store.ciclo.update(avion=None, extra_nm=0.0)
     cabina.reiniciar()

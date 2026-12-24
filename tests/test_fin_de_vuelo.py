@@ -185,15 +185,17 @@ def test_si_la_app_arranca_con_el_avion_ya_volando_no_es_un_despegue(reloj):
 
 
 @pytest.mark.parametrize("vs_final,esperado", [
-    # 4 lecturas a 4 Hz = el último segundo antes de tocar: manda la peor de esas
-    ([-700, -400, -200, -150], -700),
-    ([-120, -110, -100, -95], -120),
-    ([-300, -250, -200, -100], -300),
-    ([-55, -50, -45, -40], -55),
-    ([-1200, -900, -600, -400], -1200),
-    ([-90, -300, -120, -60], -300),
+    # Sin el toque que anota el juego vale la última vertical en el aire. La peor del último
+    # segundo era la de la recogida, no la del toque (2026-12-24; ver test_toque_de_pista.py)
+    ([-700, -400, -200, -150], -150),
+    ([-120, -110, -100, -95], -95),
+    ([-55, -50, -45, -40], -40),
+    ([-1200, -900, -600, -400], -400),
+    ([-90, -300, -120, -60], -60),
+    ([-300, -250, -200, 0, 0, 0], -200),        # el aviso de tierra llegó tarde: esos ceros son rodando
+    ([-60, -30, -12, -8], -30),
 ])
-def test_la_nota_del_aterrizaje_es_el_peor_vs_del_ultimo_segundo(reloj, vs_final, esperado):
+def test_la_nota_del_aterrizaje_es_la_ultima_vertical_en_el_aire(reloj, vs_final, esperado):
     _reg(reloj, True)
     _reg(reloj, False, vs=1500)
     reloj.avanzar(600)
@@ -212,7 +214,7 @@ def test_el_vs_de_la_aproximacion_de_hace_rato_no_cuenta(reloj):
     for vs in (-150, -140, -130, -120):
         _reg(reloj, False, vs=vs)
     _reg(reloj, True, vs=0, ias=130)
-    assert core.state["aterrizaje"]["fpm"] == -150
+    assert core.state["aterrizaje"]["fpm"] == -120
 
 
 def test_un_rebote_enseguida_no_cambia_la_nota(reloj):
@@ -220,11 +222,11 @@ def test_un_rebote_enseguida_no_cambia_la_nota(reloj):
     _reg(reloj, False, vs=1500)
     for vs in (-200, -180):
         _reg(reloj, False, vs=vs)
-    _reg(reloj, True, vs=0, ias=130)          # primer toque: -200
+    _reg(reloj, True, vs=0, ias=130)          # primer toque: -180
     _reg(reloj, False, vs=50, s=1)            # rebote
     _reg(reloj, False, vs=-60)
     _reg(reloj, True, vs=0, ias=120)          # segundo toque, más suave
-    assert core.state["aterrizaje"]["fpm"] == -200
+    assert core.state["aterrizaje"]["fpm"] == -180
 
 
 def test_un_aterrizaje_nuevo_despues_de_30_segundos_si_cuenta(reloj):

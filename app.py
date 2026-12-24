@@ -138,14 +138,15 @@ def _engines_idle():
 
 
 
-def _safe_get(aq, name):
-    """Lee una variable de SimConnect sin romper el loop si no existe o falla.
+def _safe_get(aq, name, cada=None):
+    """Lee una variable de SimConnect sin romper el loop si no existe o falla. `cada` (s) la pide más
+    seguido que lo de siempre (FRECUENCIA_S).
 
     Toma el candado por variable y no por bloque entero: así un evento disparado desde
     la web se puede colar entre dos lecturas en vez de esperar a que termine el ciclo.
     """
     try:
-        cada = FRECUENCIA_S.get(name)
+        cada = FRECUENCIA_S.get(name) if cada is None else cada
         if cada is None:
             with sim_lock:
                 return aq.get(name)
@@ -179,8 +180,10 @@ def _icao_de_modelo_atc(txt):
     return t if re.fullmatch(r"[A-Z][A-Z0-9]{1,4}", t) else None
 
 
-# La librería no trae estas en su lista, pero el sim sí las da: la pista que te asignó su ATC
-SIMVARS_FUERA = {"ATC_RUNWAY_SELECTED": b"bool", "ATC_RUNWAY_HEADING_DEGREES_TRUE": b"degrees", "ATC_RUNWAY_DISTANCE": b"meters"}
+# La librería no trae estas en su lista, pero el sim sí las da: la pista que te asignó su ATC y con
+# cuánto se tocó la pista la última vez (pies por segundo, hacia el suelo)
+SIMVARS_ATC = {"ATC_RUNWAY_SELECTED": b"bool", "ATC_RUNWAY_HEADING_DEGREES_TRUE": b"degrees", "ATC_RUNWAY_DISTANCE": b"meters"}
+SIMVARS_FUERA = dict(SIMVARS_ATC, PLANE_TOUCHDOWN_NORMAL_VELOCITY=b"feet per second")
 
 
 def _fuera_de_lista(aq, name):
@@ -223,6 +226,25 @@ def _leer_sin_esperar(aq, name, cada):
     return getattr(r, "ultimo_valor", None)
 
 
+def _leer_ya(aq, name):
+    """Una de las lentas, esperando la respuesta (~1 frame): para el momento de tocar la pista, donde
+    un segundo de atraso lo cambia todo. Si el juego no alcanza a contestar vale lo último que se
+    supo: vacío no quiere decir «no» (al tocar es justo cuando se traba)."""
+    try:
+        r = aq.find(name) or _fuera_de_lista(aq, name)
+        if r is None:
+            return None
+        if r.outData is not None:
+            r.ultimo_valor = r.outData
+        with sim_lock:
+            v = r.value
+        if v is not None:
+            r.ultimo_valor, r.pedido_t = v, time.time()
+        return getattr(r, "ultimo_valor", None)
+    except Exception:
+        return None
+
+
 
 
 
@@ -242,43 +264,98 @@ FIN_QUIETO_S = 45
 FIN_GS_KT = 25      # por debajo de esta velocidad en tierra lo damos por detenido
 
 
-# Régimen de aterrizaje (ft/min al tocar). En el instante en que SIM ON GROUND pasa a
-# verdadero, VERTICAL SPEED ya suele valer casi 0 (el tren absorbió el golpe), así que se
-# toma el valor MÁS negativo de los últimos ~1,2 s en el aire (4-5 lecturas a 4 Hz). Con
-# más ventana un flare corto se colaba y daba el régimen de la aproximación (−700). Lo
-# ideal sería PLANE TOUCHDOWN NORMAL VELOCITY, pero python-simconnect no la trae.
+# Régimen de aterrizaje (ft/min al tocar): el que mide el propio juego, PLANE TOUCHDOWN NORMAL
+# VELOCITY. Lo guarda hasta el toque siguiente, así que solo vale si cambió; si no cambia en
+# T_TOQUE_S (o no lo da), la última vertical leída en el aire. Antes se tomaba la peor del
+# último 1,2 s: el aviso de tierra llegaba hasta 1,8 s tarde, con la vertical ya en 0, y uno de
+# cada tres toques salía "muy suave, 0 ft/min"; y a x4 ese 1,2 s era toda la recogida, y un
+# toque de −160 salía de −290 (2026-12-24). Por eso, cerca del suelo, se lee esperando si tocó.
 # Solo el primer toque cuenta: un rebote dos segundos después no debe "mejorar" el
 # aterrizaje. Uno nuevo vale si pasó más de 30 s (touch-and-go y otra vuelta).
+# Los rebotes se cuentan acá, que se mira el doble de seguido que en la cabina: a x4 uno de
+# 3,5 s dura menos de un segundo y el detector de fases casi nunca lo veía.
 #
 # Despegue: el paso de tierra a aire. Se guarda la hora REAL (la de la PC) y la hora local
 # del sim, para mostrar "despegaste 8:24 pm" junto al tiempo de vuelo y, con un toque, a
 # qué hora saliste en la vida real (con sim rate x4 las dos se separan mucho). Solo cuenta
-# si antes se vio el avión en tierra: abrir la app con el avión ya volando no es despegar.
+# si antes se vio el avión en tierra: abrir la app con el avión ya volando no es despegar. Y
+# levantarse a los pocos segundos de tocar es un rebote (o tocar y seguir), no otro despegue.
 vs_en_el_aire = collections.deque(maxlen=20)
 en_tierra_antes = None
+toque = {"antes": None, "pendiente": None, "aire": None}    # se muta: también lo ponen a cero las pruebas
+T_TOQUE_S = 1.5
+OTRO_ATERRIZAJE_S = 30
+REBOTE_MIN_S = 1.0            # s de sim en el aire: menos es la señal de tierra parpadeando al asentarse el tren
+CERCA_DEL_SUELO_FT = 500      # y rápido: ahí se espera la respuesta de si tocó (a x4 son 10 s antes)
+CERCA_DEL_SUELO_KT = 40
 
 
-def _registrar_despegue_y_aterrizaje(on_ground, vs, ias):
-    """Toma `lock`: llamarla fuera de cualquier bloque que ya lo tenga."""
+def _regimen_estimado():
+    """La última vertical en el aire. Si el aviso de tierra llegó tarde ya hay lecturas en cero:
+    esas son del avión rodando."""
+    vistas = [v for _, v in vs_en_el_aire]
+    return next((v for v in reversed(vistas[-6:]) if v < -20), vistas[-1] if vistas else None)
+
+
+def _registrar_despegue_y_aterrizaje(on_ground, vs, ias, toque_guardado=None, leer_toque=None):
+    """Toma `lock`: llamarla fuera de cualquier bloque que ya lo tenga. `toque_guardado` es el toque
+    (pies/s) que el juego tiene anotado, leído sin esperar; `leer_toque()` lo pide y lo espera."""
     global en_tierra_antes
     ahora = time.time()
-    if on_ground is False and en_tierra_antes is True:
-        with lock:
-            local, zulu = state.get("local_time"), state.get("zulu_time")
-            state["despegue"] = {"real": ahora, "sim_local": local}
-            if local is not None and zulu is not None:
-                # El huso de donde sales: volando a otro, el reloj local salta y la hora del viaje no
-                state["despegue"]["huso_s"] = (round((local - zulu) / 900) * 900 + 43200) % 86400 - 43200
+    with lock:
+        este, agl = state.get("aterrizaje"), state.get("agl")
+    if este and ahora - este["t"] > OTRO_ATERRIZAJE_S:
+        este = None                      # el de antes; `este` es el aterrizaje en curso
+    antes = toque["antes"]
+    otro_toque = antes is not None and bool(toque_guardado) and toque_guardado != antes
+    if toque_guardado is not None:
+        toque["antes"] = toque_guardado
+
+    if on_ground is False and en_tierra_antes is not False:
+        toque["aire"] = ahora
+        if en_tierra_antes is True and not este:
+            with lock:
+                local, zulu = state.get("local_time"), state.get("zulu_time")
+                state["despegue"] = {"real": ahora, "sim_local": local}
+                if local is not None and zulu is not None:
+                    # El huso de donde sales: volando a otro, el reloj local salta y la hora del viaje no
+                    state["despegue"]["huso_s"] = (round((local - zulu) / 900) * 900 + 43200) % 86400 - 43200
     if on_ground is False and vs is not None:
         vs_en_el_aire.append((ahora, float(vs)))
-    if on_ground is True and en_tierra_antes is False:
-        ultimos = [v for t, v in vs_en_el_aire if ahora - t <= 1.2]
+
+    toco = on_ground is True and en_tierra_antes is False
+    # Tocó y se levantó entre dos lecturas: no se vio en tierra, pero el juego anotó otro toque
+    sin_verlo = otro_toque and on_ground is False and agl is not None and agl < 200
+    if (toco or sin_verlo) and este is None:
+        toque["pendiente"] = {"antes": antes, "fpm": _regimen_estimado()}
+        este = {"fpm": None, "ias": int(round(ias)) if ias else None, "t": ahora, "rebotes": 0}
         with lock:
-            previo = state.get("aterrizaje")
-            if ultimos and (not previo or ahora - previo["t"] > 30):
-                state["aterrizaje"] = {"fpm": int(round(min(ultimos))),
-                                       "ias": int(round(ias)) if ias else None, "t": ahora}
+            state["aterrizaje"] = este
+    elif sin_verlo or (toco and (ahora - (toque["aire"] or ahora)) * last_known_sim_rate >= REBOTE_MIN_S):
+        este = dict(este, rebotes=este.get("rebotes", 0) + 1)
+        with lock:
+            state["aterrizaje"] = este
+    if toco:
         vs_en_el_aire.clear()
+    if sin_verlo:
+        toque["aire"] = ahora
+
+    p = toque["pendiente"]
+    if p and este:
+        medido = None
+        if p["antes"] is not None and leer_toque:
+            medido = toque_guardado if toque_guardado != p["antes"] else leer_toque()
+            if medido == p["antes"]:
+                medido = None            # el juego todavía no lo anotó
+        if medido is not None:
+            p["fpm"], toque["antes"] = -abs(medido) * 60.0, medido
+        elif p["antes"] is not None and leer_toque and on_ground is not False and ahora - este["t"] < T_TOQUE_S:
+            p = None                     # se mira otra vez en la vuelta que sigue
+        if p:
+            toque["pendiente"] = None
+            if p["fpm"] is not None:
+                with lock:
+                    state["aterrizaje"] = dict(este, fpm=int(round(p["fpm"])))
     if on_ground is not None:
         en_tierra_antes = on_ground
 
@@ -675,6 +752,7 @@ SIMVARS_CADA_3S = (
     "GPS_IS_ACTIVE_FLIGHT_PLAN", "GPS_WP_DISTANCE", "GPS_FLIGHT_PLAN_WP_INDEX",
     "GPS_FLIGHT_PLAN_WP_COUNT", "GPS_WP_NEXT_LAT", "GPS_WP_NEXT_LON", "GPS_WP_PREV_LAT", "GPS_WP_PREV_LON",
     "ATC_RUNWAY_SELECTED", "ATC_RUNWAY_HEADING_DEGREES_TRUE", "ATC_RUNWAY_DISTANCE", "SEA_LEVEL_PRESSURE",
+    "PLANE_TOUCHDOWN_NORMAL_VELOCITY",
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
@@ -782,7 +860,11 @@ def telemetry_loop():
             gs = _safe_get(aq, "GROUND_VELOCITY")
             ias = _safe_get(aq, "AIRSPEED_INDICATED")
             vs = _safe_get(aq, "VERTICAL_SPEED")
-            on_ground = _safe_get(aq, "SIM_ON_GROUND")
+            # Tocando la pista se espera la respuesta, y justo después de la vertical: así las dos
+            # son del mismo instante (ver _registrar_despegue_y_aterrizaje).
+            pegado = (state.get("agl") or 0) < CERCA_DEL_SUELO_FT and (gs or 0) > CERCA_DEL_SUELO_KT
+            on_ground = (_leer_ya if pegado else _safe_get)(aq, "SIM_ON_GROUND")
+            toque_guardado = _safe_get(aq, "PLANE_TOUCHDOWN_NORMAL_VELOCITY", 0 if pegado else None)
             # Altura sobre el terreno: la usa el zoom automático del mapa (telemetry.js).
             # El altímetro no sirve para eso: en Rionegro marca 7.000 ft en la pista.
             agl = _safe_get(aq, "PLANE_ALT_ABOVE_GROUND")
@@ -871,7 +953,7 @@ def telemetry_loop():
                 "taxi": bool(_safe_get(aq, "LIGHT_TAXI")),
             }
             cinturones = _safe_get(aq, "CABIN_SEATBELTS_ALERT_SWITCH")
-            pista_atc = _pista_atc(*(_safe_get(aq, n) for n in SIMVARS_FUERA))
+            pista_atc = _pista_atc(*(_safe_get(aq, n) for n in SIMVARS_ATC))
             g_force = _safe_get(aq, "G_FORCE")
             wind_kt = _safe_get(aq, "AMBIENT_WIND_VELOCITY")
             wind_dir = _safe_get(aq, "AMBIENT_WIND_DIRECTION")
@@ -968,6 +1050,7 @@ def telemetry_loop():
             if salto or reinicio:
                 fue_al_aire = False      # si aparece volando, _revisar_fin_de_vuelo lo cuenta de nuevo
                 otro_inicio_t = None
+                toque.update(antes=None, pendiente=None, aire=None)
 
             with lock:
                 if salto or reinicio:
@@ -1097,7 +1180,8 @@ def telemetry_loop():
 
             # Fuera del `with lock` de arriba a propósito: estas funciones toman el mismo
             # candado y `lock` no es reentrante.
-            _registrar_despegue_y_aterrizaje(state["on_ground"], vs, ias)
+            _registrar_despegue_y_aterrizaje(state["on_ground"], vs, ias, toque_guardado,
+                                             lambda: _leer_ya(aq, "PLANE_TOUCHDOWN_NORMAL_VELOCITY"))
             _revisar_fin_de_vuelo(on_ground, gs)
 
             if time.time() - last_save > 10:

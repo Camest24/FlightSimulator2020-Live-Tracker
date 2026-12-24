@@ -672,7 +672,7 @@ function calificarAterrizaje(fpm){
 let ultimoToquePista=null;
 function avisarAterrizaje(s){
   const a=s && s.aterrizaje;
-  if(!a || a.t===ultimoToquePista) return;
+  if(!a || a.fpm==null || a.t===ultimoToquePista) return;    // el régimen llega un momento después del toque
   const primera=ultimoToquePista===null && (Date.now()/1000 - a.t) > 20;   // viejo: al abrir la app
   ultimoToquePista=a.t;
   if(primera) return;
