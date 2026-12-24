@@ -12,6 +12,7 @@ nunca se inventa (la vista decide qué hacer sin ese dato).
 """
 
 import math
+import zlib
 
 from server import flota
 from server.geo import _haversine_nm
@@ -78,7 +79,7 @@ def cabina(plano, pax, ctx):
     """La cabina del avión cargado y su gente. Sin vista posible (carguero, avioneta): `se_puede` en False."""
     ids = [] if pax.get("sin_pasajeros") else sorted(pax.get("asientos") or {})
     zonas = [{"filas": z["filas"], "letras": z["letras"], "clase": z["clase"]} for z in pax.get("zonas") or plano.get("zonas") or []]
-    edades, generos = pax.get("edades") or {}, pax.get("generos") or {}
+    edades, generos, nombres = pax.get("edades") or {}, pax.get("generos") or {}, pax.get("nombres") or {}
     alas = plano.get("alas") or {}
     return {
         "se_puede": bool(zonas and ids and plano.get("familia") not in FAMILIAS_SIN_VISTA),
@@ -87,6 +88,7 @@ def cabina(plano, pax, ctx):
         "ala_filas": [alas.get("desde_fila") or 0, alas.get("hasta_fila") or 0],
         "slug": ctx.get("slug"), "logo": flota.mapa_logos({ctx["slug"]: ctx.get("aerolinea")}).get(ctx["slug"]) if ctx.get("slug") else None,
         "vuelo_n": pax.get("vuelo_n"),
-        "gente": [[a, generos.get(a), edades.get(a)] for a in ids],
+        # El último es un número propio de cada persona (sale del nombre, sin mandarlo): siempre se ve igual
+        "gente": [[a, generos.get(a), edades.get(a), zlib.crc32(nombres[a].encode()) if nombres.get(a) else None] for a in ids],
         "fuera": list((pax.get("desembarque") or {}).get("asientos_fuera") or []),
     }

@@ -1,5 +1,6 @@
 """Ventanilla: el paquete único que recibe la vista de pasajero (server/ventanilla.py)."""
 import math
+import zlib
 
 import pytest
 
@@ -37,10 +38,10 @@ def test_el_sol_sale_por_el_este_y_se_pone_por_el_oeste():
 
 
 def test_la_cabina_trae_a_la_gente_y_los_cargueros_no_tienen_vista():
-    pax = {"asientos": {"1A": 3, "14C": -5}, "generos": {"1A": "F"}, "edades": {"14C": 70}, "vuelo_n": 2, "desembarque": {"asientos_fuera": ["1A"]}}
+    pax = {"asientos": {"1A": 3, "14C": -5}, "generos": {"1A": "F"}, "nombres": {"1A": "Ana Ruiz"}, "edades": {"14C": 70}, "vuelo_n": 2, "desembarque": {"asientos_fuera": ["1A"]}}
     c = ventanilla.cabina(PLANO, pax, {"slug": "avianca", "aerolinea": "Avianca"})
     assert c["se_puede"] and c["pasillos"] == 1 and c["ala_filas"] == [9, 16] and c["fuera"] == ["1A"]
-    assert c["gente"] == [["14C", None, 70], ["1A", "F", None]] and c["logo"].endswith("AV.png")
+    assert c["gente"] == [["14C", None, 70, None], ["1A", "F", None, zlib.crc32(b"Ana Ruiz")]] and c["logo"].endswith("AV.png")
     assert ventanilla.cabina(PLANO, dict(pax, sin_pasajeros=True), {})["se_puede"] is False
     assert ventanilla.cabina(dict(PLANO, familia="avioneta"), pax, {})["se_puede"] is False
 

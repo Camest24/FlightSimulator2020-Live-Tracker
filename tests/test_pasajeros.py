@@ -578,6 +578,22 @@ def test_api_anuncio_voz_modo_ia_con_mock_y_fallback(cliente, monkeypatch):
     assert r_sin["ok"] and r_sin["fuente"] == "local" and r_sin["intencion"] == "saludo_despedida"
 
 
+def test_el_sexo_cuadra_con_el_nombre():
+    """Se sorteaba aparte: José salía mujer, en la charla y en la vista de pasajero (2026-12-23)."""
+    p = pasajeros.Pasajeros()
+    p._bautizar("es_latam", "SKRG", "SKBO")
+    latam = pasajeros.NOMBRES["es_latam"]["nombres"]
+    hombres = latam[:latam.index("Sofía")]
+    vistos = [(n.split()[0] in hombres, p.generos[a]) for a, n in p.nombres.items() if n.split()[0] in latam[:20] + latam[80:]]
+    assert len(vistos) > 40 and all(g == ("M" if h else "F") for h, g in vistos)
+    assert len(set(p.generos.values())) == 2
+    de = pasajeros.sexo_de
+    assert de("José Ruiz") == "M" and de("Lucía Viva") == "F" and de("Ömer Asaf Kaya") == "M"
+    assert de("Andrea Rossi", "it") == "M" and de("Andrea Gómez", "es_latam") == "F" and de("Juan Gil") == "M" and de("Zzz") is None
+    p.inyectar_recurrentes([{"nombre": "José Pérez", "edad": 35, "genero": "F"}])
+    assert p.generos[next(a for a, n in p.nombres.items() if n == "José Pérez")] == "M"
+
+
 def test_edad_y_genero_deterministas_por_asiento():
     p = pasajeros.Pasajeros()
     p.reiniciar(semilla=19)

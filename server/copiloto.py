@@ -812,8 +812,9 @@ def de_hoy(perfil_id, fecha, historial, est=None):
                  and (v.get("copiloto") or {}).get("nombre") == nombre
                  and v["copiloto"].get("perfil") == perfil_id)
     with open(NOMBRES_FILE, encoding="utf-8") as f:
-        nombres = json.load(f)["es_latam"]["nombres"]
-    # La lista trae primero los de hombre: Sofía es la primera mujer. Es para la voz (/api/voz)
-    mujer = nombres.index(nombre.split()[0]) >= nombres.index("Sofía")
+        latam = json.load(f)["es_latam"]
+    nombres, primera = latam["nombres"], latam["primera_mujer"]
+    # La lista trae primero los de hombre. Es para la voz (/api/voz)
+    mujer = nombres.index(nombre.split()[0]) >= nombres.index(primera)
     return {"nombre": nombre, "iniciales": "".join(p[0] for p in nombre.split()[:2]).upper(), "vuelos_juntos": juntos,
             "voz": "Female" if mujer else "Male"}

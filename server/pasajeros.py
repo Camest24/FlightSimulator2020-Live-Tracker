@@ -36,6 +36,9 @@ with open(os.path.join(os.path.dirname(__file__), "datos", "cabina_viva.json"), 
     CABINA_VIVA = json.load(_f)
 with open(os.path.join(os.path.dirname(__file__), "datos", "nombres.json"), encoding="utf-8") as _f:
     NOMBRES = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
+# Sexo de cada nombre, por región: "Andrea" es de hombre en Italia y de mujer en Colombia
+_SEXO_NOMBRE = {k: {n: "F" if i >= v["nombres"].index(v["primera_mujer"]) else "M" for i, n in enumerate(v["nombres"])}
+                for k, v in NOMBRES.items()}
 MEZCLA_NOMBRES = 0.15        # parte de los pasajeros con nombres de otra región
 # Región de los nombres según la aerolínea (palabras del nombre o slug, normalizados). Se
 # revisa en este orden: "china eastern" es de asia antes de que "eastern" diga en. Las
@@ -1175,6 +1178,15 @@ def frases_de_pais(pais, clave):
     return list(((PAISES.get(str(pais or "").upper()) or {}).get("frases") or {}).get(clave) or [])
 
 
+def sexo_de(nombre, region=None):
+    """"F" o "M" según el nombre de pila. Sin región, lo que digan más listas; si empatan, None."""
+    pila = (nombre or "").strip()
+    pila = next((p for p in (pila, pila.split(" ")[0]) if any(p in t for t in _SEXO_NOMBRE.values())), None)
+    tablas = [_SEXO_NOMBRE[region]] if region in _SEXO_NOMBRE else _SEXO_NOMBRE.values()
+    dice = [t[pila] for t in tablas if pila in t]
+    return None if dice.count("F") * 2 == len(dice) else "F" if dice.count("F") * 2 > len(dice) else "M"
+
+
 def _pais_al_azar(region, rng):
     """País de un pasajero de esa región de nombres.json, según los pesos de regiones_pais."""
     pesos = REGIONES_PAIS.get(region)
@@ -2019,11 +2031,14 @@ class Pasajeros:
                     self.paises.pop(a, None)
             lista = NOMBRES[r]
             for _ in range(200):
-                n = "%s %s" % (rng.choice(lista["nombres"]), rng.choice(lista["apellidos"]))
+                pila = rng.choice(lista["nombres"])
+                n = "%s %s" % (pila, rng.choice(lista["apellidos"]))
                 if n not in usados:
                     break
             usados.add(n)
             self.nombres[a] = n
+            # El nombre manda: el sexo se sorteaba aparte y José salía mujer la mitad de las veces
+            self.generos[a] = _SEXO_NOMBRE[r][pila]
 
     def _region_modismo_de(self, asiento, region_info):
         """Modismos del país de quien habla (un argentino no dice "parce"); sin país, los de
@@ -2620,8 +2635,10 @@ class Pasajeros:
                 self.perfiles[asiento] = rec["perfil"]
             if rec.get("edad") is not None:
                 self.edades[asiento] = rec["edad"]
-            if rec.get("genero") in ("F", "M"):
-                self.generos[asiento] = rec["genero"]
+            # Los vuelos viejos guardaron el sexo sorteado: si el nombre lo dice, manda el nombre
+            sexo = sexo_de(nombre) or rec.get("genero")
+            if sexo in GENEROS:
+                self.generos[asiento] = sexo
             if rec.get("pais"):
                 self.paises[asiento] = rec["pais"]
             # Lo que vivió contigo le cambia el carácter: llega confiado o llega con miedo

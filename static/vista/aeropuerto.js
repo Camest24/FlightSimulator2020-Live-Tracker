@@ -86,6 +86,12 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     vertexShader: 'attribute vec3 cl;varying vec3 w,n,c;void main(){vec4 q=instanceMatrix*vec4(position,1.);w=(modelMatrix*q).xyz;n=normalize(mat3(instanceMatrix)*normal);c=cl.r<0.?instanceColor:cl;vec2 k=w.xz-cameraPosition.xz;q.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*q;}',
     fragmentShader: CIELO + `varying vec3 w,n,c;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);if(dot(N,d)>0.)N=-N;vec3 o=c*(cAmb*(1.15+.4*N.y)+cSol*max(dot(N,sol),0.)*.95)*(1.-.1*noche)+noche*c*vec3(1.,.8,.55)*.22;${NIEBLA}gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
   AVION.defines = { USE_INSTANCING_COLOR: '' };
+  // La sombra es el mismo avión aplastado contra el piso en la dirección del sol: exacta a cualquier hora y casi
+  // gratis (nada de mapas de sombra). Las piezas se enciman; el esténcil deja pasar solo la primera, o saldría a parches
+  const SOMBRA = afuera(new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: Object.assign({ fuerza: { value: 1 } }, U),
+    vertexShader: 'uniform vec3 sol;varying vec3 w;void main(){vec4 q=instanceMatrix*vec4(position,1.);q.xz-=sol.xz/max(sol.y,.09)*max(q.y,0.);w=(modelMatrix*vec4(q.x,0.,q.z,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);q.y=.0001+.0008*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*q;}',
+    fragmentShader: CIELO + `uniform float fuerza;varying vec3 w;void main(){float L=length(w-cameraPosition),s=cSol.g*max(sol.y,0.)*1.05;${NIEBLA}gl_FragColor=vec4(cAmb*.12,s/(s+cAmb.g)*fuerza*(1.-noche)*(1.-clamp(h,0.,1.)));}` }));
+  SOMBRA.stencilRef = 0; SOMBRA.stencilFunc = T.EqualStencilFunc; SOMBRA.stencilZPass = T.InvertStencilOp;      // 0 → 255: distinto de la cabina (1), así lo que sigue se pinta encima
 
   // Un avión de pasajeros sencillo (metros; nariz hacia -z), de unos 500 triángulos
   const avion = (() => {
@@ -104,6 +110,15 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     d.pistas.flatMap(r => r.cab).slice(0, 16).forEach((q, i) => { const m = /^(\d+)([A-Z]?)/.exec(q.n || ''); if (!m) return; const X = (i % 4) * 128 + 64, Y = (i >> 2) * 128 + 64; x.font = 'bold ' + (m[2] ? 62 : 104) + 'px Arial,sans-serif'; x.fillText(m[1], X, Y + (m[2] ? 30 : 4), 118); if (m[2]) x.fillText(m[2], X, Y - 28, 118); });
     const t = new T.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; return t; };
 
+  // La sombra de tu propio avión: se ve al rodar, y crece y se acerca justo antes de tocar la pista
+  const mia = new T.InstancedMesh(avion, SOMBRA.clone(), 1), mm = new T.Matrix4(), mq = new T.Quaternion(), mv = new T.Vector3(), me = new T.Vector3(), ARRIBA = new T.Vector3(0, 1, 0); mia.material.uniforms = Object.assign({ fuerza: { value: 0 } }, U);
+  mia.frustumCulled = false; mia.renderOrder = 1.5; mia.visible = false; mundo.add(mia);
+  yo.propia = (x, z, piso, agl, rum, talla, ojo) => {      // `ojo`: dónde va la cabeza dentro del avión [x, z] en metros; el centro queda detrás o delante
+    const f = piso === null || agl > .35 || U.noche.value > .95 ? 0 : 1 - agl / .35; mia.visible = f > 0; if (!f) return; mia.material.uniforms.fuerza.value = f;
+    const c = Math.cos(rum), s = Math.sin(rum), a = -ojo[0], b = .8 - ojo[1]; mia.position.set(x + (a * c - b * s) / 1000, piso, z + (a * s + b * c) / 1000);
+    mia.setMatrixAt(0, mm.compose(mv.set(0, Math.max(0, agl - .0035), 0), mq.setFromAxisAngle(ARRIBA, -rum), me.setScalar(talla / 1000))); mia.instanceMatrix.needsUpdate = true;
+  };
+
   function armar(a, d) {
     const g = new T.Group(), s = armarPiso(d, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), [])), geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); geo.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); geo.setAttribute('tp', new T.Float32BufferAttribute(s.K, 1)); geo.setIndex(s.I);
@@ -111,7 +126,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     const l = luces(d), gl = new T.BufferGeometry(); gl.setAttribute('position', new T.Float32BufferAttribute(l.flatMap(p => [p[0] / 1000, 0, p[1] / 1000]), 3)); gl.setAttribute('cl', new T.Float32BufferAttribute(l.flatMap(p => p[2]), 3)); const lz = new T.Points(gl, LUZ); lz.renderOrder = 2; lz.frustumCulled = false; g.add(lz);
     a.puestos = ocupados(d); a.av = new T.InstancedMesh(avion, AVION, Math.max(1, a.puestos.length)); a.av.frustumCulled = false; const m = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0);
     a.puestos.forEach((p, i) => { const e = Math.max(.6, Math.min(1.75, p[3] / 21)) / 1000; m.compose(new T.Vector3(p[0] / 1000, 0, p[1] / 1000), q.setFromAxisAngle(Y, -p[2] * Math.PI / 180), new T.Vector3(e, e, e)); p.m = m.clone(); a.av.setMatrixAt(i, m); a.av.setColorAt(i, COLAS[Math.abs(Math.round(p[0] * 7 + p[1] * 3)) % COLAS.length]); });
-    a.av.count = a.puestos.length; g.add(a.av); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = raiz.Paisaje.mercY(d.lat); mundo.add(g);
+    a.av.count = a.puestos.length; g.add(a.av); a.so = new T.InstancedMesh(avion, SOMBRA, 1); a.so.instanceMatrix = a.av.instanceMatrix; a.so.count = a.av.count; a.so.frustumCulled = false; a.so.renderOrder = 1.5; g.add(a.so); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = raiz.Paisaje.mercY(d.lat); mundo.add(g);
   }
   const soltar = a => { hechos.delete(a.id); if (!a.g) return; mundo.remove(a.g); a.piso.geometry.dispose(); a.piso.material.uniforms.letras.value.dispose(); a.piso.material.dispose(); a.lz.geometry.dispose(); a.av.dispose(); };
   const CERO = new T.Matrix4().makeScale(0, 0, 0); let prox = 0;
@@ -124,7 +139,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
       fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) armar(a, d); }).catch(() => hechos.delete(q.id)); }
     yo.hay = 0;
     for (const a of [...hechos.values()]) { const q = lista.find(l => l.id === a.id); if (!q || q.d > SUELTA) { soltar(a); continue; } if (!a.g) continue; yo.hay++;
-      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.lz.visible = U.noche.value > .03;
+      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03;
       // El puesto donde te metes queda libre
       const px = x - a.g.position.x, pz = z - a.g.position.z; a.puestos.forEach((p, i) => { if (!p.fuera && agl < .1 && Math.hypot(p.m.elements[12] - px, p.m.elements[14] - pz) < .034) { p.fuera = true; a.av.setMatrixAt(i, CERO); a.av.instanceMatrix.needsUpdate = true; } }); }
   };

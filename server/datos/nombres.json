@@ -1,6 +1,7 @@
 {
- "_nota": "Nombres para los pasajeros del mapa de asientos, por región (lista del usuario, 2026-12-17). Inventados: nombres y apellidos comunes, no personas reales. La región sale de la aerolínea (pasajeros.REGIONES_AEROLINEA).",
+ "_nota": "Nombres para los pasajeros del mapa de asientos, por región (lista del usuario, 2026-12-17). Inventados: nombres y apellidos comunes, no personas reales. La región sale de la aerolínea (pasajeros.REGIONES_AEROLINEA). Van primero los de hombre y, desde primera_mujer, los de mujer (pasajeros.sexo_de).",
  "es_latam": {
+  "primera_mujer": "Sofía",
   "nombres": [
    "Mateo",
    "Santiago",
@@ -311,6 +312,7 @@
   ]
  },
  "es_es": {
+  "primera_mujer": "Lucía",
   "nombres": [
    "Hugo",
    "Martín",
@@ -620,6 +622,7 @@
   ]
  },
  "pt_br": {
+  "primera_mujer": "Helena",
   "nombres": [
    "Miguel",
    "Arthur",
@@ -941,6 +944,7 @@
   ]
  },
  "en": {
+  "primera_mujer": "Olivia",
   "nombres": [
    "Liam",
    "Noah",
@@ -1268,6 +1272,7 @@
   ]
  },
  "fr": {
+  "primera_mujer": "Jade",
   "nombres": [
    "Gabriel",
    "Léo",
@@ -1586,6 +1591,7 @@
   ]
  },
  "de": {
+  "primera_mujer": "Emilia",
   "nombres": [
    "Noah",
    "Matteo",
@@ -1893,6 +1899,7 @@
   ]
  },
  "it": {
+  "primera_mujer": "Sofia",
   "nombres": [
    "Leonardo",
    "Francesco",
@@ -2203,6 +2210,7 @@
   ]
  },
  "eu_other": {
+  "primera_mujer": "Julia",
   "nombres": [
    "Liam",
    "Noah",
@@ -2523,6 +2531,7 @@
   ]
  },
  "mena": {
+  "primera_mujer": "Fatma",
   "nombres": [
    "Mohamed",
    "Ahmed",
@@ -2831,6 +2840,7 @@
   ]
  },
  "asia": {
+  "primera_mujer": "Fang",
   "nombres": [
    "Wei",
    "Jie",
@@ -2895,8 +2905,6 @@
    "Aarav",
    "Vihaan",
    "Vivaan",
-   "Ananya",
-   "Diya",
    "Advait",
    "Reyansh",
    "Ayaan",
@@ -2991,6 +2999,8 @@
    "Yun-seo",
    "Chae-won",
    "Aadhya",
+   "Diya",
+   "Ananya",
    "Saanvi",
    "Pari",
    "Ira",
