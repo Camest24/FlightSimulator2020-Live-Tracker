@@ -466,7 +466,10 @@ class AvionPrueba:
             "PLANE_LATITUDE": self.lat, "PLANE_LONGITUDE": self.lon,
             "INDICATED_ALTITUDE": self.alt, "PLANE_ALT_ABOVE_GROUND": max(0.0, self.alt - suelo),
             "PLANE_HEADING_DEGREES_TRUE": math.radians(self.hdg),
-            "PLANE_BANK_DEGREES": math.radians(self.bank),
+            # Como en MSFS: el banqueo es positivo a la izquierda y el cabeceo negativo con la nariz arriba
+            "PLANE_BANK_DEGREES": math.radians(-self.bank),
+            "PLANE_PITCH_DEGREES": -math.radians(0 if self.en_tierra else 2 + max(-5, min(10, self.vs / 250))),
+            "PLANE_ALTITUDE": self.alt, "TRAILING_EDGE_FLAPS_LEFT_PERCENT": 0.6 if not self.en_tierra and self.alt - suelo < 4000 else 0.0,
             "GROUND_VELOCITY": self.gs, "AIRSPEED_INDICATED": ias, "VERTICAL_SPEED": self.vs,
             "SIM_ON_GROUND": 1 if self.en_tierra else 0,
             "GEAR_CENTER_POSITION": 1.0 if (self.en_tierra or self.alt - suelo < 2000) else 0.0,

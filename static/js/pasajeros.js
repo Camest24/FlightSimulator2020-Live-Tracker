@@ -250,7 +250,7 @@ function paxHtmlAsientos(p, elegido) {
   const h = '<div class="pax-visor-marco"><div class="pax-visor">' + paxSvgCabina(paxPlanoPara(p), p, elegido) + '</div>'
     + '<div class="plan-flota pax-zoom"><button type="button" data-pax-zoom="0.6" aria-label="Alejar">−</button><button type="button" data-pax-zoom="1.7" aria-label="Acercar">+</button></div></div>';
   const n = Object.keys(p.asientos).length;
-  let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento.';
+  let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento, o mantenlo pulsado para ver su ventana.';
   if (elegido && p.asientos[elegido] != null) {
     const humor = Math.max(0, Math.min(100, p.humor + p.asientos[elegido]));
     const car = p.asientos[elegido];
@@ -292,7 +292,8 @@ function paxHtmlAsientos(p, elegido) {
       info = cab + ' · ' + det;
     }
   }
-  return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + '</div></div>';
+  const ver = elegido && typeof venBoton === 'function' ? venBoton(elegido) : '';
+  return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + ver + '</div></div>';
 }
 // ---- Mover y acercar el avión (2026-12-22) ----
 // Antes lo movía el navegador: al soltar el dedo seguía deslizando, llegaban datos nuevos, se rehacía el

@@ -1752,3 +1752,13 @@ body.asiento-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#a
 @keyframes aero-abre{ from{ opacity:0; transform:translateY(14px) scale(.985); } }
 @keyframes aero-entra{ from{ opacity:0; transform:translateY(8px); } }
 @media (prefers-reduced-motion:reduce){ #aero-modal .aero-card, #aero-modal .aero-entra, #aero-mic-btn.te-hablan{ animation:none !important; } }
+
+/* ---- Vista de pasajero en 3D (ventanilla.js) ---- Debajo del globito de avisos: lo que dicen a bordo se sigue leyendo */
+#ven-marco{ position:fixed; inset:0; width:100%; height:100%; border:0; z-index:1650; background:#1b2838; }
+body.ventanilla-on #map{ visibility:hidden; }
+body.ventanilla-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#aero-cop,#legend,#sim-estado-pill,#search-panel,#wp-barra){ display:none !important; }
+body.ventanilla-on #aero-reacciones{ z-index:1700; }
+#ven-menu{ position:fixed; z-index:2300; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px 12px; border-radius:18px; color:var(--text); animation:aero-entra .16s ease-out; }
+#ven-menu small{ font-size:12px; color:var(--text-dim); white-space:nowrap; }
+.ven-ver{ min-height:36px; padding:0 16px; border:1px solid rgba(255,255,255,.16); border-radius:18px; background:rgba(255,255,255,.1); color:var(--text); font:600 13px inherit; font-family:inherit; cursor:pointer; touch-action:manipulation; }
+.pax-asiento-info .ven-ver{ display:block; margin-top:9px; }

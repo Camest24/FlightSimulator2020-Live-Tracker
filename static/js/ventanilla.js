@@ -1,0 +1,92 @@
+// Vista de pasajero dentro de la app (2026-12-23): en el dibujo del avión, mantener pulsado un pasajero
+// → «Ver vista» abre la ventanilla de ese asiento a pantalla completa (static/vista, en su propio marco:
+// no comparte nada con estos scripts). Mientras está abierta el mapa se detiene, y al salir el marco se
+// borra entero: cerrada no gasta nada. Los datos del vuelo los toma ella del servidor (/api/ventanilla);
+// desde acá solo se le pasa lo que falta por la ruta del mapa.
+let ven = null;               // {marco, reloj} mientras está abierta; planeFramePaso lo mira para detenerse
+let venPulso = null;          // reloj del toque largo
+const VEN_PULSO_MS = 450;
+const VEN_SIN_VISTA = ['avioneta', 'privado', 'carga', 'sin_pasajeros'];
+
+function venSePuede(id) {
+  const p = paxDatos;
+  if (!id || !p || p.sin_pasajeros || !p.asientos || p.asientos[id] == null) return false;
+  const c = paxPlanoPara(p);
+  return !(c && VEN_SIN_VISTA.includes(c.familia));
+}
+function venBoton(id) {
+  return venSePuede(id) ? '<button type="button" class="ven-ver" data-ven="' + dspEsc(id) + '">Ver vista</button>' : '';
+}
+// Lo que falta según la ruta del mapa: más exacto que la línea recta del servidor
+function venViaje() {
+  if (!routeTarget || !(lastNmLeft > 0)) return null;
+  const min = etaMinutes(lastNmLeft), ll = copLlegada(), n = document.getElementById('pg-to-name');
+  const v = { nm: Math.round(lastNmLeft), destino: (n && typeof n.textContent === 'string' && n.textContent.trim()) || routeTarget.icao };
+  if (min != null && isFinite(min)) v.min = Math.round(min);
+  if (ll) v.llega = ll.txt;
+  return v;
+}
+function venContar() {
+  if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje() }, location.origin);
+}
+function venAbrir(id) {
+  if (ven || !venSePuede(id)) return;
+  venMenuCerrar();
+  cerrarDespacho();
+  const marco = document.createElement('iframe');
+  marco.id = 'ven-marco';
+  marco.title = 'Vista desde el asiento ' + id;
+  marco.src = '/static/vista/index.html?vivo&silla=' + encodeURIComponent(id);
+  document.body.appendChild(marco);
+  document.body.classList.add('ventanilla-on');
+  ven = { marco, reloj: setInterval(venContar, 1000) };
+}
+function venCerrar() {
+  if (!ven) return;
+  clearInterval(ven.reloj);
+  ven.marco.remove();
+  ven = null;
+  document.body.classList.remove('ventanilla-on');
+  abrirDespacho();            // de vuelta al avión, para elegir otro asiento
+}
+
+// ---- Toque largo sobre un pasajero ----
+function venMenuCerrar() { const m = document.getElementById('ven-menu'); if (m) m.remove(); }
+function venMenu(id, x, y) {
+  venMenuCerrar();
+  const m = document.createElement('div'), nom = paxDatos.nombres && paxDatos.nombres[id];
+  m.id = 'ven-menu';
+  m.className = 'glass';
+  m.innerHTML = '<small>' + (nom ? dspEsc(nom) + ' · ' : '') + dspEsc(id) + '</small>' + venBoton(id);
+  m.style.left = Math.max(90, Math.min(window.innerWidth - 90, x)) + 'px';
+  m.style.top = Math.max(96, y - 14) + 'px';
+  document.body.appendChild(m);
+}
+function venSoltar() { clearTimeout(venPulso); venPulso = null; }
+document.addEventListener('pointerdown', e => {
+  const t = e.target && e.target.closest ? e.target : null;
+  if (!t || !t.closest('#ven-menu')) venMenuCerrar();
+  venSoltar();
+  const as = t && t.closest('.pax-visor [data-asiento]');
+  if (!as || !venSePuede(as.dataset.asiento)) return;
+  const id = as.dataset.asiento, x = e.clientX, y = e.clientY;
+  venPulso = setTimeout(() => {
+    venPulso = null;
+    // paxDe es el gesto del dibujo: si ya se está moviendo o hay dos dedos, no era un toque largo
+    if (!paxDe || paxDe.movio || paxDe.dedos.size !== 1) return;
+    paxDe.movio = true;       // al soltar no cuenta como toque ni como doble toque
+    venMenu(id, x, y);
+  }, VEN_PULSO_MS);
+});
+document.addEventListener('pointerup', venSoltar);
+document.addEventListener('pointercancel', venSoltar);
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest && e.target.closest('[data-ven]');
+  if (b) venAbrir(b.dataset.ven);
+});
+window.addEventListener('message', e => {
+  if (!ven || e.origin !== location.origin || !e.data || e.data.de !== 'ventanilla') return;
+  if (e.data.que === 'cerrar') venCerrar();
+  else if (e.data.que === 'listo') venContar();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && ven) venCerrar(); });

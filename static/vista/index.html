@@ -31,13 +31,20 @@ body.sindifuso .v{-webkit-backdrop-filter:none;backdrop-filter:none}
 #carga b{display:block;font-size:22px;margin-bottom:6px}
 #cred{position:fixed;left:50%;transform:translateX(-50%);bottom:2px;font-size:13px;opacity:.6;white-space:nowrap;display:none;text-shadow:0 1px 3px #000}
 body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body.limpio #info{display:none}
+#vuelo{position:fixed;left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:8px;align-items:center;transition:opacity .35s,transform .35s;z-index:3}
+#vuelo[hidden]{display:none}#vuelo button{flex:none;min-width:44px;height:40px;padding:0 13px;font-size:15px}
+#hud{flex:1;min-width:0;height:40px;display:flex;align-items:center;gap:20px;padding:0 18px;border-radius:20px;overflow:hidden;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+#hud b{font-weight:650}#hud span{opacity:.72}#hud .der{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
+@media(max-width:760px){#hud{gap:12px;padding:0 13px;font-size:13px}#hud .sobra{display:none}}
 body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 @media(min-width:760px){#abajo{flex-flow:row wrap}#abajo .f{flex:1 1 48%}}
 </style>
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="app" class="v" href="/?app" hidden>App</a></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vtinte" class="v" hidden></button></div>
+<div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
 <div id="abajo" class="v">
@@ -51,7 +58,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="carga"><div><b>Subiendo al avión</b><span id="paso">Trayendo Medellín…</span></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-{
+(async () => {
 'use strict';
 const T = THREE, $ = id => document.getElementById(id), RAD = Math.PI / 180;
 const Q0 = new URLSearchParams(location.search);          // solo para las fotos de prueba
@@ -63,6 +70,18 @@ const AERO = {
   latam: { fina: 1, logo: 'LA.png', cuero: '#2c2c33', cuero2: '#232329', borde: '#2c2182', borde2: '#b52f4a', espalda: '#c3c4c7', espalda2: '#a6a8ad', mesa: '#b6b8bc', marca: '#1b0088', piso: '#3a3d47', pasillo: '#474b57', costura: [.16, .14, .34], ala: '#d8324f', motor: '#dfe2e6', aros: [], led: 0x6a58ff, techo: 0x9a98ee },
   jetsmart: { fina: 1, logo: 'JA.png', cuero: '#3a3c43', cuero2: '#303238', borde: '#4a4d56', espalda: '#d9dadb', espalda2: '#bfc2c5', mesa: '#cfd1d3', marca: '#d2323c', piso: '#40434c', pasillo: '#4c505b', costura: [.2, .21, .24], ala: '#d43a40', motor: '#17406b', aros: [['#f2f4f6', -1.42, -1.22], ['#cf2f3a', -1.22, -.98]], led: 0x4c86ff, techo: 0x8fb0f0 },
   prueba: { piso: '#5d6675', pasillo: '#77849a', costura: [.62, .4, .36], marca: '#b3202d', ala: '#b3202d', motor: '#d7dce1', aros: [], led: 0x8f7bff, techo: 0xa3aee6, asi: '#a3202c' } };
+// ---- Tu vuelo (?vivo): el servidor manda todo en un solo paquete, /api/ventanilla (server/ventanilla.py).
+// `CAB` es el avión por dentro y su gente; sin ?vivo la página sigue siendo la muestra con botones.
+const VIVO = Q0.has('vivo'), pedir = (cab = '') => fetch('/api/ventanilla' + cab, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+const CFG = VIVO ? await pedir('?cabina=1') : null, CAB = CFG && CFG.cabina;
+const decir = o => { if (parent !== window) parent.postMessage(Object.assign({ de: 'ventanilla' }, o), location.origin); };
+const salir = () => (parent !== window ? decir({ que: 'cerrar' }) : location.replace('/vista'));
+if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('salir').onclick = salir; $('paso').textContent = 'Preparando tu ventana…';
+  if (!CAB || !CFG.hay || !CAB.se_puede) { $('paso').textContent = !CFG ? 'No hay conexión con la app.' : !CFG.hay ? 'Todavía no hay un vuelo en el simulador.' : 'Este avión todavía no tiene vista de pasajero.'; $('carga').style.pointerEvents = 'none'; return; } }
+// Aerolíneas sin cabina propia: sillas neutras con su color y su logo
+const colorDe = async () => { const m = /([^/]+)\.png$/.exec(CAB.logo || ''), t = m ? await fetch('../logos/colores.json').then(r => r.json()).catch(() => ({})) : {}, c = m && t[m[1]] ? t[m[1]][0] : '#4a6078', k = new T.Color(c);
+  AERO[CAB.slug || 'otra'] = { fina: 1, logo: m ? m[0] : null, sinLogo: !m, cuero: '#2a2c33', cuero2: '#212329', borde: c, espalda: '#cfd1d4', espalda2: '#b2b5ba', mesa: '#c2c5c9', marca: c, piso: '#3a3e48', pasillo: '#484d59', costura: [k.r * .6 + .1, k.g * .6 + .1, k.b * .6 + .1], ala: '#e6eaee', motor: '#dfe3e7', aros: [], led: 0x8f7bff, techo: 0xa3aee6 }; };
+if (VIVO) { E.avion = CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
 const aero = () => AERO[E.aero];
 const EN_APP = location.pathname.startsWith('/static/vista'), LOGOS = EN_APP ? '../logos/' : 'logo_';     // en la app o en la página suelta
 let semilla = 7; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
@@ -133,11 +152,25 @@ const curva = (pts, n) => new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0]
 const tira = (perfil, z0, z1, inv) => tejido([perfil.map(p => [p[0], p[1], z0]), perfil.map(p => [p[0], p[1], z1])], false, inv);
 
 // ---------------------------------------------------------------- Cabina (metros; nariz hacia -z)
-const VENT = []; const FILAS = 28, PASO = .8, ZF = f => (f - 14) * PASO, Z0 = ZF(0) - .5, Z1 = ZF(FILAS + 1) + .2, ANCHO = E.avion === '787', SILLAS = ANCHO ? [-2.34, -1.85, -1.36, -.49, 0, .49, 1.36, 1.85, 2.34] : [-1.5, -1.0, -.5, .5, 1.0, 1.5];
+const VENT = [], ANCHO = E.avion === '787', PASO = .8;
+// Puestos de una fila. Con tu avión salen de su plano: 3-3, 2-4-2, 3-4-3... Los de la ventana quedan fijos
+// y los del centro repartidos, así que el pasillo se acomoda solo.
+const bloques = l => l.split('_'), ZONAS = CAB ? CAB.zonas : null, MAYOR = ZONAS && bloques(ZONAS.reduce((a, b) => (b.filas * b.letras.length > a.filas * a.letras.length ? b : a)).letras).map(b => b.length);
+const SILLAS = (() => { if (!ZONAS) return ANCHO ? [-2.34, -1.85, -1.36, -.49, 0, .49, 1.36, 1.85, 2.34] : [-1.5, -1.0, -.5, .5, 1.0, 1.5];
+  const n = MAYOR.reduce((a, b) => a + b), e = ANCHO ? (n > 9 ? .455 : .49) : .5, b = ANCHO ? 2.34 : 1.5, r = [], hueco = (2 * b - MAYOR.reduce((a, k) => a + (k - 1) * e, 0)) / Math.max(1, MAYOR.length - 1); let x = -b;
+  MAYOR.forEach(k => { for (let i = 0; i < k; i++) r.push(+(x + i * e).toFixed(3)); x += (k - 1) * e + hueco; }); return r; })();
+// Cada asiento del plano ("14C") a su fila y su puesto. En ejecutiva hay menos sillas y se saltan puestos.
+const LUGAR = new Map(), HAY = new Set(); let FILAS = 28;
+if (ZONAS) { let f = 0; for (const z of ZONAS) for (let i = 0; i < z.filas; i++) { f++; let ini = 0; bloques(z.letras).forEach((b, k, todos) => { const n = todos.length === MAYOR.length ? MAYOR[k] : Math.floor(SILLAS.length / todos.length);
+      [...b].forEach((l, j) => { const q = b.length === 1 ? (k === 0 ? 0 : k === todos.length - 1 ? n - 1 : n >> 1) : Math.round(j * (n - 1) / (b.length - 1)), s = Math.min(SILLAS.length - 1, ini + q); LUGAR.set(f + l, { f, s }); HAY.add(f * 100 + s); }); ini += n; }); } FILAS = f; }
+const hay = (f, s) => !ZONAS || HAY.has(f * 100 + s), F0 = CAB && CAB.ala_filas[1] ? (CAB.ala_filas[0] + CAB.ala_filas[1]) / 2 : 14;       // la fila que queda a la mitad del ala
+const ZF = f => (f - F0) * PASO, Z0 = ZF(0) - .5, Z1 = ZF(FILAS + 1) + .2;
+if (VIVO && !LUGAR.has(E.silla)) E.silla = [...LUGAR.keys()].find(k => LUGAR.get(k).s === 0 && LUGAR.get(k).f > F0 + 5) || [...LUGAR.keys()][0];
+const FSILLA = parseInt(E.silla, 10);
 // El 787 usa las mismas piezas del A320 corridas hacia afuera (DX) y hacia arriba (DY); lo propio va con ANCHO.
 // WX y WH agrandan la ventana; mx y my llevan los puntos del maletero y del panel a su sitio.
 const PARED = ANCHO ? 2.72 : 1.86, DX = PARED - 1.86, DY = ANCHO ? .08 : 0, VY = ANCHO ? 1.17 : 1.12, VPASO = ANCHO ? .61 : .5333, WX = ANCHO ? 1.2 : 1, WH = ANCHO ? 1.4 : 1, ARR = ANCHO ? 1.6 : 1.5;
-const mx = x => x > 1.7 || !ANCHO ? x + DX : 1.7 + DX - (1.7 - x) * 1.277, my = y => y >= 1.7 || !ANCHO ? y + DY : 1.7 + DY - (1.7 - y) * .9, PASILLOS = ANCHO ? [-.925, .925] : [0], PANEL = [[-mx(1.4), 1.7 + DY], [mx(1.4), 1.7 + DY]].concat(ANCHO ? [[0, 1.8]] : []), LEDS = ANCHO ? [-1.62, -.78, .78, 1.62] : [-.98, .98];
+const mx = x => x > 1.7 || !ANCHO ? x + DX : 1.7 + DX - (1.7 - x) * 1.277, my = y => y >= 1.7 || !ANCHO ? y + DY : 1.7 + DY - (1.7 - y) * .9, PASILLOS = (() => { const g = SILLAS.slice(1).map((x, i) => [x - SILLAS[i], (x + SILLAS[i]) / 2]).filter(q => q[0] > .6).map(q => q[1]); return g.length ? g : [0]; })(), PANEL = [[-mx(1.4), 1.7 + DY], [mx(1.4), 1.7 + DY]].concat(ANCHO ? [[0, 1.8]] : []), LEDS = ANCHO ? [-1.62, -.78, .78, 1.62] : [-.98, .98];
 
 // Una sola imagen chica con las tres texturas: rojo tela, verde alfombra, azul plástico
 const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n);
@@ -175,7 +208,7 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   const sup = (a, b, n = 44, k = 3.4) => Array.from({ length: n }, (_, i) => { const t = -i / n * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.pow(Math.abs(c), 2 / k), b * Math.sign(s) * Math.pow(Math.abs(s), 2 / k)]; });
   const zs = []; for (let z = Z0 + .55; z < Z1 - .4; z += VPASO) zs.push(z); VENT.push(...zs);
   // Unas cuantas persianas a medio bajar, nunca donde te sientas
-  const cae = zs.map(z => [-1, 1].map(() => azar() < .2 && !ANCHO && [6, 14, 23].every(f => Math.abs(z - ZF(f)) > 1.3) ? mez(.08, .36, azar()) : 0));
+  const cae = zs.map(z => [-1, 1].map(() => azar() < .2 && !ANCHO && [6, 14, 23, FSILLA].every(f => Math.abs(z - ZF(f)) > 1.3) ? mez(.08, .36, azar()) : 0));
   const borde = sup(.205 * WX, .272 * WH);
   zs.forEach(z => { const h = new T.Path(); borde.forEach((p, i) => i ? h.lineTo(p[0] - z, p[1] + VY) : h.moveTo(p[0] - z, p[1] + VY)); banda.holes.push(h); });
   for (const L of [-1, 1]) {
@@ -221,14 +254,14 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   ponerPiso = () => cambiar(piso, unir([pieza(new T.BoxGeometry(PARED * 2 - .12, .04, Z1 - Z0), aero().piso, M(0, -.02, (Z0 + Z1) / 2), false, 2), ...PASILLOS.map(x => pieza(new T.BoxGeometry(ANCHO ? .42 : .5, .006, Z1 - Z0), aero().pasillo, M(x, .003, (Z0 + Z1) / 2), false, 2))]));
   for (const z of [Z0, Z1]) {                              // mamparos y puerta
     est.push(pieza(new T.BoxGeometry(PARED * 2 + .18, 2.7, .05), '#d9d6cf', M(0, 1.25, z)));
-    for (const x of PASILLOS) est.push(pieza(cojin(.62, 1.86, .05, .06), '#bdbab4', M(x, .95, z + (z < 0 ? .03 : -.03))));
+    for (const x of PASILLOS) est.push(pieza(cojin(.62, 1.86, .05, .06), '#bdbab4', M(x, .95, z + (z === Z0 ? .03 : -.03))));
   }
   // Por tramos, para que la tarjeta se salte los que quedan fuera de la vista
   const tr = new Map(); for (const g of est) { g.computeBoundingBox(); const b = g.boundingBox, k = b.max.z - b.min.z > 6 ? 'largo' : Math.floor((b.min.z + b.max.z) / 2 / 3.2); (tr.get(k) || tr.set(k, []).get(k)).push(g); }
   for (const g of tr.values()) { const m = new T.Mesh(unir(g), matCab); m.receiveShadow = true; m.renderOrder = 3; cabina.add(m); }
   // Para la sombra: la pared con sus huecos y un techo, nada más
   const som = unir([-1, 1].map(L => { const g = new T.ShapeGeometry(banda, 1); g.rotateY(Math.PI / 2); g.translate(L * (PARED + .14), 0, 0); return pieza(g, '#fff'); })
-    .concat([-1, 1].flatMap(L => [pieza(new T.BoxGeometry(.05, .8, Z1 - Z0), '#fff', M(L * (PARED + .12), .38, 0)), pieza(new T.BoxGeometry(.05, .9, Z1 - Z0), '#fff', M(L * (PARED + .12), 1.93 + DY, 0))]), [pieza(new T.BoxGeometry(PARED * 2 + .48, .05, Z1 - Z0), '#fff', M(0, ANCHO ? 2.55 : 2.4, 0))], zs.flatMap((z, i) => [-1, 1].filter((L, k) => cae[i][k]).map(L => pieza(new T.BoxGeometry(.01, cae[i][L > 0 ? 1 : 0] + .1, .3), '#fff', M(L * (PARED + .12), VY + .22 - cae[i][L > 0 ? 1 : 0] / 2, z))))));
+    .concat([-1, 1].flatMap(L => [pieza(new T.BoxGeometry(.05, .8, Z1 - Z0), '#fff', M(L * (PARED + .12), .38, (Z0 + Z1) / 2)), pieza(new T.BoxGeometry(.05, .9, Z1 - Z0), '#fff', M(L * (PARED + .12), 1.93 + DY, (Z0 + Z1) / 2))]), [pieza(new T.BoxGeometry(PARED * 2 + .48, .05, Z1 - Z0), '#fff', M(0, ANCHO ? 2.55 : 2.4, (Z0 + Z1) / 2))], zs.flatMap((z, i) => [-1, 1].filter((L, k) => cae[i][k]).map(L => pieza(new T.BoxGeometry(.01, cae[i][L > 0 ? 1 : 0] + .1, .3), '#fff', M(L * (PARED + .12), VY + .22 - cae[i][L > 0 ? 1 : 0] / 2, z))))));
   const ms = new T.Mesh(som, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide })); ms.castShadow = true; ms.material.shadowSide = T.DoubleSide; cabina.add(ms);
   const led = []; for (const x of LEDS) led.push(pieza(new T.BoxGeometry(.05, .012, Z1 - Z0 - .4), '#fff', M(x, ANCHO ? 2.335 : 2.195, (Z0 + Z1) / 2), false));
   cabina.add(new T.Mesh(unir(led), matLuz));
@@ -242,7 +275,7 @@ const graf = (() => { const c = document.createElement('canvas'); c.width = 512;
     x.beginPath(); x.moveTo(12, 30); x.lineTo(44, 38); x.moveTo(116, 30); x.lineTo(84, 38); x.stroke(); x.strokeRect(46, 27, 24, 22); x.fillRect(74, 32, 12, 12);          // hebilla
     const cabe = (sx, sw, a, b, w, h) => { const k = Math.min(w / sw, h / im.height); x.drawImage(im, sx, 0, sw, im.height, a + (w - sw * k) / 2, b + (h - im.height * k) / 2, sw * k, im.height * k); };
     if (im) cabe(0, im.width, 134, 6, 116, 52);
-    else if (!A.logo) { x.fillStyle = '#efe7dc'; x.fillRect(128, 0, 128, 64); x.fillStyle = '#b3202d'; x.beginPath(); x.moveTo(158, 44); x.quadraticCurveTo(186, 40, 226, 14); x.quadraticCurveTo(212, 44, 184, 50); x.quadraticCurveTo(170, 52, 158, 44); x.fill(); }
+    else if (!A.logo && !A.sinLogo) { x.fillStyle = '#efe7dc'; x.fillRect(128, 0, 128, 64); x.fillStyle = '#b3202d'; x.beginPath(); x.moveTo(158, 44); x.quadraticCurveTo(186, 40, 226, 14); x.quadraticCurveTo(212, 44, 184, 50); x.quadraticCurveTo(170, 52, 158, 44); x.fill(); }
     x.fillStyle = '#f7f5f0'; x.fillRect(0, 64, 64, 64); x.fillStyle = A.marca; x.fillRect(0, 64, 64, 13); x.fillStyle = '#fff'; x.font = 'bold 9px sans-serif'; x.fillText('SEGURIDAD', 4, 74); x.strokeStyle = '#3f6ea5'; x.lineWidth = 2;
     for (const [i, j] of [[4, 82], [35, 82], [4, 105], [35, 105]]) { x.strokeRect(i, j, 25, 19); x.beginPath(); x.arc(i + 8, j + 7, 3, 0, 7); x.moveTo(i + 8, j + 10); x.lineTo(i + 8, j + 16); x.lineTo(i + 19, j + 12); x.stroke(); }
     if (im && E.aero === 'avianca') cabe(im.width * .77, im.width * .23, 132, 68, 56, 56);                        // el ave, en la punta del ala
@@ -254,8 +287,8 @@ const juntar = gs => { const g = new T.BufferGeometry(), P = [], V = [], I = [];
 const matSenal = marca(new T.MeshBasicMaterial({ map: graf }));
 { const gs = []; for (let f = 1; f <= FILAS; f++) for (const [x, y] of PANEL) { const g = recorte(.17, .08, 0, .5, .5, 1); g.applyMatrix4(M(x, y - .028, ZF(f) - .225, 1.2)); gs.push(g); } matSenal.side = T.DoubleSide; const m = new T.Mesh(juntar(gs), matSenal); m.renderOrder = 3; cabina.add(m);
   // El logo en los mamparos, a los lados de la puerta
-  const lg = juntar((ANCHO ? [0] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < 0 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
-const sillas = {}, seVe = (x, z) => { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz); if (d < 1.3) return 1; const h = Math.atan(Math.tan(cam.fov / 2 * RAD) * cam.aspect);
+  const lg = juntar((ANCHO ? [0] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < Z1 - .1 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
+const sillas = {}, seVe = (x, z) => { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz); if (d < 1.3) return 1; if (d > 21) return 0; const h = Math.atan(Math.tan(cam.fov / 2 * RAD) * cam.aspect);
   return (dx * -Math.sin(C.y) - dz * Math.cos(C.y)) / d < Math.cos(Math.min(3.1, h + .12 + .45 / d)) ? 0 : d < 2.3 ? 1 : 2; };
 const pant = document.createElement('canvas'); pant.width = 320; pant.height = 192; const px = pant.getContext('2d'), pantTex = new T.CanvasTexture(pant); pantTex.encoding = T.sRGBEncoding;
 {
@@ -296,8 +329,8 @@ const pant = document.createElement('canvas'); pant.width = 320; pant.height = 1
   const pa = new T.InstancedMesh(gp, marca(new T.MeshBasicMaterial({ map: pantTex })), n);
   // La sombra la hacen dos cajas por silla: nadie nota la diferencia y cuesta cien veces menos
   const bul = new T.InstancedMesh(unir([pieza(new T.BoxGeometry(.43, .8, .08), '#fff', M(0, .82, .25, inc)), pieza(new T.BoxGeometry(.43, .1, .44), '#fff', M(0, .4, -.03))]), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), n); let i = 0;
-  const L = []; for (let f = 1; f <= FILAS; f++) for (const x of SILLAS) { const m = M(x, 0, ZF(f)); pie.setMatrixAt(i, m); bul.setMatrixAt(i++, m); L.push({ x, z: ZF(f), m }); }
-  bul.castShadow = true; for (const m of [cerca, lejos, pa, bul, ad, pie]) { m.frustumCulled = false; m.receiveShadow = m === cerca || m === lejos; cabina.add(m); }
+  const L = []; for (let f = 1; f <= FILAS; f++) for (const x of SILLAS) { if (!hay(f, SILLAS.indexOf(x))) continue; const m = M(x, 0, ZF(f)); pie.setMatrixAt(i, m); bul.setMatrixAt(i++, m); L.push({ x, z: ZF(f), m }); }
+  pie.count = bul.count = i; bul.castShadow = true; for (const m of [cerca, lejos, pa, bul, ad, pie]) { m.frustumCulled = false; m.receiveShadow = m === cerca || m === lejos; cabina.add(m); }
   ad.renderOrder = 6; ponerSillas = () => { cambiar(cerca, armar()); FINO = false; cambiar(lejos, armar()); FINO = true; cambiar(ad, papeles()); const f = !!aero().cuero; pa.visible = !fina(); uC.tela.value = f ? 0 : 1; uC.costura.value.setRGB(...aero().costura); matSilla.specular.setHex(f ? 0x2c2c30 : 0x0c0c0c); matSilla.shininess = f ? 26 : 14; };
   sillas.elegir = () => { let a = 0, b = 0, c = 0, d = 0; const z = cam.position.z; L.sort((m, n) => Math.abs(m.z - z) - Math.abs(n.z - z)); for (const s of L) { const v = seVe(s.x, s.z); if (!v) continue; v === 1 ? cerca.setMatrixAt(a++, s.m) : lejos.setMatrixAt(b++, s.m); if (C.y > -1.9 && C.y < 1.9) { pa.setMatrixAt(c++, s.m); if (Math.abs(s.z - z) < 4) ad.setMatrixAt(d++, s.m); } }
     cerca.count = a; lejos.count = b; pa.count = c; ad.count = d; for (const m of [cerca, lejos, pa, ad]) m.instanceMatrix.needsUpdate = true; };
@@ -333,15 +366,21 @@ const gente = [];
     celu = unir([pieza(cojin(.078, .15, .009, .012, .003), '#15171c', M(.02, .2, -.31, -.7), false), pieza(new T.PlaneGeometry(.068, .136), '#cfe6ff', M(.02, .2045, -.3055, -.7), false)]);
   const G1 = armar(); FINO = false; const G2 = armar(); FINO = true;
   const CAM = ['#31507c', '#d9d3c7', '#7d8f69', '#b4552d', '#26303f', '#c9a24b', '#6e4a6b', '#8fb0c4', '#9c2f38', '#4b6b66', '#e6e2da', '#55565c'], PIE = ['#f0c9a8', '#e2ae85', '#c98e63', '#a56a43', '#7a4a2e'], PEL = ['#17120f', '#2a1a12', '#4a2e1c', '#8a5a30', '#b9b4ad', '#1d1815'], PAN = ['#273042', '#3f4651', '#6b5d4a', '#1d222b'];
-  for (let f = 1; f <= FILAS; f++) SILLAS.forEach((x, s) => { if (azar() < .84) gente.push({ f, s, x, z: ZF(f), t: mez(.94, 1.05, azar()), pelo: azar() < .08 ? 4 : azar() * 4 | 0, ac: azar(), ac2: azar(), po: azar(), gi: (azar() < .3 ? (x < 0 ? .75 : -.75) : (azar() - .5) * .5), ca: azar() < .22 ? -.42 : -.04, la: azar() < .15 ? .32 * (azar() < .5 ? 1 : -1) : 0, fase: azar() * 6.28, c: [CAM, PIE, PEL, PAN].map(l => new T.Color(l[azar() * l.length | 0]).convertSRGBToLinear()) }); });
-  gente.forEach(p => { p.gorra = p.ac < .1; p.audi = !p.gorra && p.ac < .24; p.gafas = p.ac2 < .24; p.barba = p.ac2 > .76 && p.pelo !== 1 && p.pelo !== 2; if (p.gorra) p.pelo = 0;
+  const nuevo = (f, s, x) => ({ f, s, x, z: ZF(f), t: mez(.94, 1.05, azar()), pelo: azar() < .08 ? 4 : azar() * 4 | 0, ac: azar(), ac2: azar(), po: azar(), gi: (azar() < .3 ? (x < 0 ? .75 : -.75) : (azar() - .5) * .5), ca: azar() < .22 ? -.42 : -.04, la: azar() < .15 ? .32 * (azar() < .5 ? 1 : -1) : 0, fase: azar() * 6.28, c: [CAM, PIE, PEL, PAN].map(l => new T.Color(l[azar() * l.length | 0]).convertSRGBToLinear()) });
+  if (!CAB) for (let f = 1; f <= FILAS; f++) SILLAS.forEach((x, s) => { if (azar() < .84) gente.push(nuevo(f, s, x)); });
+  // Tus pasajeros: el sexo decide el peinado; la edad, el tamaño y las canas
+  else for (const [id, sexo, edad] of CAB.gente) { const u = LUGAR.get(id); if (!u) continue; const p = nuevo(u.f, u.s, SILLAS[u.s]); p.id = id;
+    if (sexo) p.pelo = sexo === 'F' ? (azar() < .72 ? 1 : 2) : [0, 0, 3, 4][azar() * 4 | 0]; p.sexo = sexo;
+    if (edad != null && edad < 13) { p.t = mez(.74, .9, edad / 13); p.menor = true; if (p.pelo === 4) p.pelo = 0; } else if (edad > 58 && azar() < .75) p.c[2] = new T.Color(PEL[4]).convertSRGBToLinear(); gente.push(p); }
+  const fueron = new Set(); gente.bajar = l => { fueron.clear(); l.forEach(a => fueron.add(a)); gente.forEach(p => { p.fuera = fueron.has(p.id); }); }; if (CAB) gente.bajar(CAB.fuera);
+  gente.forEach(p => { p.gorra = p.ac < .1; p.audi = !p.gorra && p.ac < .24; p.gafas = p.ac2 < .24; p.barba = p.ac2 > .76 && p.pelo !== 1 && p.pelo !== 2 && !p.menor && p.sexo !== 'F'; if (p.gorra) p.pelo = 0;
     p.duerme = p.po < .17; p.libro = p.po > .88; p.celu = p.po > .74 && !p.libro; if (p.duerme) { p.ca = -.4; p.la = (azar() < .5 ? 1 : -1) * mez(.12, .34, azar()); p.gi *= .4; } else if (p.libro || p.celu) { p.ca = -.44; p.la = 0; p.gi *= .15; } else p.ca = Math.max(p.ca, -.08); p.go = new T.Color(CAM[azar() * CAM.length | 0]).convertSRGBToLinear(); });
-  const uno = new T.Color(1, 1, 1), mat = mate({ side: T.DoubleSide }, 'gente'), nueva = g => { const m = new T.InstancedMesh(g, mat, gente.length); m.frustumCulled = false; m.receiveShadow = true; m.setColorAt(0, gente[0].c[0]); cabina.add(m); return m; };
+  const uno = new T.Color(1, 1, 1), mat = mate({ side: T.DoubleSide }, 'gente'), nueva = g => { const m = new T.InstancedMesh(g, mat, Math.max(1, gente.length)); m.frustumCulled = false; m.receiveShadow = true; m.setColorAt(0, uno); cabina.add(m); return m; };
   const ju = [G1, G2].map(g => ({ cu: nueva(g.cuerpo), ma: nueva(g.manos), pi: nueva(g.piernas), ca: nueva(g.piel), pe: g.pelos.map(nueva) })), acc = { gafas, barba, gorra, audi, parp, libro, celu }; for (const k in acc) acc[k] = nueva(acc[k]);
   const todas = Object.values(acc).concat(ju.flatMap(j => [j.cu, j.ma, j.pi, j.ca, ...j.pe])), q = new T.Quaternion(), e = new T.Euler(), a = new T.Matrix4(), va = new T.Vector3(), ve = new T.Vector3();
   const pon = (m, x, c) => { m.setMatrixAt(m.count, x); m.setColorAt(m.count++, c); };
   gente.poner = () => { const u = silla(); gente.forEach(p => { p.yo = p.f === u.f && p.s === u.s; p.m = M(p.x, .5, p.z + .02, .1, 0, 0, p.t); }); };
-  gente.mover = t => { todas.forEach(m => m.count = 0); const oz = cam.position.z; gente.sort((m, n) => Math.abs(m.z - oz) - Math.abs(n.z - oz)); for (const p of gente) { const v = p.yo ? 0 : seVe(p.x, p.z); if (!v) continue; const j = ju[v - 1];
+  gente.mover = t => { todas.forEach(m => m.count = 0); const oz = cam.position.z; gente.sort((m, n) => Math.abs(m.z - oz) - Math.abs(n.z - oz)); for (const p of gente) { const v = p.yo || p.fuera ? 0 : seVe(p.x, p.z); if (!v) continue; const j = ju[v - 1];
     pon(j.cu, p.m, p.c[0]); if (v === 1) { pon(j.ma, p.m, p.c[1]); pon(j.pi, p.m, p.c[3]); }
     e.set(p.ca, p.gi + (p.duerme || p.libro || p.celu ? Math.sin(t * .2 + p.fase) * .03 : Math.sin(t * .37 + p.fase) * .16 + Math.sin(t * .11 + p.fase * 3) * .22), p.la, 'YXZ'); q.setFromEuler(e); a.compose(va.set(p.x + p.la * -.1, .5 + .655 * p.t, p.z + .075), q, ve.set(p.t, p.t, p.t)); pon(j.ca, a, p.c[1]); pon(j.pe[p.pelo], a, p.c[2]);
     if (p.gorra) pon(acc.gorra, a, p.go); if (p.audi) pon(acc.audi, a, uno); if (v === 1 || Math.abs(p.z - oz) < 5) { if (p.gafas) pon(acc.gafas, a, uno); if (p.barba) pon(acc.barba, a, p.c[2]); if (p.duerme || (t * .27 + p.fase) % 1 < .045) pon(acc.parp, a, p.c[1]); if (p.libro) pon(acc.libro, p.m, uno); if (p.celu) pon(acc.celu, p.m, uno); } }
@@ -376,7 +415,7 @@ let destello; const fan = [];
     g.push(pieza(mo, aero().motor, M(L * 5.75, -1.72, -2.35), false));
     const la = new T.LatheGeometry([[.84, -1.66], [.95, -1.812], [1.035, -1.74]].map(p => new T.Vector2(...p)), 36); la.rotateX(Math.PI / 2); g.push(pieza(la, '#f2f5f7', M(L * 5.75, -1.72, -2.36), false));
     g.push(pieza(new T.CylinderGeometry(.6, .34, 1.4, 20), '#6b6f76', M(L * 5.75, -1.72, -.5, Math.PI / 2), false)); g.push(pieza(new T.CylinderGeometry(.9, .9, .02, 24), '#14181e', M(L * 5.75, -1.72, -3.4, Math.PI / 2), false));
-    g.push(pieza(cojin(.24, .9, 2.8, .1, .05), '#b9c1ca', M(L * 5.75, -.72, -1.35, ANCHO ? -.24 : .12), false));
+    g.push(pieza(cojin(.24, .9, 2.8, .1, .05), '#b9c1ca', M(L * 5.75, -.72, -1.35, -.24), false));
     if (ANCHO) for (const p of g.slice(n0)) p.applyMatrix4(new T.Matrix4().makeTranslation(L * 9.75, -2.5, -4.1).multiply(M(0, 0, 0, 0, 0, 0, 1.5)).multiply(new T.Matrix4().makeTranslation(L * -5.75, 1.72, 2.35)));
     return g;
   };
@@ -424,7 +463,7 @@ const SUELO = CIELO + `uniform sampler2D foto,vias;uniform float lado,urb,gris,v
  vec3 dv=normalize(vec3(d.x,0.,d.z));float re=pow(max(-dot(dv.xz,normalize(sol.xz)),0.),3.)*gris;c+=vec3(1.,.72,.36)*re*ver*step(.9945,az(floor(w.xz*36.)+floor(d.xz*30.)))*1.6;
  float nie=valle*smoothstep(2.15,1.5,w.y)*smoothstep(.3,.72,fb(w.xz*.42+vec2(t*.004,0.)));c=mix(c,mix(cielo(dv),cSol*.7+cAmb*.4,.35*(1.-noche)),nie);
  float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(c,cielo(d),clamp(h,0.,1.)),1.);}`;
-let alturaDe = () => 1.6;
+let alturaDe = () => 1.6, alturaLejos = () => 1.6; const tierra = new T.Group(); mundo.add(tierra);
 function relieve(foto, alto, lado, x0, z0, div, hueco, urb) {
   const N = alto.width, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(alto, 0, 0); const d = x.getImageData(0, 0, N, N).data;
   const en = (i, j) => { const k = (lim(j, 0, N - 1) * N + lim(i, 0, N - 1)) * 4; return (d[k] * 256 + d[k + 1]) / 10000; };
@@ -438,17 +477,30 @@ function relieve(foto, alto, lado, x0, z0, div, hueco, urb) {
   const Q = 10, cu = Array.from({ length: Q * Q }, () => []), nn = div + 1;
   for (let i = 0; i < I.length; i += 3) { const k = Math.min(I[i], I[i + 1], I[i + 2]), x = Math.min(Q - 1, (k % nn) * Q / div | 0), z = Math.min(Q - 1, (k / nn | 0) * Q / div | 0); cu[z * Q + x].push(I[i], I[i + 1], I[i + 2]); }
   cu.forEach(ix => { if (!ix.length) return; const h = new T.BufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(ix);
-    const c = new T.Box3(), v = new T.Vector3(); for (const i of ix) c.expandByPoint(v.fromArray(P, i * 3)); h.boundingBox = c; h.boundingSphere = c.getBoundingSphere(new T.Sphere()); mundo.add(new T.Mesh(h, m)); }); return (X, Z) => H((X - x0) / lado, (Z - z0) / lado);
+    const c = new T.Box3(), v = new T.Vector3(); for (const i of ix) c.expandByPoint(v.fromArray(P, i * 3)); h.boundingBox = c; h.boundingSphere = c.getBoundingSphere(new T.Sphere()); tierra.add(new T.Mesh(h, m)); }); return (X, Z) => H((X - x0) / lado, (Z - z0) / lado);
 }
 
+// Fuera de Medellín todavía no hay paisaje: un suelo sencillo a la altura que dice el simulador, verde o
+// mar, que se borra en la neblina. Lo que se ve ahí no es un lugar real y la pantalla lo avisa.
+const suelo = VIVO && (() => {
+  const P = [], I = [], A = 72, F = [0, .01, .03, .08, .2, .5, 1, 2, 4, 7, 11, 16, 22, 30, 40, 52, 70]; F.forEach((r, j) => { for (let i = 0; i < A; i++) { const a = i / A * 6.28319; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); if (j) { const k = (i + 1) % A, q = j * A; I.push(q - A + i, q - A + k, q + i, q - A + k, q + k, q + i); } } });
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I);
+  const m = afuera(new T.ShaderMaterial({ side: T.DoubleSide, uniforms: Object.assign({ nivel: { value: 0 }, mar: { value: 0 }, caja: { value: new T.Vector4(LX, LZ, LX + LEJOS, LZ + LEJOS) }, real: { value: 0 } }, U),
+    vertexShader: 'uniform float nivel;varying vec3 w;void main(){w=vec3(position.x+cameraPosition.x,nivel-dot(position.xz,position.xz)/12742.,position.z+cameraPosition.z);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+    fragmentShader: CIELO + `uniform float mar,real;uniform vec4 caja;varying vec3 w;void main(){if(real>.5&&w.x>caja.x&&w.z>caja.y&&w.x<caja.z&&w.z<caja.w)discard;vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
+     float a=fb(w.xz*.33333),b=fb(w.xz*2.66667+7.),c=fb(w.xz*21.33333),e=fb(w.xz*170.66667);vec3 k=mix(vec3(.17,.25,.12),vec3(.36,.36,.2),smoothstep(.4,.62,a*.6+b*.4));k*=.72+c*.4*exp(-L/12.)+e*.35*exp(-L*2.);
+     vec3 m=mix(vec3(.02,.09,.16),vec3(.05,.17,.25),b)*(.9+.2*c*exp(-L/6.));vec3 o=mix(k,m,mar)*(cAmb+cSol*max(sol.y,0.)*1.05);
+     float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
+  const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return m.uniforms; })();
+
 // Nubes: racimos de copos que miran a la cámara, con luz arriba y sombra abajo
-let nubes; const NB = [];
+let nubes; const NB = [], VUELTA = 96;
 {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), im = x.createImageData(128, 128); const g = []; for (let i = 0; i < 26; i++) { const a = azar() * 6.28, r = Math.sqrt(azar()) * 36; g.push([64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 9 + azar() * 15]); }
   for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) { let v = 0; for (const p of g) { const d = ((i - p[0]) ** 2 + (j - p[1]) ** 2) / (p[2] * p[2]); if (d < 4) v += Math.exp(-d * 1.4) * .5; } const k = (j * 128 + i) * 4, b = suave(62, 40, Math.hypot(i - 64, j - 64)); im.data[k] = im.data[k + 1] = im.data[k + 2] = 255; im.data[k + 3] = 255 * suave(.12, 1.05, v) * b; }
   x.putImageData(im, 0, 0); const tx = new T.CanvasTexture(c);
   for (let n = 0; n < 190; n++) { const r = 3 + Math.sqrt(azar()) * 46, a = azar() * 6.28, X = CIUDAD[0] + Math.cos(a) * r, Z = CIUDAD[1] + Math.sin(a) * r, tam = mez(.4, 1.9, azar() ** 1.8), y = 2.95 + azar() * .35, k = 6 + tam * 9 | 0;
-    for (let i = 0; i < k; i++) { const b = azar() * 6.28, q = Math.sqrt(azar()), al = (1 - q * q) * azar(); NB.push({ p: [X + Math.cos(b) * q * tam * 1.35, y + al * tam * .75, Z + Math.sin(b) * q * tam], s: tam * mez(.42, .85, azar()) * (1 - al * .35), g: azar() * 6.28, h: al }); } }
+    for (let i = 0; i < k; i++) { const b = azar() * 6.28, q = Math.sqrt(azar()), al = (1 - q * q) * azar(); NB.push({ p: [X + Math.cos(b) * q * tam * 1.35, y + al * tam * .75, Z + Math.sin(b) * q * tam], c: [X, Z], s: tam * mez(.42, .85, azar()) * (1 - al * .35), g: azar() * 6.28, h: al }); } }
   const q = new T.PlaneGeometry(1, 1), ge = new T.InstancedBufferGeometry(); ge.index = q.index; ge.setAttribute('position', q.attributes.position); ge.setAttribute('uv', q.attributes.uv);
   const A = new T.InstancedBufferAttribute(new Float32Array(NB.length * 4), 4), B = new T.InstancedBufferAttribute(new Float32Array(NB.length * 2), 2); A.setUsage(T.DynamicDrawUsage); B.setUsage(T.DynamicDrawUsage); ge.setAttribute('a', A); ge.setAttribute('b', B); ge.instanceCount = NB.length;
   const m = afuera(new T.ShaderMaterial({ uniforms: Object.assign({ copo: { value: tx } }, U), transparent: true, depthWrite: false,
@@ -458,21 +510,33 @@ let nubes; const NB = [];
      vec3 c=mix(mix(cAlto,cOp,.6)*.86+cAmb*.12,cSol*.98+cAmb*.12,luz)+cHalo*bor;c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
      float k=1.-exp(-pow(L/(bruma*1.25),1.5));c=mix(c,cielo(d),k);gl_FragColor=vec4(min(c,1.),a*.92*smoothstep(.15,.9,L)*(1.-k*.75));}` }));
   nubes = new T.Mesh(ge, m); nubes.frustumCulled = false; nubes.renderOrder = 5; mundo.add(nubes);
-  nubes.ordenar = p => { for (const n of NB) n.d = (n.p[0] - p.x) ** 2 + (n.p[1] - p.y) ** 2 + (n.p[2] - p.z) ** 2; NB.sort((m, n) => n.d - m.d); NB.forEach((n, i) => { A.setXYZW(i, ...n.p, n.s); B.setXY(i, n.g, n.h); }); A.needsUpdate = B.needsUpdate = true; };
+  nubes.ordenar = p => { if (VIVO) for (const n of NB) for (const k of [0, 1]) { const salto = Math.round(((k ? p.z : p.x) - n.c[k]) / VUELTA) * VUELTA; if (salto) { n.c[k] += salto; n.p[k * 2] += salto; } }      // siempre hay nubes alrededor
+    for (const n of NB) n.d = (n.p[0] - p.x) ** 2 + (n.p[1] - p.y) ** 2 + (n.p[2] - p.z) ** 2; NB.sort((m, n) => n.d - m.d); NB.forEach((n, i) => { A.setXYZW(i, ...n.p, n.s); B.setXY(i, n.g, n.h); }); A.needsUpdate = B.needsUpdate = true; };
 }
 
 // ---------------------------------------------------------------- Luz por hora
-const hemi = new T.HemisphereLight(0xffffff, 0x8a8f9a, .8), dir = new T.DirectionalLight(0xffffff, 1.6); dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024); dir.shadow.bias = -.0009; dir.shadow.normalBias = .012; dir.shadow.radius = 2.5;
+const hemi = new T.HemisphereLight(0xffffff, 0x8a8f9a, .8), dir = new T.DirectionalLight(0xffffff, 1.6); dir.castShadow = true; dir.shadow.mapSize.set(2048, 2048); dir.shadow.bias = -.0009; dir.shadow.normalBias = .012; dir.shadow.radius = 2.5;
 Object.assign(dir.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 40 }); cabina.add(hemi, dir, dir.target);
+// La foto de la sombra se ajusta a lo que mide la cabina vista desde el sol: con el sol casi de frente
+// sobraba la mitad del cuadro y el borde de la luz en la pared salía con dientes.
+const ajusteSombra = () => { const c = dir.shadow.camera, d = Math.hypot(solAv.x, solAv.z) || 1e-3, w = ANCHO ? 3.2 : 2.2;
+  const rx = Math.abs(solAv.z) / d, rz = Math.abs(solAv.x) / d, y = Math.abs(solAv.y), h = rx * w + rz * 5, v = d * 1.7 + y * (rz * w + rx * 5);
+  c.left = -h; c.right = h; c.top = v; c.bottom = -v; c.updateProjectionMatrix(); };
 const HORAS = {
   dia: { az: 300, el: 42, cSol: [1, .97, .9], cAmb: [.36, .41, .47], hor: [.74, .85, .94], alto: [.16, .4, .74], op: [.62, .78, .93], gris: 0, valle: .2, halo: [1, .95, .82], noche: 0, bruma: 34, he: [0xf6f8ff, 0xb5aea4, 1.16], di: [0xfff0d8, 2.0], led: 0xfffaf0 },
   tarde: { az: 283, el: 9, cSol: [1.3, .88, .52], cAmb: [.55, .56, .68], op: [.6, .52, .68], gris: .95, valle: .5, hor: [1, .7, .46], alto: [.2, .28, .55], halo: [1, .56, .22], noche: 0, franja: 1, bruma: 30, he: [0xffe6d2, 0x8f7f92, 1.05], di: [0xff9a52, 2.0], led: 0xffcf96 },
   noche: { az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], di: [0x9fb4e8, .14], led: 0x8f7bff } };
-const conSombra = () => { dir.castShadow = quita !== 'sinsombra' && !HORAS[E.hora].noche; };
-function ponerHora() { conSombra();
-  const h = HORAS[E.hora], a = h.az * RAD, e = h.el * RAD; sol.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
-  U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche) ponerVias(); U.franja.value = h.franja || 0;
-  hemi.color.set(h.he[0]).convertSRGBToLinear(); hemi.groundColor.set(h.he[1]).convertSRGBToLinear(); hemi.intensity = h.he[2]; dir.color.set(h.di[0]).convertSRGBToLinear(); dir.intensity = h.di[1]; if (h.noche) hemi.color.set(aero().techo).convertSRGBToLinear(); matLuz.color.set(h.noche ? aero().led : h.led).convertSRGBToLinear();
+let HOY = HORAS[E.hora], prendidas = 0;                     // la luz de ahora; prendidas: luces de la cabina en tierra
+const conSombra = () => { dir.castShadow = quita !== 'sinsombra' && HOY.noche < .5; };
+const mezLuz = (a, b, k) => { const r = {}; for (const n in a) r[n] = n === 'he' || n === 'di' ? a[n].map((v, i) => (i === a[n].length - 1 ? mez(v, b[n][i], k) : new T.Color(v).lerp(new T.Color(b[n][i]), k).getHex())) : n === 'led' ? new T.Color(a[n]).lerp(new T.Color(b[n]), k).getHex() : Array.isArray(a[n]) ? a[n].map((v, i) => mez(v, b[n][i], k)) : mez(a[n] || 0, b[n] || 0, k); r.franja = mez(a.franja || 0, b.franja || 0, k); return r; };
+// El sol de tu vuelo: arriba manda el día, cerca del horizonte el atardecer y abajo la noche, sin saltos.
+// Ya de noche la luz viene de la luna; el cambio se hace cuando casi no alumbra, para que no se note.
+function luzSol(sl) { const dia = suave(8, 28, sl.el), no = suave(0, -10, sl.el), h = no > 0 ? mezLuz(HORAS.tarde, HORAS.noche, no) : mezLuz(HORAS.tarde, HORAS.dia, dia), f = no > 0 ? Math.abs(2 * no - 1) : 1;
+  h.az = no > .5 ? 250 : sl.az; h.el = no > .5 ? 38 : Math.max(1, sl.el); h.cSol = h.cSol.map(v => v * f); h.di = [h.di[0], h.di[1] * f]; return h; }
+function ponerHora() { if (!VIVO) HOY = HORAS[E.hora]; conSombra();
+  const h = HOY, a = h.az * RAD, e = h.el * RAD; sol.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+  U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche > .1) ponerVias(); U.franja.value = h.franja || 0;
+  hemi.color.set(h.he[0]).convertSRGBToLinear(); hemi.groundColor.set(h.he[1]).convertSRGBToLinear(); hemi.intensity = h.he[2]; dir.color.set(h.di[0]).convertSRGBToLinear(); dir.intensity = h.di[1]; if (h.noche) hemi.color.lerp(new T.Color(aero().techo).convertSRGBToLinear(), h.noche * (1 - prendidas)); matLuz.color.set(h.led).lerp(new T.Color(aero().led), h.noche * (1 - prendidas)).convertSRGBToLinear(); if (prendidas) { hemi.color.lerp(new T.Color(0xfff2e2).convertSRGBToLinear(), prendidas * h.noche); hemi.intensity = mez(hemi.intensity, 1.0, prendidas * h.noche); }
 }
 
 // ---------------------------------------------------------------- Vidrio: reflejo, escarcha y nube encima
@@ -501,20 +565,65 @@ const persi = new T.Mesh(unir([(() => { const g = cojin(.3, .47, .008, .02, .003
 const logos = {}; function ponerAero() { const A = aero(), q = E.aero; ponerSillas(); ponerPiso(); ponerAla(); uV.asi.value.copy(col(A.asi || A.cuero)); graf.pintar(logos[q]); ponerHora();
   if (A.logo && !logos[q]) { const i = new Image(); i.onload = () => { logos[q] = i; if (E.aero === q) graf.pintar(i); }; i.src = LOGOS + A.logo; } }
 const ventana = () => { const z = ZF(silla().f) - .2; return VENT.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); };
-const ponerPersi = () => { persi.visible = silla().s === 0 && !ANCHO; persi.position.set(-PARED - .082, VY + .2 - persi.baja, ventana()); };
-const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position), k = (-PARED - .07 - cam.position.x) / v.x; return k > 0 && k < 9 ? { y: cam.position.y + v.y * k, z: cam.position.z + v.z * k } : null; };
+const ponerPersi = () => { persi.visible = !!silla().lado && !ANCHO; persi.rotation.y = silla().lado > 0 ? Math.PI : 0; persi.position.set((silla().lado || -1) * (PARED + .082), VY + .2 - persi.baja, ventana()); };
+const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position), k = ((silla().lado || -1) * (PARED + .07) - cam.position.x) / v.x; return k > 0 && k < 9 ? { y: cam.position.y + v.y * k, z: cam.position.z + v.z * k } : null; };
 
 // ---------------------------------------------------------------- Vuelo, cabeza y botones
-const silla = () => { const f = parseInt(E.silla, 10), s = (ANCHO ? 'ABCDEGHJK' : 'ABCDEF').indexOf(E.silla.slice(-1)); return { f, s, x: SILLAS[s] }; };
+const silla = () => { if (VIVO) { const u = LUGAR.get(E.silla); return { f: u.f, s: u.s, x: SILLAS[u.s], lado: u.s === 0 ? -1 : u.s === SILLAS.length - 1 ? 1 : 0 }; } const f = parseInt(E.silla, 10), s = (ANCHO ? 'ABCDEGHJK' : 'ABCDEF').indexOf(E.silla.slice(-1)); return { f, s, x: SILLAS[s], lado: s === 0 ? -1 : 0 }; };
 const MODOS = { giro: { alt: 4.35, v: .16, r: 6.6, ban: 23 }, bajo: { alt: 3.6, v: .11, r: 5.0, ban: 15 }, crucero: { alt: 11.4, v: .23, r: 0, ban: 0 } };
 const V = { a: +(Q0.get('a') || 40) * RAD, s: +(Q0.get('s') || 0), pos: new T.Vector3(), rum: 0, ban: 0, cab: 0, alt: 4.35, r: 6.6 };
 const C = { y: 0, p: 0, ty: 0, tp: 0 }; let zoom = 1;
-function mirada() { const s = silla(); C.ty = +(Q0.get('yaw') || (s.s === 0 ? (s.f > 20 ? 66 : s.f < 10 ? 82 : 62) : 24)) * RAD; C.tp = +(Q0.get('look') || (s.s === 0 ? -7 : -3)) * RAD; }
+function mirada() { const s = silla(); C.ty = +(Q0.get('yaw') || (s.lado ? -s.lado * (s.f > F0 + 6 ? 66 : s.f < F0 - 4 ? 82 : 62) : s.x > 0 ? -24 : 24)) * RAD; C.tp = +(Q0.get('look') || (s.lado ? -7 : -3)) * RAD; }
 const qA = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(), solAv = new T.Vector3();
+// Tu vuelo. Las lecturas llegan cada ~0,3 s con la hora en que se tomaron; `suavizador` las une.
+const TU = { d: CFG, off: null, ant: null, rum: null, viaje: null, reloj: 0, viejo: 0 };
+const aKm = (lat, lon) => { const l = Math.max(-85, Math.min(85, lat)) * RAD; return [((lon + 180) / 360 * 16384 - 4744) * TES, ((1 - Math.log(Math.tan(l) + 1 / Math.cos(l)) / Math.PI) / 2 * 16384 - 7900) * TES]; };
+function llego(d) {
+  if (!d || !d.hay) return; const ya = performance.now() / 1000; TU.d = d; TU.viejo = ya; const ts = d.t || ya; if (TU.ant && ts === TU.ant.t) return;
+  const [x, z] = aKm(d.lat, d.lon), rum = d.rumbo || 0; TU.rum = TU.rum === null ? rum : TU.rum + ((rum - TU.rum) % 360 + 540) % 360 - 180;
+  if (TU.ant && (Math.hypot(x - TU.ant.x, z - TU.ant.z) > 8 || ts < TU.ant.t || ts - TU.ant.t > 20)) { suav = suavizador(7); TU.off = null; }      // teletransporte u otro vuelo
+  TU.off = TU.off === null ? ya - ts : Math.min(TU.off + .003, ya - ts); TU.ant = { t: ts, x, z }; const agl = d.agl == null ? null : Math.max(0, d.agl) * .0003048;
+  suav.llega(ts, [x, (d.alt || 0) * .0003048, z, TU.rum, d.banqueo || 0, d.cabeceo || 0, agl === null ? -1 : agl]);
+}
+function vivo(dt, t) {
+  const d = TU.d, k = 1 - Math.exp(-dt * .9), a = d.aire || {}; if (Q0.has('nube')) a.nube = +Q0.get('nube') > .5;
+  V.nube += ((a.nube ? 1 : 0) - V.nube || 0) * k; const mov = d.g != null && !d.suelo ? lim(Math.abs(d.g - 1) * 3, 0, 1) : d.suelo ? lim((d.gs || 0) / 160, 0, .5) : 0; V.mueve = Math.max(mov, (V.mueve || 0) - dt * .35);
+  uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += (lim(d.flaps || 0, 0, 1) - uC.flaps.value) * k * .6;
+  U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, V.alt); U.baja.value = Math.sqrt(Math.max(0, V.alt - (suelo.nivel.value || 0)) / 3185);
+  let br = HOY.bruma * (1 + U.altu.value * .45); if (a.vis_m != null && a.vis_m < 60000) br = Math.min(br, Math.max(.35, a.vis_m / 1000 * .8)); U.bruma.value += (br - U.bruma.value) * k;
+  if (t > TU.reloj) { TU.reloj = t + 1; const pr = d.suelo ? 1 : 0; prendidas += lim(pr - prendidas, -.25, .25); if (d.sol) HOY = luzSol(d.sol); ponerHora(); pintarHud(); }
+}
+function leerVivo(t, dt) {
+  const v = TU.off === null ? null : suav.en(t - TU.off, dt); if (!v) return; let [x, y, z, rum, ban, cab, agl] = v; const cerca = x > LX - 90 && z > LZ - 90 && x < LX + LEJOS + 90 && z < LZ + LEJOS + 90, real = x > LX && z > LZ && x < LX + LEJOS && z < LZ + LEJOS;
+  tierra.visible = cerca; suelo.real.value = cerca ? 1 : 0;
+  if (!cerca) { x = ((x % VUELTA) + VUELTA) % VUELTA; z = ((z % VUELTA) + VUELTA) % VUELTA; }      // lejos, coordenadas chicas: con números grandes la tarjeta tiembla
+  if (agl >= 0) { const n = y - agl; suelo.nivel.value = TU.listo ? suelo.nivel.value + (n - suelo.nivel.value) * (1 - Math.exp(-dt * 2)) : n; TU.listo = true; suelo.mar.value += ((n < .004 && !TU.d.suelo ? 1 : 0) - suelo.mar.value) * (1 - Math.exp(-dt)); 
+    agl = Math.max(agl, .0035); y = real ? mez(y, alturaLejos(x, z) + agl, suave(.7, .15, agl)) : Math.max(y, suelo.nivel.value + .0035); }
+  V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
+  qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
+}
+const reloj = s => { const m = Math.round(s / 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+function pintarHud() {
+  const d = TU.d, j = Object.assign({}, d.viaje, TU.viaje), n = [], mins = j.min != null ? (j.min < 60 ? j.min + ' min' : Math.floor(j.min / 60) + ' h ' + String(j.min % 60).padStart(2, '0')) : null, dato = (x, y, c) => n.push('<div' + (c ? ' class="' + c + '"' : '') + '><b>' + x + '</b>' + (y ? ' <span>' + y + '</span>' : '') + '</div>');
+  const lim0 = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+  if (d.alt_cabina != null && !d.suelo) dato(miles(d.alt_cabina), 'ft'); else if (d.suelo) dato('En tierra', '');
+  if (d.gs != null) dato(Math.round(d.gs * 1.852), 'km/h'); if (mins && !d.suelo) { dato(mins, 'para llegar'); if (d.hora != null) dato(j.llega || reloj(d.hora + j.min * 60), 'llegada', 'sobra'); }
+  if (performance.now() / 1000 - TU.viejo > 4) dato('Sin señal', 'esperando al simulador'); else if (d.pausado) dato('En pausa', '');
+  n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real === false ? ' · paisaje de relleno' : '') + '</span></div>'); $('hud').innerHTML = n.join('');
+}
+if (VIVO) {
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') TU.viaje = e.data.viaje || null; });
+  let toca = null, nv = 0; R.domElement.addEventListener('pointerdown', e => { toca = [e.clientX, e.clientY, performance.now()]; });
+  R.domElement.addEventListener('pointerup', e => { if (toca && Math.hypot(e.clientX - toca[0], e.clientY - toca[1]) < 8 && performance.now() - toca[2] < 350) document.body.classList.toggle('limpio'); toca = null; });
+  // Un pedido a la vez: con mala red no se apilan. La gente se revisa cada 5 s (se van bajando al llegar)
+  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo) return location.reload(); gente.bajar(d.cabina.fuera); } setTimeout(vuelta, 200); };
+  TU.empezar = () => { llego(CFG); vuelta(); };
+}
 function volar(dt, t) {
+  if (VIVO) return vivo(dt, t);
   const m = MODOS[E.modo], k = 1 - Math.exp(-dt * .9); const cn = (t + 25) % 58;      // cada minuto, más o menos, una nube
   V.nube = Q0.has('nube') ? +Q0.get('nube') : E.modo === 'crucero' ? 0 : suave(50, 51.6, cn) * (1 - suave(54.6, 56.4, cn)); V.mueve = Math.max(V.nube, V.mueve - dt * .35 || 0);
-  U.valle.value = HORAS[E.hora].valle; U.altu.value = suave(3, 12.5, W.pos.y || V.alt); U.baja.value = Math.sqrt(Math.max(0, W.pos.y || V.alt) / 3185); U.bruma.value = HORAS[E.hora].bruma * (1 + U.altu.value * .45); uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += ((E.modo === 'bajo' ? 1 : 0) - uC.flaps.value) * k * .5; V.alt += (m.alt - V.alt) * k; let ban = m.ban;
+  U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, W.pos.y || V.alt); U.baja.value = Math.sqrt(Math.max(0, W.pos.y || V.alt) / 3185); U.bruma.value = HOY.bruma * (1 + U.altu.value * .45); uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += ((E.modo === 'bajo' ? 1 : 0) - uC.flaps.value) * k * .5; V.alt += (m.alt - V.alt) * k; let ban = m.ban;
   if (m.r) { V.r += (m.r - V.r) * k; V.a += m.v / V.r * dt; V.pos.set(CIUDAD[0] + Math.cos(V.a) * V.r, V.alt, CIUDAD[1] - Math.sin(V.a) * V.r); V.rum = -V.a; }   // a la izquierda, con la ciudad adentro
   else { V.s = (V.s + m.v * dt) % 60; V.pos.set(CIUDAD[0] + 9, V.alt, CIUDAD[1] + 30 - V.s); V.rum = 0; }
   V.ban += (ban + Math.sin(t * .31) * .9 + Math.sin(t * .83) * .35 + Math.sin(t * 4.3) * V.mueve * 1.6 - V.ban) * k; V.cab = 1.6 + Math.sin(t * .23) * .35;
@@ -542,8 +651,9 @@ function suavizador(n) {
 // Tres maneras de mover el mismo vuelo: con las lecturas de la app suavizadas, a lo bruto, o el movimiento exacto
 const DATOS = ['Datos de la app, suavizados', 'Datos de la app, sin suavizar', 'Movimiento perfecto'], W = { pos: new T.Vector3() }; let dato = +(Q0.get('dato') || 0), suav, cola = [], crudo, prox = 0;
 $('dat').textContent = DATOS[dato]; $('dat').addEventListener('click', () => { dato = (dato + 1) % 3; $('dat').textContent = DATOS[dato]; });
-const reiniciar = () => { suav = suavizador(6); cola = []; crudo = null; prox = 0; }; reiniciar();
+const reiniciar = () => { if (VIVO) { suav = suavizador(7); return; } suav = suavizador(6); cola = []; crudo = null; prox = 0; }; reiniciar();
 function leer(t, dt) {
+  if (VIVO) return leerVivo(t, dt);
   let v = [V.pos.x, V.pos.y, V.pos.z, V.rum / RAD, V.ban, V.cab]; const re = (x, q) => Math.round(x * q) / q;
   if (crudo && Math.hypot(v[0] - crudo[0], v[2] - crudo[2]) > .6) reiniciar();                    // cambió de maniobra o de sitio
   if (t >= prox) { if (Math.random() > .05 || !crudo) cola.push({ t, l: t + (crudo ? .02 + Math.random() * .13 : 0), v: v.map((x, k) => re(x, k < 3 ? 1e4 : 10)) }); prox = t + .25 + (Math.random() - .5) * .06; }
@@ -553,9 +663,10 @@ function leer(t, dt) {
 }
 function pantalla() {
   const g = px.createLinearGradient(0, 0, 0, 192); g.addColorStop(0, '#10233c'); g.addColorStop(1, '#0a1728'); px.fillStyle = g; px.fillRect(0, 0, 320, 192);
-  if (pantalla.foto) { const l = 700, sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096; px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); px.globalAlpha = .95; const e = E.modo === 'crucero' ? 1500 : 1000; px.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - e * .47 / 8, e / 4, e * .47 / 4, 0, 0, 320, 150); px.restore(); }
+  if (pantalla.foto && (!VIVO || TU.real)) { const l = 700, sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096; px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); px.globalAlpha = .95; const e = E.modo === 'crucero' ? 1500 : 1000; px.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - e * .47 / 8, e / 4, e * .47 / 4, 0, 0, 320, 150); px.restore(); }
+  if (VIVO && !TU.real) { px.strokeStyle = 'rgba(255,255,255,.10)'; px.lineWidth = 1; for (let i = -1; i < 9; i++) { const o = (V.pos.z * 6 % 40 + 40) % 40; px.beginPath(); px.moveTo(0, i * 40 + o); px.lineTo(320, i * 40 + o); px.moveTo(i * 40, 0); px.lineTo(i * 40, 150); px.stroke(); } }
   px.save(); px.translate(160, 75); px.rotate(V.rum); px.fillStyle = '#fff'; px.beginPath(); px.moveTo(0, -15); px.lineTo(3, -4); px.lineTo(14, 5); px.lineTo(3, 3); px.lineTo(2, 11); px.lineTo(6, 15); px.lineTo(-6, 15); px.lineTo(-2, 11); px.lineTo(-3, 3); px.lineTo(-14, 5); px.lineTo(-3, -4); px.fill(); px.restore();
-  px.fillStyle = '#fff'; px.font = '600 19px system-ui,sans-serif'; px.fillText('Medellín', 14, 177); px.textAlign = 'right'; px.fillText(miles(V.alt * 3280.84) + ' ft', 306, 177); px.textAlign = 'left'; pantTex.needsUpdate = true;
+  px.fillStyle = '#fff'; px.font = '600 19px system-ui,sans-serif'; px.fillText(VIVO ? String((TU.d.viaje || {}).destino || CAB.nombre || '').slice(0, 17) : 'Medellín', 14, 177); px.textAlign = 'right'; px.fillText(miles(VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84) + ' ft', 306, 177); px.textAlign = 'left'; pantTex.needsUpdate = true;
 }
 const miles = n => String(Math.round(n / 100) * 100).replace(/\B(?=(\d{3})+$)/g, '.');
 function tamano() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); for (const c of [cam, camM]) c.aspect = w / h; }
@@ -564,7 +675,7 @@ document.querySelectorAll('.f').forEach(f => { const g = f.dataset.g, pinta = ()
   f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return; E[g] = b.dataset.v; pinta(); if (g === 'avion') { if (E.aero === 'jetsmart') E.aero = 'avianca'; location.search = new URLSearchParams(E); return; } if (g === 'hora') ponerHora(); if (g === 'aero') ponerAero(); if (g === 'silla') { persi.baja = 0; ponerPersi(); gente.poner(); mirada(); } }); });
 // El 787 no tiene persianas: el vidrio se oscurece con un botón, poco a poco
 let tinte = +(Q0.get('tinte') || 0); uV.tinte.value = [0, .62, .97][tinte]; const TINTES = ['Ventana clara', 'Ventana a media luz', 'Ventana oscura'];
-if (ANCHO) { document.querySelector('[data-v=jetsmart]').hidden = true; $('tinte').hidden = false; $('tinte').textContent = TINTES[tinte]; $('tinte').addEventListener('click', () => { tinte = (tinte + 1) % 3; $('tinte').textContent = TINTES[tinte]; }); }
+if (ANCHO) { document.querySelector('[data-v=jetsmart]').hidden = true; for (const b of [$('tinte'), $('vtinte')]) { b.hidden = false; b.textContent = TINTES[tinte]; b.addEventListener('click', () => { tinte = (tinte + 1) % 3; $('tinte').textContent = $('vtinte').textContent = TINTES[tinte]; }); } }
 $('ver').addEventListener('click', () => document.body.classList.toggle('limpio'));
 if (Q0.has('foto')) { document.body.classList.add('limpio'); $('ver').style.display = 'none'; }
 const dedos = new Map(); let sep = 0; const li = R.domElement;
@@ -591,7 +702,7 @@ function medir() {
   mide = { cuadro(ms, js) { if (i < 0) return sigue(ms); if (ms - t0 < 800 * ritmo) return; if (ult) { ds.push(ms - ult); cs.push(js); } ult = ms;
     if (ms - t0 > 2900 * ritmo) { const s = ds.reduce((a, b) => a + b, 0) / ds.length, o = [...ds].sort((a, b) => a - b); filas.push({ vista: VISTAS[i][0], fps: Math.round(1000 / s), peor: Math.round(1000 / o[Math.floor(o.length * .97)]), js: +(cs.reduce((a, b) => a + b, 0) / cs.length).toFixed(1) }); sigue(ms); } } };
 }
-$('med').addEventListener('click', medir); $('app').hidden = !EN_APP; if (Q0.has('medir')) setTimeout(medir, 1500);
+$('med').addEventListener('click', medir); $('app').hidden = $('mio').hidden = !EN_APP; if (Q0.has('medir')) setTimeout(medir, 1500);
 let nit = Math.min(devicePixelRatio, 2), lentos = 0;          // si el aparato no da abasto, baja la nitidez poco a poco
 let ant = 0, nc = 0, tc = 0, cu = 0, uO = -9, uP = -9;
 function cuadro(ms) {
@@ -599,15 +710,15 @@ function cuadro(ms) {
   const t = ms / 1000, dt = Math.min(.05, Math.max(0, t - ant)); ant = t; cu++; volar(dt, t); leer(t, dt); U.t.value = t;
   const s = silla(), k = 1 - Math.exp(-dt * 11); C.y += (C.ty - C.y) * k; C.p += (C.tp - C.p) * k;
   // Al girar la cabeza el ojo también se corre, y hacia la ventana uno se asoma un poco
-  const as = s.s === 0 ? suave(.5, 1.3, C.y) : 0, z = ZF(s.f), te = (Math.sin(t * 5.1) * .0012 + Math.sin(t * 8.7) * .0007) * (1 + V.mueve * 5); alas.flexar(.16 + Math.sin(t * 1.9) * .035 + Math.sin(t * 6.1) * .05 * (.25 + V.mueve * 2.2));
-  cam.position.set(s.x - Math.sin(C.y) * .1 - as * .02 + (s.s ? .13 : .17), 1.2 + te, z + .02 - Math.cos(C.y) * .1);
+  const as = s.lado ? suave(.5, 1.3, -s.lado * C.y) : 0, z = ZF(s.f), te = (Math.sin(t * 5.1) * .0012 + Math.sin(t * 8.7) * .0007) * (1 + V.mueve * 5); alas.flexar(.16 + Math.sin(t * 1.9) * .035 + Math.sin(t * 6.1) * .05 * (.25 + V.mueve * 2.2));
+  cam.position.set(s.x - Math.sin(C.y) * .1 + (s.lado > 0 ? 1 : -1) * as * .02 + (s.lado > 0 ? -.17 : s.lado ? .17 : .13), 1.2 + te, z + .02 - Math.cos(C.y) * .1);
   const vert = innerWidth < innerHeight ? 74 : 62; cam.fov = camM.fov = 2 * Math.atan(Math.tan(vert / 2 * RAD) / zoom) / RAD; cam.updateProjectionMatrix(); camM.updateProjectionMatrix();
   qC.setFromEuler(eu.set(C.p, C.y, 0, 'YXZ')); cam.quaternion.copy(qC); camM.quaternion.copy(qA).multiply(qC); camM.position.copy(W.pos);
-  solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18);
+  solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
   if (cu % 3 === 1 && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1 && quita !== 'sombra') R.shadowMap.needsUpdate = true;
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } if (t - uP > .5) { uP = t; pantalla(); $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
-  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); destello.forEach(d => d.visible = fl); uC.flash.value = fl || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = HORAS[E.hora].noche ? .5 : .75;
-  matSenal.color.setScalar(E.modo !== 'crucero' || V.mueve > .1 ? 1 : .16);
+  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => d.visible = fl && !!est); uC.flash.value = fl && est || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
+  matSenal.color.setScalar((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : .16);
   R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); }
   if (mide) mide.cuadro(ms, performance.now() - ini);
   nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < 48 ? lentos + 1 : 0;
@@ -617,13 +728,14 @@ function cuadro(ms) {
 const traer = n => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); let v = 0; i.onerror = () => v++ < 2 ? setTimeout(() => { i.src = n + '?' + v; }, 700) : no(new Error(n)); i.src = n; });
 Promise.all(['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto.png'].map(traer)).then(([f, a, F, A]) => {
   const c = CERCA, dentro = (x, z, g) => g ? x > .8 && z > .8 && x < c - 2.2 && z < c - 2.2 : x > 0 && z > 0 && x < c && z < c;
-  relieve(F, A, LEJOS, LX, LZ, 200, dentro, 1); alturaDe = relieve(f, a, CERCA, 0, 0, 300, null, 3);
+  alturaLejos = relieve(F, A, LEJOS, LX, LZ, 200, dentro, 1); alturaDe = relieve(f, a, CERCA, 0, 0, 300, null, 3);
   const p = document.createElement('canvas'); p.width = p.height = 1024; p.getContext('2d').drawImage(f, 0, 0, 1024, 1024); pantalla.foto = p;
   V.alt = MODOS[E.modo].alt; V.ban = MODOS[E.modo].ban; V.r = MODOS[E.modo].r || 6.6; ponerAero(); gente.poner(); mirada(); persi.baja = +(Q0.get('persiana') || 0); ponerPersi(); C.y = C.ty; C.p = C.tp;
+  if (VIVO) { V.nube = V.mueve = 0; TU.empezar(); leerVivo(performance.now() / 1000, .02); decir({ que: 'listo' }); }
   requestAnimationFrame(t => { ant = t / 1000; cuadro(t); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
 window.PRUEBA = R;
-}
+})();
 </script>
 </body>
 </html>

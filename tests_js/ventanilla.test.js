@@ -1,0 +1,36 @@
+// Vista de pasajero dentro de la app (static/js/ventanilla.js)
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { cargarApp } = require('./entorno');
+
+const A_BORDO = `paxDatos = { asientos: { '14C': 3 }, nombres: { '14C': 'Ana <i>' }, humor: 70 }; paxPlanoPara = () => ({ familia: 'narrowbody', zonas: [] });
+  __abiertos = 0; __cerrados = 0; abrirDespacho = () => { __abiertos += 1; }; cerrarDespacho = () => { __cerrados += 1; };`;
+
+test('solo hay vista donde va alguien y el avión tiene cabina', () => {
+  const { js } = cargarApp(); js(A_BORDO);
+  assert.match(js(`venBoton('14C')`), /data-ven="14C"/);
+  assert.equal(js(`venBoton('1A')`), '');
+  js(`paxPlanoPara = () => ({ familia: 'avioneta' })`); assert.equal(js(`venBoton('14C')`), '');
+  js(`paxPlanoPara = () => ({ familia: 'narrowbody' }); paxDatos.sin_pasajeros = true`); assert.equal(js(`venBoton('14C')`), '');
+});
+
+test('abre una sola vez, detiene el mapa y al salir vuelve al avión', () => {
+  const { js } = cargarApp(); js(A_BORDO);
+  js(`venAbrir('14C'); venAbrir('14C')`);
+  assert.equal(js('!!ven'), true); assert.equal(js('__cerrados'), 1);
+  assert.match(js('ven.marco.src'), /\?vivo&silla=14C$/);
+  js(`__movio = 0; meMarker = { setLngLat() { __movio += 1; }, setRotation() {} }; buf.push({ lng: -75, lat: 6, hdg: 0, t: 0 }); followMode = false; planeFramePaso(5000)`);
+  assert.equal(js('__movio'), 0);
+  js('venCerrar(); venCerrar()');
+  assert.equal(js('ven'), null); assert.equal(js('__abiertos'), 1);
+  js('planeFramePaso(5100)'); assert.equal(js('__movio'), 1);
+});
+
+test('le pasa lo que falta según la ruta, y sin ruta nada', () => {
+  const { js } = cargarApp();
+  js(`routeTarget = { icao: 'SKCG', lat: 10.4, lon: -75.5 }; lastNmLeft = 200; lastState = { local_time: 36000, gs: 400 }; etaMinutes = () => 30`);
+  const v = js('venViaje()');
+  assert.equal(v.nm, 200); assert.equal(v.min, 30); assert.match(v.llega, /^10:30/);
+  assert.equal(js('routeTarget = null; venViaje()'), null);
+});

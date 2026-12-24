@@ -184,6 +184,7 @@ function planeFramePaso(now){
       p={lng:a.lng+(b.lng-a.lng)*k, lat:a.lat+(b.lat-a.lat)*k, hdg:lerpAngle(a.hdg,b.hdg,k)};
     }
     cur={lng:p.lng,lat:p.lat,hdg:p.hdg};
+    if(typeof ven!=='undefined' && ven) return;   // tapado por la vista de pasajero: mover el mapa sería gastar por nada
     meMarker.setLngLat([cur.lng,cur.lat]);
     meMarker.setRotation(cur.hdg);
     if(towerMode2D && towerPoint2D && now-lastCenterAt>=CENTER_MIN_MS && !map.isZooming() && !map.isRotating()){
