@@ -160,8 +160,15 @@ def _guardadas(ficha):
         return []
 
 
+_pedidas = {}
+
+
 def adelantar(aeropuertos):
     """Baja desde ya las fotos de los tramos que siguen: [(icao, ciudad, pos)]. Así en el transbordo ya están."""
-    faltan = [a for a in aeropuertos if not _guardadas(os.path.join(CARPETA, a[0] + ".json"))]
+    ya = time.monotonic()
+    # La página pregunta seguido: un sitio sin fotos o sin internet se vuelve a intentar a los diez minutos, no cada vez
+    faltan = [a for a in aeropuertos if ya - _pedidas.get(a[0], -1e9) > REINTENTO_S and not _guardadas(os.path.join(CARPETA, a[0] + ".json"))]
+    for a in faltan:
+        _pedidas[a[0]] = ya
     if faltan:
         threading.Thread(target=lambda: [fotos(*a) for a in faltan], daemon=True).start()

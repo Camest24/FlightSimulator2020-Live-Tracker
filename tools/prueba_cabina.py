@@ -1247,6 +1247,12 @@ def main():
         sim.conexiones += 1
         return simfalso._SMFalso(sim)
     appmod.SIMCONNECT_AVAILABLE = True
+
+    def hora(hh, mm, dia=None):              # el reloj de este avión, no el del juego
+        zulu = (avion.local + 5 * 3600) % 86400
+        avion.local = (avion.local + (int(hh) * 3600 + int(mm) * 60 - zulu) % 86400) % 86400
+        return True
+    appmod.set_sim_time = hora
     appmod.SimConnect = _crear_sm
     appmod.AircraftRequests = simfalso._AQFalso
     appmod.AircraftEvents = simfalso._EventosFalsos

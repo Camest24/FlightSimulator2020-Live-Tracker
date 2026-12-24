@@ -1,0 +1,51 @@
+// Embarque, desembarque y caminar por el avión (static/vista/pasillo.js)
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../static/vista/pasillo.js');
+const G = { pasillos: [0], puertaZ: -11, puertaX: -1.86, afuera: 5, bano: { x: -.6, z: -12.4 } }, ANCHO = Object.assign({}, G, { pasillos: [-1.3, 1.3], puertaX: -2.7 });
+const correr = (p, s, k = 1) => { const fin = []; for (let t = 0; t < s; t += 1 / 30) { fin.push(...p.paso(1 / 30, k)); const a = p.l.filter(q => q.lado === 1); for (const q of a) for (const o of a) if (q !== o && q.sube === o.sube && q.pasillo === o.pasillo) assert.ok(Math.abs(q.r - o.r) > P.HUECO - .06 * k, 'se pisan ' + q.r + ' ' + o.r); } return fin; };
+
+test('todos suben, guardan la maleta y quedan en su fila, sin pisarse', () => {
+  const p = P.crear(G); for (let i = 0; i < 150; i++) p.meter({ id: i, silla: -8 + (i * 37 % 30) * .8, pasillo: 0, sube: true, guarda: i % 3 ? 2 : 0 });
+  const f = correr(p, 900); assert.equal(f.length, 150); assert.ok(f.every(q => Math.abs(p.sitio(q).z - q.silla) < 1e-6 && q.lado === 0)); assert.equal(p.l.length + p.cola.length, 0);
+});
+test('todos bajan y salen por la puerta de la izquierda, también con dos pasillos', () => {
+  const p = P.crear(ANCHO); for (let i = 0; i < 150; i++) p.meter({ id: i, silla: -8 + (i / 5 | 0) * .8, pasillo: i % 2, sube: false });
+  const f = correr(p, 500); assert.equal(f.length, 150); assert.ok(f.every(q => { const s = p.sitio(q); return Math.abs(s.x + 7.7) < 1e-6 && s.z === -11; }));
+});
+test('en la puerta los dos pasillos hacen una sola fila', () => {
+  const p = P.crear(ANCHO); for (let i = 0; i < 40; i++) p.meter({ id: i, silla: -8 + (i / 2 | 0) * .8, pasillo: i % 2, sube: false });
+  for (let t = 0; t < 120; t += 1 / 30) { p.paso(1 / 30); const a = p.l.filter(q => q.lado === 1 && q.r < 6); for (const q of a) for (const o of a) if (q !== o) assert.ok(Math.abs(q.r - o.r) > .3, q.r + ' ' + o.r); }
+});
+test('dobla en la puerta mirando para donde camina', () => {
+  const p = P.crear(G), q = p.meter({ id: 1, silla: 0, pasillo: 0, sube: true });
+  assert.deepEqual([p.sitio(q, 0).x, p.sitio(q, 0).z], [-6.86, -11]); assert.equal(p.sitio(q, 0).gira, -Math.PI / 2); assert.equal(p.sitio(q, 12).gira, -Math.PI); assert.equal(p.sitio(q, 12).x, 0);
+  assert.ok(p.sitio(q, 0).afuera > 4.9 && p.sitio(q, 5.1).afuera === 0); q.sube = false; assert.equal(p.sitio(q, 12).gira, 0); assert.equal(p.sitio(q, 0).gira, Math.PI / 2);
+});
+test('quien va al baño no sale del avión', () => {
+  const p = P.crear(G), q = p.meter({ id: 1, silla: 3, pasillo: 0, sube: false, bano: true }); let x = 0; for (let t = 0; t < 60 && p.l.length; t += 1 / 30) { p.paso(1 / 30); x = Math.min(x, p.sitio(q).x); } assert.equal(p.l.length, 0); assert.ok(x > -.7); assert.equal(p.sitio(q).z, -12.4);
+});
+test('quien limpia para en sus filas y se va', () => {
+  const p = P.crear(G), q = p.meter({ id: 'l', silla: 0, pasillo: 0, sube: true, visitas: [-6, -2, 4], rato: 3 }); let lejos = -99, s = 0; for (; s < 200 && (p.l.length || p.cola.length); s += 1 / 30) { p.paso(1 / 30); lejos = Math.max(lejos, p.sitio(q).z); }
+  assert.equal(lejos, 4); assert.ok(s > 9 + 38 && s < 80); assert.equal(q.r, 0);
+});
+test('si te atraviesas esperan, y al rato pasan como puedan', () => {
+  const p = P.crear(G); p.estorba = (q, s) => Math.hypot(s.x, s.z + 5) < .6; const q = p.meter({ id: 1, silla: 0, pasillo: 0, sube: true });
+  correr(p, 14); const r = q.r; assert.ok(q.espera > 0); correr(p, 1); assert.equal(q.r, r); correr(p, 25); assert.ok(p.sitio(q).z > -2);
+});
+test('con el tiempo acelerado terminan antes', () => {
+  const uno = k => { const p = P.crear(G); p.meter({ id: 1, silla: 10, pasillo: 0, sube: true }); let t = 0; while (!p.paso(1 / 30, k).length && t < 100) t += 1 / 30; return t; };
+  assert.ok(uno(4) < uno(1) / 3);
+});
+test('quien viene en la fila de la entrada también cuenta como que va a pie', () => {
+  const p = P.crear(G); p.meter({ id: 'a', silla: 5, pasillo: 0, sube: true }); assert.ok(p.quien('a')); assert.equal(p.quien('b'), null); p.vaciar(); assert.equal(p.quien('a'), null);
+});
+test('caminando no se atraviesan paredes, se resbala y se emboca el pasillo', () => {
+  const zonas = [[-1.4, .4, -12, -10], [-.12, .12, -10.1, 10]], y = P.pies(() => zonas, [0]), p = { x: -1, z: -11 };
+  y.mover(p, -3, 0); assert.ok(p.x >= -1.4); for (let i = 0; i < 200; i++) y.mover(p, 0, .05); assert.ok(p.z > -5 && Math.abs(p.x) <= .12); y.mover(p, 1, 0); assert.ok(p.x <= .12); y.mover(p, .5, .5); assert.ok(p.z > -4);
+});
+test('al que espera para salir de su fila le dan paso', () => {
+  const p = P.crear(G); for (let i = 0; i < 90; i++) p.meter({ id: i, silla: -4 + (i / 6 | 0) * .8, pasillo: 0, sube: false }); correr(p, 25); const yo = p.meter({ id: 'yo', silla: -6, pasillo: 0, sube: false, mio: true });
+  let t = 0; for (; t < 30 && yo.lado < 1; t += 1 / 30) p.paso(1 / 30); assert.ok(t < 12, 'tardó ' + t); correr(p, 200); assert.equal(p.l.length, 0);
+});

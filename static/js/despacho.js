@@ -114,6 +114,11 @@ function dspEsc(s) {
 }
 
 // Segundos desde medianoche (hora del sim) -> "07:05"
+// Terminado un tramo, no hay que esperar en la puerta a que se haga la hora del siguiente
+function dspHtmlAdelantar(d) {
+  if (!d || d.adelanto == null) return '';
+  return '<button type="button" class="dsp-btn dsp-sec" data-acc="adelantar">Adelantar la hora a las ' + dspHora(d.adelanto) + '</button>';
+}
 function dspHora(seg) {
   if (seg == null || !isFinite(seg)) return '—';
   const m = Math.round(((seg % 86400) + 86400) % 86400 / 60);
@@ -426,7 +431,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + (planCargadoDe(t) || (t.plan && t.plan.firmado && routeTarget) ? pilHtml() : '')
       + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
-      + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button>' + dspHtmlOtraCosa(est) + '</div>'
+      + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button>' + dspHtmlAdelantar(d) + dspHtmlOtraCosa(est) + '</div>'
       + '</div>' + (typeof tieHtml === 'function' ? tieHtml('salida') : '');
     const linea = [DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
       'Tramo ' + (actual + 1) + ' de ' + v.tramos.length];
@@ -871,6 +876,11 @@ function dspAccion(btn) {
     });
   } else if (acc === 'seguir-viaje') {
     dspPedir('/api/despacho/pausa', { seguir: true }, btn).then(() => { if (typeof paxPintar === 'function') paxPintar(true); });
+  } else if (acc === 'adelantar') {
+    dspPedir('/api/despacho/adelantar', {}, btn).then(d => {
+      if (d && d.ok) aeroAviso('Hora', 'Son las ' + dspHora(d.hora_nueva) + '. Tu vuelo sale en unos minutos.', 6000);
+      if (typeof paxPintar === 'function') paxPintar(true);
+    });
   } else if (acc === 'usar-plan-msfs') {
     dspPedir('/api/despacho/usar_plan_msfs', {}, btn);
   } else if (acc === 'imprevisto') {

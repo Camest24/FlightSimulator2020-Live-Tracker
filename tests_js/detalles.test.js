@@ -32,4 +32,11 @@ test('abrir la vista ya en tierra o teletransportarse no cuenta como llegar', ()
   const k = D.llegada(), o = []; for (let t = 0; t < 200; t++) o.push(...k(aire, t)); for (let t = 200; t < 260; t++) o.push(...k({ suelo: true, gs: 0, lat: 9 }, t)); assert.deepEqual(o, []);
   assert.deepEqual(vuela(-100, 60).paso({}, 40), []);      // un salto corto no es un vuelo
 });
+test('alguien va al baño solo arriba, con la señal apagada y el pasillo libre', () => {
+  const p = D.paseo(() => .5), v = { agl: 30000, suelo: false, cinturones: false }, n = []; for (let t = 0; t < 700; t++) if (p(v, t, false)) n.push(t); assert.ok(n.length >= 2 && n[0] > 40 && n.length < 6);
+  for (const x of [{ ...v, cinturones: true }, { ...v, agl: 5000 }, { ...v, suelo: true }, { ...v, pausado: true }]) { const q = D.paseo(() => .5); for (let t = 0; t < 700; t++) assert.equal(q(x, t, false), 0); } const q = D.paseo(() => .5); for (let t = 0; t < 700; t++) assert.equal(q(v, t, true), 0);
+});
+test('las luces bajan de noche al despegar y al aterrizar', () => {
+  assert.deepEqual([D.penumbra({ suelo: true, gs: 12 }, 1), D.penumbra({ suelo: true, gs: 0 }, 1), D.penumbra({ agl: 1500 }, 1), D.penumbra({ agl: 20000 }, 1), D.penumbra({ agl: 1500 }, 0), D.penumbra(null, 1)], [1, 0, 1, 0, 0, 0]);
+});
 test('lo que se espera entre una y otra', () => { for (const q of ['cruce', 'fugaz']) for (const a of [0, .5, .99]) assert.ok(D.espera(q, true, a) < D.espera(q, false, a) + 1 && D.espera(q, true, a) >= 40); });

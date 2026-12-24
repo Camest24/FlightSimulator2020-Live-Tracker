@@ -36,6 +36,14 @@ function llegada() {
     ant = { suelo: d.suelo, cinturones: d.cinturones, lat: d.lat, ahora }; return suena;
   };
 }
+// Alguien se para al baño: con la señal apagada, arriba y sin el carrito en el pasillo. Devuelve cuánto se demora, o 0
+function paseo(azar = Math.random) {
+  let prox = null;
+  return (d, ahora, ocupado) => { if (!d || d.pausado) return 0; if (d.suelo || d.cinturones || !(d.agl > 12000) || ocupado) { prox = null; return 0; }
+    if (prox === null) prox = ahora + 45 + 90 * azar(); if (ahora < prox) return 0; prox = ahora + 100 + 200 * azar(); return 30 + 40 * azar(); };
+}
+// De noche la tripulación baja las luces para despegar y para aterrizar. De 0 (como siempre) a 1 (en penumbra)
+const penumbra = (d, noche) => (d && noche > .5 && (d.suelo ? (d.gs || 0) > 4 : d.agl != null && d.agl < 4000) ? 1 : 0);
 // Cuánto falta para lo próximo, en segundos: la primera vez pronto, después de tanto en tanto. `azar` de 0 a 1
 const espera = (que, primera, azar) => que === 'cruce' ? (primera ? 100 + 140 * azar : 420 + 480 * azar) : (primera ? 40 + 80 * azar : 110 + 220 * azar);
 
@@ -96,6 +104,6 @@ function crear(o) {
   return yo;
 }
 
-const API = { mascaras, llegada, espera, crear };
+const API = { paseo, penumbra, mascaras, llegada, espera, crear };
 raiz.Detalles = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

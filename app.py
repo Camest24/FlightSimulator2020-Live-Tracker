@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz
+from server import aviones, cabina, cargar_avion, carrera, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -424,8 +424,9 @@ def teleport_aircraft(lat, lon, alt=None, hdg=None, spd=None, gear=None, wait_ge
     return True
 
 
-def set_sim_time(hh=None, mm=None):
-    """Cambia la hora del reloj del sim (ZULU/UTC).
+def set_sim_time(hh=None, mm=None, dia=None):
+    """Cambia la hora del reloj del sim (ZULU/UTC) y, si se da, el día del año.
+    Solo la hora, pasada la medianoche UTC, devolvería el juego al comienzo del mismo día.
     Nota: ZULU_TIME es una SimVar de SOLO LECTURA en SimConnect (por eso `.set()` no
     rompía pero tampoco hacía nada — fallaba en silencio). La forma soportada de cambiar
     la hora es disparando los EVENTOS ZULU_HOURS_SET / ZULU_MINUTES_SET, igual que ya
@@ -439,6 +440,9 @@ def set_sim_time(hh=None, mm=None):
             em = sim_events.find("ZULU_MINUTES_SET")
             if eh is None or em is None:
                 return False
+            ed = sim_events.find("ZULU_DAY_SET") if dia else None
+            if ed is not None:
+                ed(int(dia))
             eh(int(hh))
             em(int(mm))
         return True
@@ -1067,6 +1071,8 @@ def api_ventanilla():
         mtow = est.get("ac_mtow_lb")
         plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
         paquete["cabina"] = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
+        paquete["cabina"]["embarca"] = cabina.embarcando()
+        paquete["cabina"]["puede_embarcar"] = cabina.puede_embarcar(est, despacho.cargar())
         paquete["folleto"] = ventanilla.folleto(est, ctx, cabina._aeropuerto_por_icao)
     return jsonify(paquete)
 
@@ -1079,18 +1085,25 @@ def api_interior():
     return jsonify(interiores.del_avion(titulo, peso))
 
 
+def _lugar_de_foto(a):
+    return a["icao"], pasaporte.ciudad(a), (a["lat"], a["lon"])
+
+
+def _adelantar_fotos(est):
+    """Baja desde ya las fotos de los destinos del viaje: al asignarlo en el menú, y para que en el transbordo ya estén."""
+    if despacho.viaje_activo(est):
+        siguen = [cabina._aeropuerto_por_icao(t.get("destino")) for t in est["viaje"]["tramos"][est.get("tramo", 0):]]
+        destinos.adelantar([_lugar_de_foto(x) for x in siguen if x])
+
+
 @app.route("/api/destino/<icao>")
 def api_destino(icao):
     """Fotos reales de la ciudad de ese aeropuerto, con su autor (server/destinos.py)."""
     a = cabina._aeropuerto_por_icao(icao.upper())
     if not a:
         return ("", 404)
-    lugar = lambda x: (x["icao"], pasaporte.ciudad(x), (x["lat"], x["lon"]))  # noqa: E731
-    lista = destinos.fotos(*lugar(a))
-    est = despacho.cargar()
-    if despacho.viaje_activo(est):          # las de los tramos que siguen, para que en el transbordo ya estén
-        siguen = [cabina._aeropuerto_por_icao(t.get("destino")) for t in est["viaje"]["tramos"][est.get("tramo", 0):]]
-        destinos.adelantar([lugar(x) for x in siguen if x and x["icao"] != a["icao"]])
+    lista = destinos.fotos(*_lugar_de_foto(a))
+    _adelantar_fotos(despacho.cargar())
     return jsonify(lista)
 
 
@@ -1113,6 +1126,26 @@ def api_cine(cual):
     if not r:
         return ("", 404)
     return Response(stream_with_context(r[2]), status=r[0], headers=r[1])
+
+
+@app.route("/api/youtube", methods=["GET", "POST"])
+def api_youtube():
+    """Los videos guardados para la pantalla del asiento. POST {enlace} agrega uno, POST {quitar: id} lo saca."""
+    if request.method == "GET":
+        return jsonify({"ok": True, "lista": youtube.lista()})
+    d = request.get_json(silent=True)
+    d = d if isinstance(d, dict) else {}
+    try:
+        lista = youtube.quitar(str(d["quitar"])) if d.get("quitar") else youtube.guardar(d.get("enlace"))
+    except youtube.YoutubeError as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 400
+    return jsonify({"ok": True, "lista": lista})
+
+
+@app.route("/api/youtube/<video>.jpg")
+def api_youtube_mini(video):
+    b = youtube.mini(video)
+    return Response(b, mimetype="image/jpeg", headers={"Cache-Control": "max-age=86400"}) if b else ("", 404)
 
 
 @app.route("/api/planos/<int:x>/<int:y>")
@@ -1678,6 +1711,8 @@ def _despacho_respuesta(est=None, **extra):
         "especial": cabina.vuelo_especial(avion, est),
         # Lo que pide Operaciones para el tramo que sigue; en vuelo no se muestra
         "imprevisto": imprevistos.vigente(est) if en_tierra is not False else None,
+        # Hasta dónde se puede adelantar el reloj para no esperar el tramo que sigue
+        "adelanto": despacho.adelanto(est, hora) if en_tierra else None,
         "ficha_avion": aviones.ficha(read_history(), avion["aircraft"], atc_id),
         # Plan cargado en MSFS que la app no adoptó sola (cancelado, vuelo libre...): la página
         # lo ofrece con un botón (/api/despacho/usar_plan_msfs)
@@ -1697,8 +1732,29 @@ def api_logos():
     return jsonify(flota.mapa_logos({s: d.get("nombre") for s, d in resumen.items()}))
 
 
+@app.route("/api/despacho/adelantar", methods=["POST"])
+def api_despacho_adelantar():
+    """Adelanta el reloj del juego hasta poco antes de la salida del tramo que sigue. Solo parado en tierra."""
+    with lock:
+        local, zulu, dia = state.get("local_time"), state.get("zulu_time"), state.get("zulu_dia")
+        quieto = bool(state.get("connected") and state.get("on_ground")) and (state.get("gs") or 0) < 1
+    if not quieto or local is None or zulu is None:
+        return jsonify({"ok": False, "motivo": "Solo se puede con el avión parado en tierra."}), 409
+    if cabina.bajando():
+        return jsonify({"ok": False, "motivo": "Espera a que bajen todos."}), 409
+    hora = despacho.adelanto(despacho.cargar(), local)
+    if hora is None:
+        return jsonify({"ok": False, "motivo": "No hace falta: la salida ya está cerca."}), 409
+    nueva = zulu + (hora - local) % 86400
+    otro_dia = dia % 366 + 1 if dia and nueva >= 86400 else None
+    if not set_sim_time(int(nueva % 86400 // 3600), int(nueva % 3600 // 60), otro_dia):
+        return jsonify({"ok": False, "motivo": "El juego no dejó cambiar la hora."}), 503
+    return _despacho_respuesta(hora_nueva=hora)
+
+
 @app.route("/api/despacho")
 def api_despacho():
+    _adelantar_fotos(despacho.cargar())
     return _despacho_respuesta()
 
 
@@ -2536,6 +2592,18 @@ def api_jornada_permanencia():
     # calcula cabina.bucle con la telemetría de verdad.
     permanencia.registrar_edicion(d.get("editado_en_menu"), d.get("campos_editados"))
     return jsonify({"ok": True, "permanencia": permanencia.estado_permanencia()})
+
+
+@app.route("/api/cabina/embarcar", methods=["POST"])
+def api_cabina_embarcar():
+    """De tripulación en la vista de pasajero: que suba la gente del tramo que sigue."""
+    with lock:
+        est = {k: v for k, v in state.items() if k != "route"}
+    try:
+        cabina.embarcar_siguiente(est)
+    except (ValueError, PermissionError) as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 409
+    return jsonify({"ok": True})
 
 
 @app.route("/api/cabina/turnaround", methods=["GET"])

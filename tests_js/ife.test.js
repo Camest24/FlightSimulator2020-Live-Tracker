@@ -5,6 +5,34 @@ const assert = require('node:assert/strict');
 const I = require('../static/vista/ife.js');
 const dado = (n = 7) => () => (n = n * 16807 % 2147483647) / 2147483647;
 
+// Un lienzo de mentira: solo importa que cada página se pinte y deje dónde tocar
+const pantalla = (extra = {}) => {
+  const nada = () => {}, grad = { addColorStop: nada }, ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? s => ({ width: String(s).length * 12 }) : /^create/.test(String(k)) ? () => grad : nada), set: (o, k, v) => { o[k] = v; return true; } });
+  global.document = { createElement: q => (q === 'canvas' ? { getContext: () => ctx } : { play: () => Promise.resolve(), pause: nada, getAttribute: () => null, removeAttribute: nada, setAttribute: nada, load: nada, paused: true }) }; global.Path2D = function () {}; global.Image = function () {}; global.Hoja = require('../static/vista/hoja.js');
+  const aj = { luz: false, llamar: false, molestar: false, brillo: 1 }, dicho = [];
+  const p = I.crear(Object.assign({ idioma: 'es', marca: '#cc0000', logo: () => null, fotos: () => [], lugar: () => 'Cali', texto: () => 'La salsa', plato: () => null, carta: () => [{ nombre: 'arepa' }], mapa: nada, datos: () => ({ alt: '', vel: '', parte: .5, origen: 'Medellín', destino: 'Cali', ban: 0, cab: 0, rumbo: 0, pies: 0, gsKmh: 0 }), clima: () => null, ajustes: aj, ajustar: (k, v) => { aj[k] = v; }, pedir: () => Promise.resolve(null), agregar: () => dicho.push('agregar'), abrir: v => dicho.push(v.id), quitar: id => dicho.push('-' + id), tubo: () => dicho.push('toca') }, extra)); let n = 0;
+  return { p, aj, dicho, toca: (x, y) => { const r = p.toque(x / I.W, y / I.H); p.pintar(n += 5000); return r; }, pinta: () => p.pintar(n += 5000) };
+};
+test('todas las páginas se pintan, también sin datos del viaje', () => {
+  for (const id of ['es', 'ar', 'ja']) { const { p, pinta } = pantalla({ idioma: id, datos: () => ({ alt: '', vel: '', ban: 0, cab: 0, rumbo: 0, pies: 0, gsKmh: 0 }), lugar: () => null, texto: () => null });
+    for (const v of ['inicio', 'mapa', 'destino', 'cine', 'musica', 'juegos', 'comida', 'vuelo', 'silla', 'youtube', 'apagada']) { p.vista = v; assert.ok(pinta(), v); } }
+});
+test('desde el menú se juega cada juego: el tablero sale y responde', () => {
+  for (const k of ['minas', 'parejas', 'cuatro', 'preguntas']) { const { p, toca, pinta } = pantalla(); p.jugar(k); pinta(); assert.ok(toca(700, 420) || toca(470, 200), k); if (k === 'minas') assert.ok(p.juego.n === 9 && p.juego.abiertas.size > 0); }
+});
+test('YouTube: agregar, abrir, pausar desde la silla, volver a la lista y quitar', () => {
+  const { p, toca, pinta, dicho } = pantalla(); p.vista = 'youtube'; p.videos = [{ id: 'a', titulo: 'Uno', de: 'x', mini: '', video: 'a' }, { id: 'b', titulo: 'Dos', de: 'x', mini: '', lista: 'b' }]; pinta();
+  toca(250, 200); toca(520, 200); assert.equal(p.tubo.id, 'a'); toca(700, 420); toca(180, 40); assert.equal(p.tubo, null); toca(970, 150); assert.deepEqual(dicho, ['agregar', 'a', 'toca', '-b']);
+  toca(520, 200); assert.ok(p.tubo); toca(58, 300); assert.equal(p.vista, 'mapa'); assert.equal(p.tubo, null);
+});
+test('tu silla: luz, tripulación, no molestar y brillo', () => {
+  const { p, aj, toca, pinta } = pantalla(); p.vista = 'silla'; pinta(); toca(400, 250); toca(960, 250); toca(400, 560); assert.deepEqual([aj.luz, aj.llamar, aj.molestar], [true, true, true]); toca(400, 250); assert.equal(aj.luz, false); toca(890, 508); assert.ok(aj.brillo < .5 && aj.brillo >= .25);
+});
+test('el clima del destino sale del METAR de verdad', () => {
+  const r = { ok: true, hace_min: 20, partes: [{ t: 'METAR', d: 'x' }, { t: '240400Z', d: 'Día' }, { t: '06004KT', d: 'Viento' }, { t: '9999', d: 'Vis' }, { t: '-RA', d: 'Lluvia ligera' }, { t: 'FEW070', d: 'Pocas nubes (1 a 2 octavos del cielo) a 7.000 ft sobre el aeropuerto' }, { t: 'M02/M05', d: 'T' }] };
+  assert.deepEqual(I.clima(r, true), { temp: -2, lineas: ['Lluvia ligera', 'Pocas nubes a 7.000 ft', 'Viento de 7 km/h'] }); assert.deepEqual(I.clima(r, false).lineas, ['60° · 7 km/h', '-RA FEW070']);
+  assert.equal(I.clima({ ...r, hace_min: 400 }, true), null); assert.equal(I.clima(null, true), null); assert.deepEqual(I.clima({ ok: true, partes: [] }, true), { temp: null, lineas: [] });
+});
 test('todos los idiomas de la hojita tienen todas las palabras', () => {
   const F = require('../static/vista/folleto.js'); assert.deepEqual(Object.keys(I.T).sort(), F.IDIOMAS.slice().sort());
   for (const [k, t] of Object.entries(I.T)) { const l = t.split('|'); assert.equal(l.length, I.PAL.length, k); assert.ok(l.every(x => x.trim()), k); }

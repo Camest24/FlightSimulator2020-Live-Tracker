@@ -36,6 +36,8 @@ function cuadros(q, w, h, tope = 12) {
   for (let x = a(q.x - w / 2 / q.e); x <= a(q.x + w / 2 / q.e); x++) for (let y = Math.max(0, a(q.y - h / 2 / q.e)); y <= Math.min(n - 1, a(q.y + h / 2 / q.e)); y++) r.push({ z, x: ((x % n) + n) % n, y, u: x / n, v: y / n, l: 1 / n });
   return r;
 }
-const API = { merc, granCirculo, linea, partir, encuadre, cuadros };
+// Qué parte del camino va, de 0 a 1, de lo que devuelve `partir`
+const parte = r => { const l = m => { let s = 0; for (let i = 1; i < m.length; i++) s += Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]); return s; }, a = l(r.volado), b = l(r.falta); return a + b ? a / (a + b) : 0; };
+const API = { parte, merc, granCirculo, linea, partir, encuadre, cuadros };
 raiz.Ruta = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

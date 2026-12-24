@@ -179,3 +179,42 @@ def test_la_vista_no_toca_el_estado(cliente, v):
     antes = dict(cabina.cabina["contexto"])
     _vista(cliente)
     assert cabina.cabina["contexto"] == antes and "destino_icao" not in core.state
+
+
+# ---- De tripulación: bajan todos, se avisa y suben los del tramo que sigue
+
+def test_la_tripulacion_llama_a_los_del_tramo_que_sigue(cliente, v):
+    _nombrada("SKRG", "SKBO", "SKSP")
+    v.en("SKRG", 3)
+    cab = lambda: cliente.get("/api/ventanilla?cabina=1").get_json()["cabina"]
+    assert cab()["embarca"] and not cab()["puede_embarcar"]
+    v.volar("SKRG", "SKBO")
+    assert cliente.post("/api/cabina/embarcar").status_code == 409            # con la gente a bordo, no
+    v.archivar("SKRG", "SKBO")
+    antes = _vista(cliente)
+    assert cliente.post("/api/cabina/desembarcar", json={}).status_code == 200
+    v.en("SKBO", 3)
+    assert not cab()["embarca"] and not cab()["puede_embarcar"]
+    v.en("SKBO", 200)
+    assert len(cab()["fuera"]) == len(cab()["gente"]) and cab()["puede_embarcar"]
+    assert cliente.post("/api/cabina/embarcar").status_code == 200
+    v.en("SKBO", 5)
+    x = _vista(cliente)
+    assert x["n"] != antes["n"] and x["gente"] and not x["fuera"]
+    _cuadra(x, "SKBO", "SKSP")
+    assert cab()["embarca"] and not cab()["puede_embarcar"]
+    assert cliente.post("/api/cabina/embarcar").status_code == 409            # una sola vez
+    v.volar("SKBO", "SKSP")
+    y = _vista(cliente)
+    assert y["gente"] == x["gente"]                                          # viajan los mismos que subieron
+    _cuadra(y, "SKBO", "SKSP")
+
+
+def test_en_el_ultimo_tramo_no_hay_a_quien_llamar(cliente, v):
+    _nombrada("SKRG", "SKBO")
+    v.volar("SKRG", "SKBO")
+    v.archivar("SKRG", "SKBO")
+    cliente.post("/api/cabina/desembarcar", json={})
+    v.en("SKBO", 200)
+    assert not cliente.get("/api/ventanilla?cabina=1").get_json()["cabina"]["puede_embarcar"]
+    assert cliente.post("/api/cabina/embarcar").status_code == 409

@@ -51,6 +51,10 @@ function crear(ctx, salida, carpeta) {
       for (let t = ini; t < fin; t += paso * (.92 + Math.random() * .16)) { const o = t * S | 0, n_ = S * .022 | 0, v = lejos * (.6 + Math.random() * .4) * Math.min(1, (fin - t) / 1.2) * .16; let y = 0, z = 0; for (let i = 0; i < n_ && o + i < L.length; i++) { const w = Math.random() * 2 - 1; y += (w - y) * tono; z += (y - z) * .12; const q = (y - z) * v * Math.exp(-i / n_ * 5.5); L[o + i] += q * (1 - pan * .7); D[o + i] += q * (.3 + pan * .7); } } }
     const f = ctx.createBufferSource(), g = ctx.createGain(); f.buffer = b; g.gain.value = 4; f.connect(g); g.connect(total); f.start(); };
   const suena = (que, llena = .8) => { const t = ctx.currentTime + .05, r = Math.random;
+    if (que === 'timbre') timbre();
+    if (que === 'paso') { chasquido(t - .05, 170 + r() * 60, 1.2, .05, .07, r() * .3 - .15); }
+    if (que === 'puerta') { golpe(.45); chasquido(t + .02, 900, 2, .12, .08, 0); chasquido(t + 1.45, 500, 1.4, .16, .12, 0); }
+    if (que === 'vaso') for (let i = 0; i < 9; i++) chasquido(t + i * .11 + r() * .03, 1200 + i * 90 + r() * 300, 5, .03, .1, .2);
     if (que === 'aplauso') aplaudir(Math.round(10 + 34 * llena));
     if (que === 'hebillas') for (let i = 0, n_ = 8 + 34 * llena; i < n_; i++) { const c = t + .15 + Math.pow(r(), 1.7) * 4.5, v = .08 + r() * r() * .3, l = r() * 1.6 - .8; chasquido(c, 2600 + r() * 1400, 3, v, .035, l); chasquido(c + .045 + r() * .03, 1500 + r() * 700, 4, v * .8, .05, l); }
     if (que === 'mensajes') for (let i = 0, n_ = Math.round(4 + 9 * llena); i < n_; i++) { const c = i ? 2 + r() * 38 : .2, v = .05 + r() * r() * .14, h = [880, 988, 1175, 1319, 1568][r() * 5 | 0], q = r(); if (q < .35) { nota(h, c, .5, v); nota(h * 1.335, c + .11, .7, v); } else if (q < .6) nota(h * 1.5, c, .9, v); else if (q < .8) { nota(h, c, .25, v); nota(h * .75, c + .14, .25, v); nota(h * 1.5, c + .28, .6, v); } else for (const k of [0, .3]) for (let j = 0; j < 9; j++) chasquido(t + c + k + j * .018, 190, 6, v * 2.2, .02, r() * 1.4 - .7); }

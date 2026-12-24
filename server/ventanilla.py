@@ -122,7 +122,7 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
         "ok": True, "hay": True, "t": est.get("leido"), "lat": est["lat"], "lon": est["lon"],
         "alt": alt if alt is not None else _num(est.get("alt")), "alt_cabina": _num(est.get("alt")), "agl": agl,
         "rumbo": _num(est.get("heading")), "banqueo": _num(est.get("bank")), "cabeceo": _num(est.get("pitch")),
-        "gs": _num(est.get("gs")), "vs": _num(est.get("vs")), "g": _num(est.get("g_force")),
+        "gs": _num(est.get("gs")), "ias": _num(est.get("ias")), "vs": _num(est.get("vs")), "g": _num(est.get("g_force")),
         "suelo": bool(est.get("on_ground")), "pausado": bool(est.get("pausado")), "ritmo": _num(est.get("sim_rate")),
         "flaps": _num(est.get("flaps")), "frenos": _num(est.get("frenos_aire")), "tren": _num(est.get("gear_pct")),
         "luces": est.get("lights"), "cinturones": senal, "hora": _num(est.get("local_time")),

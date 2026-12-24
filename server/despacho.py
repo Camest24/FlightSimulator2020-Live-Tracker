@@ -1214,6 +1214,18 @@ def horario_al_dia(muestra, fase, t, ruta=None, en_pista=False):
     return mutar(cambiar, ruta)
 
 
+def adelanto(est, hora):
+    """La hora del juego (segundos locales) a la que conviene saltar para no esperar en la puerta: SALIDA_EN_MIN antes
+    de la salida que sigue. None si no hay viaje, si ya casi es la hora o si esa hora ya pasó."""
+    if hora is None or not viaje_activo(est):
+        return None
+    std = est["viaje"]["tramos"][est.get("tramo", 0)].get("std")
+    if std is None:
+        return None
+    falta = (std - hora) % 86400
+    return (std - SALIDA_EN_MIN * 60) % 86400 if (SALIDA_EN_MIN + 10) * 60 < falta <= 43200 else None
+
+
 def retomar(est, hora_sim=None):
     """Vuelve al viaje en pausa, en el tramo que tocaba. Las horas que faltan se corren para salir
     ahora: con las de antes, todo el día nacía tarde."""

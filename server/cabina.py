@@ -1745,6 +1745,45 @@ def contexto_vista():
         return _contexto_a_bordo()
 
 
+def embarcando():
+    """¿Está en la puerta antes de salir, con la gente subiendo? Tras llegar no: ahí están bajando."""
+    with lock_cabina:
+        # En la escala, desde que la tripulación avisa (`embarcar_siguiente`) hasta que sale
+        return bool(not _pasajeros.desembarque and (
+            _vuelo.get("renovada") and cabina.get("fase") in ("puerta", "llegada")
+            or cabina.get("fase") == "puerta" and not _pasajeros.toco))
+
+
+def puede_embarcar(estado_sim, est_despacho):
+    """¿Ya se bajaron todos y hay otro tramo? Entonces la tripulación puede avisar que suban los del que sigue."""
+    e = estado_sim or {}
+    if e.get("on_ground") is not True or (e.get("gs") or 0) >= 3 or _vuelo.get("renovada"):
+        return False
+    with lock_cabina:
+        d = _pasajeros.desembarque
+        listo = bool(d) and bool(d.get("completado")) and _pasajeros.perfil_vuelo != "casual_hermano"
+    return listo and _sigue_la_jornada(est_despacho)
+
+
+def embarcar_siguiente(estado_sim, est_despacho=None):
+    """La tripulación, desde la vista de pasajero, avisa a la puerta de embarque: sube la gente del tramo que sigue.
+    Es la misma escala del panel, con sus pasos y sus reglas, hecha de una vez."""
+    est = est_despacho if est_despacho is not None else despacho.cargar()
+    if not puede_embarcar(estado_sim, est):
+        raise ValueError("Todavía no se puede embarcar: falta que se bajen todos, o no hay otro tramo.")
+    listas = {k: True for k in ("puertas_ok", "combustible_ok", "manifiesto_ok", "meteorologia_ok")}
+    for etapa in ("desembarque", "carga_y_pesos", "embarque", "listo_despacho"):
+        avanzar_turnaround(etapa, listas_verificacion=listas, estado_sim=estado_sim, est_despacho=est)
+    return True
+
+
+def bajando():
+    """¿Hay gente bajando ahora mismo?"""
+    with lock_cabina:
+        d = _pasajeros.desembarque
+        return bool(d) and not d.get("completado")
+
+
 def comida():
     """Lo que la vista de pasajero necesita para la comida: por dónde va el carrito y qué clase de vuelo es."""
     with lock_cabina:
