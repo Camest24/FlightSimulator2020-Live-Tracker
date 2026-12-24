@@ -27,11 +27,13 @@ function aspecto(sexo, edad, sem) {
 }
 // La cara que pone: sale de cómo se siente (0 a 100, la misma cuenta del dibujo del avión) y del susto que haya a bordo.
 // Nadie sonríe sin parar: el que va contento descansa la cara de a ratos, y no todos al tiempo
-function gesto(animo, susto, duerme, t, fase) {
-  if (susto > .4) return 'susto'; if (duerme) return 'normal';
+// Con el mismo susto unos abren la boca y otros solo se ponen serios: que no sea un coro. `po` es propio de cada quien
+const asustado = (susto, po) => susto > .4 && po < (susto - .4) * .9 + .12;
+function gesto(animo, susto, duerme, t, fase, po = 0) {
+  if (susto > .4) return asustado(susto, po) ? 'susto' : 'triste'; if (duerme) return 'normal';
   const a = animo == null ? 65 : animo, s = Math.sin(t * .13 + fase * 5);
   return a >= 74 ? (s > -.4 ? 'feliz' : 'normal') : a >= 58 ? (s > .45 ? 'feliz' : 'normal') : a >= 42 ? 'normal' : s > -.5 ? 'triste' : 'normal';
 }
-const API = { aspecto, gesto, semilla, CORTO, LARGO, MONO, RIZADO, CALVO };
+const API = { aspecto, gesto, asustado, semilla, CORTO, LARGO, MONO, RIZADO, CALVO };
 raiz.Aspecto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

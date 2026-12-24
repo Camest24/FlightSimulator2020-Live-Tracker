@@ -41,6 +41,7 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #ajus{position:fixed;top:calc(58px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(300px,92vw);padding:12px 14px;z-index:3;display:grid;gap:10px;font-size:14px}#ajus[hidden]{display:none}
 #ajus label{display:flex;align-items:center;gap:12px}#ajus input{flex:1;min-width:0;height:32px;touch-action:auto;accent-color:#f4f7fb}#ajus button{min-height:42px;text-align:left;padding:0 14px;display:flex;justify-content:space-between;align-items:center}#ajus button::after{content:'No'}#ajus button[aria-pressed=true]::after{content:'Sí'}
 #pista{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;padding:10px 18px;font-size:14px;text-align:center;z-index:3;transition:opacity .6s;pointer-events:none}
+#volver{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);height:44px;padding:0 22px;font-size:15px;border-radius:22px;z-index:3;background:rgba(16,26,40,.72)}#volver[hidden]{display:none}
 #vson svg{display:block}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
 body.vivo.limpio #luces,body.vivo.limpio #ajus{display:none}
 body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
@@ -64,11 +65,13 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
   <div class="f" data-g="hora"><button data-v="dia">Día</button><button data-v="tarde">Atardecer</button><button data-v="noche">Noche</button></div>
   <div class="f" data-g="silla"><button data-v="6A">6A</button><button data-v="14A">14A ala</button><button data-v="23A">23A</button><button data-v="14C">Pasillo</button></div>
 </div>
+<button id="volver" class="v" hidden>Volver al asiento</button>
 <div id="cred">Imagen: Sentinel-2 cloudless 2016, EOX (Copernicus) · Relieve: Mapzen · Vías: © OpenStreetMap</div>
 <div id="carga"><div><b>Subiendo al avión</b><span id="paso">Trayendo Medellín…</span></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="aspecto.js"></script>
 <script src="ruta.js"></script>
+<script src="tramo.js"></script>
 <script src="folleto.js"></script>
 <script src="bordo.js"></script>
 <script src="hoja.js"></script>
@@ -543,7 +546,7 @@ const gente = [];
   // Las caras: boca y cejas van aparte, una pieza por gesto. Quién pone cuál lo decide aspecto.js (`gesto`)
   const cejas = (y, gi, z = -.0835) => [-1, 1].map(l => pieza(new T.BoxGeometry(.028, .005, .006), '#5a4232', M(l * .034, y, z, -.25, l * .35, l * gi), false)), LAB = '#b0635a', arco = (r, y, gi) => pieza(new T.TorusGeometry(r, .0036, 5, 12, Math.PI * .8), LAB, M(0, y, -.0855, 0, 0, gi), false);
   const caras = { normal: unir([...cejas(.034, -.06), pieza(new T.SphereGeometry(1, 10, 6), LAB, M(0, -.05, -.082, 0, 0, 0, [.02, .0055, .006]), false)]), feliz: unir([...cejas(.0365, -.12), arco(.023, -.033, Math.PI * 1.1)]), triste: unir([...cejas(.031, .3), arco(.019, -.069, Math.PI * .1)]),
-    susto: unir([...cejas(.044, -.34, -.081), pieza(new T.SphereGeometry(1, 12, 8), '#3a1512', M(0, -.055, -.0805, 0, 0, 0, [.0145, .02, .007]), false), ...[-1, 1].map(l => pieza(new T.SphereGeometry(.0135, 10, 8), '#fffdf6', M(l * .033, .0145, -.0822, 0, 0, 0, [1.1, 1, .5]), false))]) };
+    susto: unir([...cejas(.044, -.34, -.081), pieza(new T.SphereGeometry(1, 12, 8), '#3a1512', M(0, -.052, -.0805, 0, 0, 0, [.0105, .0085, .006]), false)]) };
   const G1 = armar(); FINO = false; const G2 = armar(); FINO = true;
   const CAM = ['#31507c', '#d9d3c7', '#7d8f69', '#b4552d', '#26303f', '#c9a24b', '#6e4a6b', '#8fb0c4', '#9c2f38', '#4b6b66', '#e6e2da', '#55565c'], PIE = ['#f0c9a8', '#e2ae85', '#c98e63', '#a56a43', '#7a4a2e'], PEL = ['#17120f', '#2a1a12', '#4a2e1c', '#8a5a30', '#1d1815'], CANA = new T.Color('#b9b4ad').convertSRGBToLinear(), PAN = ['#273042', '#3f4651', '#6b5d4a', '#1d222b'];
   const nuevo = (f, s, x) => ({ f, s, x, z: ZF(f), po: azar(), gi: (azar() < .3 ? (x < 0 ? .75 : -.75) : (azar() - .5) * .5), ca: azar() < .22 ? -.42 : -.04, la: azar() < .15 ? .32 * (azar() < .5 ? 1 : -1) : 0, fase: azar() * 6.28, c: [CAM, PIE, PEL, PAN].map(l => new T.Color(l[azar() * l.length | 0]).convertSRGBToLinear()) });
@@ -577,7 +580,7 @@ const gente = [];
     // Tu propio cuerpo: sin cabeza, que la llevas puesta. Al asomarte te echas hacia adelante y ya no se ve
     if (p.yo) { if (asoma.u < .4 && lee.u < .4 && !p.fuera) { pon(j.cu, p.m, p.c[0]); if (!mano.fuera) pon(j.ma, p.m, p.c[1]); pon(j.pi, p.m, p.c[3]); } continue; }
     pon(j.cu, p.m, p.c[0]); if (v === 1) { pon(j.ma, p.m, p.c[1]); pon(j.pi, p.m, p.c[3]); }
-    const tie = S > .4 ? Math.sin(t * 23 + p.fase * 9) * .05 : 0, cg = Aspecto.gesto(p.animo, S, p.duerme, t, p.fase); e.set(S > .4 ? -.05 + tie : p.ca, (S > .4 ? p.gi * .5 + tie : p.gi) + (du || p.libro || p.celu ? Math.sin(t * .2 + p.fase) * .03 : Math.sin(t * .37 + p.fase) * .16 + Math.sin(t * .11 + p.fase * 3) * .22), p.la, 'YXZ'); q.setFromEuler(e); a.compose(va.set(p.x + p.la * -.1, .5 + .655 * p.t, p.z + .075), q, ve.set(p.tc, p.tc, p.tc)); pon(j.ca, a, p.c[1]); pon(j.pe[p.pelo], a, p.c[2]); if (v === 1 || Math.abs(p.z - oz) < 9) pon(acc[cg], a, p.c[1]);
+    const as = S > .4 && Aspecto.asustado(S, p.po), tie = as ? Math.sin(t * 9 + p.fase * 9) * .012 : 0, cg = Aspecto.gesto(p.animo, S, p.duerme, t, p.fase, p.po); e.set(as ? -.03 + tie : p.ca, (as ? p.gi * .5 + tie : p.gi) + (du || p.libro || p.celu ? Math.sin(t * .2 + p.fase) * .03 : Math.sin(t * .37 + p.fase) * .16 + Math.sin(t * .11 + p.fase * 3) * .22), p.la, 'YXZ'); q.setFromEuler(e); a.compose(va.set(p.x + p.la * -.1, .5 + .655 * p.t, p.z + .075), q, ve.set(p.tc, p.tc, p.tc)); pon(j.ca, a, p.c[1]); pon(j.pe[p.pelo], a, p.c[2]); if (v === 1 || Math.abs(p.z - oz) < 9) pon(acc[cg], a, p.c[1]);
     if (p.gorra) pon(acc.gorra, a, p.go); if (p.audi) pon(acc.audi, a, uno); if (v === 1 || Math.abs(p.z - oz) < 5) { if (p.gafas) pon(acc.gafas, a, uno); if (p.barba) pon(acc.barba, a, p.c[2]); if (du || S < .4 && (t * .27 + p.fase) % 1 < .045) pon(acc.parp, a, p.c[1]); if (p.libro && S < .4 && p.come < 0) pon(acc.libro, p.m, uno); if (p.celu && S < .4 && p.come < 0) pon(acc.celu, p.m, uno); } }
     todas.forEach(m => { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }); };
 }
@@ -677,9 +680,18 @@ vec3 cielo(vec3 d){float e=d.y+baja,h=max(e,0.),la=dot(normalize(d.xz+1e-4),norm
 const triSol = `float s=dot(d,sol);c=mix(c,cSol*1.25,smoothstep(.99988,.99995,s)*(1.-noche));`;
 {
   const m = afuera(new T.ShaderMaterial({ uniforms: U, side: T.BackSide, depthWrite: false, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.);}',
-    fragmentShader: CIELO + `varying vec3 d;void main(){vec3 D=normalize(d);vec3 c=cielo(D);{vec3 d=D;${triSol}}
+    fragmentShader: CIELO + `varying vec3 d;
+    // Las estrellas: el cielo va en seis caras partidas en cuadritos y en unos pocos hay una, redonda y corrida al azar para
+    // que no se note la cuadrícula. Muchas débiles, pocas brillantes y de color; y la Vía Láctea, una franja apenas más clara
+    vec3 capa(vec3 a,vec2 q,float n,float hay,float lo){vec2 g=q*n,i=floor(g)+a.xy*57.+a.z*113.,f=fract(g);float r=az(i);if(r>hay)return vec3(0.);
+     vec2 o=vec2(az(i+3.1),az(i+7.7))*.6+.2;float m=az(i+11.3),b=.1+.9*pow(m,7.),s=lo*(.75+.7*b),e=exp(-dot(f-o,f-o)/(s*s));e*=1.-.22*b*(.5+.5*sin(t*(2.+5.*r/hay)+m*40.));
+     return mix(vec3(.74,.84,1.),vec3(1.,.86,.7),smoothstep(.35,.9,az(i+19.)))*e*b;}
+    vec3 estrellas(vec3 D){vec3 A=abs(D),a;vec2 q;if(A.y>A.x&&A.y>A.z){q=D.xz/D.y;a=vec3(0.,1.,0.);}else if(A.x>A.z){q=D.yz/D.x;a=vec3(sign(D.x),0.,1.);}else{q=D.xy/D.z;a=vec3(0.,sign(D.z),2.);}
+     float l=dot(D,vec3(.61,.42,-.67)),nu=fb(q*3.+a.xy*5.),w=exp(-l*l*26.);
+     return capa(a,q,34.,.2,.05)*1.6+capa(a,q+7.3,85.,.16+.34*w,.085)*.62+vec3(.62,.68,.9)*w*(.018+.05*smoothstep(.35,.8,nu))*(1.-.7*smoothstep(.5,.75,fb(q*7.))*exp(-l*l*160.));}
+    void main(){vec3 D=normalize(d);vec3 c=cielo(D);{vec3 d=D;${triSol}}
     vec2 p=D.xz/(max(D.y,.03)+.09);float n=fb(p*vec2(.55,1.9)+t*.002);if(D.y>.03){float k=smoothstep(.5,.86,n)*smoothstep(.03,.22,D.y)*.6*(1.-altu*.5);c=mix(c,mix(cHor,cSol,.55)*mix(1.,.25,noche),k);
-     vec2 e=floor(p*190.);float z=az(e);c+=step(.9965,z)*noche*(1.-k)*(.4+.6*az(e+3.))*smoothstep(.02,.2,D.y);}
+     if(noche>.05){vec3 v=estrellas(D);c+=v*noche*(1.-k)*smoothstep(.0,.22,D.y);}}
     gl_FragColor=vec4(c+(az(gl_FragCoord.xy)-.5)/255.,1.);}` }));
   const s = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); s.frustumCulled = false; s.renderOrder = -1; mundo.add(s);
 }
@@ -858,7 +870,7 @@ function pintarHud() {
   n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real ? '' : ' · bajando el paisaje') + '</span></div>'); $('hud').innerHTML = n.join('');
 }
 if (VIVO) {
-  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; if (IFE) IFE.hablan(TU.hablan); } });
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; if (IFE) IFE.hablan(!!e.data.anuncio); } });      // la pantalla se detiene solo con un anuncio de la tripulación, no cuando habla un pasajero
   let nv = 0;
   // Un pedido a la vez: con mala red no se apilan. La gente se revisa cada 5 s (se van bajando al llegar)
   // Las cinco luces del menú de la app, con los mismos eventos. Se marca prendida solo cuando el avión lo confirma
@@ -880,15 +892,15 @@ if (VIVO) {
   const asustar = Sonido.nervios(), caen = Detalles.mascaras(), llegando = Detalles.llegada();
   DET = Detalles.crear({ T, U, CIELO, afuera, mundo, cabina, marca, avion: aerop.avion, sillas: [...LUGAR.values()].map(u => ({ x: SILLAS[u.s], z: ZF(u.f) - .3 })), techo: PANEL[0][1], lado: () => silla().lado });
   setInterval(() => { const ya = performance.now() / 1000, d = TU.d, a = gente.filter(p => !p.fuera && !p.yo).length / Math.max(1, LUGAR.size); gente.susto = Math.max(asustar(d, ya), TU.emergencia ? .45 : 0);
-    { const antes = DET.mascaras, si = caen(d, ya, gente.susto, TU.emergencia); if (si !== !!antes) { DET.soltar(si); if (si && son) son.suena('mascaras'); } if (si) gente.susto = Math.max(gente.susto, .55); for (const q of llegando(d, ya)) if (son) son.suena(q, a); }
+    { const antes = DET.mascaras, si = caen(d, ya, TU.emergencia); if (si !== !!antes) { DET.soltar(si); if (si && son) son.suena('mascaras'); } if (si) gente.susto = Math.max(gente.susto, .45); for (const q of llegando(d, ya)) if (son) son.suena(q, a); }
     if (son && au.state === 'running') son.paso(Object.assign({ helice: ATR, tam: ANCHO ? 2 : CHICO ? 0 : 1 }, d), ya, lim((silla().f - F0) / 8 + .5, 0, 1), ya - TU.viejo > 6 ? 0 : Math.pow(vol / 100, 2) * (TU.hablan ? .3 : 1), a, gente.susto);
     servicio(d.comida || null);
     if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
   window.addEventListener('pagehide', () => { if (au && !prest) au.close(); });
-  if (!recuerda('vista-pista')) { recuerda('vista-pista', 1); const p = document.createElement('div'); p.id = 'pista'; p.className = 'v'; p.textContent = silla().lado ? 'Toca dos veces la ventana para asomarte. Arrastra la persiana. La mesita, la hojita y la pantalla también se tocan.' : 'Toca la mesita para abrirla y la hojita para leerla.'; document.body.append(p); setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 700); }, 9000); }
+  if (!recuerda('vista-pista')) { recuerda('vista-pista', 1); const p = document.createElement('div'); p.id = 'pista'; p.className = 'v'; p.textContent = silla().lado ? 'Toca dos veces la ventana para asomarte. Arrastra la persiana. La mesita, la hojita y la pantalla también se tocan; deja pulsada la pantalla para acercarte.' : 'Toca la mesita para abrirla y la hojita para leerla.'; document.body.append(p); setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 700); }, 9000); }
   R.sonido = () => (au ? au.state : 'sin audio');
-  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo || d.cabina.slug !== CAB.slug) return location.reload(); gente.bajar(d.cabina.fuera); gente.animar(d.cabina.animo); TU.emergencia = !!d.cabina.emergencia; FOL = d.folleto || FOL; traerDestino(); } setTimeout(vuelta, 200); };
-  TU.empezar = () => { llego(CFG); vuelta(); traerDestino(); servicio(TU.d.comida || null); if (SERV.mia) sillas.mio.u = 1; };
+  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { const q = Tramo.cambio({ cabina: CAB, folleto: FOL }, { cabina: d.cabina, folleto: d.folleto || FOL }); if (q === 'todo') return location.reload(); gente.bajar(d.cabina.fuera); gente.animar(d.cabina.animo); TU.emergencia = !!d.cabina.emergencia; if (q) { FOL = d.folleto; if (q === 'destino' && d.suelo) PAN.ini = null; if (!DES.poner(FOL.destino && FOL.destino.icao)) alDestino(); } } setTimeout(vuelta, 200); };
+  TU.empezar = () => { llego(CFG); vuelta(); DES.poner(((FOL || {}).destino || {}).icao); servicio(TU.d.comida || null); if (SERV.mia) sillas.mio.u = 1; };
 }
 function volar(dt, t) {
   if (VIVO) return vivo(dt, t);
@@ -935,7 +947,7 @@ function leer(t, dt) {
 // La pantalla del asiento: un rato el mapa de cerca y otro la ruta entera, las dos con la línea hasta el destino (ruta.js)
 const PAN = { clave: '', m: null, ini: null, fotos: null, cual: '' };
 function rutaPantalla() {
-  if (!VIVO) return null; const d = TU.d, j = Object.assign({}, d.viaje, TU.viaje), yo = [d.lat, d.lon]; PAN.ini = PAN.ini || yo; const o = j.origen_pos || PAN.ini, r = j.ruta && j.ruta.length ? [o].concat(j.ruta) : null, k = JSON.stringify([r, o, j.destino_pos]);
+  if (!VIVO) return null; const d = TU.d, j = viajeDe(), yo = [d.lat, d.lon]; PAN.ini = PAN.ini || yo; const o = j.origen_pos || PAN.ini, r = j.ruta && j.ruta.length ? [o].concat(j.ruta) : null, k = JSON.stringify([r, o, j.destino_pos]);
   if (k !== PAN.clave) { PAN.clave = k; PAN.m = Ruta.linea(r, o, j.destino_pos, yo); } return PAN.m && Ruta.partir(PAN.m, yo);
 }
 // El mapa, a la medida real del lienzo: con cuadros del zoom que toca se lee bien de cerca. `izq` es lo que tapa la barra
@@ -948,28 +960,29 @@ function mapaEn(c, w, h, vista, acerca = 1, izq = 0) {
   if (q) { const l = Ruta.cuadros(q, w + izq, h * 1.2, 15); for (const [capa, a] of [['World_Imagery', 1], ['Reference/World_Boundaries_and_Places', izq ? .95 : 0]]) { if (!a) continue; c.globalAlpha = a; for (const k of l) { const i = cuadroMapa(capa, k); if (i) c.drawImage(i, cx + (k.u - q.x) * q.e, cy + (k.v - q.y) * q.e, k.l * q.e + .6, k.l * q.e + .6); } if (capa === 'World_Imagery') { c.globalAlpha = 1; c.fillStyle = 'rgba(6,16,30,' + (entera ? .26 : .1) + ')'; c.fillRect(0, 0, w, h); } } c.globalAlpha = 1; }
   else if (pantalla.foto) { const sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096, e = (E.modo === 'crucero' ? 1500 : 1000) / acerca, eh = e * h / (w - izq); c.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - eh / 8, e / 4, eh / 4, izq, cy - h / 2, w - izq, h); }
   if (r) { traza(r.volado, 'rgba(255,255,255,.8)', 1.5); traza(r.falta, 'rgba(0,0,0,.45)', 3.2); traza(r.falta, oro, 1.9, entera ? [5 * u, 4 * u] : null);
-    const f = FOL || {}, j = Object.assign({}, TU.d.viaje, TU.viaje); c.font = '700 ' + 9.5 * u + 'px system-ui,sans-serif'; c.textAlign = 'left'; for (const [p, o, n, k] of [[PAN.m[0], f.origen, j.origen, '#fff'], [PAN.m[PAN.m.length - 1], f.destino, j.destino, oro]]) { const x = X(p), y = Y(p), s = o && (o.ciudad || o.icao) || n; c.fillStyle = k; c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(x, y, 3 * u, 0, 7); c.stroke(); c.fill(); if (s && entera) { const l = c.measureText(s).width, tx = lim(x - l / 2, izq + 4 * u, w - l - 4 * u), ty = y > 40 * u ? y - 7 * u : y + 14 * u; c.lineWidth = 2.4 * u; c.strokeText(s, tx, ty); c.fillText(s, tx, ty); } } }
+    const f = FOL || {}, j = viajeDe(); c.font = '700 ' + 9.5 * u + 'px system-ui,sans-serif'; c.textAlign = 'left'; for (const [p, o, n, k] of [[PAN.m[0], f.origen, j.origen, '#fff'], [PAN.m[PAN.m.length - 1], f.destino, j.destino, oro]]) { const x = X(p), y = Y(p), s = o && (o.ciudad || o.icao) || n; c.fillStyle = k; c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(x, y, 3 * u, 0, 7); c.stroke(); c.fill(); if (s && entera) { const l = c.measureText(s).width, tx = lim(x - l / 2, izq + 4 * u, w - l - 4 * u), ty = y > 40 * u ? y - 7 * u : y + 14 * u; c.lineWidth = 2.4 * u; c.strokeText(s, tx, ty); c.fillText(s, tx, ty); } } }
   c.translate(q && av ? X(av) : cx, q && av ? Y(av) : cy); c.rotate(V.rum); const k = u * (entera ? .62 : .8); c.scale(k, k); const [, co] = [0, aero().marca];
   // El avión desde arriba, con la cola del color de la aerolínea
   c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 5 * u; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -21); c.quadraticCurveTo(2.6, -18, 2.6, -12); c.lineTo(2.6, -5); c.lineTo(20, 7); c.lineTo(20, 9.6); c.lineTo(2.6, 4.600); c.lineTo(2.2, 14); c.lineTo(8, 18.500); c.lineTo(8, 20.500); c.lineTo(0, 18.800); c.lineTo(-8, 20.500); c.lineTo(-8, 18.500); c.lineTo(-2.2, 14); c.lineTo(-2.6, 4.600); c.lineTo(-20, 9.600); c.lineTo(-20, 7); c.lineTo(-2.6, -5); c.lineTo(-2.6, -12); c.quadraticCurveTo(-2.6, -18, 0, -21); c.fill(); c.shadowBlur = 0; c.shadowColor = 'transparent'; c.fillStyle = co; c.beginPath(); c.moveTo(0, 9); c.lineTo(1.3, 19.500); c.lineTo(-1.3, 19.500); c.fill(); c.restore();
 }
 // La que llevan los demás: un rato el mapa de cerca y otro la ruta entera, con una línea de datos
-const viajeDe = () => (VIVO ? Object.assign({}, TU.d.viaje, TU.viaje) : { destino: 'Medellín', min: 35 }), altCab = () => Math.round((VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84) / 100) * 100;
+const viajeDe = () => (VIVO ? Tramo.viaje(TU.d.viaje, TU.viaje) : { destino: 'Medellín', min: 35 }), altCab = () => Math.round((VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84) / 100) * 100;
 function pantalla() {
   mapaEn(px, 960, 450, Math.floor(performance.now() / 9000) % 2 ? 'ruta' : 'cerca'); px.fillStyle = '#0a1626'; px.fillRect(0, 450, 960, 126); px.fillStyle = aero().marca; px.fillRect(0, 450, 960, 6);
   const j = viajeDe(); px.fillStyle = '#fff'; px.font = '650 54px system-ui,sans-serif'; px.textAlign = 'left'; px.fillText(String((j.destino ? '→ ' + j.destino : '') || CAB && CAB.nombre || '').slice(0, 40), 40, 532, 560); px.textAlign = 'right'; px.fillText(miles(altCab()) + ' ft', 920, 532); px.textAlign = 'left'; pantTex.needsUpdate = true;
 }
-// ---- La pantalla de tu asiento (ife.js). Un toque te acerca, y ahí se usa como una tableta; un toque afuera te devuelve
-const DES = { icao: null, fotos: [] };
-async function traerDestino() { const d = (FOL || {}).destino, i = d && d.icao; if (i === DES.icao) return; DES.icao = i || null; DES.fotos = []; if (!i || !VIVO) return; const l = await fetch('/api/destino/' + i).then(r => (r.ok ? r.json() : [])).catch(() => []);
-  const f = (await Promise.all(l.map((x, n) => new Promise(si => { const im = new Image(); im.onload = () => si(Object.assign(x, { im })); im.onerror = () => si(null); im.src = '/api/destino/' + i + '/' + n + '.jpg'; })))).filter(Boolean); if (DES.icao === i) { DES.fotos = f; if (IFE) IFE.repintar(); mano.alDia(); } }
+// ---- La pantalla de tu asiento (ife.js). Se toca desde la silla; dejándola pulsada te acercas y un toque afuera te devuelve
+const alDestino = () => { if (IFE) IFE.repintar(); mano.alDia(); };
+const DES = Tramo.fotos(async i => { const l = await fetch('/api/destino/' + i).then(r => (r.ok ? r.json() : []));
+  return (await Promise.all(l.map((x, n) => new Promise(si => { const im = new Image(); im.onload = () => si(Object.assign(x, { im })); im.onerror = () => si(null); im.src = '/api/destino/' + i + '/' + n + '.jpg'; })))).filter(Boolean); }, alDestino);
 function ponerIfe() {
-  if (IFE) return; const f = FOL || { idioma: Q0.get('idioma') || 'es', destino: { ciudad: 'Medellín', icao: 'SKRG' } }, dur = m => (m < 60 ? Math.max(0, m) + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'));
-  IFE = Ife.crear({ idioma: f.idioma, marca: aero().marca, aerolinea: CAB && CAB.aerolinea, logo: () => logos[E.aero], lugar: (f.destino || {}).ciudad, texto: f.idioma === 'es' ? Folleto.DESTINO[(f.destino || {}).icao] : null, fotos: () => DES.fotos, plato: () => (sillas.mio.sirven ? sillas.mio.plato : null), carta: () => (SERV.menu ? SERV.menu.opciones : []), mapa: mapaEn, pedir: u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null),
+  if (IFE) return; const de = () => FOL || { idioma: Q0.get('idioma') || 'es', destino: { ciudad: 'Medellín', icao: 'SKRG' } }, f = de(), dur = m => (m < 60 ? Math.max(0, m) + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'));
+  IFE = Ife.crear({ idioma: f.idioma, marca: aero().marca, aerolinea: CAB && CAB.aerolinea, logo: () => logos[E.aero], lugar: () => (de().destino || {}).ciudad, texto: () => (de().idioma === 'es' ? Folleto.DESTINO[(de().destino || {}).icao] : null), apagar: () => acercar(0), fotos: () => DES.fotos, plato: () => (sillas.mio.sirven ? sillas.mio.plato : null), carta: () => (SERV.menu ? SERV.menu.opciones : []), mapa: mapaEn, pedir: u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null),
     datos: () => { const j = viajeDe(), d = VIVO ? TU.d : { hora: 57000, gs: 420 }, pies = altCab(), kmh = Math.round((d.gs || 0) * 1.852); return { hora: d.hora != null ? reloj(d.hora) : '', falta: j.min != null && !d.suelo ? dur(Math.round(j.min)) : '', llega: j.llega || (j.min != null && d.hora != null && !d.suelo ? reloj(d.hora + j.min * 60) : ''), destino: j.destino, alt: miles(pies) + ' ft', vel: kmh + ' km/h', pies: VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84, gsKmh: kmh, ban: V.ban, cab: V.cab, rumbo: V.rum / RAD }; } });
   ifeTex.image = IFE.lienzo; ifeTex.minFilter = T.LinearMipmapLinearFilter; ifeTex.generateMipmaps = true; ifeTex.anisotropy = 4; ifeTex.needsUpdate = true; cine_ = new T.VideoTexture(IFE.video); cine_.minFilter = cine_.magFilter = T.LinearFilter;
 }
-function acercar(si) { if (si && !(sillas.miPan.visible || Q0.has('lee'))) return; ponerIfe(); lee.meta = si ? 1 : 0; if (si) { asoma.meta = 0; zoom = 1; C.ty = 0; C.tp = sillas.puntoPan(sillas.mio.silla)[2]; if (IFE.apagada) IFE.vista = 'mapa'; } else { C.tp = -.06; } }
+$('volver').onclick = () => acercar(0);
+function acercar(si) { if (si && !(sillas.miPan.visible || Q0.has('lee'))) return; ponerIfe(); lee.meta = si ? 1 : 0; $('volver').hidden = !si; if (si) { asoma.meta = 0; zoom = 1; C.ty = 0; C.tp = sillas.puntoPan(sillas.mio.silla)[2]; if (IFE.apagada) IFE.vista = 'mapa'; } else { C.tp = -.06; } }
 const lP = new T.Vector3(); function acercado(dt) { lee.u += (lee.meta - lee.u) * (1 - Math.exp(-dt * 6)); if (lee.u < .002) { lee.u = lee.meta ? lee.u : 0; return; } const s = sillas.mio.silla; if (!s) { lee.meta = 0; return; } const [p, n] = sillas.puntoPan(s), v = 2 * Math.atan(Math.tan((innerWidth < innerHeight ? 74 : 62) / 2 * RAD)), h = 2 * Math.atan(Math.tan(v / 2) * innerWidth / innerHeight), d = Math.max(.134 / Math.tan(h / 2), .096 / Math.tan(v / 2)); cam.position.lerp(lP.copy(p).addScaledVector(n, d), suave(0, 1, lee.u)); }
 function pantallas(ms) { const m = sillas.miPan; if (!m.visible) return; ponerIfe(); const u = m.material.uniforms, ve = Math.abs(C.y) < 1.25 && asoma.u < .5, r = IFE.rodando; if (ve || IFE.vista === 'cine') { if (IFE.pintar(ms)) ifeTex.needsUpdate = true; }
   u.m.value = r ? cine_ : ifeTex; if (r) { const a = IFE.video.videoWidth / IFE.video.videoHeight / (Ife.W / Ife.H); u.caja.value.set(a < 1 ? 1 / a : 1, a > 1 ? a : 1); } else u.caja.value.set(1, 1); u.on.value = IFE.apagada ? 0 : 1; }
@@ -993,11 +1006,11 @@ for (const n of ['pointerup', 'pointercancel']) li.addEventListener(n, e => { de
 // Toques: la hojita se lee, la mesita se abre y se cierra, y con dos toques (o uno largo) en la ventana te asomas.
 // Un toque en cualquier otra parte esconde o muestra los botones
 let tq = null, ultimo = 0, espera = 0; const enMiVentana = e => { const p = silla().lado && enVentana(e); return !!p && Math.abs(p.z - ventana()) < .2 * WX + .04 && Math.abs(p.y - VY) < .3 * WH; };
-li.addEventListener('pointerdown', e => { if (tq) clearTimeout(tq.largo); tq = dedos.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; const yo = tq; if (yo && enMiVentana(e)) yo.largo = setTimeout(() => { if (tq === yo) { tq = null; asomar(); } }, 480); });
+li.addEventListener('pointerdown', e => { if (tq) clearTimeout(tq.largo); tq = dedos.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; const yo = tq; if (!yo) return; const va = enMiVentana(e) ? asomar : !lee.meta && asoma.u < .3 && !mano.fuera && sillas.toque(e.clientX, e.clientY) === 'pantalla' ? () => acercar(1) : null; if (va) yo.largo = setTimeout(() => { if (tq === yo) { tq = null; va(); } }, 480); });
 li.addEventListener('pointermove', e => { if (tq && Math.hypot(e.clientX - tq.x, e.clientY - tq.y) > 8) { clearTimeout(tq.largo); tq = null; } });
 li.addEventListener('pointercancel', () => { if (tq) clearTimeout(tq.largo); tq = null; });
 li.addEventListener('pointerup', e => { const q = tq; tq = null; if (!q) return; clearTimeout(q.largo); if (performance.now() - q.t > 400) return;
-  const que = asoma.u < .3 ? sillas.toque(e.clientX, e.clientY) : null; if (lee.meta) { if (que === 'pantalla' && sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); else if (que !== 'pantalla') acercar(0); return; } if (mano.fuera) return mano.guardar(); if (que === 'hoja') return mano.sacar(); if (que === 'mesa') { sillas.mio.meta = 1 - sillas.mio.meta; return; } if (que === 'pantalla') return acercar(1);
+  const que = asoma.u < .3 ? sillas.toque(e.clientX, e.clientY) : null; if (lee.meta) { if (que === 'pantalla' && sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); else if (que !== 'pantalla') acercar(0); return; } if (mano.fuera) return mano.guardar(); if (que === 'hoja') return mano.sacar(); if (que === 'mesa') { sillas.mio.meta = 1 - sillas.mio.meta; return; } if (que === 'pantalla') { ponerIfe(); if (sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); return; }      // se usa desde la silla; dejándola pulsada te acercas
   const v = enMiVentana(e), ya = performance.now(); if (v && ya - ultimo < 340) { clearTimeout(espera); ultimo = 0; return asomar(); } ultimo = v ? ya : 0; clearTimeout(espera); if (VIVO) espera = setTimeout(() => document.body.classList.toggle('limpio'), v ? 350 : 0); });
 // ---- Los papeles del bolsillo, en la mano: un objeto de la cabina, no una ventana. Un toque o arrastrarlo de lado le da la
 // vuelta; detrás asoma el otro papel y al tocarlo pasa adelante; un toque afuera lo guarda. Las caras las pinta hoja.js
@@ -1101,8 +1114,8 @@ let ant = 0, nc = 0, tc = 0, cu = 0, uO = -9, uP = -9;
 // Las cinco luces del avión. Las de adelante tardan un poquito en llegar a su brillo, como las de verdad
 function lucesDe(t, dt, estrobo) {
   const l = VIVO && TU.d.luces || { nav: 1, strobe: 1, beacon: 1 }, z = U.luz.value, k = 1 - Math.exp(-dt * 7), bajo = VIVO ? Math.exp(-Math.max(0, TU.agl || 0) / .22) : 0, b = l.beacon ? Math.pow(Math.max(0, Math.sin(t * 6.283)), 10) : 0;
-  z.x += ((l.landing ? bajo : 0) - z.x) * k; z.y += ((l.taxi ? bajo : 0) - z.y) * k; z.z = b * Math.exp(-Math.max(0, TU.agl || 0) / .03); z.w = estrobo ? Math.exp(-Math.max(0, TU.agl || 0) / .03) : 0; if (!VIVO) z.z = z.w = 0;
-  U.faro.value.set(W.pos.x, W.pos.z, Math.sin(V.rum), -Math.cos(V.rum)); const os = .03 + .97 * HOY.noche; uC.golpes.value.set(b * os, estrobo ? os * 1.3 : 0); alas.nav.forEach(m => m.visible = !!l.nav);
+  z.x += ((l.landing ? bajo : 0) - z.x) * k; z.y += ((l.taxi ? bajo : 0) - z.y) * k; z.z = b * Math.exp(-Math.max(0, TU.agl || 0) / .03); z.w = estrobo * (1 - .55 * HOY.noche) * Math.exp(-Math.max(0, TU.agl || 0) / .03); if (!VIVO) z.z = z.w = 0;
+  U.faro.value.set(W.pos.x, W.pos.z, Math.sin(V.rum), -Math.cos(V.rum)); const os = .03 + .97 * HOY.noche; uC.golpes.value.set(b * os * .6, estrobo * os * .34); alas.nav.forEach(m => m.visible = !!l.nav);
 }
 function pintar(ms) {
   const ini = performance.now();
@@ -1118,7 +1131,8 @@ function pintar(ms) {
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
   if (cu % 3 === 1 && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1 && quita !== 'sombra') R.shadowMap.needsUpdate = true;
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } pantallas(ms); if (t - uP > 1) { uP = t; if (ANCHO || !aero().fina && !CHICO) pantalla(); $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
-  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => { d.visible = fl && !!est; d.scale.setScalar(.45 + .55 * HOY.noche); }); lucesDe(t, dt, fl && !!est); alas.helices(dt, !VIVO || !TU.d.suelo || (TU.d.gs || 0) > 2 || !!(TU.d.luces || {}).beacon); uC.flash.value = fl && est || Q0.has('flash') ? HOY.noche + V.nube * (.05 + .95 * HOY.noche) : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
+  // El estrobo se apaga suave y de noche va a media fuerza: a tope encandilaba y a pocos cuadros por segundo parpadeaba feo
+  const c1 = t % 1.3, fz = c1 < .16 ? Math.exp(-c1 * 24) : Math.exp(-(c1 - .16) * 24), fl = fz > .12; const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => { d.visible = fl && !!est; d.scale.setScalar((.4 + .1 * HOY.noche) * (.5 + .5 * fz)); }); lucesDe(t, dt, est ? fz : 0); alas.helices(dt, !VIVO || !TU.d.suelo || (TU.d.gs || 0) > 2 || !!(TU.d.luces || {}).beacon); uC.flash.value = Q0.has('flash') ? 1 : est ? fz * (HOY.noche * .22 + V.nube * (.05 + .5 * HOY.noche)) : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
   matSenal.color.setScalar((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : .16);
   R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); enfocar(dt); }
   if (mide) mide.cuadro(ms, performance.now() - ini);

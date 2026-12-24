@@ -26,5 +26,5 @@ test('sin sexo ni edad no se inventa nada raro', () => {
 test('la cara sigue a cómo se siente cada uno', () => {
   const { gesto } = require('../static/vista/aspecto.js'), ve = a => { const s = new Set(); for (let t = 0; t < 120; t++) s.add(gesto(a, 0, false, t, 1)); return s; };
   assert.ok(ve(90).has('feliz') && !ve(90).has('triste')); assert.ok(ve(20).has('triste') && !ve(20).has('feliz')); assert.deepEqual([...ve(50)], ['normal']);
-  assert.equal(gesto(90, .8, true, 0, 0), 'susto'); assert.equal(gesto(90, 0, true, 0, 0), 'normal'); assert.ok(ve(null).size);
+  assert.equal(gesto(90, .8, true, 0, 0), 'susto'); assert.equal(gesto(90, .8, false, 0, 0, .9), 'triste'); assert.equal(gesto(90, 0, true, 0, 0), 'normal'); assert.ok(ve(null).size);
 });

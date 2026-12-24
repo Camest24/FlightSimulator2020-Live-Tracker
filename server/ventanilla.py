@@ -67,6 +67,23 @@ def _lugar(icao, ap_de, es=True):
             "elev_m": elev, "pos": [a["lat"], a["lon"]]}
 
 
+def completar(ctx, est, ap_de, cerca=lambda pos: None):
+    """El contexto de la cabina con los códigos de los dos aeropuertos. Sin viaje del despacho no los trae (solo los
+    nombres del plan de MSFS), y sin ellos los papeles y la pantalla no sabían a qué ciudad vas."""
+    ctx, fp = dict(ctx or {}), est.get("fplan") or {}
+    if not ctx.get("destino_icao"):
+        a = ap_de(fp.get("to_icao")) or (cerca(ctx["destino_pos"]) if ctx.get("destino_pos") else None)
+        if a:
+            ctx.update(destino_icao=a["icao"], destino=ctx.get("destino") or pasaporte.ciudad(a))
+    if not ctx.get("origen_icao"):
+        a = ap_de(fp.get("from_icao")) or ap_de((est.get("despegue") or {}).get("icao"))
+        if not a and est.get("on_ground") and _num(est.get("lat")) is not None and _num(est.get("lon")) is not None:
+            a = cerca((est["lat"], est["lon"]))
+        if a:
+            ctx.update(origen_icao=a["icao"], origen=ctx.get("origen") or pasaporte.ciudad(a))
+    return ctx
+
+
 def folleto(est, ctx, ap_de=lambda icao: None):
     """Lo que cuenta la hojita del asiento: idioma, matrícula y los dos aeropuertos. Los textos los pone la vista."""
     mat = aviones.matricula(est.get("aircraft"), est.get("atc_id"))

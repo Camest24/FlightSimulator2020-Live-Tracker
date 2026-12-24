@@ -27,7 +27,7 @@ function venViaje() {
   return v;
 }
 function venContar() {
-  if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje(), hablan: !!(cabHablando || cabPaxHablando) }, location.origin);
+  if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje(), hablan: !!(cabHablando || cabPaxHablando), anuncio: !!cabHablando && !copHablando }, location.origin);
 }
 // El navegador solo deja sonar lo que empieza con un toque, y el toque es este: el marco nace callado y antes había que
 // tocar adentro otra vez. Se despierta aquí y la vista lo usa (window.venAudio)

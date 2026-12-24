@@ -30,11 +30,18 @@ AGENTE = {"User-Agent": "msfs-live-tracker"}
 LEJOS_NM = 60                   # más lejos del aeropuerto que esto, es otra ciudad con el mismo nombre
 NO_SIRVE = re.compile(r"collage|montage|montaje|flag|bandera|escudo|coat|mapa?[_ .]|locat|logo|seal|satell|sentinel|landsat|from space|\bISS\b|\bESA\b|\.svg|\.png|\.gif|\.tif", re.I)
 REINTENTO_S = 600
+REINTENTO_429_S = 45            # Wikimedia pidió esperar: suele soltar en menos de un minuto
+PAUSA_S = 1.2                   # entre pedido y pedido: una ráfaga la contesta con 429
 _candado = threading.Lock()
-_fallo = {}                     # icao -> cuándo falló, para no insistir
+_fallo = {}                     # icao -> hasta cuándo no se vuelve a probar
+_ultimo = [0.0]
 
 
 def _pedir(url):
+    espera = _ultimo[0] + PAUSA_S - time.monotonic()
+    if espera > 0:
+        time.sleep(espera)
+    _ultimo[0] = time.monotonic()
     with urllib.request.urlopen(urllib.request.Request(url, headers=AGENTE), timeout=12) as r:
         return r.read()
 
@@ -81,12 +88,13 @@ def buscar(ciudad, pos):
     p = elegir_pagina((r.get("query") or {}).get("pages") or [], ciudad, pos)
     if not p:
         return []
-    nombres = [p.get("pageimage")]
+    nombres = []
     q = (p.get("pageprops") or {}).get("wikibase_item")
     if q:
         e = _api("www.wikidata.org", action="wbgetentities", ids=q, props="claims")["entities"][q].get("claims", {})
         for prop in ("P18", "P948"):            # la foto y la panorámica de Wikivoyage
             nombres += [c["mainsnak"].get("datavalue", {}).get("value") for c in e.get(prop, [])[:2]]
+    nombres.insert(1, p.get("pageimage"))       # la de Wikidata primero: la de Wikipedia a veces es un solo edificio
     limpios = []
     for n in nombres:
         n = (n or "").replace("_", " ")
@@ -115,14 +123,13 @@ def fotos(icao, ciudad, pos):
     if not re.fullmatch(r"[A-Z0-9]{3,4}", icao or "") or not ciudad:
         return []
     ficha = os.path.join(CARPETA, icao + ".json")
+    lista = _guardadas(ficha)               # sin candado: mientras baja una ciudad se pueden ver las otras
+    if lista:
+        return lista
     with _candado:
-        try:
-            with open(ficha, encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            pass
-        if time.monotonic() - _fallo.get(icao, -REINTENTO_S) < REINTENTO_S:
-            return []
+        lista = _guardadas(ficha)
+        if lista or time.monotonic() < _fallo.get(icao, 0):
+            return lista
         try:
             lista, bajadas = [], []
             for x in buscar(ciudad, pos):
@@ -134,10 +141,27 @@ def fotos(icao, ciudad, pos):
                 with open(os.path.join(CARPETA, "%s-%d.jpg" % (icao, len(lista))), "wb") as f:
                     f.write(datos)
                 lista.append(x)
-            os.makedirs(CARPETA, exist_ok=True)
-            with open(ficha, "w", encoding="utf-8") as f:
-                json.dump(lista, f, ensure_ascii=False)
+            if lista:
+                with open(ficha, "w", encoding="utf-8") as f:
+                    json.dump(lista, f, ensure_ascii=False)
+            else:                            # un «no hay» no se guarda: dejaba a la ciudad sin foto para siempre
+                _fallo[icao] = time.monotonic() + REINTENTO_S
             return lista
-        except Exception:
-            _fallo[icao] = time.monotonic()      # sin internet o Wikimedia pidió esperar: más tarde se prueba otra vez
+        except Exception as e:               # sin internet o Wikimedia pidió esperar: más tarde se prueba otra vez
+            _fallo[icao] = time.monotonic() + (REINTENTO_429_S if getattr(e, "code", None) == 429 else REINTENTO_S)
             return []
+
+
+def _guardadas(ficha):
+    try:
+        with open(ficha, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def adelantar(aeropuertos):
+    """Baja desde ya las fotos de los tramos que siguen: [(icao, ciudad, pos)]. Así en el transbordo ya están."""
+    faltan = [a for a in aeropuertos if not _guardadas(os.path.join(CARPETA, a[0] + ".json"))]
+    if faltan:
+        threading.Thread(target=lambda: [fotos(*a) for a in faltan], daemon=True).start()

@@ -69,7 +69,7 @@ function crear(ctx, salida, carpeta) {
       // La grabación de la cabina hace casi todo; lo fabricado pone lo que cambia: despegue, reversa, ruedas, tren
       if (G.vuelo) { va(G.vuelo.g, d.suelo ? .3 + .6 * k.viento + .15 * p : .8 + .55 * k.viento, 1.2); va(G.vuelo.f, d.suelo ? 1500 + 9000 * k.viento : 12000, 1.5); }
       if (G.murmullo) va(G.murmullo.g, susto > .4 ? 0 : gente * (d.suelo ? 1.5 : 1), 1.5);
-      if (G.gritos) va(G.gritos.g, susto > .5 ? 1.6 * gente * susto : 0, susto > .5 ? .5 : 1.4);
+      if (G.gritos) va(G.gritos.g, susto > .7 ? .75 * gente * susto : 0, susto > .5 ? .5 : 1.4);
       // `tam`: 0 avión chico, 1 de un pasillo, 2 de dos pasillos: mientras más grande, más lejos y más grave el motor
       // Sentado adentro no se oye «el motor»: se oye un soplido parejo de aire, y el motor queda de fondo (lo dijo el usuario)
       va(cuerpo.g, (.035 + k.viento * .2 + (d.suelo ? 0 : .05)) * (real ? .15 : 1), 1); va(motor.g, p * (.17 + .16 * atras) * (real ? .55 : 1) * [1.35, 1, .85][T], 1.2); va(motor.f, (90 + p * 110) * [1.1, 1, .85][T], 1.2); va(soplo.g, p * p * (.1 + .12 * atras) * f, 1.2); va(viento.g, k.viento * .06 * f); va(viento.f, 500 + k.viento * 900); va(aire.g, .02 * k.aire * f); va(ruedas.g, k.ruedas * .5, .3); va(rev.g, k.reversa * .1, .5);

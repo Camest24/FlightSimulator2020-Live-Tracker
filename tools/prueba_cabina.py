@@ -163,6 +163,7 @@ class AvionPrueba:
         self.cinturones = None        # None = el avión no expone la señal (se usan los 10.000 ft)
         self.titulo, self.icao_tipo, self.mtow = "Airbus A320 Neo", "A20N", 174000.0
         self.cat_kt, self.crucero_ft = 450.0, 30000.0
+        self.salto = False            # apareció en el aire, sin despegar
         self.reembarca = None         # avión recién cambiado: la gente vuelve a embarcar
         self.mano = None              # avión elegido en la barrita; manda sobre el del viaje
         self.origen = self.destino = self.rumbo_dep = None
@@ -265,6 +266,7 @@ class AvionPrueba:
     def saltar(self, a):
         """Poner el avión directo en la cabecera, en crucero a mitad de camino o en la final."""
         self.sorpresa = None
+        self.cerrar_tramo()
         self.preparar()
         if not (self.origen and self.destino):
             return "Todavía estoy cargando los aeropuertos. Prueba en unos segundos."
@@ -272,6 +274,7 @@ class AvionPrueba:
         hacia = rumbo(o["lat"], o["lon"], d["lat"], d["lon"])
         self.colocar(o)
         self.pausado = False
+        self.salto = a != "pista"
         if a == "pista":
             if self.pista_dep:
                 self.lat, self.lon, self.hdg = self.pista_dep[:3]
@@ -298,6 +301,8 @@ class AvionPrueba:
         if self.modo == "en_pista":
             self.poner_modo("despegar")
         elif self.modo == "puerta":
+            self.cerrar_tramo()
+            self.salto = False
             self.preparar()
             if not (self.origen and self.destino):
                 return "Todavía estoy cargando los aeropuertos. Prueba en unos segundos."
@@ -654,6 +659,22 @@ class AvionPrueba:
                         self.paso(dt / n)
                 self.escribir()
             self.reembarcar(ahora)
+            self.coser_origen()
+
+    def coser_origen(self):
+        """Tras «Ir en vuelo» o «Ir a aterrizar» el rastro empieza donde apareció el avión: el vuelo se guardaba como
+        salido de la finca más cercana y el día nunca pasaba al tramo siguiente. Se le pone el origen adelante."""
+        with appmod.lock:
+            if self.origen and self.salto and not self.en_tierra and len(appmod.route) > 3 \
+                    and dist_nm(appmod.route[0][0], appmod.route[0][1], self.origen["lat"], self.origen["lon"]) > 5:
+                appmod.route.insert(0, [self.origen["lat"], self.origen["lon"], self.origen["elev"]])
+
+    def cerrar_tramo(self):
+        """Si ya llegó y sigue otro tramo, el vuelo se guarda de una vez: esperar los 45 s de siempre hacía que
+        «Iniciar vuelo» repitiera el mismo tramo."""
+        dd = self.dist_destino()
+        if self.en_tierra and dd is not None and dd < 4:
+            appmod._archivar_vuelo_terminado()
 
     # -- lo que pide el panel --
     def accion(self, accion, valor=None):

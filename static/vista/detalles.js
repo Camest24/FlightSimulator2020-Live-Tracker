@@ -7,15 +7,17 @@
 const lim = (x, a, b) => Math.max(a, Math.min(b, x)), suave = (a, b, x) => { x = lim((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 // ---- Cuándo pasa cada cosa. Lógica pura, con las lecturas de /api/ventanilla
-const ALTO_MASCARAS = 14000;                         // pies: por encima de esa altura de cabina caen solas en un avión real
-// Caen si el avión se está cayendo de verdad (el susto se sostiene), o si declaraste una emergencia y bajas a toda desde
-// arriba, como en una despresurización. Se quedan afuera hasta estar en tierra
+// Solo caen cuando el avión se va al suelo de verdad: bajando a más de 6.500 pies por minuto, o a 25 segundos de tocar
+// tierra a una velocidad que no es de aterrizar. Un viraje cerrado o un bache no las sueltan. Con una emergencia
+// declarada basta con bajar a toda. Si el avión se recupera, a los 25 segundos se guardan
+const CAIDA = 6500, CAIDA_EMERGENCIA = 3500, CALMA_S = 25;
 function mascaras() {
-  let desde = null, fuera = false;
-  return (d, ahora, susto, emergencia) => {
-    if (!d || d.pausado) return fuera; if (d.suelo) { desde = null; return (fuera = false); } if (fuera) return true;
-    const mal = (d.alt_cabina || 0) > ALTO_MASCARAS && (susto > .85 || emergencia && (d.vs || 0) < -3500);
-    if (!mal) desde = null; else if (desde === null) desde = ahora; else if (ahora - desde > 2.5) fuera = true;
+  let desde = null, bien = null, fuera = false;
+  return (d, ahora, emergencia) => {
+    if (!d || d.pausado) return fuera; if (d.suelo) { desde = bien = null; return (fuera = false); }
+    const vs = d.vs || 0, mal = vs < -(emergencia ? CAIDA_EMERGENCIA : CAIDA) || vs < -3000 && d.agl != null && d.agl / -vs * 60 < 25;
+    if (mal) { bien = null; if (desde === null) desde = ahora; if (ahora - desde > 2.5) fuera = true; }
+    else { desde = null; if (fuera && vs > -2500) { if (bien === null) bien = ahora; if (ahora - bien > CALMA_S) { fuera = false; bien = null; } } else bien = null; }
     return fuera;
   };
 }
@@ -66,7 +68,7 @@ function crear(o) {
     const s = lado() || (azar() < .5 ? -1 : 1), z = V.rum + s * (1.2 + azar() * .7), e = .2 + azar() * .22, p = (az, el) => new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)), u = fug.m.material.uniforms; u.a.value.copy(p(z, e)); u.b.value.copy(p(z + (azar() < .5 ? -1 : 1) * (.16 + azar() * .2), e - .06 - azar() * .1)); fug.t = 0; };
 
   // Las máscaras: vaso amarillo, bolsa y manguera, una por silla. Caen, rebotan y se quedan meciéndose
-  const mas = { t: -1, a: null };
+  const mas = { t: -1, a: null, sube: 0 };
   const armarMascaras = () => { const P = [], N = [], C = [], I = [], pon = (g, c, m) => { if (m) g.applyMatrix4(m); const n = P.length / 3; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(...c); I.push(...[...g.index.array].map(i => i + n)); }, tr = (x, y, z) => new T.Matrix4().makeTranslation(x, y, z);
     pon(new T.LatheGeometry([[.013, .034], [.02, .032], [.029, .012], [.037, -.022], [.0395, -.026], [.037, -.029], [.033, -.024], [.026, .008]].map(p => new T.Vector2(...p)), 18), [.93, .62, .04]);
     pon(new T.CylinderGeometry(.0135, .0135, .012, 12), [.9, .9, .88], tr(0, .038, 0)); pon(new T.SphereGeometry(1, 12, 8), [.8, .84, .86], new T.Matrix4().makeTranslation(.03, -.075, 0).multiply(new T.Matrix4().makeScale(.034, .06, .011))); pon(new T.TorusGeometry(.043, .0016, 5, 18), [.94, .94, .92], tr(0, -.02, .012));
@@ -74,7 +76,7 @@ function crear(o) {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I);
     const m = new T.InstancedMesh(g, marca(new T.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x333333, side: T.DoubleSide })), sillas.length); m.frustumCulled = false; m.renderOrder = 5; cabina.add(m); return m; };
   const mm = new T.Matrix4(), mq = new T.Quaternion(), me = new T.Euler(), mp = new T.Vector3(), mu = new T.Vector3(1, 1, 1);
-  yo.soltar = si => { if (si && mas.t < 0) { mas.a = mas.a || armarMascaras(); mas.t = 0; mas.a.visible = true; } if (!si && mas.t >= 0) { mas.t = -1; mas.a.visible = false; } yo.mascaras = si ? 1 : 0; };
+  yo.soltar = si => { if (si && (mas.t < 0 || mas.sube)) { mas.a = mas.a || armarMascaras(); mas.t = mas.sube = 0; mas.a.visible = true; } if (!si && mas.t >= 0 && !mas.sube) mas.sube = .001; yo.mascaras = si ? 1 : 0; };
 
   yo.correr = (dx, dz) => { if (cru.q) { cru.q.p.x += dx; cru.q.p.z += dz; } };
   // `V`: tu avión (km y radianes); `d`: la lectura; `mueve`: lo que sacude
@@ -87,7 +89,8 @@ function crear(o) {
       if (atras > 60 || q.t > 420 || D > 90) { cru.q = null; g.visible = false; yo.cruce = null; cru.prox = t + espera('cruce', false, azar()); } }
     const cielo = U.noche.value > .9 && !d.suelo && !(V.nube > .3); if (!cielo) fug.prox = null; else if (fug.prox === null) fug.prox = t + espera('fugaz', true, azar());
     if (cielo && t > fug.prox) { yo.caer(V); fug.prox = t + espera('fugaz', false, azar()); } if (fug.m) { fug.t += dt; yo.fugaz = fug.t < 1; fug.m.visible = fug.t < 1; fug.m.material.uniforms.u.value = fug.t / .8; }
-    if (mas.t >= 0) { mas.t += dt; const L = .5; sillas.forEach((s, i) => { const f = (i * .618) % 1, a = Math.max(0, mas.t - f * .35), c = a < .32 ? (a / .32) ** 2 : 1 - .16 * Math.exp(-(a - .32) * 4) * Math.abs(Math.sin((a - .32) * 11)), am = .5 * Math.exp(-a * .55) + .035 + mueve * .16, w = 4.4 + f * .5;
+    if (mas.sube) { mas.sube += dt / 2.2; if (mas.sube > 1.35) { mas.t = -1; mas.sube = 0; mas.a.visible = false; } }      // de vuelta al techo, no todas a la vez
+    if (mas.t >= 0) { mas.t += dt; const L = .5; sillas.forEach((s, i) => { const f = (i * .618) % 1, a = Math.max(0, mas.t - f * .35), c = (a < .32 ? (a / .32) ** 2 : 1 - .16 * Math.exp(-(a - .32) * 4) * Math.abs(Math.sin((a - .32) * 11))) * (1 - suave(f * .35, f * .35 + 1, mas.sube)), am = .5 * Math.exp(-a * .55) + .035 + mueve * .16, w = 4.4 + f * .5;
       me.set(Math.sin(a * w + f * 6) * am, f * 6, Math.cos(a * w * .93 + f * 9) * am * .8); mq.setFromEuler(me); mp.set(0, -L, 0).applyQuaternion(mq); mm.compose(new T.Vector3(s.x + mp.x, techo - .02 + mp.y * c + (1 - c) * .06, s.z + mp.z * c), mq, mu); mas.a.setMatrixAt(i, mm); }); mas.a.instanceMatrix.needsUpdate = true; }
   };
   return yo;

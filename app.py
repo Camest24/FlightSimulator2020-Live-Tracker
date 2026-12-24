@@ -1059,8 +1059,7 @@ def api_ventanilla():
     pide 5 veces por segundo; la cabina con su gente solo cuando la pide (?cabina=1)."""
     with lock:
         est = {k: v for k, v in state.items() if k != "route"}
-    with cabina.lock_cabina:
-        ctx = dict(cabina.cabina.get("contexto") or {})
+    ctx = ventanilla.completar(cabina.contexto_vista(), est, cabina._aeropuerto_por_icao, lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
     paquete = ventanilla.vuelo(est, ctx, _aeropuerto_ventanilla)
     paquete["comida"] = cabina.comida()
     if request.args.get("cabina"):
@@ -1086,7 +1085,13 @@ def api_destino(icao):
     a = cabina._aeropuerto_por_icao(icao.upper())
     if not a:
         return ("", 404)
-    return jsonify(destinos.fotos(a["icao"], pasaporte.ciudad(a), (a["lat"], a["lon"])))
+    lugar = lambda x: (x["icao"], pasaporte.ciudad(x), (x["lat"], x["lon"]))  # noqa: E731
+    lista = destinos.fotos(*lugar(a))
+    est = despacho.cargar()
+    if despacho.viaje_activo(est):          # las de los tramos que siguen, para que en el transbordo ya estén
+        siguen = [cabina._aeropuerto_por_icao(t.get("destino")) for t in est["viaje"]["tramos"][est.get("tramo", 0):]]
+        destinos.adelantar([lugar(x) for x in siguen if x and x["icao"] != a["icao"]])
+    return jsonify(lista)
 
 
 @app.route("/api/destino/<icao>/<int:n>.jpg")

@@ -339,6 +339,9 @@ def contexto(estado_sim, est_despacho=None):
         if _pasajeros.desvio and _pasajeros.desvio.get("desvio"):
             ctx["destino"] = _pasajeros.desvio.get("nombre_alterno") or ctx.get("destino")
             ctx["destino_icao"] = _pasajeros.desvio.get("destino_alterno") or ctx.get("destino_icao")
+            alterno = _aeropuerto_por_icao(ctx["destino_icao"])      # la posición también: seguía contando lo que faltaba al de antes
+            if alterno:
+                ctx["destino_pos"] = (alterno["lat"], alterno["lon"])
     # Categoría del avión (para el modo Auto y los cortes del aterrizaje): el del despacho,
     # si no el ICAO que trae el avión cargado, si no por el peso máximo.
     # El avión cargado manda sobre el del viaje cuando se lo reconoce (en un vuelo rápido de
@@ -965,6 +968,7 @@ def procesar(muestra, t, est_despacho=None):
             "destino_original": (cabina.get("contexto") or {}).get("destino_original"),
         }
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
+        _recordar_vista()
         if _pasajeros.resena is not None:
             _resultado["resena"] = _pasajeros.resena   # si ya se archivó, sigue archivado
         _pasajeros.comentar_especial(_detector.fase)
@@ -1050,6 +1054,7 @@ def reiniciar():
         _estado_voz_flags[k] = False
     with lock_cabina:
         cabina.update(fase=None, anuncios=[], ultimo_id=0, contexto={})
+        _vista.update(n=None, contexto={})
 
 
 # ----------------------------------------------------------------------------
@@ -1716,15 +1721,40 @@ def poner_manual(aerolinea, idioma):
     return True
 
 
+# De qué vuelo son los pasajeros que van a bordo, para la vista de pasajero. Al archivar, el despacho ya apunta al tramo
+# siguiente mientras los de este todavía se bajan: hasta que salga el último, los papeles y la pantalla son de este.
+_vista = {"n": None, "contexto": {}}
+
+
+def _recordar_vista():
+    """Con lock_cabina tomado, después de cada vuelta."""
+    d = _pasajeros.desembarque or {}
+    quedan = not _pasajeros.sin_pasajeros and len(d.get("asientos_fuera") or ()) < len(_pasajeros.asientos)
+    if not (_vista["n"] == _pasajeros.vuelo_n and _pasajeros.toco and quedan):
+        _vista.update(n=_pasajeros.vuelo_n, contexto=dict(cabina["contexto"] or {}))
+
+
+def _contexto_a_bordo():
+    """Con lock_cabina tomado."""
+    mio = _vista["contexto"] if _vista["n"] == _pasajeros.vuelo_n and _pasajeros.toco else None
+    return dict(mio or cabina.get("contexto") or {})
+
+
+def contexto_vista():
+    with lock_cabina:
+        return _contexto_a_bordo()
+
+
 def comida():
     """Lo que la vista de pasajero necesita para la comida: por dónde va el carrito y qué clase de vuelo es."""
     with lock_cabina:
         r = _pasajeros.reparto()
         if r:
-            ctx = cabina.get("contexto") or {}
+            ctx = _contexto_a_bordo()
             r.update(min=_pasajeros.servicio.get("duracion_vuelo_min"),
                      estilo=flota.AEROLINEAS.get(ctx.get("slug") or "", {}).get("estilo", "completo"),
-                     vuelo="%s/%s/%s" % (ctx.get("vuelo") or "", ctx.get("destino_icao") or "", _pasajeros.vuelo_n))
+                     # Con el origen y no el destino: un desvío no cambia la comida que ya va en el avión
+                     vuelo="%s/%s/%s" % (ctx.get("vuelo") or "", ctx.get("origen_icao") or "", _pasajeros.vuelo_n))
         return r
 
 

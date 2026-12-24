@@ -144,3 +144,24 @@ def test_cambiar_de_avion_en_el_aire_espera_a_que_llegue_el_nuevo(avion, monkeyp
     p.en_el_aire = True
     avion.reembarcar(16)
     assert p.en_el_aire
+
+
+def test_saltar_a_la_final_guarda_el_vuelo_desde_su_origen(avion, monkeypatch):
+    """El rastro empezaba en medio del campo: el tramo nunca quedaba hecho y los transbordos no se podían probar."""
+    import prueba_cabina as pc
+    guardados = []
+    monkeypatch.setattr(pc.appmod, "_archivar_vuelo_terminado", lambda: guardados.append(avion.destino["icao"]))
+    avion.accion("saltar", "final")
+    pc.appmod.route[:] = [[avion.lat, avion.lon + i / 100, 5000] for i in range(5)]
+    avion.coser_origen()
+    avion.coser_origen()
+    assert len(pc.appmod.route) == 6 and pc.appmod.route[0][:2] == [6.1645, -75.4231]
+    assert not guardados
+    volar(avion, lambda a: a.modo == "puerta", 6000)
+    avion.accion("iniciar")                       # ya llegó: se guarda antes de armar el que sigue
+    assert guardados == ["SKCL"]
+    avion.accion("iniciar")
+    avion.accion("saltar", "pista")
+    pc.appmod.route[:] = [[1.0, 1.0, 0]] * 5
+    avion.coser_origen()
+    assert len(pc.appmod.route) == 5              # despegando de la pista no hace falta

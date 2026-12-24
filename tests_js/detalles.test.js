@@ -5,15 +5,21 @@ const assert = require('node:assert/strict');
 const D = require('../static/vista/detalles.js');
 const aire = { suelo: false, alt_cabina: 36000, vs: 0, gs: 450, lat: 5 };
 
-test('las máscaras no caen en un vuelo normal, ni bajando rápido sin emergencia', () => {
-  const m = D.mascaras(); for (let t = 0; t < 60; t++) assert.equal(m({ ...aire, vs: -4500 }, t, .3, false), false);
-  for (let t = 60; t < 90; t++) assert.equal(m({ ...aire, alt_cabina: 9000 }, t, 1, true), false);      // abajo sobra el aire
+const corre = (m, d, de, a, emergencia = false) => { let r; for (let t = de; t <= a; t += .5) r = m({ ...aire, ...d }, t, emergencia); return r; };
+test('las máscaras solo caen si el avión se va al suelo de verdad', () => {
+  const m = D.mascaras(); assert.equal(corre(m, { vs: -4500 }, 0, 30), false);                      // bajando rápido
+  assert.equal(corre(m, { vs: -200, banqueo: 80, g: 3 }, 30, 60), false);                         // un viraje de locos
+  assert.equal(corre(m, { vs: -9000 }, 60, 62), false); assert.equal(corre(m, { vs: -300 }, 62.5, 70), false);      // un bache
+  assert.equal(corre(m, { vs: -900, agl: 200 }, 70, 90), false);                                  // la final de siempre
+  assert.equal(corre(m, { vs: -9000 }, 100, 104), true);
+  assert.equal(corre(D.mascaras(), { vs: -4000, agl: 1200, alt_cabina: 3000 }, 0, 4), true);      // bajo y sin tiempo
+  assert.equal(corre(D.mascaras(), { vs: -5000 }, 0, 4, true), true);                             // con emergencia declarada
+  assert.equal(corre(D.mascaras(), { vs: -9000, pausado: true }, 0, 9), false);
 });
-test('caen si la caída se sostiene o hay emergencia bajando a toda, y se guardan en tierra', () => {
-  let m = D.mascaras(); assert.equal(m(aire, 0, 1, false), false); assert.equal(m(aire, 1, .2, false), false); assert.equal(m(aire, 2, 1, false), false); assert.equal(m(aire, 5, 1, false), true);
-  assert.equal(m({ ...aire, alt_cabina: 8000 }, 60, 0, false), true); assert.equal(m({ suelo: true }, 900, 0, false), false);
-  m = D.mascaras(); m({ ...aire, vs: -5000 }, 0, .45, true); assert.equal(m({ ...aire, vs: -5000 }, 3, .45, true), true);
-  m = D.mascaras(); m({ ...aire, pausado: true }, 0, 1, true); assert.equal(m({ ...aire, pausado: true }, 9, 1, true), false);
+test('si el avión se recupera se guardan, y en tierra también', () => {
+  const m = D.mascaras(); corre(m, { vs: -9000 }, 0, 5); assert.equal(corre(m, { vs: 0 }, 5.5, 25), true); assert.equal(corre(m, { vs: 0 }, 25.5, 32), false);
+  corre(m, { vs: -9000 }, 40, 45); corre(m, { vs: 0 }, 45.5, 60); corre(m, { vs: -4000 }, 60.5, 61); assert.equal(corre(m, { vs: 0 }, 61.5, 80), true);      // otra picada: la cuenta empieza de nuevo
+  assert.equal(m({ suelo: true }, 81, false), false);
 });
 const vuela = (vsToque, n = 200) => { const l = D.llegada(), o = []; let t = 0; for (; t < n; t++) o.push(...l({ ...aire, vs: vsToque, cinturones: true }, t)); return { paso: (d, k = 1) => { for (let i = 0; i < k; i++) o.push(...l({ suelo: true, lat: 5, gs: 120, cinturones: true, ...d }, t++)); return o; } }; };
 test('se aplaude un toque suave, una sola vez; uno duro no', () => {
