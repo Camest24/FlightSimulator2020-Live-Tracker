@@ -65,6 +65,39 @@
   "pasajeros": true,
   "nota": "Configuración típica de Avianca (174 asientos: 12 business + 162 económica)"
  },
+ "A03N": {
+  "nombre": "Kuro A3neo (A320 bebé)",
+  "familia": "narrowbody",
+  "fuselaje": {
+   "ancho": 1.0,
+   "nariz": "jet",
+   "cola": "normal"
+  },
+  "alas": {
+   "tipo": "baja",
+   "desde_fila": 2,
+   "hasta_fila": 4
+  },
+  "motores": {
+   "donde": "ala",
+   "n": 2,
+   "helice": false
+  },
+  "zonas": [
+   {
+    "clase": "y",
+    "filas": 5,
+    "letras": "ABC_DEF"
+   }
+  ],
+  "salidas": [
+   "proa",
+   "popa"
+  ],
+  "servicios": [],
+  "pasajeros": true,
+  "nota": "El A320 encogido de Kuro: 5 filas, 30 asientos (de su flight_model.cfg)"
+ },
  "A310": {
   "nombre": "Airbus A310-300",
   "familia": "widebody",
@@ -804,6 +837,99 @@
   "pasajeros": true,
   "nota": "Configuración típica de Emirates en plano único equivalente (518 asientos: 40 business + 48 premium economy + 430 económica)"
  },
+ "B744": {
+  "nombre": "Boeing 747-400",
+  "familia": "widebody",
+  "fuselaje": {
+   "ancho": 1.6,
+   "nariz": "jet",
+   "cola": "normal"
+  },
+  "alas": {
+   "tipo": "baja",
+   "desde_fila": 9,
+   "hasta_fila": 22
+  },
+  "motores": {
+   "donde": "ala",
+   "n": 4,
+   "helice": false
+  },
+  "zonas": [
+   {
+    "clase": "j",
+    "filas": 5,
+    "letras": "AC_DG_HK"
+   },
+   {
+    "clase": "w",
+    "filas": 4,
+    "letras": "AC_DEFG_HK"
+   },
+   {
+    "clase": "y",
+    "filas": 27,
+    "letras": "ABC_DEFG_HJK"
+   },
+   {
+    "clase": "j",
+    "filas": 7,
+    "letras": "AC_HK",
+    "desde": 81
+   }
+  ],
+  "salidas": [
+   "proa",
+   5,
+   19,
+   28,
+   "popa"
+  ],
+  "servicios": [
+   {
+    "tipo": "cocina",
+    "donde": "proa",
+    "lado": "centro"
+   },
+   {
+    "tipo": "wc",
+    "donde": "proa",
+    "lado": "izq"
+   },
+   {
+    "tipo": "wc",
+    "donde": "entre:5",
+    "lado": "izq"
+   },
+   {
+    "tipo": "wc",
+    "donde": "entre:5",
+    "lado": "der"
+   },
+   {
+    "tipo": "cocina",
+    "donde": "entre:19",
+    "lado": "centro"
+   },
+   {
+    "tipo": "wc",
+    "donde": "popa",
+    "lado": "izq"
+   },
+   {
+    "tipo": "wc",
+    "donde": "popa",
+    "lado": "der"
+   },
+   {
+    "tipo": "cocina",
+    "donde": "popa",
+    "lado": "centro"
+   }
+  ],
+  "pasajeros": true,
+  "nota": "Configuración aproximada de tres clases (360 asientos): arriba 28 business en las filas 81 a 87"
+ },
  "B737": {
   "nombre": "Boeing 737-700",
   "familia": "narrowbody",
@@ -945,8 +1071,8 @@
   },
   "alas": {
    "tipo": "baja",
-   "desde_fila": 12,
-   "hasta_fila": 28
+   "desde_fila": 10,
+   "hasta_fila": 24
   },
   "motores": {
    "donde": "ala",
@@ -956,8 +1082,8 @@
   "zonas": [
    {
     "clase": "j",
-    "filas": 9,
-    "letras": "A_DG_K"
+    "filas": 8,
+    "letras": "AC_DG_HK"
    },
    {
     "clase": "w",
@@ -966,15 +1092,21 @@
    },
    {
     "clase": "y",
-    "filas": 30,
+    "filas": 25,
     "letras": "ABC_DEFG_HJK"
+   },
+   {
+    "clase": "j",
+    "filas": 8,
+    "letras": "AC_HK",
+    "desde": 81
    }
   ],
   "salidas": [
    "proa",
-   10,
-   24,
-   34,
+   8,
+   21,
+   30,
    "popa"
   ],
   "servicios": [
@@ -990,17 +1122,17 @@
    },
    {
     "tipo": "wc",
-    "donde": "entre:9",
+    "donde": "entre:8",
     "lado": "izq"
    },
    {
     "tipo": "wc",
-    "donde": "entre:9",
+    "donde": "entre:8",
     "lado": "der"
    },
    {
     "tipo": "cocina",
-    "donde": "entre:24",
+    "donde": "entre:21",
     "lado": "centro"
    },
    {
@@ -1020,7 +1152,7 @@
    }
   ],
   "pasajeros": true,
-  "nota": "Configuración típica de Lufthansa en plano único equivalente (368 asientos: 36 business + 32 premium economy + 300 económica)"
+  "nota": "Configuración aproximada de Lufthansa (362 asientos): abajo 48 business, 32 premium y 250 económica; arriba 32 business en las filas 81 a 88"
  },
  "B77W": {
   "nombre": "Boeing 777-300ER",

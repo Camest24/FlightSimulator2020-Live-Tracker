@@ -268,6 +268,8 @@ with open(os.path.join(os.path.dirname(__file__), "datos", "cabinas.json"), enco
     PLANOS = {k: v for k, v in json.load(_f).items() if not k.startswith("_")}
 CABINAS.update({k: [(z["filas"], z["letras"], z["clase"]) for z in v["zonas"]]
                 for k, v in PLANOS.items() if v.get("pasajeros") and v.get("zonas")})
+# El piso de arriba del 747 numera aparte (81, 82...): tipo -> {zona: su primera fila}
+DESDE = {k: {i: z["desde"] for i, z in enumerate(v.get("zonas") or []) if z.get("desde")} for k, v in PLANOS.items()}
 # Genéricas, para dibujar un avión que no está en PLANOS: familia y forma según la cabina
 _FAMILIA_GENERICA = {"_avioneta": "avioneta", "_ejecutivo": "privado", "_regional": "regional",
                      "_ancho": "widebody"}
@@ -337,10 +339,12 @@ def ocupacion_para(hora_seg):
 def asientos_de(tipo):
     """Todos los asientos de la cabina del tipo, de adelante hacia atrás: ["1A", "1C"...]."""
     fila, todos = 0, []
-    for filas, letras, _ in CABINAS.get(tipo, CABINAS[CABINA_DEFECTO]):
-        for _ in range(filas):
-            fila += 1
-            todos += ["%d%s" % (fila, l) for l in letras if l != "_"]
+    for i, (filas, letras, _) in enumerate(CABINAS.get(tipo, CABINAS[CABINA_DEFECTO])):
+        desde = DESDE.get(tipo, {}).get(i)
+        for n in range(filas):
+            if not desde:
+                fila += 1
+            todos += ["%d%s" % (desde + n if desde else fila, l) for l in letras if l != "_"]
     return todos
 CARACTER = 18                # ± puntos de humor de cada pasajero respecto del grupo
 # Personalidades de los pasajeros: cada asiento recibe un arquetipo según `peso`, su carácter
@@ -4155,7 +4159,8 @@ class Pasajeros:
                 "memoria": self.memoria_asientos,
                 "filas": sum(z[0] for z in self._zonas()),
                 "letras": self._zonas()[-1][1].replace("_", ""),
-                "zonas": [{"filas": f, "letras": l, "clase": c} for f, l, c in self._zonas()],
+                "zonas": [dict({"filas": f, "letras": l, "clase": c}, **({"desde": DESDE[self.tipo][i]} if i in DESDE.get(self.tipo, {}) else {}))
+                          for i, (f, l, c) in enumerate(self._zonas())],
                 "cabina": (NOMBRE_CABINA.get(self.tipo)
                            or PLANOS.get(self.tipo or "", {}).get("nombre")
                            or flota.TIPOS.get(self.tipo or CABINA_DEFECTO, {}).get("nombre", "A320")),

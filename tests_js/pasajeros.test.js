@@ -521,3 +521,16 @@ test('desvío del capitán: solo en el aire, elegir y confirmar por separado', (
   assert.ok(h.includes('data-pax-desvio="volver"') && !h.includes('⚠️'));
   js("paxDesv = { abierto: false, lista: null, motivo: 'clima', elegido: null }; lastState = null");
 });
+
+test('el 747 dibuja el piso de arriba aparte, con sus filas 81 en adelante, y los otros no', () => {
+  const { js } = cargarApp();
+  js(`__c = { familia: 'widebody', fuselaje: { ancho: 1.6 }, alas: { desde_fila: 1, hasta_fila: 2 }, motores: { donde: 'ala', n: 4 }, pasajeros: true,
+    zonas: [{ clase: 'y', filas: 3, letras: 'ABC_DEFG_HJK' }, { clase: 'j', filas: 2, letras: 'AC_HK', desde: 81 }] }`);
+  const s = js(`paxSvgCabina(__c, { asientos: { '3A': 0, '81A': 0, '82K': 0 }, humor: 70 }, null)`);
+  assert.match(s, /PISO DE ARRIBA/);
+  for (const a of ['3A', '81A', '82K']) assert.ok(s.includes(`data-asiento="${a}"`), a);
+  assert.ok(!s.includes('data-asiento="4'));
+  assert.ok(!/NaN/.test(s));
+  js(`__c.zonas.pop()`);
+  assert.doesNotMatch(js(`paxSvgCabina(__c, { asientos: {}, humor: 70 }, null)`), /PISO DE ARRIBA/);
+});

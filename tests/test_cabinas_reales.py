@@ -53,3 +53,27 @@ def test_api_plano(cliente):
     assert r.status_code == 200
     d = r.get_json()
     assert d["tipo"] == "AT76" and d["plano"]["familia"] == "turbohelice"
+
+
+def test_el_747_tiene_piso_de_arriba_con_su_numeracion():
+    """El usuario vio que la app nunca mostraba el segundo piso (2026-12-23)."""
+    for tipo, ultima in (("B748", 88), ("B744", 87)):
+        a = px.asientos_de(tipo)
+        assert len(a) == len(set(a))
+        arriba = [x for x in a if int(x[:-1]) >= 81]
+        assert arriba[0] == "81A" and arriba[-1] == "%dK" % ultima
+        abajo = sorted({int(x[:-1]) for x in a} - {int(x[:-1]) for x in arriba})
+        assert abajo == list(range(1, len(abajo) + 1))
+        c = px.Pasajeros()
+        c.paso({}, 0, "puerta", ctx={"tipo": tipo})
+        assert c.resumen()["zonas"] == px.plano_para(tipo)["zonas"]
+
+
+def test_el_a3neo_es_chiquito():
+    from server import flota, plan_vuelo
+    assert flota.normalizar_tipo("A03N", "Kuro A3neo") == "A03N"
+    assert flota.normalizar_tipo("A20N", "Airbus A320 Neo") == "A20N"
+    assert len(px.asientos_de("A03N")) == 30
+    assert "A03N" in plan_vuelo.PESOS
+    entradas, _ = flota.leer_texto("Airbus | A20N | Kuro A3neo\nAvianca | A20N | Avianca N1")
+    assert [e["tipo"] for e in entradas] == ["A03N", "A20N"]

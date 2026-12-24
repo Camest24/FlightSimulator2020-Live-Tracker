@@ -77,3 +77,10 @@ def test_luces_de_ciudad_para_la_noche(monkeypatch):
     monkeypatch.setattr(noche, "_nasa", lambda z, x, y: foto)
     im = noche.Image.open(noche.io.BytesIO(noche.mosaico("ciudad", 8, 75, 124, 0, 1)))
     assert im.mode == "L" and im.getpixel((10, 10)) == 0 and im.getpixel((200, 10)) == 255
+
+
+def test_el_piso_de_arriba_llega_con_su_numero_de_fila():
+    from server import pasajeros
+    plano = pasajeros.plano_para("B748")
+    c = ventanilla.cabina(plano, {"asientos": {"81A": 0, "14A": 0}}, {})
+    assert c["se_puede"] and [z.get("desde") for z in c["zonas"]] == [None, None, None, 81]

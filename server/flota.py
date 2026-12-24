@@ -120,6 +120,7 @@ TIPOS = {
     "E170": dict(nombre="Embraer 170", categoria="regional", alcance_nm=1800, pista_m=1600, min_nm=80, crucero_kt=430),
     "E175": dict(nombre="Embraer 175", categoria="regional", alcance_nm=1900, pista_m=1700, min_nm=80, crucero_kt=430),
     "A20N": dict(nombre="Airbus A320neo", categoria="narrowbody", alcance_nm=3200, pista_m=1900, min_nm=100, crucero_kt=450),
+    "A03N": dict(nombre="Kuro A3neo", categoria="narrowbody", alcance_nm=2000, pista_m=1500, min_nm=60, crucero_kt=450),
     "A320": dict(nombre="Airbus A320", categoria="narrowbody", alcance_nm=2900, pista_m=1900, min_nm=100, crucero_kt=450),
     "A321": dict(nombre="Airbus A321", categoria="narrowbody", alcance_nm=3000, pista_m=2100, min_nm=100, crucero_kt=450),
     "B737": dict(nombre="Boeing 737-700", categoria="narrowbody", alcance_nm=2800, pista_m=1800, min_nm=100, crucero_kt=450),
@@ -152,7 +153,8 @@ _PATRONES_TIPO = [
     (r"\bat(r)? ?72|\bat76\b", "AT76"),
     (r"\be ?170\b|embraer 170|\berj ?170", "E170"),
     (r"\be ?175\b|embraer 175|\berj ?175", "E175"),
-    (r"a ?320 ?neo|\ba20n\b|a32nx|\ba3neo\b|a320nx|fbw a320", "A20N"),
+    (r"\ba3 ?neo\b|\ba03n\b", "A03N"),      # el A320 bebé de Kuro: 5 filas
+    (r"a ?320 ?neo|\ba20n\b|a32nx|a320nx|fbw a320", "A20N"),
     (r"a ?321|\ba21n\b", "A321"),
     (r"a ?320\b", "A320"),
     (r"737 ?800|\bb738\b|737 8\b", "B738"),
@@ -227,6 +229,8 @@ def normalizar_tipo(*textos):
 def _entrada(nombre_aero, tipo_txt, librea, n, errores):
     slug = identificar(nombre_aero) or slug_de_nombre(nombre_aero)
     tipo = normalizar_tipo(tipo_txt)
+    if tipo == "A20N" and normalizar_tipo(librea) == "A03N":
+        tipo = "A03N"        # listas hechas cuando la app lo tomaba por un A320 completo
     if not nombre_aero.strip():
         errores.append("línea %d: falta la aerolínea" % n)
         return None

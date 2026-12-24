@@ -78,7 +78,7 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
 def cabina(plano, pax, ctx):
     """La cabina del avión cargado y su gente. Sin vista posible (carguero, avioneta): `se_puede` en False."""
     ids = [] if pax.get("sin_pasajeros") else sorted(pax.get("asientos") or {})
-    zonas = [{"filas": z["filas"], "letras": z["letras"], "clase": z["clase"]} for z in pax.get("zonas") or plano.get("zonas") or []]
+    zonas = [{k: z[k] for k in ("filas", "letras", "clase", "desde") if k in z} for z in pax.get("zonas") or plano.get("zonas") or []]
     edades, generos, nombres = pax.get("edades") or {}, pax.get("generos") or {}, pax.get("nombres") or {}
     alas = plano.get("alas") or {}
     return {

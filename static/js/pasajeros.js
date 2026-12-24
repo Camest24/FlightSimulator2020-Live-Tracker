@@ -111,7 +111,7 @@ function paxSvgCabina(c, p, elegido) {
   const chico = fam === 'avioneta' || fam === 'privado' || anchoF < 0.6;
   const tandem = /t[aá]ndem/i.test(c.nota || '');
   const FW = Math.max(70, 190 * anchoF);
-  const anchoTot = Math.max(FW + 200, 330), cx = anchoTot / 2, L = cx - FW / 2, R = cx + FW / 2;
+  const dos = (c.zonas || []).some(z => z.desde), anchoTot = Math.max(FW + (dos ? 290 : 200), 330), cx = anchoTot / 2, L = cx - FW / 2, R = cx + FW / 2;
   const PASO = { j: 36, w: 30, y: 25 }, ALTO = { j: 28, w: 23, y: 20 };
   const sal = c.salidas || [], filaY = {};
   let body = '', f = 0;
@@ -147,7 +147,8 @@ function paxSvgCabina(c, p, elegido) {
   let y = top + (chico ? 6 : 30);
   if (sal.indexOf('proa') >= 0 && !chico) body += salida(top + 8);
   y += servicios(srv('proa'), y - 14);
-  let zonas = (c.zonas || []).slice();
+  let zonas = (c.zonas || []).filter(z => !z.desde);
+  const arriba = (c.zonas || []).filter(z => z.desde);     // el segundo piso del 747: se dibuja aparte, al lado de la nariz
   // Pilotos solo en los chicos (en los jets van tras la puerta). Un biplaza lado a lado con la
   // fila "B" lleva al pasajero junto al piloto, en la misma fila; en tándem, detrás.
   if (chico && c.pasajeros !== false) {
@@ -163,7 +164,7 @@ function paxSvgCabina(c, p, elegido) {
   }
   zonas.forEach((z, zi) => {
     if (zi > 0) y += 8;
-    if (!chico && (c.zonas.length > 1 || zi === 0)) {
+    if (!chico && (zonas.length > 1 || zi === 0)) {
       body += txt(cx, y, { j: 'BUSINESS', w: 'PREMIUM', y: 'ECONÓMICA' }[z.clase] || '', 8, z.clase === 'j' ? 'rgba(251,191,36,0.75)' : 'rgba(255,255,255,0.4)');
       y += 10;
     }
@@ -185,6 +186,17 @@ function paxSvgCabina(c, p, elegido) {
       y += servicios(srv('entre:' + f), y);
     }
   });
+  if (arriba.length) {
+    const w = 21, gap = 3, pas = 22, m = 8, an = 4 * w + 2 * gap + pas, x0 = m + 9;
+    let yy = 46, r = '';
+    arriba.forEach(z => { for (let i = 0; i < z.filas; i++) {
+      let x = x0;
+      z.letras.split('_').forEach((b, bi) => { if (bi) x += pas - gap; b.split('').forEach(l => { r += asiento((z.desde + i) + l, x, yy, w, 26); x += w + gap; }); });
+      r += txt(x0 + 2 * w + gap + pas / 2, yy + 16, z.desde + i, 8); yy += 32;
+    } });
+    body += '<rect class="pax-arriba" x="' + m + '" y="8" width="' + (an + 18) + '" height="' + (yy + 6) + '" rx="26" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.26)" stroke-width="1.4"/>'
+      + txt(x0 + an / 2, 27, 'PISO DE ARRIBA', 8, 'rgba(255,255,255,0.6)') + txt(x0 + an / 2, 39, 'BUSINESS', 8, 'rgba(251,191,36,0.75)') + r;
+  }
   if (c.pasajeros === false) {
     const largo = Math.max(160, 260 * anchoF);
     body += txt(cx, y + largo / 2, 'SIN PASAJEROS', 10, 'rgba(255,255,255,0.5)');

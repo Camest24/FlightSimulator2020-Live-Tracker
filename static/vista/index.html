@@ -54,7 +54,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
 <div id="abajo" class="v">
-  <div class="f" data-g="avion"><button data-v="a320">A320</button><button data-v="787">787</button><button data-v="a330">A330</button><button data-v="747">747</button><button data-v="atr">ATR</button><button id="tinte" hidden>Ventana clara</button></div>
+  <div class="f" data-g="avion"><button data-v="a320">A320</button><button data-v="787">787</button><button data-v="a330">A330</button><button data-v="747">747</button><button data-v="747s">747 arriba</button><button data-v="777">777</button><button data-v="737">737</button><button data-v="e170">Embraer</button><button data-v="atr">ATR</button><button id="tinte" hidden>Ventana clara</button></div>
   <div class="f" data-g="aero"><button data-v="avianca">Avianca</button><button data-v="latam">LATAM</button><button data-v="jetsmart">JetSMART</button><button data-v="prueba">Pantallas</button></div>
   <div class="f" data-g="modo"><button data-v="giro">Girando</button><button data-v="crucero">Crucero</button><button data-v="bajo">Bajito</button></div>
   <div class="f" data-g="hora"><button data-v="dia">Día</button><button data-v="tarde">Atardecer</button><button data-v="noche">Noche</button></div>
@@ -88,7 +88,9 @@ if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('s
 // Aerolíneas sin cabina propia: sillas neutras con su color y su logo
 const colorDe = async () => { const m = /([^/]+)\.png$/.exec(CAB.logo || ''), t = m ? await fetch('../logos/colores.json').then(r => r.json()).catch(() => ({})) : {}, c = m && t[m[1]] ? t[m[1]][0] : '#4a6078', k = new T.Color(c);
   AERO[CAB.slug || 'otra'] = { fina: 1, logo: m ? m[0] : null, sinLogo: !m, cuero: '#2a2c33', cuero2: '#212329', borde: c, espalda: '#cfd1d4', espalda2: '#b2b5ba', mesa: '#c2c5c9', marca: c, piso: '#3a3e48', pasillo: '#484d59', costura: [k.r * .6 + .1, k.g * .6 + .1, k.b * .6 + .1], ala: '#e6eaee', motor: '#dfe3e7', aros: [], led: 0x8f7bff, techo: 0xa3aee6 }; };
-if (VIVO) { const t = CAB.tipo || ''; E.avion = /^AT[47]/.test(t) ? 'atr' : /^(B74|A38)/.test(t) ? '747' : /^(A33|A34|A310)/.test(t) ? 'a330' : CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
+// El 747 tiene dos pisos: se arma solo el de tu silla. Las filas de arriba llevan su propio número (`desde`: 81, 82...)
+const deArriba = z => z.desde && parseInt(E.silla, 10) >= z.desde, ARRIBA = !!(CAB && CAB.zonas.some(deArriba));
+if (VIVO) { const t = CAB.tipo || ''; E.avion = /^AT[47]/.test(t) ? 'atr' : /^(B74|A38)/.test(t) ? (ARRIBA ? '747s' : '747') : /^B77/.test(t) ? '777' : /^(B73|B3[789]M)/.test(t) ? '737' : /^E(1[79]|75|29)/.test(t) ? 'e170' : /^(A33|A34|A310)/.test(t) ? 'a330' : CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
 const aero = () => AERO[E.aero];
 const EN_APP = location.pathname.startsWith('/static/vista'), LOGOS = EN_APP ? '../logos/' : 'logo_';     // en la app o en la página suelta
 let semilla = 7; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
@@ -165,47 +167,63 @@ const tira = (perfil, z0, z1, inv) => tejido([perfil.map(p => [p[0], p[1], z0]),
 // vertical); ea: cuánto se estiran sus juntas; motores: x, y, z y tamaño; nav y des: luces de la punta.
 const TIPO_AV = CAB && CAB.tipo || Q0.get('tipo') || '';
 const AVIONES = {
-  a320: { pared: 1.86, ini: 1.54, e: .51, sillas: [3, 3], dy: 0, vy: 1.12, vpaso: .5333, wx: 1, wh: 1, sombra: 1, vuelta: 15, flex: 1, punta: 1, persiana: 1, ea: 1,
+  a320: { pared: 1.86, ini: 1.54, e: .51, sillas: [3, 3], dy: 0, vy: 1.12, vpaso: .5333, wx: 1, wh: 1, ojo: 1, sombra: 1, vuelta: 15, flex: 1, punta: 1, persiana: 1, ea: 1,
     ala: [[1.7, -.62, -3.3, 6.6, 0], [6.4, -.2, -.75, 3.9, 0], [12, .42, 1.95, 2.55, 0], [16.4, .98, 4.05, 1.62, 0], [16.95, 1.09, 4.35, 1.5, .18], [17.3, 1.32, 4.65, 1.36, .5], [17.52, 1.75, 5.05, 1.15, .8], [17.68, 2.45, 5.6, .8, .95], [17.76, 3.1, 6.05, .5, 1]],
     motores: [[5.75, -1.72, -2.35, 1]], nav: [16.98, 1.14, 4.4], des: [17.1, 1.2, 4.9] },
   // En el 787 la punta no se dobla: el ala entera sube en curva y se afila hacia atrás
-  787: { ancho: 1, pared: 2.72, ini: 2.4, e: .49, max: 9, justa: .455, sillas: [3, 3, 3], dy: .08, vy: 1.17, vpaso: .61, wx: 1.2, wh: 1.4, sombra: 1.74, vuelta: 26, flex: 4, dientes: 1, ea: 1.65,
+  787: { ancho: 1, pared: 2.72, ini: 2.4, e: .49, max: 9, justa: .455, sillas: [3, 3, 3], dy: .08, ojo: 2.2, vy: 1.17, vpaso: .61, wx: 1.2, wh: 1.4, sombra: 1.74, vuelta: 26, flex: 4, dientes: 1, ea: 1.65,
     ala: [[2.6, -1.1, -5.6, 11.2, 0], [9.6, -.3, -.9, 6.5, 0], [18, .95, 4.7, 4, 0], [25, 2.35, 9.35, 2.6, 0], [27, 2.9, 10.9, 2, 0], [28.4, 3.35, 12.35, 1.4, 0], [29.3, 3.7, 13.6, .85, 0], [29.9, 3.95, 14.8, .35, 0], [30.05, 4.02, 15.2, .1, 0]],
     motores: [[9.75, -2.5, -4.1, 1.5]], nav: [29.2, 3.72, 13.55], des: [29.6, 3.88, 14.3] },
   // A330 y A340: misma cabina (5,28 m, 2-4-2), misma ala; el A340 lleva cuatro motores chicos
-  a330: { ancho: 1, pared: 2.64, ini: 2.29, e: .52, max: 8, justa: .465, sillas: [2, 4, 2], dy: .04, vy: 1.13, vpaso: .5333, wx: 1, wh: 1.06, sombra: 1.74, vuelta: 27, flex: 2.6, punta: 1, persiana: 1, ea: 1.6,
+  a330: { ancho: 1, pared: 2.64, ini: 2.29, e: .52, max: 8, justa: .465, sillas: [2, 4, 2], dy: .04, ojo: 2.2, vy: 1.13, vpaso: .5333, wx: 1, wh: 1.06, sombra: 1.74, vuelta: 27, flex: 2.6, punta: 1, persiana: 1, ea: 1.6,
     ala: [[2.55, -1.15, -5.3, 10.6, 0], [9.4, -.35, -1.3, 7, 0], [18, .75, 3.8, 4.4, 0], [25, 1.75, 7.6, 3, 0], [27.4, 2.1, 8.9, 2.55, 0]].concat(TIPO_AV === 'A339' || TIPO_AV === 'A338' ? [[29.4, 2.5, 10.1, 2, .1], [30.6, 3, 11.2, 1.5, .35], [31.5, 3.9, 12.6, .9, .65], [32, 5, 14, .3, .8]] : [[28.9, 2.35, 9.7, 2.25, .15], [29.4, 2.7, 10.2, 1.9, .55], [29.7, 3.3, 10.8, 1.4, .85], [29.95, 4.1, 11.6, .7, 1]]),
     motores: /^A34/.test(TIPO_AV) ? [[9.4, -2.1, -3.5, 1], [19.2, -.85, 2.2, 1]] : [[9.4, -2.55, -4.1, 1.42]], nav: [29.1, 2.5, 9.85], des: [29.3, 2.65, 10.3] },
   // 747 (y A380, por la planta baja): 6,10 m, 3-4-3, paredes casi derechas y cuatro motores
-  747: { ancho: 1, pared: 3.05, ini: 2.73, e: .5, max: 10, justa: .47, sillas: [3, 4, 3], dy: .2, vy: 1.15, vpaso: .508, wx: 1.12, wh: 1.16, sombra: 1.95, vuelta: 30, flex: 3, persiana: 1, ea: 1.8, dientes: TIPO_AV === 'B748',
+  747: { ancho: 1, pared: 3.05, ini: 2.73, e: .5, max: 10, justa: .47, sillas: [3, 4, 3], dy: .2, ojo: 2.9, vy: 1.15, vpaso: .508, wx: 1.12, wh: 1.16, sombra: 1.95, vuelta: 30, flex: 3, persiana: 1, ea: 1.8, dientes: TIPO_AV === 'B748',
     ala: [[3, -1.6, -7.6, 14.6, 0], [11.6, -.6, -1.4, 9, 0], [21, .85, 6, 5.7, 0], [28.6, 2.05, 11.9, 4.1, 0], [31, 2.45, 13.8, 3.5, 0]].concat(TIPO_AV === 'B744' ? [[31.8, 2.65, 14.5, 3.2, .15], [32.1, 3.1, 15, 2.7, .6], [32.3, 3.9, 15.9, 1.9, .85], [32.4, 4.7, 16.9, 1, 1]] : [[32.3, 2.7, 14.95, 2.8, 0], [33.3, 2.95, 16.1, 1.9, 0], [34, 3.12, 17.2, 1, 0], [34.25, 3.2, 17.95, .3, 0]]),
     motores: [[11.7, -2.95, -4.9, 1.4], [21, -1.35, 2.9, 1.4]], nav: [31.7, 2.62, 14.4], des: [31.9, 2.75, 15] },
   // ATR: cabina angosta y bajita (2,57 m; 1,91 de alto), sillas de a dos, el ala por encima y hélices de seis palas
-  atr: { pared: 1.285, ini: .955, e: .46, sillas: [2, 2], filas: 18, f0: 9, dy: 0, vy: 1.0, vpaso: .508, wx: .92, wh: .92, sombra: .8, vuelta: 13, flex: .3, helice: 1, bajo: .7, k: .63, sx: .93, ea: 1, grueso: 1.7,
+  atr: { pared: 1.285, ini: .955, e: .46, sillas: [2, 2], filas: 18, f0: 9, dy: 0, tec: .73, base: 1.3, ojo: -.6, vy: 1.0, vpaso: .508, wx: .92, wh: .92, sombra: .8, vuelta: 13, flex: .3, helice: 1, bajo: .7, k: .63, sx: .93, ea: 1, grueso: 1.7,
     ala: [[.4, 2.3, -1.1, 2.57, 0], [4.9, 2.3, -1.1, 2.57, 0], [9.2, 2.42, -.82, 2.02, 0], [12.4, 2.52, -.6, 1.6, 0], [13, 2.54, -.55, 1.48, 0], [13.3, 2.55, -.42, 1.2, 0], [13.5, 2.56, -.12, .65, 0]],
-    motores: [], nav: [13.42, 2.55, -.35], des: [13.45, 2.56, .3] } };
-const VENT = [], MO = AVIONES[E.avion] || AVIONES.a320, ANCHO = !!MO.ancho, ATR = MO === AVIONES.atr, PASO = .8;
+    motores: [], nav: [13.42, 2.55, -.35], des: [13.45, 2.56, .3] },
+  // 737: 3,54 m por dentro (17 pulgadas por silla), motores pegados al ala y aplastados por debajo, punta que sube en curva
+  737: { pared: 1.77, ini: 1.455, e: .485, sillas: [3, 3], dy: 0, vy: 1.11, vpaso: .508, wx: .97, wh: .99, sombra: .97, vuelta: 15, flex: 1, punta: 1, persiana: 1, ea: .95, sx: .97, ojo: .7, chato: 1, pilon: -.42,
+    ala: [[1.65, -.72, -3.2, 6.5, 0], [5.6, -.32, -.75, 3.9, 0], [11.5, .4, 1.85, 2.5, 0], [15.6, .9, 3.75, 1.7, 0], [16.2, .99, 4.05, 1.56, .12], [16.65, 1.25, 4.4, 1.4, .5], [16.95, 1.75, 4.85, 1.15, .82], [17.15, 2.6, 5.5, .8, .94], [17.32, 3.45, 6.15, .5, 1]],
+    motores: [[4.85, -1.5, -2.95, .9]], nav: [16.3, 1.05, 4.1], des: [16.45, 1.1, 4.6] },
+  // Embraer 170 a 195: 2,74 m, de a dos, sin silla del medio y con las ventanas grandes
+  e170: { pared: 1.37, ini: 1.03, e: .49, sillas: [2, 2], filas: 20, f0: 10, dy: 0, tec: .76, base: 1.42, k: .7, vy: 1.06, vpaso: .5333, wx: 1.12, wh: 1.1, sombra: .76, vuelta: 13, flex: .8, punta: 1, persiana: 1, ea: .74, ojo: .5, pilon: -.36,
+    ala: [[1.25, -.72, -2.6, 5.1, 0], [4.4, -.3, -.65, 3.2, 0], [8.6, .2, 1.15, 2.1, 0], [11.9, .62, 2.55, 1.4, 0], [12.3, .7, 2.75, 1.3, .12], [12.65, .95, 3, 1.1, .5], [12.85, 1.4, 3.4, .85, .85], [13, 2.05, 3.9, .5, 1]],
+    motores: [[4.25, -1.45, -2.35, .74]], nav: [12.35, .74, 2.8], des: [12.45, .8, 3.3] },
+  // 777: 5,86 m, 3-4-3 apretadas, dos motores enormes y la punta afilada hacia atrás
+  777: { ancho: 1, pared: 2.93, ini: 2.61, e: .5, max: 9, justa: .46, sillas: [3, 4, 3], dy: .15, vy: 1.15, vpaso: .5333, wx: 1.1, wh: 1.2, sombra: 1.87, vuelta: 28, flex: 3.4, persiana: 1, ea: 1.78, ojo: 2.7, pilon: -.36,
+    ala: [[2.85, -1.35, -6.6, 13, 0], [10, -.4, -1.5, 7.6, 0], [19, .95, 4, 4.6, 0], [27, 2.15, 8.6, 3, 0], [29.2, 2.55, 9.9, 2.5, 0], [30.6, 2.83, 11, 1.9, 0], [31.7, 3.08, 12.3, 1.1, 0], [32.4, 3.24, 13.5, .3, 0]],
+    motores: [[9.9, -2.8, -4.9, 1.7]], nav: [30.9, 2.9, 11.3], des: [31.3, 3, 12.6] } };
+// El segundo piso del 747: angosto, 2-2 y casi tres metros más arriba que el ala
+AVIONES['747s'] = Object.assign({}, AVIONES[747], { ancho: 0, pared: 1.76, ini: 1.38, e: .54, max: 0, sillas: [2, 2], filas: 8, dy: 0, tec: .86, base: 1.5, k: .85, vy: 1.12, ojo: 5.6,
+  ala: AVIONES[747].ala.map(([x, y, ...q]) => [x, y - 2.65, ...q]), motores: AVIONES[747].motores.map(([x, y, ...q]) => [x, y - 2.65, ...q]), nav: [31.7, -.03, 14.4], des: [31.9, .1, 15] });
+// ojo: cuánto más alto que en el A320 va la cabeza cuando el avión está parado
+const VENT = [], MO = AVIONES[E.avion] || AVIONES.a320, ANCHO = !!MO.ancho, ATR = MO === AVIONES.atr, CHICO = !!MO.tec, OJO = (MO.ojo || 0) / 1000, PASO = .8;
 // Medidas del A320 real: 3,70 m de cabina, tres sillas de 18 pulgadas con sus brazos (1,57 m) pegadas a la
 // pared, pasillo de 50 cm y una ventana cada 53 cm.
 // Puestos de una fila. Con tu avión salen de su plano: 3-3, 2-4-2, 3-4-3... Los de la ventana quedan fijos
 // y los del centro repartidos, así que el pasillo se acomoda solo.
-const bloques = l => l.split('_'), ZONAS = CAB ? CAB.zonas : null, MAYOR = ZONAS && bloques(ZONAS.reduce((a, b) => (b.filas * b.letras.length > a.filas * a.letras.length ? b : a)).letras).map(b => b.length);
+const bloques = l => l.split('_'), ZONAS = CAB ? CAB.zonas.filter(z => !!z.desde === ARRIBA) : null, MAYOR = ZONAS && bloques(ZONAS.reduce((a, b) => (b.filas * b.letras.length > a.filas * a.letras.length ? b : a)).letras).map(b => b.length);
 const SILLAS = (() => { const MAYOR_ = MAYOR || MO.sillas;
   const n = MAYOR_.reduce((a, b) => a + b), e = n > (MO.max || 99) ? MO.justa : MO.e, b = MO.ini, r = [], hueco = (2 * b - MAYOR_.reduce((a, k) => a + (k - 1) * e, 0)) / Math.max(1, MAYOR_.length - 1); let x = -b;
   MAYOR_.forEach(k => { for (let i = 0; i < k; i++) r.push(+(x + i * e).toFixed(3)); x += (k - 1) * e + hueco; }); return r; })();
 // Cada asiento del plano ("14C") a su fila y su puesto. En ejecutiva hay menos sillas y se saltan puestos.
 const LUGAR = new Map(), HAY = new Set(); let FILAS = MO.filas || 28;
 if (ZONAS) { let f = 0; for (const z of ZONAS) for (let i = 0; i < z.filas; i++) { f++; let ini = 0; bloques(z.letras).forEach((b, k, todos) => { const n = todos.length === MAYOR.length ? MAYOR[k] : Math.floor(SILLAS.length / todos.length);
-      [...b].forEach((l, j) => { const q = b.length === 1 ? (k === 0 ? 0 : k === todos.length - 1 ? n - 1 : n >> 1) : Math.round(j * (n - 1) / (b.length - 1)), s = Math.min(SILLAS.length - 1, ini + q); LUGAR.set(f + l, { f, s }); HAY.add(f * 100 + s); }); ini += n; }); } FILAS = f; }
-const hay = (f, s) => !ZONAS || HAY.has(f * 100 + s), F0 = CAB && CAB.ala_filas[1] ? (CAB.ala_filas[0] + CAB.ala_filas[1]) / 2 : MO.f0 || 14;       // la fila que queda a la mitad del ala
+      [...b].forEach((l, j) => { const q = b.length === 1 ? (k === 0 ? 0 : k === todos.length - 1 ? n - 1 : n >> 1) : Math.round(j * (n - 1) / (b.length - 1)), s = Math.min(SILLAS.length - 1, ini + q); LUGAR.set((z.desde ? z.desde + i : f) + l, { f, s }); HAY.add(f * 100 + s); }); ini += n; }); } FILAS = f; }
+const hay = (f, s) => !ZONAS || HAY.has(f * 100 + s), F0 = ARRIBA || E.avion === '747s' ? FILAS + 4 : CAB && CAB.ala_filas[1] ? (CAB.ala_filas[0] + CAB.ala_filas[1]) / 2 : MO.f0 || 14;       // la fila que queda a la mitad del ala
 const ZF = f => (f - F0) * PASO, Z0 = ZF(0) - .5, Z1 = ZF(FILAS + 1) + .2;
 if (VIVO && !LUGAR.has(E.silla)) E.silla = [...LUGAR.keys()].find(k => LUGAR.get(k).s === 0 && LUGAR.get(k).f > F0 + 5) || [...LUGAR.keys()][0];
-const FSILLA = parseInt(E.silla, 10);
+const FSILLA = LUGAR.has(E.silla) ? LUGAR.get(E.silla).f : parseInt(E.silla, 10);
 // El 787 usa las mismas piezas del A320 corridas hacia afuera (DX) y hacia arriba (DY); lo propio va con ANCHO.
 // WX y WH agrandan la ventana; mx y my llevan los puntos del maletero y del panel a su sitio, y am los del techo.
-// En el ATR todo lo que va por encima de la ventana se encoge: el techo queda a 1,91 m.
+// En los de techo bajo (`tec`, `base`) todo lo que va por encima de la ventana se encoge: el del ATR queda a 1,91 m.
 const PARED = MO.pared, DX = PARED - 1.86, DY = MO.dy, VY = MO.vy, VPASO = MO.vpaso, WX = MO.wx, WH = MO.wh, KX = MO.k || (ANCHO ? 1.277 : 1), DT = ANCHO ? DY - .08 : 0;
-const mx = x => x > 1.7 ? x + DX : 1.7 + DX - (1.7 - x) * KX, my = y => ATR ? 1.3 + (y - 1.5) * .73 : y >= 1.7 || !ANCHO ? y + DY : 1.7 + DY - (1.7 - y) * .9, am = x => .66 + (x - .66) * (mx(1.08) - .66) / 1.108, ARR = my(1.5), BAJO = MO.bajo || .74, FX = mx(1.08) / 1.08, PASILLOS = (() => { const g = SILLAS.slice(1).map((x, i) => [x - SILLAS[i], (x + SILLAS[i]) / 2]).filter(q => q[0] > .6).map(q => q[1]); return g.length ? g : [0]; })(), PANEL = [[-mx(1.4), my(1.7)], [mx(1.4), my(1.7)]].concat(ANCHO ? [[0, 1.8 + DT]] : []), LEDS = ANCHO ? [-am(1.62), -am(.78), am(.78), am(1.62)] : [-mx(.98), mx(.98)];
+const mx = x => x > 1.7 ? x + DX : 1.7 + DX - (1.7 - x) * KX, my = y => CHICO ? MO.base + (y - 1.5) * MO.tec : y >= 1.7 || !ANCHO ? y + DY : 1.7 + DY - (1.7 - y) * .9, am = x => .66 + (x - .66) * (mx(1.08) - .66) / 1.108, ARR = my(1.5), BAJO = MO.bajo || .74, FX = mx(1.08) / 1.08, PASILLOS = (() => { const g = SILLAS.slice(1).map((x, i) => [x - SILLAS[i], (x + SILLAS[i]) / 2]).filter(q => q[0] > .6).map(q => q[1]); return g.length ? g : [0]; })(), PANEL = [[-mx(1.4), my(1.7)], [mx(1.4), my(1.7)]].concat(ANCHO ? [[0, 1.8 + DT]] : []), LEDS = ANCHO ? [-am(1.62), -am(.78), am(.78), am(1.62)] : [-mx(.98), mx(.98)];
 
 // Una sola imagen chica con las tres texturas: rojo tela, verde alfombra, azul plástico
 const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n);
@@ -214,7 +232,7 @@ const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.w
   x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
 const uC = { det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, luzAla: { value: new T.Color(1, 1, 1) }, golpes: { value: new T.Vector2() } };
 const ZONA = {
-  fijo: `float x=abs(vP.x)-(${DX.toFixed(3)}),yy=${ATR ? 'vP.y<1.3?vP.y:(vP.y-1.3)/.73+1.5' : 'vP.y-' + DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
+  fijo: `float x=abs(vP.x)-(${DX.toFixed(3)}),yy=${CHICO ? `vP.y<${MO.base.toFixed(3)}?vP.y:(vP.y-${MO.base.toFixed(3)})/${MO.tec.toFixed(3)}+1.5` : 'vP.y-' + DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
    o*=1.-.42*smoothstep(1.42,1.7,yy)*step(yy,1.72)*smoothstep(1.05,1.75,x);
    o*=1.-.3*smoothstep(.16,0.,abs(yy-2.18))*smoothstep(.98,1.14,x);
    float zf=fract(vP.z/.8+.5+${(F0 % 1).toFixed(2)})-.5-.24;o*=1.-.34*exp(-zf*zf*26.)*smoothstep(1.3,.75,vP.y)*smoothstep(1.55,1.8,x);
@@ -279,8 +297,8 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
     }
   }
   for (const [x, y] of PANEL) for (let f = 1; f <= FILAS; f++) {
-    est.push(pieza(cojin(ATR ? .36 : .52, .2, .03, .05, .01), '#dedbd4', M(x, y - .015, ZF(f) - .08, Math.PI / 2)));
-    for (const dx of ATR ? [-.1, .1] : [-.16, 0, .16]) { est.push(pieza(new T.CylinderGeometry(.022, .017, .03, 10), '#74777d', M(x + dx, y - .035, ZF(f) - .13)));
+    est.push(pieza(cojin(CHICO ? .36 : .52, .2, .03, .05, .01), '#dedbd4', M(x, y - .015, ZF(f) - .08, Math.PI / 2)));
+    for (const dx of CHICO ? [-.1, .1] : [-.16, 0, .16]) { est.push(pieza(new T.CylinderGeometry(.022, .017, .03, 10), '#74777d', M(x + dx, y - .035, ZF(f) - .13)));
       est.push(pieza(new T.CylinderGeometry(.018, .018, .012, 10), '#f3ead6', M(x + dx, y - .033, ZF(f) - .04), false)); }
   }
   if (ANCHO) {                                             // maletero del centro y un techo en arco sobre cada pasillo
@@ -293,7 +311,7 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   }
   // Piso con pasillo
   const piso = new T.Mesh(new T.BufferGeometry(), matCab); piso.receiveShadow = true; piso.renderOrder = 4; cabina.add(piso);
-  ponerPiso = () => cambiar(piso, unir([pieza(new T.BoxGeometry(PARED * 2 - .12, .04, Z1 - Z0), aero().piso, M(0, -.02, (Z0 + Z1) / 2), false, 2), ...PASILLOS.map(x => pieza(new T.BoxGeometry(ANCHO || ATR ? .42 : .5, .006, Z1 - Z0), aero().pasillo, M(x, .003, (Z0 + Z1) / 2), false, 2))]));
+  ponerPiso = () => cambiar(piso, unir([pieza(new T.BoxGeometry(PARED * 2 - .12, .04, Z1 - Z0), aero().piso, M(0, -.02, (Z0 + Z1) / 2), false, 2), ...PASILLOS.map(x => pieza(new T.BoxGeometry(ANCHO || CHICO ? .42 : .5, .006, Z1 - Z0), aero().pasillo, M(x, .003, (Z0 + Z1) / 2), false, 2))]));
   for (const z of [Z0, Z1]) {                              // mamparos y puerta
     est.push(pieza(new T.BoxGeometry(PARED * 2 + .18, 2.7, .05), '#d9d6cf', M(0, 1.25, z)));
     for (const x of PASILLOS) est.push(pieza(cojin(.62, 1.86, .05, .06), '#bdbab4', M(x, .95, z + (z === Z0 ? .03 : -.03))));
@@ -307,7 +325,7 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   const ms = new T.Mesh(som, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide })); ms.castShadow = true; ms.material.shadowSide = T.DoubleSide; cabina.add(ms);
   const led = []; for (const x of LEDS) led.push(pieza(new T.BoxGeometry(.05, .012, Z1 - Z0 - .4), '#fff', M(x, ANCHO ? 2.335 + DT : my(2.195), (Z0 + Z1) / 2), false));
   cabina.add(new T.Mesh(unir(led), matLuz));
-  const sal = marca(new T.MeshBasicMaterial({ color: 0x3ddc84 })); for (const x of PASILLOS) for (const z of [Z0 + .06, Z1 - .06]) { const s = new T.Mesh(new T.BoxGeometry(.24, .08, .02), sal); s.position.set(x, ATR ? 1.72 : 2.06, z); cabina.add(s); }
+  const sal = marca(new T.MeshBasicMaterial({ color: 0x3ddc84 })); for (const x of PASILLOS) for (const z of [Z0 + .06, Z1 - .06]) { const s = new T.Mesh(new T.BoxGeometry(.24, .08, .02), sal); s.position.set(x, CHICO ? my(2.18) - .075 : 2.06, z); cabina.add(s); }
 }
 
 // ---------------------------------------------------------------- Sillas: una sola malla repetida
@@ -329,7 +347,7 @@ const juntar = gs => { const g = new T.BufferGeometry(), P = [], V = [], I = [];
 const matSenal = marca(new T.MeshBasicMaterial({ map: graf }));
 { const gs = []; for (let f = 1; f <= FILAS; f++) for (const [x, y] of PANEL) { const g = recorte(.17, .08, 0, .5, .5, 1); g.applyMatrix4(M(x, y - .028, ZF(f) - .225, 1.2)); gs.push(g); } matSenal.side = T.DoubleSide; const m = new T.Mesh(juntar(gs), matSenal); m.renderOrder = 3; cabina.add(m);
   // El logo en los mamparos, a los lados de la puerta
-  const lg = juntar((ANCHO ? [0] : ATR ? [-.7, .7] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < Z1 - .1 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
+  const lg = juntar((ANCHO ? [0] : CHICO ? [-.7, .7] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < Z1 - .1 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
 const sillas = {}, seVe = (x, z) => { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz); if (d < 1.3) return 1; if (d > 21) return 0; const h = Math.atan(Math.tan(cam.fov / 2 * RAD) * cam.aspect);
   return (dx * -Math.sin(C.y) - dz * Math.cos(C.y)) / d < Math.cos(Math.min(3.1, h + .12 + .45 / d)) ? 0 : d < 2.3 ? 1 : 2; };
 const pant = document.createElement('canvas'); pant.width = 320; pant.height = 192; const px = pant.getContext('2d'), pantTex = new T.CanvasTexture(pant); pantTex.encoding = T.sRGBEncoding;
@@ -468,8 +486,9 @@ let destello; const fan = [], discos = [];
     g.push(pieza(mo, aero().motor, M(L * 5.75, -1.72, -2.35), false));
     const la = new T.LatheGeometry([[.84, -1.66], [.95, -1.812], [1.035, -1.74]].map(p => new T.Vector2(...p)), 36); la.rotateX(Math.PI / 2); g.push(pieza(la, '#f2f5f7', M(L * 5.75, -1.72, -2.36), false));
     g.push(pieza(new T.CylinderGeometry(.6, .34, 1.4, 20), '#6b6f76', M(L * 5.75, -1.72, -.5, Math.PI / 2), false)); g.push(pieza(new T.CylinderGeometry(.9, .9, .02, 24), '#14181e', M(L * 5.75, -1.72, -3.4, Math.PI / 2), false));
-    g.push(pieza(cojin(.24, .9, 2.8, .1, .05), '#b9c1ca', M(L * 5.75, -.72, -1.35, -.24), false));
+    g.push(pieza(cojin(.24, .9, 2.8, .1, .05), '#b9c1ca', M(L * 5.75, -.72 + (MO.pilon || 0), -1.35, -.24), false));
     const uno = g.splice(n0); for (const [x, y, z, k] of MO.motores) for (const p of uno) g.push(p.clone().applyMatrix4(new T.Matrix4().makeTranslation(L * x, y, z).multiply(M(0, 0, 0, 0, 0, 0, k)).multiply(new T.Matrix4().makeTranslation(L * -5.75, 1.72, 2.35))));
+    if (MO.chato) for (let i = n0; i < g.length; i++) { const a = g[i].attributes.position, b = MO.motores[0][1] - .93 * MO.motores[0][3]; for (let j = 0; j < a.count; j++) if (a.getY(j) < b) a.setY(j, b); }
     return g;
   };
   const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala); ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); punta.forEach(p => p.visible = MO === AVIONES.a320 && (E.aero === 'avianca' || E.aero === 'jetsmart')); };
@@ -674,8 +693,8 @@ function leerVivo(t, dt) {
   if (agl >= 0) { const n = y - agl; suelo.nivel.value = TU.listo ? suelo.nivel.value + (n - suelo.nivel.value) * (1 - Math.exp(-dt * 2)) : n; TU.listo = true; suelo.mar.value += ((n < .004 && !TU.d.suelo ? 1 : 0) - suelo.mar.value) * (1 - Math.exp(-dt)); 
     nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
-    agl = Math.max(agl, .0035); if (piso === null) y = Math.max(y, suelo.nivel.value + .0035); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032); }
-  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl, rum * RAD, MO.sombra, [cam.position.x, cam.position.z]); }
+    agl = Math.max(agl, .0035) + OJO; if (piso === null) y = Math.max(y, suelo.nivel.value + .0035 + OJO); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032 + OJO); }
+  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl - OJO, rum * RAD, MO.sombra, [cam.position.x, cam.position.z]); }
   TU.agl = agl >= 0 ? agl : y; V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }
