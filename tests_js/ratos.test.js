@@ -1,8 +1,8 @@
-// «Experiencias reales», el globo, el avioncito y la TV de la pantalla del asiento (static/vista)
+// «Experiencias reales», el avioncito y la TV de la pantalla del asiento (static/vista)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const R = require('../static/vista/ratos.js'), G = require('../static/vista/globo.js'), A = require('../static/vista/avioncito.js'), I = require('../static/vista/ife.js'), U = require('../static/vista/tubo.js');
+const R = require('../static/vista/ratos.js'), A = require('../static/vista/avioncito.js'), I = require('../static/vista/ife.js'), U = require('../static/vista/tubo.js');
 const cerca = (a, b, e) => assert.ok(Math.abs(a - b) < e, a + ' ≠ ' + b);
 
 test('el cielo: Sirio alta a medianoche en diciembre desde Bogotá y la Polar siempre al norte, a la altura de la latitud', () => {
@@ -19,11 +19,6 @@ test('a qué lado queda, a qué hora del reloj, y los minutos de verdad a x4', (
 test('las palabras son las del destino, y nunca el idioma que ya lees', () => {
   assert.equal(R.otroIdioma('JP', 'es'), 'ja'); assert.equal(R.otroIdioma('CO', 'es'), 'en'); assert.equal(R.otroIdioma('US', 'en'), 'es'); assert.equal(R.otroIdioma(null, 'es'), 'en');
   for (const [k, l] of Object.entries(R.FRASES)) { assert.equal(l.length, 8, k); assert.ok(I.T[k], k); } assert.deepEqual(Object.keys(R.ES).sort(), Object.keys(R.EN).sort()); assert.equal(R.EJERCICIOS.es.length, R.EJERCICIOS.en.length);
-});
-test('el sol del globo cae donde lo ve el avión', () => {
-  let [la, lo] = G.subsolar(10, -75, 0, 90); cerca(la, 10, .01); cerca(lo, -75, .01); [la, lo] = G.subsolar(0, 0, 90, 0); cerca(la, 0, .01); cerca(lo, 90, .01); [la] = G.subsolar(50, 20, 0, 0); cerca(la, 40, .01);
-  const v = G.ver([5, -75], [5, -75]); cerca(v[0], 0, 1e-9); cerca(v[1], 0, 1e-9); cerca(v[2], 1, 1e-9); assert.ok(G.ver([5, 105], [5, -75])[2] < 0); assert.ok(G.ver([20, -75], [5, -75])[1] < 0 && G.ver([5, -60], [5, -75])[0] > 0);
-  const p = G.deMerc([.5, .5]); cerca(p[0], 0, 1e-9); cerca(p[1], 0, 1e-9);
 });
 test('hay un avioncito para cada avión de la vista, con sus motores', () => {
   const html = require('node:fs').readFileSync(__dirname + '/../static/vista/index.html', 'utf8'), l = [...new Set([...html.matchAll(/data-v="(a?\d{3}|e170|atr)"/g)].map(m => m[1]))]; for (const t of ['a320', '737', '787', '777', 'a330', '747', 'e170', 'atr']) assert.ok(A.TIPOS[t], t); for (const t of l) assert.ok(A.TIPOS[t] || t === '320', t);

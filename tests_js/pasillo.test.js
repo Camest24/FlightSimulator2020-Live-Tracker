@@ -78,3 +78,9 @@ test('en ejecutiva se camina por todo el hueco que dejan las sillas, y la gente 
   for (let z = -10.5; z < 5; z += .05) for (const i of [0, 1]) assert.ok(pi.cabe(c.centro(i, z), z), 'se sale en ' + z);
   const p = { x: 1.8, z: -8 }; for (let i = 0; i < 300; i++) pi.mover(p, 0, .04); assert.ok(p.z > 0, 'quedó en ' + p.z);
 });
+
+test('el baño de atrás se camina hacia la cola y se vuelve a la silla, también a x4 y con otro que va al de adelante', () => {
+  for (const k of [1, 4]) for (const lado of [-1.2, 1.2]) { const p = P.crear(G), wc = { x: lado, z: 14, atras: true }, q = p.meter({ id: 1, silla: 9, pasillo: 0, sube: false, bano: wc }), o = p.meter({ id: 2, silla: 5, pasillo: 0, sube: false, bano: true }); let z = 0;
+    for (let t = 0; t < 60 && p.l.length; t += 1 / 30) { p.paso(1 / 30, k); if (p.l.includes(q)) { assert.ok(p.sitio(q).z >= z - 1e-6); z = p.sitio(q).z; } } assert.equal(p.l.length, 0); assert.ok(Math.abs(p.sitio(q).x - lado) < .05 && Math.abs(z - 14) < 1e-6); assert.ok(p.sitio(o).z < -11);
+    const v = p.meter({ id: 3, silla: 9, pasillo: 0, sube: true, bano: wc }); for (let t = 0; t < 60 && p.l.length + p.cola.length; t += 1 / 30) p.paso(1 / 30, k); assert.equal(p.l.length, 0); assert.ok(Math.abs(p.sitio(v).z - 9) < 1e-6); }
+});

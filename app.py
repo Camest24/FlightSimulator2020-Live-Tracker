@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
+from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -542,7 +542,7 @@ SIMVARS_CADA_1S = (
     # estaban en ninguna lista: se esperaban uno por uno y atrasaban la posición del avión (2026-12-23)
     "TRAILING_EDGE_FLAPS_LEFT_PERCENT", "SPOILERS_LEFT_POSITION", "AMBIENT_IN_CLOUD",
     "G_FORCE", "AMBIENT_WIND_VELOCITY", "AMBIENT_WIND_DIRECTION", "AMBIENT_TEMPERATURE",
-    "AMBIENT_VISIBILITY", "AMBIENT_PRECIP_STATE",
+    "AMBIENT_VISIBILITY", "AMBIENT_PRECIP_STATE", "AILERON_POSITION",
     "CABIN_SEATBELTS_ALERT_SWITCH",   # anuncio de cinturones (modo aerolínea); muchos aviones no la conectan
 )
 # 3 s: cambia despacio (combustible, hora local para la ETA y el día/noche, tramo del GPS)
@@ -550,7 +550,7 @@ SIMVARS_CADA_3S = (
     "LOCAL_TIME", "ZULU_TIME", "FUEL_TOTAL_QUANTITY",
     "GPS_IS_ACTIVE_FLIGHT_PLAN", "GPS_WP_DISTANCE", "GPS_FLIGHT_PLAN_WP_INDEX",
     "GPS_FLIGHT_PLAN_WP_COUNT", "GPS_WP_NEXT_LAT", "GPS_WP_NEXT_LON", "GPS_WP_PREV_LAT", "GPS_WP_PREV_LON",
-    "ATC_RUNWAY_SELECTED", "ATC_RUNWAY_HEADING_DEGREES_TRUE", "ATC_RUNWAY_DISTANCE",
+    "ATC_RUNWAY_SELECTED", "ATC_RUNWAY_HEADING_DEGREES_TRUE", "ATC_RUNWAY_DISTANCE", "SEA_LEVEL_PRESSURE",
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
@@ -739,6 +739,8 @@ def telemetry_loop():
             en_nube = _safe_get(aq, "AMBIENT_IN_CLOUD")
             flaps = _safe_get(aq, "TRAILING_EDGE_FLAPS_LEFT_PERCENT")
             frenos = _safe_get(aq, "SPOILERS_LEFT_POSITION")
+            aleron = _safe_get(aq, "AILERON_POSITION")
+            qnh = _safe_get(aq, "SEA_LEVEL_PRESSURE")
 
             # Combustible + autonomía (cada campo protegido por si el avión no lo expone)
             fuel_gal = _safe_get(aq, "FUEL_TOTAL_QUANTITY")
@@ -771,6 +773,8 @@ def telemetry_loop():
                 state["en_nube"] = bool(en_nube) if en_nube is not None else None
                 state["flaps"] = flaps
                 state["frenos_aire"] = frenos
+                state["aleron"] = aleron
+                state["qnh_mb"] = qnh
                 state["gs"] = gs
                 state["ias"] = ias
                 state["vs"] = vs
@@ -808,6 +812,8 @@ def telemetry_loop():
                     state["ac_icao"] = _icao_de_modelo_atc(modelo_atc)
                 if mtow_lb:
                     state["ac_mtow_lb"] = int(mtow_lb)
+                if peso_total and mtow_lb:
+                    state["peso_rel"] = round(peso_total / mtow_lb, 3)
                 if peso_total and peso_vacio is not None and peso_comb is not None:
                     state["carga_util_lb"] = max(0, int(peso_total - peso_vacio - peso_comb))
                 state["mach"] = mach
@@ -1057,6 +1063,30 @@ def vista_pasajero():
     return redirect(VISTA_URL)
 
 
+# El cielo de la vista (server/cielo.py). El METAR se busca solo con la vista abierta, en un hilo y como mucho cada
+# diez minutos o al cambiar de zona: es para saber si está cubierto, que el simulador no lo dice
+_cielo, _cielo_lock = cielo.Cielo(), threading.Lock()
+_metar_vista = {"t": 0.0, "pos": None, "m": None, "va": False}
+METAR_VISTA_S, METAR_VISTA_NM = 600, 40
+
+
+def _buscar_metar_vista(lat, lon):
+    try:
+        m = metar.observacion(lat, lon)
+        _metar_vista["m"] = m and cielo.leer_metar(m["raw"], m["elev_ft"])
+    finally:
+        _metar_vista["va"] = False
+
+
+def _metar_de_la_vista(est):
+    v, lat, lon = _metar_vista, est.get("lat"), est.get("lon")
+    if est.get("qnh_mb") is None or lat is None or lon is None:      # sin la presión del juego no hay con qué compararlo
+        return
+    if not v["va"] and (time.time() - v["t"] > METAR_VISTA_S or _haversine_nm(*v["pos"], lat, lon) > METAR_VISTA_NM):
+        v.update(t=time.time(), pos=(lat, lon), va=True)
+        threading.Thread(target=_buscar_metar_vista, args=(lat, lon), daemon=True).start()
+
+
 @app.route("/api/ventanilla")
 def api_ventanilla():
     """Todo lo que necesita la vista de pasajero, en un solo pedido (server/ventanilla.py). La página lo
@@ -1066,7 +1096,11 @@ def api_ventanilla():
     ctx = ventanilla.completar(cabina.contexto_vista(), est, cabina._aeropuerto_por_icao, lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
     paquete = ventanilla.vuelo(est, ctx, _aeropuerto_ventanilla)
     paquete["comida"] = cabina.comida()
+    if paquete["hay"]:
+        with _cielo_lock:
+            paquete["aire"]["cielo"] = _cielo.paso(est, _metar_vista["m"])
     if request.args.get("cabina"):
+        _metar_de_la_vista(est)
         tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
         mtow = est.get("ac_mtow_lb")
         plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)

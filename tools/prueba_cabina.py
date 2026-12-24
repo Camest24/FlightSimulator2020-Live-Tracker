@@ -37,7 +37,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, especiales, flight_store, flota, imprevistos, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
+from server import cabina, core, despacho, especiales, flight_store, flota, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -144,6 +144,12 @@ NOMBRES = {"puerta": "En la puerta", "puerta_auto": "En la puerta, embarcando", 
            "rebote": "Rebotando", "frenar": "Frenando", "rodar_llegada": "Rodando a la puerta"}
 
 
+# El clima del avión de prueba: cuánto tapa, base y espesor en pies sobre el suelo, lluvia y visibilidad. `None` es «sin dato»,
+# como un avión en un clima escogido a mano: la vista deja sus nubes de siempre
+CLIMAS = {"auto": None, "despejado": ("CAVOK", 0, 0, 0, 60000), "nubes": ("SCT045", 4500, 2500, 0, 40000),
+          "cubierto": ("OVC030", 3000, 5000, 0, 20000), "lluvia": ("OVC020", 2000, 9000, 4, 6000)}
+
+
 class AvionPrueba:
     def __init__(self, sim):
         self.sim = sim
@@ -168,6 +174,7 @@ class AvionPrueba:
         self.mano = None              # avión elegido en la barrita; manda sobre el del viaje
         self.origen = self.destino = self.rumbo_dep = None
         self.fuel = 6000.0
+        self.clima, self.bank_ant, self.t_ant, self.palanca = "auto", 0.0, 0.0, 0.0
         self.camino = []              # puntos (lat, lon) del rodaje en tierra
         self.pista_dep = self.pista_arr = None   # cabeceras (lat, lon, rumbo, largo_nm)
         # Piloto automático de mentira, para las órdenes del copiloto (server/control.py)
@@ -607,10 +614,31 @@ class AvionPrueba:
             return min(self.rate, 1.0)
         return self.rate
 
+    def metar(self):
+        """El METAR que le toca al clima escogido (lo lee server/cielo.py, igual que con el juego)."""
+        c = CLIMAS[self.clima]
+        return c and {"raw": "ZZZZ 010000Z 00000KT 9999 %s 18/14 Q1008" % c[0], "elev_ft": self.suelo()}
+
+    def escribir_clima(self, v, suelo):
+        c = CLIMAS[self.clima]
+        for k in ("AMBIENT_VISIBILITY", "AMBIENT_PRECIP_STATE", "AMBIENT_IN_CLOUD", "SEA_LEVEL_PRESSURE"):
+            v.pop(k, None)
+        if c:
+            tapa, alto = c[0].startswith("OVC"), self.alt - suelo
+            v.update(AMBIENT_VISIBILITY=float(c[4]) if alto < c[1] + c[2] else 60000.0, SEA_LEVEL_PRESSURE=1008.0,
+                     AMBIENT_PRECIP_STATE=c[3] or 2 if alto < c[1] else 2, AMBIENT_IN_CLOUD=int(tapa and c[1] < alto < c[1] + c[2]))
+
     def escribir(self):
         """Vuelca el avión en las SimVars del SimConnect falso (mismas unidades que MSFS)."""
         v = self.sim.v
         suelo = self.suelo()
+        # La palanca se saca de lo rápido que se inclina, y vuelve al centro con las alas quietas
+        if self.abs > self.t_ant:
+            pide = max(-1.0, min(1.0, (self.bank - self.bank_ant) / (self.abs - self.t_ant) / 8))
+            self.palanca += (pide - self.palanca) * 0.4
+        self.bank_ant, self.t_ant = self.bank, self.abs
+        self.escribir_clima(v, suelo)
+        frena = self.en_tierra and self.ya_al_aire and self.gs > 35
         ias = self.gs / (1 + max(0.0, self.alt) / 1000 * 0.017) if not self.en_tierra else self.gs
         v.update({
             "PLANE_LATITUDE": self.lat, "PLANE_LONGITUDE": self.lon,
@@ -619,7 +647,9 @@ class AvionPrueba:
             # Como en MSFS: el banqueo es positivo a la izquierda y el cabeceo negativo con la nariz arriba
             "PLANE_BANK_DEGREES": math.radians(-self.bank),
             "PLANE_PITCH_DEGREES": -math.radians(0 if self.en_tierra else 2 + max(-5, min(10, self.vs / 250))),
-            "PLANE_ALTITUDE": self.alt, "TRAILING_EDGE_FLAPS_LEFT_PERCENT": 0.6 if not self.en_tierra and self.alt - suelo < 4000 else 0.0,
+            "PLANE_ALTITUDE": self.alt, "TRAILING_EDGE_FLAPS_LEFT_PERCENT": 1.0 if frena else 0.6 if not self.en_tierra and self.alt - suelo < 4000 else 0.3 if self.en_tierra and self.gs > 25 else 0.0,
+            "SPOILERS_LEFT_POSITION": 1.0 if frena else 0.0, "AILERON_POSITION": self.palanca,
+            "TOTAL_WEIGHT": self.mtow * 0.85, "G_FORCE": 1.0 + (0.22 * math.sin(self.abs * 2.3) + 0.12 * math.sin(self.abs * 5.1) if self.abs < self.turb_hasta and not self.en_tierra else 0.0),
             "GROUND_VELOCITY": self.gs, "AIRSPEED_INDICATED": ias, "VERTICAL_SPEED": self.vs,
             "SIM_ON_GROUND": 1 if self.en_tierra else 0,
             "GEAR_CENTER_POSITION": 1.0 if (self.en_tierra or self.alt - suelo < 2000) else 0.0,
@@ -739,6 +769,11 @@ class AvionPrueba:
                 self.v300 = not self.v300
             elif accion == "cinturones":     # sin señal -> prendida -> apagada -> prendida...
                 self.cinturones = True if not self.cinturones else False
+            elif accion == "clima":          # sin valor: el que sigue
+                l = list(CLIMAS)
+                self.clima = valor if valor in CLIMAS else l[(l.index(self.clima) + 1) % len(l)]
+                appmod._metar_vista.update(t=0.0, m=None)
+                appmod._cielo.olvidar()
             elif accion == "obedece":        # el avión bloquea al copiloto, o vuelve a hacerle caso
                 self.obedece = not self.obedece
             elif accion == "hablando":      # la página: suena un anuncio (se renueva cada 1 s)
@@ -809,7 +844,7 @@ class AvionPrueba:
                     "destino": self.destino and self.destino["icao"], "dist": round(dd) if dd is not None else None,
                     "rodaje_rapido": self.rodaje_rapido, "v300": self.v300, "cinturones": self.cinturones, "obedece": self.obedece,
                     "sync": self.sync_anuncios, "rate_ef": self.rate_efectivo(),
-                    "sorpresa": self.sorpresa, "fase_cabina": cabina.cabina.get("fase")}
+                    "clima": self.clima, "sorpresa": self.sorpresa, "fase_cabina": cabina.cabina.get("fase")}
 
 
 
@@ -888,7 +923,7 @@ PANEL_JS = r"""
   body.asiento-on #prb-vuelo,body.asiento-on #prb-avion{display:none}`; document.head.appendChild(vst);
   const vu = document.createElement('div'); vu.id = 'prb-vuelo'; vu.className = 'glass';
   vu.innerHTML = '<button id="prb-v-av" aria-expanded="false"></button><i></i><span id="prb-v-est"></span>' + B('iniciar','▶ Iniciar vuelo') + '<i></i>' + B('saltar','Ir a la pista','pista') + B('saltar','Ir en vuelo','vuelo') + B('saltar','Ir a aterrizar','final')
-    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚') + '<i></i>' + B('sorpresa','Sorpresa');
+    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚') + '<i></i>' + B('clima','Clima') + B('sorpresa','Sorpresa');
   document.body.appendChild(vu); let queja = 0;
   vu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return;
     fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json())
@@ -905,6 +940,7 @@ PANEL_JS = r"""
   function pintarVuelo(s){
     document.getElementById('prb-v-av').textContent = '✈ ' + s.avion.replace(/^(Airbus|Boeing) /, '') + ' ▾'; document.getElementById('prb-v-av').setAttribute('aria-expanded', !pa.hidden);
     const ini = vu.querySelector('[data-a=iniciar]'), est = document.getElementById('prb-v-est'); ini.hidden = !s.quieto && s.auto; ini.classList.add('ya'); ini.textContent = s.en_pista ? '▶ Despegar' : s.quieto ? '▶ Iniciar vuelo' : '▶ Seguir solo';
+    vu.querySelector('[data-a=clima]').textContent = 'Clima: ' + s.clima;
     vu.querySelector('[data-a=sorpresa]').classList.toggle('on', !!s.sorpresa);
     if (Date.now() > queja) est.textContent = s.sorpresa === 'lista' ? 'Entra a «Ver vista» y espera' : s.modo + (s.destino && !s.quieto ? ' · a ' + s.destino + ', ' + s.dist + ' NM' : '') + (s.rate_ef < s.rate ? ' · 1x por ahora' : '');
     vu.querySelectorAll('[data-a=velocidad]').forEach(b => b.classList.toggle('on', +b.dataset.v === s.rate)); vu.querySelector('[data-a=pausa]').classList.toggle('on', s.pausado);
@@ -1146,6 +1182,7 @@ IPAD_HTML = """<!DOCTYPE html>
 
 def instalar_rutas(avion):
     flask_app = appmod.app
+    metar.observacion = lambda lat, lon: avion.metar()
 
     @flask_app.route("/prueba/estado")
     def prueba_estado():

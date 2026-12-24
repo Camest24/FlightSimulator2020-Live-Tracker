@@ -12,11 +12,13 @@ const suave = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); re
 /* `g`: {pasillos: [x], puertaZ, puertaX, afuera: largo de la pasarela, bano: {x, z}} */
 function crear(g) {
   const l = [], cola = []; const yo = { l, cola, estorba: null };
-  const esquina = q => (q.bano ? g.pasillos[q.pasillo] - g.bano.x : g.pasillos[q.pasillo] - g.puertaX + g.afuera), quiebre = q => (q.bano ? g.bano.z : g.puertaZ);
-  const rDe = (q, z) => esquina(q) + z - quiebre(q);
+  // `bano`: true es el de adelante; un objeto {x, z, atras: true}, uno de los de la cola, que se camina al revés
+  const wc = q => (q.bano === true ? g.bano : q.bano), al = q => (q.bano && wc(q).atras ? -1 : 1), hacia = q => (q.bano ? Math.sign(wc(q).x - g.pasillos[q.pasillo]) || -1 : -1);
+  const esquina = q => (q.bano ? Math.abs(g.pasillos[q.pasillo] - wc(q).x) : g.pasillos[q.pasillo] - g.puertaX + g.afuera), quiebre = q => (q.bano ? wc(q).z : g.puertaZ);
+  const rDe = (q, z) => esquina(q) + (z - quiebre(q)) * al(q);
   // Dónde está parado y para dónde mira (0: hacia adelante del avión, media vuelta: hacia la cola)
-  yo.sitio = (q, r = q.r) => { const e = esquina(q), u = suave(-.4, .4, r - e); return { x: (r > e && g.centro ? g.centro(q.pasillo, quiebre(q) + r - e) : g.pasillos[q.pasillo]) - Math.max(0, e - r), z: quiebre(q) + Math.max(0, r - e), gira: q.sube ? -Math.PI / 2 * (1 + u) : Math.PI / 2 * (1 - u), afuera: q.bano ? 0 : Math.max(0, g.afuera - r) }; };
-  const juntos = (q, o) => q !== o && o.lado > .3 && !q.bano === !o.bano && (q.pasillo === o.pasillo || Math.max(q.r, o.r) < Math.min(esquina(q), esquina(o)));
+  yo.sitio = (q, r = q.r) => { const e = esquina(q), u = suave(-.4, .4, r - e), a = al(q), h = hacia(q), z = quiebre(q) + a * Math.max(0, r - e); return { x: (r > e && g.centro ? g.centro(q.pasillo, z) : g.pasillos[q.pasillo]) + h * Math.max(0, e - r), z, gira: a > 0 && h < 0 ? (q.sube ? -Math.PI / 2 * (1 + u) : Math.PI / 2 * (1 - u)) : a > 0 ? (q.sube ? Math.PI / 2 * (1 + u) : -Math.PI / 2 * (1 - u)) : -h * Math.PI / 2 * (q.sube ? u - 1 : 1 + u), afuera: q.bano ? 0 : Math.max(0, g.afuera - r) }; };
+  const juntos = (q, o) => q !== o && o.lado > .3 && (q.bano || null) === (o.bano || null) && (q.pasillo === o.pasillo || Math.max(q.r, o.r) < Math.min(esquina(q), esquina(o)));
   const libre = (q, r) => !l.some(o => juntos(q, o) && Math.abs(o.r - r) < HUECO);
   /* `q`: {id, silla: z de su fila, pasillo: cuál, sube}. Quien baja espera sentado a que le den paso. `guarda`: segundos
      que se demora en el pasillo subiendo su maleta (y tranca a los de atrás). `visitas`: filas donde se detiene quien

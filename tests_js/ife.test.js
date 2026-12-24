@@ -38,7 +38,7 @@ test('Spotify sigue sonando al salir a otra página; la tele y YouTube se cierra
   p.vista = 'tv'; pinta(); toca(300, 250); assert.ok(p.tuboVe && p.tubo.vivo); toca(58, 300); assert.equal(p.tubo, null); p.vista = 'musica'; p.spotify = [{ id: 'playlist-1', titulo: 'Mía' }]; pinta(); toca(440, 200); toca(58, 660); assert.equal(p.tubo, null);
 });
 test('el mapa da la vuelta solo en tu pantalla y se queda quieto si escoges', () => {
-  const { p, pinta, toca } = pantalla({ auto: true }); p.vista = 'mapa'; const v = new Set(); for (let i = 0; i < 40; i++) { pinta(); v.add(p.modo); } assert.deepEqual([...v].sort(), ['cerca', 'datos', 'mundo', 'ruta']); toca(360, 60); const q = p.modo; for (let i = 0; i < 20; i++) pinta(); assert.equal(p.modo, q);
+  const { p, pinta, toca } = pantalla({ auto: true }); p.vista = 'mapa'; const v = new Set(); for (let i = 0; i < 40; i++) { pinta(); v.add(p.modo); } assert.deepEqual([...v].sort(), ['cerca', 'datos', 'ruta']); toca(360, 60); const q = p.modo; for (let i = 0; i < 20; i++) pinta(); assert.equal(p.modo, q);
   const o = pantalla(); o.p.vista = 'mapa'; for (let i = 0; i < 30; i++) o.pinta(); assert.equal(o.p.modo, 'ruta');
 });
 test('en la puerta saluda, y al llegar vuelve a saludar', () => {

@@ -125,6 +125,7 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
         "gs": _num(est.get("gs")), "ias": _num(est.get("ias")), "vs": _num(est.get("vs")), "g": _num(est.get("g_force")),
         "suelo": bool(est.get("on_ground")), "pausado": bool(est.get("pausado")), "ritmo": _num(est.get("sim_rate")),
         "flaps": _num(est.get("flaps")), "frenos": _num(est.get("frenos_aire")), "tren": _num(est.get("gear_pct")),
+        "aleron": _num(est.get("aleron")), "peso": _num(est.get("peso_rel")),
         "luces": est.get("lights"), "cinturones": senal, "hora": _num(est.get("local_time")),
         "sol": sol(est["lat"], est["lon"], est.get("zulu_time"), est.get("zulu_dia")),
         "zulu": _num(est.get("zulu_time")), "dia": _num(est.get("zulu_dia")),      # el cielo de la pantalla del asiento

@@ -75,6 +75,12 @@ def por_icao(icao):
     return _respuesta(datos[0])
 
 
+def observacion(lat, lon):
+    """Lo crudo del METAR más cercano, para el cielo de la vista de pasajero (server/cielo.py): {raw, elev_ft} o None."""
+    m = _cerca(lat, lon)
+    return {"raw": m["rawOb"], "elev_ft": (m.get("elev") or 0) * 3.28084} if isinstance(m, dict) else None
+
+
 def cercano(lat, lon):
     """El METAR más cercano al punto: busca en una zona chica y la agranda si no hay nada."""
     try:
@@ -83,18 +89,23 @@ def cercano(lat, lon):
         return {"ok": False, "motivo": "Sin posición del avión."}
     if not (math.isfinite(lat) and math.isfinite(lon)) or (abs(lat) < 0.5 and abs(lon) < 0.5):
         return {"ok": False, "motivo": "Sin posición del avión."}
+    m = _cerca(lat, lon)
+    return _respuesta(m, lat, lon) if isinstance(m, dict) else {"ok": False, "motivo": m}
+
+
+def _cerca(lat, lon):
+    """El METAR (dict) más cercano, o el motivo (texto) por el que no hay."""
     # Redondeado a 0,25° para que la caché sirva mientras el avión se mueve un poco
     la, lo = round(lat * 4) / 4, round(lon * 4) / 4
     for r in (1.0, 3.0):
         try:
             datos = _pedir({"bbox": "%.2f,%.2f,%.2f,%.2f" % (la - r, lo - r, la + r, lo + r)})
         except Exception:
-            return {"ok": False, "motivo": "Sin conexión con el servicio del METAR."}
+            return "Sin conexión con el servicio del METAR."
         datos = [m for m in datos if m.get("lat") is not None and m.get("rawOb")]
         if datos:
-            m = min(datos, key=lambda m: _dist_nm(lat, lon, m["lat"], m["lon"]))
-            return _respuesta(m, lat, lon)
-    return {"ok": False, "motivo": "No hay aeropuertos con METAR cerca."}
+            return min(datos, key=lambda m: _dist_nm(lat, lon, m["lat"], m["lon"]))
+    return "No hay aeropuertos con METAR cerca."
 
 
 # ----------------------------------------------------------------------------

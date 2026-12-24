@@ -36,6 +36,9 @@ state = {
     "alt_real": None,     # pies sobre el mar de verdad (`alt` es lo que marca el altímetro)
     "leido": None,        # epoch de la lectura de la posición
     "en_nube": None, "flaps": None, "frenos_aire": None,
+    "aleron": None,       # -1 a 1, positivo a la derecha (la palanca, que también mueve el piloto automático)
+    "peso_rel": None,     # peso de ahora sobre el máximo: el ala se dobla más con el avión lleno
+    "qnh_mb": None,       # presión al nivel del mar: dice si el juego lleva el clima real (server/cielo.py)
     "gs": None,           # ground speed en nudos
     "ias": None,          # velocidad indicada en nudos
     "vs": None,           # velocidad vertical en pies/minuto
