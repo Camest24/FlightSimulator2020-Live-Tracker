@@ -4,7 +4,8 @@ name: Pruebas
 on: [push, pull_request]
 jobs:
   pruebas:
-    runs-on: ubuntu-latest
+    # Windows, como el PC donde se usa la app. En Linux no se podía ni importar.
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -12,9 +13,10 @@ jobs:
           python-version: "3.11"
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Instalar Flask y pytest
-        run: pip install "Flask>=2.0" "pytest>=7"
+          node-version: "22"   # desde la 21 entiende "tests_js/*.test.js"
+      # Las mismas librerías que instala iniciar.bat: con solo Flask, la app no abría (faltaban numpy y Pillow)
+      - name: Instalar las librerías
+        run: pip install -r requirements-dev.txt
       - name: Pruebas de Python
         run: python -m pytest
       - name: Pruebas de JavaScript
