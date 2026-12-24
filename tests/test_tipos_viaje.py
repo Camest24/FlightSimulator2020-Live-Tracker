@@ -141,6 +141,49 @@ def test_pedir_un_charter_a_medias_no_borra_el_dia(mi_flota):
     assert "pausado" not in m and m["cambios_usados"] == 1
 
 
+def _dos_en_pausa(mi_flota):
+    """El día de aerolínea en pausa y, encima, un vuelo de carga también en pausa."""
+    dia = _a_medias(mi_flota)
+    est = despacho.asignar(despacho.pausar(dia), "avianca", "SKBO", mi_flota, "2026-12-21", 5, hora_sim=50000, tipo_viaje="carga")
+    return dia, est, despacho.pausar(est)
+
+
+def test_pausar_un_segundo_viaje_no_borra_el_primero(mi_flota):
+    dia, carga, p = _dos_en_pausa(mi_flota)
+    assert p["viaje"] is None and [x["viaje"] for x in despacho.pausados(p)] == [carga["viaje"], dia["viaje"]]
+    r = despacho.retomar(p)             # vuelve el último, y el otro sigue esperando
+    assert r["viaje"]["tipo_viaje"] == "carga" and [x["viaje"] for x in despacho.pausados(r)] == [dia["viaje"]]
+    r = despacho.retomar(despacho.cancelar(r))
+    assert r["tramo"] == 1 and despacho.clave_viaje(r) == despacho.clave_viaje(dia) and "pausado" not in r
+
+
+def test_se_puede_seguir_cualquiera_de_los_que_estan_en_pausa(mi_flota):
+    dia, carga, p = _dos_en_pausa(mi_flota)
+    r = despacho.retomar(p, cual=1)
+    assert despacho.clave_viaje(r) == despacho.clave_viaje(dia) and r["tramo"] == 1
+    assert [x["viaje"] for x in despacho.pausados(r)] == [carga["viaje"]]
+    for malo in (2, -1):
+        with pytest.raises(despacho.DespachoError):
+            despacho.retomar(p, cual=malo)
+
+
+def test_otro_dia_de_aerolinea_reemplaza_solo_el_dia_de_aerolinea(mi_flota):
+    dia, carga, p = _dos_en_pausa(mi_flota)
+    n = despacho.asignar(p, "avianca", "SKBO", mi_flota, "2026-12-21", 4)
+    assert [x["viaje"] for x in despacho.pausados(n)] == [carga["viaje"]] and n["cambios_usados"] == 1
+    # con solo la carga en pausa no se reemplaza nada: no gasta el cambio del día
+    solo = despacho.pausar(despacho.asignar(despacho.estado_vacio(), "avianca", "SKBO", mi_flota, "2026-12-21", 5, tipo_viaje="carga"))
+    n = despacho.asignar(solo, "avianca", "SKBO", mi_flota, "2026-12-21", 4)
+    assert despacho.pausados(n) and n["cambios_usados"] == 0
+
+
+def test_con_dos_en_pausa_el_plan_de_msfs_no_revive_ninguno(mi_flota):
+    dia, carga, p = _dos_en_pausa(mi_flota)
+    p.pop("planes_descartados", None)
+    for t in (dia["viaje"]["tramos"][0], dia["viaje"]["tramos"][1], carga["viaje"]["tramos"][0]):
+        assert despacho.sincronizar_msfs_auto(p, {"from_icao": t["origen"], "to_icao": t["destino"]}, {"on_ground": True})[1] == "sin_cambio"
+
+
 def test_en_pausa_el_plan_de_msfs_no_revive_lo_volado_ni_lo_pendiente(mi_flota):
     est = despacho.pausar(_a_medias(mi_flota))
     for t in est["pausado"]["viaje"]["tramos"][:2]:
@@ -155,7 +198,8 @@ def test_api_pausa(cliente, mi_flota):
     r = cliente.post("/api/despacho/pausa", json={"seguir": False}).get_json()
     assert r["estado"]["viaje"] is None and r["estado"]["pausado"]
     assert cliente.post("/api/despacho/pausa", json={"seguir": False}).status_code == 409
-    assert cliente.post("/api/despacho/pausa", json={"seguir": True}).get_json()["estado"]["tramo"] == 1
+    assert cliente.post("/api/despacho/pausa", json={"seguir": True, "cual": 7}).status_code == 409
+    assert cliente.post("/api/despacho/pausa", json={"seguir": True, "cual": "x"}).get_json()["estado"]["tramo"] == 1
     core.state["on_ground"] = False
     try:
         assert cliente.post("/api/despacho/pausa", json={"seguir": False}).status_code == 409

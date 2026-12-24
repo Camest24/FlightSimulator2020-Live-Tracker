@@ -58,6 +58,12 @@ def sin_internet(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def sin_esperar_al_disco(monkeypatch):
+    # Son 3 ms por archivo y las pruebas escriben miles; si se corta la luz aquí no se pierde nada
+    monkeypatch.setattr(os, "fsync", lambda fd: None)
+
+
+@pytest.fixture(autouse=True)
 def datos_temporales(tmp_path, monkeypatch):
     """Redirige data/ a una carpeta temporal. Devuelve esa carpeta."""
     d = tmp_path / "data"

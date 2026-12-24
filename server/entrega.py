@@ -8,9 +8,12 @@ El servidor que trae Flask tiene dos problemas para esta app:
   se duerme, un navegador que se adelanta) dejaba la app congelada para todos hasta que se le ocurriera cerrarla.
 Aquí la conexión se reusa y cada saludo va en su propio hilo, con límite de tiempo.
 """
+import errno
 import gzip
 import io
+import socket
 import threading
+import time
 
 from flask import request
 from werkzeug.exceptions import InternalServerError
@@ -21,6 +24,7 @@ MINIMO = 1400               # menos que esto cabe en un solo paquete: comprimirl
 SALUDO_S = 10               # para terminar el saludo HTTPS
 OCIOSA_S = 60               # cuánto se espera el siguiente pedido antes de soltar la conexión
 SOBRANTE = 1_000_000        # hasta aquí se lee y se bota lo que nadie leyó de un pedido; más, se cierra
+REINTENTO_S = 2             # con el puerto ocupado, cada cuánto se vuelve a pedir
 
 _hechos = {}                # archivos ya comprimidos: ruta -> (etag, bytes)
 _lock = threading.Lock()
@@ -187,8 +191,25 @@ class Manejador(WSGIRequestHandler):
             self.server.log("error", "Error al responder %s: %r", self.path, e)
 
 
+def _puerto(host, port):
+    """El puerto, para esta copia sola. Tal como lo pide Flask, Windows deja que dos programas escuchen en el mismo
+    y reparte los pedidos entre los dos: el iPad veía a ratos una app y a ratos la otra."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        s.bind((host, port))
+        s.listen(128)
+    except OSError:
+        s.close()
+        raise
+    return s
+
+
 def crear(app, host, port, ssl_context=None):
-    srv = make_server(host, port, app, threaded=True, request_handler=Manejador, ssl_context=ssl_context)
+    with _puerto(host, port) as s:              # el servidor se queda con un duplicado
+        srv = make_server(host, port, app, threaded=True, request_handler=Manejador, ssl_context=ssl_context, fd=s.fileno())
+    srv.server_name, srv.server_port = srv.server_address[:2]      # recibiéndolo ya abierto, werkzeug no los pone
     if ssl_context is not None:
         srv.socket.do_handshake_on_connect = False       # el saludo lo hace cada hilo (Manejador.setup)
     return srv
@@ -197,7 +218,20 @@ def crear(app, host, port, ssl_context=None):
 def servir(app, host, port, ssl_context=None):
     """Lo mismo que `app.run`, sin el modo de desarrollo: ese muestra el código por dentro a toda la red si algo falla."""
     app.config["TEMPLATES_AUTO_RELOAD"] = True           # como antes: un cambio en la plantilla se ve al recargar
-    srv = crear(app, host, port, ssl_context)
+    avisado = False
+    while True:
+        try:
+            srv = crear(app, host, port, ssl_context)
+            break
+        except OSError as e:
+            if e.errno not in (errno.EADDRINUSE, errno.EACCES):
+                raise
+            # No se cierra: con la de prueba abierta y MSFS volando, el vuelo se sigue anotando igual
+            if not avisado:
+                print("El puerto %d lo tiene otro programa (¿quedó abierta la de prueba?). Sigo funcionando y entro "
+                      "apenas lo suelte." % port, flush=True)
+                avisado = True
+            time.sleep(REINTENTO_S)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

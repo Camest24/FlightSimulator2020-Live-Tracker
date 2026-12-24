@@ -297,10 +297,10 @@ def _despacho_ocupado(monkeypatch, reloj, segundos):
     from server import archivos
     hasta, leer = reloj.t + segundos, archivos.leer_json
 
-    def falla(ruta):
+    def falla(ruta, *a):
         if ruta.endswith("despacho.json") and reloj.t < hasta:
             raise PermissionError("en uso")
-        return leer(ruta)
+        return leer(ruta, *a)
     monkeypatch.setattr(archivos, "leer_json", falla)
 
 

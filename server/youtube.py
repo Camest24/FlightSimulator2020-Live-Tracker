@@ -19,6 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from server import archivos
 from server.core import DATA_DIR
 
 ARCHIVO = os.path.join(DATA_DIR, "youtube.json")
@@ -70,21 +71,15 @@ def _canal(nombre, codigo):
 
 def lista():
     try:
-        with open(ARCHIVO, encoding="utf-8") as f:
-            d = json.load(f)
-    except FileNotFoundError:
+        d = archivos.leer_json(ARCHIVO, list)       # ocupado = OSError: tomarlo por vacío borraba las demás al agregar
+    except (FileNotFoundError, ValueError):
         # Nunca se ha tocado: los de fábrica. En cuanto agregue o quite algo, la lista queda escrita y es suya
         return [_canal(*c) for c in DE_FABRICA]
-    except (OSError, ValueError):
-        return []
-    return [x for x in d if isinstance(x, dict) and x.get("id")] if isinstance(d, list) else []
+    return [x for x in d if isinstance(x, dict) and x.get("id")]
 
 
 def _escribir(d):
-    tmp = ARCHIVO + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, ARCHIVO)
+    archivos.escribir_json(ARCHIVO, d, copia=True, indent=1)
 
 
 def _oembed(que):

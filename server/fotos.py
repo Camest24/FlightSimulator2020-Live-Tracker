@@ -5,12 +5,12 @@ Solo se guarda una foto cuando la persona toca el botón. Todo queda en este PC 
 Cada una lleva dónde y cuándo fue EN EL JUEGO; lo que no se sabe no se inventa, simplemente no sale.
 """
 import io
-import json
 import os
 import re
 import threading
 import time
 
+from server import archivos
 from server.core import DATA_DIR
 
 CARPETA = os.path.join(DATA_DIR, "fotos")
@@ -22,20 +22,17 @@ _pendientes = set()         # las borradas que Windows todavía no soltó
 
 
 def _indice():
+    """Si está ocupado sube el error: tomarlo como un álbum vacío hacía que la foto nueva borrara las demás."""
     try:
-        with open(os.path.join(CARPETA, "fotos.json"), encoding="utf-8") as f:
-            l = json.load(f)
-        return [x for x in l if isinstance(x, dict) and x.get("id")] if isinstance(l, list) else []
-    except (OSError, ValueError):
+        l = archivos.leer_json(os.path.join(CARPETA, "fotos.json"), list)
+    except (FileNotFoundError, ValueError):
         return []
+    return [x for x in l if isinstance(x, dict) and x.get("id")]
 
 
 def _escribir(l):
     os.makedirs(CARPETA, exist_ok=True)
-    ruta = os.path.join(CARPETA, "fotos.json")
-    with open(ruta + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(l, f, ensure_ascii=False)
-    os.replace(ruta + ".tmp", ruta)
+    archivos.escribir_json(os.path.join(CARPETA, "fotos.json"), l, copia=True)
 
 
 def momento(sol):
@@ -76,6 +73,12 @@ def listar(perfil):
     with _lock:
         l = _indice()
     return sorted((x for x in l if x.get("perfil") == perfil), key=lambda x: x.get("t") or 0, reverse=True)
+
+
+def pilotos():
+    """Los que tienen fotos en el álbum, aunque ya no estén."""
+    with _lock:
+        return {x.get("perfil") for x in _indice()}
 
 
 def ruta(ident, mini=False):

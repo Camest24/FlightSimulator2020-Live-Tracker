@@ -9,7 +9,8 @@ pero sin ventana, y este lanzador termina enseguida.
 
 Sin consola no hay dónde ver un error, así que toda la salida va a data/msfs-live.log.
 Si la app ya estaba corriendo (por ejemplo abierta con iniciar.bat), esta segunda copia
-no puede tomar el puerto 5001 y se cierra sola, dejando el motivo en ese mismo log.
+encuentra tomada la carpeta de datos (archivos.tomar) y se cierra sola, dejando el motivo
+en ese mismo log.
 """
 import os
 import subprocess

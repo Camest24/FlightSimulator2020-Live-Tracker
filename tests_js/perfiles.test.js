@@ -75,3 +75,42 @@ test('2026-12-21: carrera con una barra por requisito y ofertas con días para v
   assert.equal(js(`carDiasPara(carIsoDentroDe(0))`), 0);
   assert.ok(js(`carHtmlCarrera({ ofertas: [{ id: 'o', nombre: 'X', vence: carIsoDentroDe(1) }] }, {}, null)`).includes('vence mañana'));
 });
+
+// ---- Una pantalla que se quedó con el piloto anterior (2026-12-24) ----
+const espera = () => new Promise(r => setImmediate(r));
+function conServidor(contesta) {
+  const pedidos = [], avisos = [];
+  const a = cargarApp({ fetch: (url, op) => { pedidos.push([url, op || {}]); const [st, d] = contesta(url, op || {}); return Promise.resolve({ ok: st < 400, status: st, json: () => Promise.resolve(d) }); } });
+  a.ctx.__avisos = avisos;
+  a.js(`aeroAviso = (t, x) => { __avisos.push([t, x]); }; dspDatos = { ok: true, perfil: { id: 'p1', nombre: 'Camilo' }, estado: { viaje: null }, flota: { existe: true, aerolineas: [] } }`);
+  pedidos.length = 0;
+  return { a, pedidos, avisos };
+}
+const deOtro = [409, { ok: false, codigo: 'otro_piloto', motivo: 'Ahora está Ana.' }];
+
+test('cada orden del modo aerolínea dice con qué piloto está esta pantalla', async () => {
+  const { a, pedidos } = conServidor(() => [200, { ok: false }]);
+  a.js(`dspPedir('/api/despacho/cancelar', {}); bentoGuardarJornada(); bentoRestaurarSlot(1); bentoEliminarSlot(1); planEnviar({})`);
+  await espera();
+  const ordenes = pedidos.filter(([, o]) => o.method === 'POST');
+  assert.equal(ordenes.length, 5);
+  ordenes.forEach(([u, o]) => assert.equal(o.headers['X-Piloto'], 'p1', u));
+});
+
+test('si ahora está otro piloto, la pantalla se pone al día y lo dice', async () => {
+  const { a, pedidos, avisos } = conServidor((u, o) => (o.method === 'POST' ? deOtro : [200, { ok: true, perfil: { id: 'p2', nombre: 'Ana' }, estado: { viaje: null }, flota: { existe: true, aerolineas: [] } }]));
+  a.js(`dspPedir('/api/despacho/cancelar', {})`);
+  for (let i = 0; i < 6; i++) await espera();
+  assert.ok(pedidos.some(([u, o]) => u === '/api/despacho' && !o.method));
+  assert.equal(a.js('dspDatos.perfil.id'), 'p2');
+  assert.equal(a.js('dspUltimoError'), null);
+  assert.deepEqual(avisos.map(x => x[1]), ['Ahora está Ana.']);
+});
+
+test('elegir, crear o borrar pilotos no depende de con cuál está la pantalla', () => {
+  assert.equal(js(`carCabeceras('/api/perfiles/elegir', 'p1')['X-Piloto']`), undefined);
+  assert.equal(js(`carCabeceras('/api/perfiles/borrar', 'p1')['X-Piloto']`), undefined);
+  for (const u of ['/api/perfiles/renunciar', '/api/perfiles/borrar_empleo', '/api/carrera/aceptar', '/api/carrera/rechazar']) {
+    assert.equal(js(`carCabeceras('${u}', 'p1')['X-Piloto']`), 'p1');
+  }
+});

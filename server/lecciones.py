@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from server import copiloto, flota, simbrief
+from server import archivos, copiloto, flota, simbrief
 
 ARCHIVO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "lecciones.json")
 AVANCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "lecciones.json")
@@ -28,11 +28,10 @@ actual = {"clave": None, "paso": 0, "dictado": None}      # la clase abierta
 
 
 def _avance():
+    """OSError = el archivo está ocupado ahora mismo, no es que no haya nada anotado."""
     try:
-        with open(AVANCE, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
+        return archivos.leer_json(AVANCE, dict)
+    except (FileNotFoundError, ValueError):
         return {}
 
 
@@ -41,16 +40,14 @@ def _anotar(vuelo, paso):
     clave = actual["clave"]
     if not clave or clave == "dictado" or not AVANCE:
         return
-    d = _avance()
-    mio = d.setdefault(str(vuelo.get("perfil") or "p1"), {})
-    if paso:
-        mio[clave] = paso
-    else:
-        mio.pop(clave, None)
     try:
-        with open(AVANCE + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(AVANCE + ".tmp", AVANCE)
+        d = _avance()
+        mio = d.setdefault(str(vuelo.get("perfil") or "p1"), {})
+        if paso:
+            mio[clave] = paso
+        else:
+            mio.pop(clave, None)
+        archivos.escribir_json(AVANCE, d, copia=True)
     except OSError as e:
         print("[Clases] no pude anotar el paso: %s" % e, flush=True)
 
@@ -98,7 +95,10 @@ def _abrir(clave, tipo, vuelo):
     lec = datos()["lecciones"][clave]
     if tipo and tipo not in lec["tipos"]:
         return {"texto": "Esa clase es de otro avión: %s. Carga ese avión y la hacemos." % lec["nombre"]}
-    iba = _avance().get(str(vuelo.get("perfil") or "p1"), {}).get(clave)
+    try:
+        iba = _avance().get(str(vuelo.get("perfil") or "p1"), {}).get(clave)
+    except OSError:
+        iba = None
     if isinstance(iba, int) and 0 < iba < len(lec["pasos"]):
         actual.update(clave=clave, paso=iba)
         return {"texto": "%s. La otra vez quedamos en el paso %d de %d. ¿Seguimos ahí?" % (lec["nombre"], iba + 1, len(lec["pasos"])),

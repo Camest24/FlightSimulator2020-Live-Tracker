@@ -219,6 +219,12 @@ function carHtmlCarrera(c, p, armado) {
   return h;
 }
 
+// Lo que es del piloto activo (renunciar, sus empleos, sus ofertas) dice con cuál está la pantalla, como dspCabeceras
+function carCabeceras(url, activo) {
+  const suyo = /^\/api\/(carrera\/|perfiles\/(renunciar|borrar_empleo)$)/.test(url);
+  return Object.assign({ 'Content-Type': 'application/json' }, suyo && activo ? { 'X-Piloto': activo } : {});
+}
+
 (function carEnganchar() {
   const cuerpo = document.getElementById('aero-p-carrera');
   if (!cuerpo) return;
@@ -228,7 +234,7 @@ function carHtmlCarrera(c, p, armado) {
       + carHtml(datos, armado, editando, creando);
   };
   const tomar = d => {
-    if (!d.ok) { error = d.motivo || 'No se pudo'; pintar(); return false; }
+    if (!d.ok) { error = d.motivo || 'No se pudo'; pintar(); if (dspOtroPiloto(d)) pedir('/api/carrera'); return false; }
     // Las rutas de /api/perfiles/* no traen la carrera: se conserva la de antes y se vuelve a pedir
     const conCarrera = !!d.carrera;
     if (!conCarrera && datos) d.carrera = datos.carrera;
@@ -238,7 +244,7 @@ function carHtmlCarrera(c, p, armado) {
     return true;
   };
   const pedir = (url, json) => (json === undefined ? fetch(url)
-    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }))
+    : fetch(url, { method: 'POST', headers: carCabeceras(url, datos && datos.activo), body: JSON.stringify(json) }))
     .then(r => {
       if (!r) return { ok: false, motivo: 'Sin respuesta del servidor.' };
       const st = typeof r.status === 'number' ? r.status : (r.ok ? 200 : 500);

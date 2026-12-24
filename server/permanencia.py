@@ -72,11 +72,16 @@ def _dir_perfil(perfil, base_dir=None):
 
 
 def apartar_guardados(pid):
-    """Al borrar un piloto: su número se puede volver a usar, y el nuevo no debe heredar los
-    guardados. No se borran: la carpeta cambia de nombre."""
+    """Al borrar un piloto: sus guardados no se borran, la carpeta cambia de nombre."""
     origen = os.path.join(SAVES_DIR, "pilotos", pid)
     if os.path.isdir(origen):
         os.replace(origen, "%s-borrado-%d" % (origen, time.time()))
+
+
+def pilotos():
+    """Los que tienen o tuvieron guardados."""
+    carpeta = os.path.join(SAVES_DIR, "pilotos")
+    return {n.split("-")[0] for n in os.listdir(carpeta)} if os.path.isdir(carpeta) else set()
 
 
 def _ruta_slot(perfil, slot_id, base_dir=None):
@@ -510,8 +515,9 @@ def cargar_slot(slot_id, perfil=None, avion_icao_actual=None, solo_lectura=False
             def restaurar(actual):
                 # Solo el viaje: lo ya volado y los cambios del día son de hoy, no del guardado
                 nuevo = dict(est_dsp, **{k: actual[k] for k in ("completados", "dia", "cambios_usados",
-                                                                "limite_cambios") if k in actual})
+                                                                "limite_cambios", "piloto") if k in actual})
                 nuevo.pop("vuelo_libre", None)
+                despacho.conservar_pausados(nuevo, actual)
                 return nuevo, None
             try:
                 despacho.mutar(restaurar)

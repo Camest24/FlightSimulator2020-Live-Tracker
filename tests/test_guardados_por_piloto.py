@@ -1,4 +1,5 @@
 """Guardados de jornada: de cada piloto, sin pisarse, y sobreviven a la vuelta del bucle."""
+import json
 import os
 
 import pytest
@@ -56,8 +57,8 @@ def test_un_piloto_nuevo_no_hereda_los_guardados_de_uno_borrado(cliente, dos_pil
     cliente.post("/api/jornada/guardar", json={"perfil": "carrera"})
     _elegir(cliente, "p1")
     assert cliente.post("/api/perfiles/borrar", json={"id": "p2"}).get_json()["ok"]
-    cliente.post("/api/perfiles/crear", json={"nombre": "Nuevo"})
-    _elegir(cliente, "p2")
+    nuevo = cliente.post("/api/perfiles/crear", json={"nombre": "Nuevo"}).get_json()["perfiles"][-1]["id"]
+    _elegir(cliente, nuevo)
     assert _ids(cliente) == []
     assert len(os.listdir(os.path.join(permanencia.SAVES_DIR, "pilotos"))) == 1     # apartados, no borrados
 
@@ -94,6 +95,46 @@ def test_cargar_no_borra_lo_volado_despues_ni_devuelve_el_cambio_del_dia():
     assert permanencia.cargar_slot(1, perfil="carrera")["ok"]
     est = despacho.cargar()
     assert est["completados"] == [{"id": 7}] and est["cambios_usados"] == 1 and est["viaje"]
+
+
+def _otro_viaje(orig="SKCL", dest="SKSP", vuelo="AV77"):
+    est = _est()
+    v = json.loads(json.dumps(est["viaje"]))
+    v["tramos"] = v["tramos"][:1]
+    v["tramos"][0].update(origen=orig, destino=dest, vuelo=vuelo)
+    return v
+
+
+def test_cargar_un_guardado_no_borra_el_viaje_en_pausa():
+    permanencia.guardar_slot(perfil="carrera", slot_id=1, estado_sim=_sim(), est_despacho=_est())
+    pausa = {"viaje": _otro_viaje(), "tramo": 0, "aerolinea": "avianca"}
+    despacho.guardar(dict(despacho.estado_vacio(), piloto="p1", pausado=pausa))
+    assert permanencia.cargar_slot(1, perfil="carrera")["ok"]
+    est = despacho.cargar()
+    assert est["pausado"] == pausa and est["piloto"] == "p1" and despacho.clave_viaje(est) == despacho.clave_viaje(_est())
+
+
+def test_cargar_el_mismo_viaje_que_esta_en_pausa_no_lo_deja_dos_veces():
+    permanencia.guardar_slot(perfil="carrera", slot_id=1, estado_sim=_sim(), est_despacho=_est())
+    despacho.guardar(despacho.pausar(_est()))
+    assert permanencia.cargar_slot(1, perfil="carrera")["ok"]
+    assert "pausado" not in despacho.cargar()
+
+
+def test_un_guardado_viejo_no_revive_lo_que_estaba_en_pausa_ni_borra_lo_que_seguiste():
+    # guardado: un vuelo con el día de aerolínea en pausa, en el tramo 0
+    dia = _est()
+    guardado = dict(despacho.pausar(dia), viaje=_otro_viaje(), tramo=0)
+    permanencia.guardar_slot(perfil="carrera", slot_id=1, estado_sim=_sim(), est_despacho=guardado)
+    # después seguiste ese día y vas por el tramo 1: al cargar, queda en pausa por donde va hoy
+    despacho.guardar(_est(tramo=1))
+    assert permanencia.cargar_slot(1, perfil="carrera")["ok"]
+    est = despacho.cargar()
+    assert est["viaje"]["tramos"][0]["vuelo"] == "AV77" and est["pausado"]["tramo"] == 1 and "antes" not in est["pausado"]
+    # y si ese día ya se terminó, no vuelve
+    despacho.guardar(despacho.estado_vacio())
+    assert permanencia.cargar_slot(1, perfil="carrera")["ok"]
+    assert "pausado" not in despacho.cargar()
 
 
 def test_cargar_corre_los_horarios_lo_que_paso_en_el_sim():

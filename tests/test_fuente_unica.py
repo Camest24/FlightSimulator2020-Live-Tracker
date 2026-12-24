@@ -157,6 +157,18 @@ def test_otra_ruta_en_msfs_se_ofrece_y_no_borra_el_viaje(cliente):
     assert despacho.cargar()["viaje"]["tramos"][0]["destino"] == "SKPE"
 
 
+def test_otra_ruta_en_msfs_tampoco_cambia_el_viaje_al_despegar():
+    # En tierra se respetaba, pero en el aire el destino pasaba a ser el del plan: al aterrizar
+    # donde decía el viaje contaba como desvío y cancelaba el resto del día (2026-12-24)
+    despacho.guardar(_viaje(_tramo("SKRG", "SKBO"), _tramo("SKBO", "SKCL")))
+    for en_tierra in (True, False):
+        assert set(_vueltas(_muestra("SKRG", "SKBQ", on_ground=en_tierra))) <= {"sin_cambio", "esperando_debounce"}
+    est = despacho.cargar()
+    assert est["viaje"]["tramos"][0]["destino"] == "SKBO"
+    est, info = despacho.al_archivar(est, {"from_icao": "SKRG", "to_icao": "SKBO", "avion": "Airbus A320 Avianca"})
+    assert info["desviado"] is False and est["tramo"] == 1 and est["viaje"]["tramos"][1]["estado"] == "pendiente"
+
+
 def test_la_revision_avisa_cuando_msfs_carga_otro_plan(cliente):
     rev = lambda: cliente.get("/api/state").get_json()["despacho_rev"]  # noqa: E731
     antes = rev()

@@ -43,8 +43,7 @@ def load_current_flight():
     if not os.path.exists(CURRENT_FILE):
         return
     try:
-        with open(CURRENT_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = archivos.leer_json(CURRENT_FILE, dict)
         # Los archivos de antes del 2026-12-24 no dicen si el vuelo ya estaba guardado: si el historial
         # tiene uno que salió a la misma hora, es ese
         archivado = data.get("archivado")
@@ -172,10 +171,10 @@ def _archivo_pendientes():
 
 def _pendientes():
     try:
-        p = archivos.leer_json(_archivo_pendientes())
+        p = archivos.leer_json(_archivo_pendientes(), list)
     except (OSError, ValueError):
         p = []
-    return (p if isinstance(p, list) else []) + _sin_escribir
+    return p + _sin_escribir
 
 
 def _dejar_pendiente(entry):
@@ -218,30 +217,19 @@ def _leer_historial(estricto):
     otro hilo está reemplazando el archivo) sale como OSError, y quien iba a escribir no
     escribe. Antes se tomaba como "no hay vuelos" y al archivar quedaba solo el nuevo."""
     try:
-        h = archivos.leer_json(HISTORY_FILE)
-    except FileNotFoundError:
+        return archivos.leer_json(HISTORY_FILE, list)
+    except (FileNotFoundError, ValueError):       # dañado y sin copia: archivos ya apartó lo que había
         return []
-    except ValueError:
-        h = None
     except OSError:
         if estricto:
             raise
         return []
-    if isinstance(h, list):
-        return h
-    if estricto:
-        # Dañado: se aparta (no se pisa) para poder rescatarlo a mano
-        try:
-            os.replace(HISTORY_FILE, "%s.danado-%d" % (HISTORY_FILE, time.time()))
-        except OSError:
-            raise
-    return []
 
 
 def write_history(h):
     """`h` sale siempre de read_history: ya trae lo pendiente (o el usuario lo acaba de borrar)."""
     try:
-        archivos.escribir_json(HISTORY_FILE, h, indent=2)
+        archivos.escribir_json(HISTORY_FILE, h, copia=True, indent=2)
     except Exception:
         return False
     _sin_escribir.clear()
@@ -345,8 +333,7 @@ def guardar_traza(fid, snapshot):
         if not tramos:
             return False
         os.makedirs(TRAZAS_DIR, exist_ok=True)
-        with open(_archivo_traza(fid), "w", encoding="utf-8") as f:
-            json.dump({"id": fid, "tramos": tramos}, f, separators=(",", ":"))
+        archivos.escribir_json(_archivo_traza(fid), {"id": fid, "tramos": tramos}, separators=(",", ":"))
         return True
     except Exception:
         return False

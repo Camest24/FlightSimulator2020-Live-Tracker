@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1177,6 +1177,28 @@ def _no_cache(resp):
     return entrega.preparar(resp)
 
 
+@app.before_request
+def _pantalla_al_dia():
+    """Una pantalla que se quedó con el piloto anterior (el celular en el bolsillo) no puede cancelarle el viaje
+    al de ahora. La página dice con cuál está en cada orden del modo aerolínea (dspCabeceras en despacho.js)."""
+    dice = request.headers.get("X-Piloto")
+    if request.method != "POST" or not dice:
+        return None
+    with perfiles.lock_perfiles:
+        p = perfiles.activo(_perfiles_cargados())
+    if p["id"] == dice:
+        return None
+    return jsonify({"ok": False, "codigo": "otro_piloto",
+                    "motivo": "Ahora está %s y esta pantalla seguía con el piloto anterior. Ya quedó al día." % p["nombre"]}), 409
+
+
+@app.errorhandler(PermissionError)
+def _archivo_ocupado(e):
+    """En Windows no se puede reemplazar un archivo que otro programa tiene abierto. No se cambió nada."""
+    print("Un archivo está ocupado:", e, flush=True)
+    return jsonify({"ok": False, "codigo": "ocupado", "motivo": "Un archivo está ocupado y no se cambió nada. Prueba otra vez."}), 503
+
+
 def _mapbox_token():
     """Token público de Mapbox (pk.) para el mapa: un archivo de una línea en data/, fuera
     de git (ver .gitignore; el repo es público y el token gasta la cuota de la cuenta).
@@ -1452,6 +1474,8 @@ def api_fotos():
                           _pie_de_foto(asiento if re.fullmatch(r"\d{1,2}[A-K]", asiento) else None))
     except ValueError:
         return jsonify({"ok": False}), 400
+    except OSError:
+        return jsonify({"ok": False}), 503
     return jsonify({"ok": True, "foto": f})
 
 
@@ -1464,7 +1488,7 @@ def api_fotos_piloto():
         f = fotos.guardar(vista.foto(), "piloto", _piloto_de_fotos(), _pie_de_foto())
     except vista.NoVeo as e:
         return jsonify({"ok": False, "motivo": str(e)}), 409
-    except ValueError:
+    except (ValueError, OSError):
         return jsonify({"ok": False, "motivo": "No me salió la foto. Prueba otra vez."}), 409
     return jsonify({"ok": True, "foto": f})
 
@@ -2168,15 +2192,18 @@ def api_despacho_vuelo_libre():
 
 @app.route("/api/despacho/pausa", methods=["POST"])
 def api_despacho_pausa():
-    """`{seguir}`: false deja el viaje en pausa para volar otra cosa; true vuelve a él."""
-    seguir = bool((request.get_json(silent=True) or {}).get("seguir"))
+    """`{seguir}`: false deja el viaje en pausa para volar otra cosa; true vuelve a él. Con varios
+    en pausa, `cual` dice a cuál (0, o sin decir nada: el último que se dejó)."""
+    datos = request.get_json(silent=True) or {}
+    seguir, cual = bool(datos.get("seguir")), datos.get("cual")
+    cual = cual if isinstance(cual, int) else 0
     with lock:
         if state.get("on_ground") is False:
             return jsonify({"ok": False, "codigo": "vuelo_en_curso", "motivo": "Aterriza antes de cambiar de vuelo."}), 409
         hora, plan_msfs = state.get("local_time"), dict(state.get("fplan") or {})
 
     def cambiar(est):
-        nuevo = despacho.retomar(est, hora) if seguir else despacho.pausar(est, plan_msfs)
+        nuevo = despacho.retomar(est, hora, cual) if seguir else despacho.pausar(est, plan_msfs)
         return nuevo, nuevo
     try:
         return _despacho_respuesta(despacho.mutar(cambiar))
@@ -2420,6 +2447,42 @@ def _perfiles_cargados():
     return perfiles.cargar(despacho.cargar(), time.strftime("%Y-%m-%d"))
 
 
+def _pilotos_y_despacho():
+    """(pilotos, despacho del activo), con los dos candados tomados. Si la app se cortó en medio de un cambio de
+    piloto, despacho.json todavía es del anterior: aquí se arregla."""
+    datos, est = _perfiles_cargados(), despacho.cargar()
+    suyo = perfiles.cuadrar(datos, est, despacho.estado_vacio)
+    if suyo is None:
+        return datos, est
+    despacho.guardar(suyo)
+    return datos, suyo
+
+
+def _cuadrar_piloto():
+    """Al abrir la app."""
+    try:
+        with perfiles.lock_perfiles, despacho.lock_despacho:
+            _pilotos_y_despacho()
+    except OSError as e:
+        print("No pude revisar de quién es el viaje:", e, flush=True)
+
+
+def _tramo_en_el_aire():
+    """El tramo del viaje que se está volando, desde el despegue hasta que el vuelo queda guardado. None si no
+    hay o si lo que se vuela es otra cosa."""
+    if not fue_al_aire or vuelo_archivado:
+        return None
+    est = despacho.cargar()
+    with lock:
+        sale = route[0] if route else None
+        avion = dict(flight_store.ciclo["avion"] or state)
+    ap = nearest_airport(sale[0], sale[1]) if sale else None
+    if not ap or not despacho.viaje_activo(est) or despacho.avion_ajeno(est["viaje"], avion):
+        return None
+    t = est["viaje"]["tramos"][est.get("tramo", 0)]
+    return t if despacho._mismo_aeropuerto(ap["icao"], t["origen"]) else None
+
+
 @app.route("/api/perfiles")
 def api_perfiles():
     with perfiles.lock_perfiles:
@@ -2439,15 +2502,32 @@ def api_perfiles_avatar(pid):
 @app.route("/api/perfiles/elegir", methods=["POST"])
 def api_perfiles_elegir():
     pid = (request.get_json(silent=True) or {}).get("id")
+    with perfiles.lock_perfiles:
+        en_uso = perfiles.activo(_perfiles_cargados())
+    if pid != en_uso["id"]:
+        # El vuelo es del piloto que lo voló: si ya parqueó, se guarda antes de cambiar
+        if quieto_desde is not None and _aterrizo():
+            _archivar_ya()
+        t = _tramo_en_el_aire()
+        if t:
+            return jsonify({"ok": False, "codigo": "vuelo_en_curso",
+                            "motivo": "%s va volando el %s a %s. Cambia de piloto al terminar, o cancela antes ese viaje." % (
+                                en_uso["nombre"], t.get("vuelo") or "vuelo", t["destino"])}), 409
     with perfiles.lock_perfiles, despacho.lock_despacho:
+        antes, est = _pilotos_y_despacho()
         try:
-            antes = _perfiles_cargados()
-            datos, est = perfiles.elegir(antes, pid, despacho.cargar(), despacho.estado_vacio)
+            datos, est = perfiles.elegir(antes, pid, est, despacho.estado_vacio)
         except perfiles.PerfilError as e:
             return jsonify({"ok": False, "motivo": str(e)})
-        despacho.guardar(est)       # despacho.json es siempre el del perfil activo
-        perfiles.guardar(datos)
-    if datos["activo"] != antes["activo"]:      # volver a elegir el mismo no borra nada
+        cambia = datos["activo"] != antes["activo"]     # volver a elegir el mismo no borra nada
+        perfiles.guardar(datos)     # primero: ya lleva adentro el viaje del que se va
+        if cambia:
+            try:
+                despacho.guardar(est)       # despacho.json es siempre el del perfil activo
+            except OSError:
+                perfiles.guardar(antes)     # todo como estaba
+                raise
+    if cambia:
         cabina.cambiar_piloto()
     return jsonify(dict(perfiles.resumen(datos), ok=True))
 
@@ -2455,9 +2535,11 @@ def api_perfiles_elegir():
 @app.route("/api/perfiles/crear", methods=["POST"])
 def api_perfiles_crear():
     nombre = (request.get_json(silent=True) or {}).get("nombre")
+    usados = {(v.get(k) or {}).get("perfil") for v in read_history(estricto=True) for k in ("despacho", "copiloto")}
+    usados |= fotos.pilotos() | permanencia.pilotos()
     with perfiles.lock_perfiles:
         try:
-            datos, _ = perfiles.crear(_perfiles_cargados(), nombre, time.strftime("%Y-%m-%d"))
+            datos, _ = perfiles.crear(_perfiles_cargados(), nombre, time.strftime("%Y-%m-%d"), usados)
         except perfiles.PerfilError as e:
             return jsonify({"ok": False, "motivo": str(e)})
         perfiles.guardar(datos)
@@ -3621,6 +3703,12 @@ if __name__ == "__main__":
         import logging
         logging.getLogger("werkzeug").setLevel(logging.WARNING)
         logging.getLogger("SimConnect").setLevel(logging.CRITICAL)
+    # iniciar.bat y MSFS pueden abrir la app dos veces: la segunda se cierra sin haber tocado nada
+    if not archivos.tomar(DATA_DIR):
+        print("La app ya está abierta en este PC (en otra ventana, o la abrió MSFS al arrancar): sirve esa. "
+              "Esta copia se cierra.", flush=True)
+        sys.exit(1)
+    _cuadrar_piloto()
     if not DEBUG_MODE:
         load_current_flight()
         en_vuelo.ARCHIVO = os.path.join(DATA_DIR, "cabina-en-vuelo.bin")

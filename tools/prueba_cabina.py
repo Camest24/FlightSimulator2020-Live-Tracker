@@ -37,7 +37,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, entrega, especiales, flight_store, flota, fotos, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
+from server import archivos, cabina, core, despacho, entrega, especiales, flight_store, flota, fotos, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -1293,6 +1293,10 @@ def resolver_ssl(argv=None, env=None, cert_dir=None):
 
 def main():
     aislar_datos()
+    if not archivos.tomar(PRUEBA_DIR):
+        print("La prueba ya está abierta en otra ventana. Esta copia se cierra.", flush=True)
+        sys.exit(1)
+    appmod._cuadrar_piloto()
     sim = simfalso.SimFalso()
 
     def _crear_sm():

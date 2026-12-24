@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from server import archivos
 from server.core import DATA_DIR
 
 ARCHIVO = os.path.join(DATA_DIR, "spotify.json")
@@ -42,20 +43,14 @@ def entender(enlace):
 
 def lista():
     try:
-        with open(ARCHIVO, encoding="utf-8") as f:
-            d = json.load(f)
-    except FileNotFoundError:
+        d = archivos.leer_json(ARCHIVO, list)       # ocupado = OSError: tomarlo por vacío borraba las demás al agregar
+    except (FileNotFoundError, ValueError):
         return [{"id": "playlist-" + c, "titulo": n} for n, c in DE_FABRICA]
-    except (OSError, ValueError):
-        return []
-    return [x for x in d if isinstance(x, dict) and _ID.fullmatch(str(x.get("id")))] if isinstance(d, list) else []
+    return [x for x in d if isinstance(x, dict) and _ID.fullmatch(str(x.get("id")))]
 
 
 def _escribir(d):
-    tmp = ARCHIVO + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, ARCHIVO)
+    archivos.escribir_json(ARCHIVO, d, copia=True, indent=1)
 
 
 def _oembed(cual):

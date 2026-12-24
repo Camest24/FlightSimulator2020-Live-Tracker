@@ -945,10 +945,10 @@ function planEnviar(cambios, callado, cargar) {
   if (planOcupado) return Promise.resolve(false);
   planOcupado = true;
   if (cargar) planPintar();            // tarda unos 10 s: el botón lo dice
-  return fetch(cargar ? '/api/despacho/cargar' : '/api/despacho/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ clave: planD && planD.clave }, cambios)) })
+  return fetch(cargar ? '/api/despacho/cargar' : '/api/despacho/plan', { method: 'POST', headers: dspCabeceras(), body: JSON.stringify(Object.assign({ clave: planD && planD.clave }, cambios)) })
     .then(r => r.json().catch(() => null).then(d => {
       planOcupado = false;
-      if (!r.ok || !d || !d.ok) { planError = (d && d.motivo) || 'No se pudo guardar.'; planPintar(); return false; }
+      if (!r.ok || !d || !d.ok) { planError = (d && d.motivo) || 'No se pudo guardar.'; planPintar(); dspOtroPiloto(d); return false; }
       planError = null; planRecibir(d); if (!callado) planPintar(); return true;
     })).catch(() => { planOcupado = false; planError = 'Sin conexión con la app.'; planPintar(); return false; });
 }

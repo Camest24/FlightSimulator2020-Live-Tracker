@@ -42,6 +42,19 @@ function dspSincronizarRev(rev) {
   return false;
 }
 
+// Cada orden dice con qué piloto está esta pantalla. Si otra cambió de piloto mientras esta dormía, el servidor no
+// toca el viaje del que no es (_pantalla_al_dia en app.py) y la pantalla se pone al día (2026-12-24).
+function dspCabeceras() {
+  const p = dspDatos && dspDatos.perfil && dspDatos.perfil.id;
+  return Object.assign({ 'Content-Type': 'application/json' }, p ? { 'X-Piloto': p } : {});
+}
+function dspOtroPiloto(d) {
+  if (!d || d.codigo !== 'otro_piloto') return false;
+  dspAlCambiarPiloto();
+  aeroAviso('Cambió el piloto', d.motivo, 6000);
+  return true;
+}
+
 function dspCambiarVueloLibre(activo) {
   return dspPedir('/api/despacho/vuelo_libre', { activo: !!activo });
 }
@@ -363,14 +376,18 @@ function dspAvisarImprevisto(d) {
   dspImprevistoVisto = id;
 }
 
-// Viaje de aerolínea en pausa (2026-12-23): sale donde se elige vuelo y en la Llegada
+// Viaje en pausa (2026-12-23): sale donde se elige vuelo y en la Llegada. Pueden ser varios (el día
+// de aerolínea y uno de carga): el último es `pausado` y el de antes va dentro, en `antes`
 function dspHtmlPausado(est) {
-  const p = est && est.pausado;
-  if (!p || (est.viaje && (est.tramo || 0) < est.viaje.tramos.length)) return '';
-  const t = p.viaje.tramos[p.tramo];
-  return '<div class="dsp-plan-sugerido"><span>En pausa: tu viaje de ' + dspEsc(p.viaje.aerolinea_nombre || '') + '. Sigue <b>'
-    + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</b></span>'
-    + '<button type="button" class="dsp-btn dsp-sec" data-acc="seguir-viaje">Seguir ese viaje</button></div>';
+  if (!est || !est.pausado || (est.viaje && (est.tramo || 0) < est.viaje.tramos.length)) return '';
+  let h = '';
+  for (let p = est.pausado, i = 0; p; p = p.antes, i++) {
+    const t = p.viaje.tramos[p.tramo];
+    h += '<div class="dsp-plan-sugerido"><span>En pausa: tu viaje de ' + (p.viaje.tipo_viaje === 'carga' ? 'carga de ' : '')
+      + dspEsc(p.viaje.aerolinea_nombre || '') + '. Sigue <b>' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</b></span>'
+      + '<button type="button" class="dsp-btn dsp-sec" data-acc="seguir-viaje" data-cual="' + i + '">Seguir ese viaje</button></div>';
+  }
+  return h;
 }
 // Un chárter no se pausa: se cancela (se vuelve a pedir en un momento)
 function dspHtmlOtraCosa(est) {
@@ -593,7 +610,7 @@ function dspPedirHoja() {
 function dspPedir(url, cuerpo, btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Un momento…'; }
   const op = cuerpo === undefined ? fetch(url)
-    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    : fetch(url, { method: 'POST', headers: dspCabeceras(), body: JSON.stringify(cuerpo) });
   return op.then(r => {
     if (!r) return { ok: false, motivo: 'Sin respuesta del servidor.' };
     const status = typeof r.status === 'number' ? r.status : (r.ok ? 200 : 500);
@@ -624,7 +641,7 @@ function dspPedir(url, cuerpo, btn) {
       // El botón de la esquina en ámbar mientras hay un viaje asignado
       const ab = document.getElementById('aero-btn');
       if (ab) ab.classList.toggle('on', !!(d.estado && d.estado.viaje));
-    } else {
+    } else if (!dspOtroPiloto(d)) {
       let msg = (d && d.motivo) || 'No se pudo';
       if (d && d.codigo === 'avion_no_disponible' && Array.isArray(d.tipos_disponibles) && d.tipos_disponibles.length && !msg.includes(d.tipos_disponibles[0])) {
         msg += ' Disponibles: ' + d.tipos_disponibles.join(', ') + '.';
@@ -875,7 +892,7 @@ function dspAccion(btn) {
       if (d && d.ok) elegir(); else if (typeof paxPintar === 'function') paxPintar(true);
     });
   } else if (acc === 'seguir-viaje') {
-    dspPedir('/api/despacho/pausa', { seguir: true }, btn).then(() => { if (typeof paxPintar === 'function') paxPintar(true); });
+    dspPedir('/api/despacho/pausa', { seguir: true, cual: +btn.dataset.cual || 0 }, btn).then(() => { if (typeof paxPintar === 'function') paxPintar(true); });
   } else if (acc === 'adelantar') {
     dspPedir('/api/despacho/adelantar', {}, btn).then(d => {
       if (d && d.ok) aeroAviso('Hora', 'Son las ' + dspHora(d.hora_nueva) + '. Tu vuelo sale en unos minutos.', 6000);
@@ -1605,7 +1622,7 @@ function bentoEnviarPreparativo(payload) {
 
 function bentoGuardarJornada(etiqueta, slotId) {
   return fetch('/api/jornada/guardar', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: dspCabeceras(),
     body: JSON.stringify({ perfil: bentoEstado.perfil, etiqueta: etiqueta || null, slot_id: slotId || null }),
   }).then(r => {
     if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
@@ -1615,6 +1632,7 @@ function bentoGuardarJornada(etiqueta, slotId) {
     }
     return r.json();
   }).then(d => {
+    if (dspOtroPiloto(d)) return d;
     if (!d || !d.ok) {
       const msg = (d && d.motivo) || 'No se pudo guardar la jornada.';
       if (d && d.codigo === 'slots_llenos') {
@@ -1642,7 +1660,7 @@ function bentoGuardarJornada(etiqueta, slotId) {
 
 function bentoRestaurarSlot(slotId, avionActual, soloLectura) {
   return fetch('/api/jornada/cargar', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: dspCabeceras(),
     body: JSON.stringify({
       perfil: bentoEstado.perfil,
       slot_id: Number(slotId),
@@ -1657,6 +1675,7 @@ function bentoRestaurarSlot(slotId, avionActual, soloLectura) {
     }
     return r.json();
   }).then(d => {
+    if (dspOtroPiloto(d)) return d;
     if (!d || !d.ok) {
       const msg = (d && d.motivo) || 'No se pudo restaurar el slot.';
       if (d && d.conflicto_avion) {
@@ -1703,7 +1722,7 @@ function bentoRestaurarSlot(slotId, avionActual, soloLectura) {
 function bentoEliminarSlot(slotId) {
   const sid = Number(slotId);
   return fetch('/api/jornada/eliminar', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: dspCabeceras(),
     body: JSON.stringify({ perfil: bentoEstado.perfil, slot_id: sid }),
   }).then(r => {
     if (!r || (typeof r.ok === 'boolean' && !r.ok)) {
@@ -1713,6 +1732,7 @@ function bentoEliminarSlot(slotId) {
     }
     return r.json();
   }).then(d => {
+    if (dspOtroPiloto(d)) return d;
     if (!d || !d.ok) {
       const msg = (d && d.motivo) || 'No se pudo eliminar el slot.';
       if (bentoEstado.savesAbierto) {

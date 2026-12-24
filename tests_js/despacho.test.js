@@ -1957,6 +1957,13 @@ test('Al terminar un vuelo se puede volar otra cosa y volver al viaje en pausa',
   app.ctx.__e = { viaje: null, tramo: 0, pausado: { viaje, tramo: 1 } };
   const h = js('paxHtmlLlegada(__p, __e)');
   assert.ok(h.includes('data-acc="seguir-viaje"') && h.includes('SKBO → SKSP'));
+  assert.equal((h.match(/seguir-viaje/g) || []).length, 1);
+  // Con dos en pausa salen los dos, cada uno con su botón
+  const carga = { ...viaje, tipo_viaje: 'carga', tramos: [tr('SKCL', 'SKBQ', 'pendiente')] };
+  app.ctx.__e2 = { viaje: null, tramo: 0, pausado: { viaje: carga, tramo: 0, antes: { viaje, tramo: 1 } } };
+  const dos = js('dspHtmlPausado(__e2)');
+  assert.ok(dos.indexOf('SKCL → SKBQ') < dos.indexOf('data-cual="0"') && dos.indexOf('data-cual="0"') < dos.indexOf('SKBO → SKSP')
+    && dos.indexOf('SKBO → SKSP') < dos.indexOf('data-cual="1"'), dos);
   // Desde la Llegada se llega al icono Viaje: ahí también se elige qué volar
   app.ctx.__d = { flota, estado: app.ctx.__e };
   assert.ok(js('dspHtml(__d, null)').includes('data-tipo-viaje="charter"'));
