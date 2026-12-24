@@ -442,6 +442,7 @@ DESEMBARQUE_PAX_POR_S = 2.5   # pasajeros por segundo de sim al desembarcar en p
 ESTADOS_SERVICIO = ("NO_INICIADO", "OFRECIENDO_BEBIDA_SNACK", "SERVICIO_COMPLETADO", "SUSPENDIDO_TURBULENCIA")
 SERVICIO_DURACION_MIN = 40.0
 SERVICIO_DURACION_S = 180.0
+MESA_PUESTA_S = 1500.0        # s de sim que se queda la comida en la mesa antes de que la recojan
 T_COMIDA = 360.0              # s de sim entre el anuncio del servicio y el primer comentario de la comida
 # Máquina de estados de emergencia y umbrales de incidente/impacto (Fase 2)
 ESTADOS_EMERGENCIA = ("NORMAL", "PRECAUCION", "EMERGENCIA_ACTIVA", "EVACUACION_IMPACTO")
@@ -1884,6 +1885,7 @@ class Pasajeros:
         self._demora_tramo_min = 0
         self._ultimo_ctx_tramo = {}
         self.comida_t = None         # t_sim en que ya comieron y pueden opinar
+        self._comio_t = None         # t_sim en que el carrito terminó de pasar
         self.evacuacion_activa = False
         self.en_el_aire = False
         self.toco = False
@@ -2792,6 +2794,7 @@ class Pasajeros:
             prev = self.servicio["duracion_vuelo_min"]
             self.servicio["duracion_vuelo_min"] = max(prev, est_dur) if prev is not None else est_dur
         turbulento = (self.estado_emergencia != "NORMAL") or ("turbulencia" in (vivos or ()))
+        self._carrito_quieto = turbulento
         estado = self.servicio["estado"]
 
         if estado == "OFRECIENDO_BEBIDA_SNACK":
@@ -2817,6 +2820,7 @@ class Pasajeros:
                     self._inicio_dicho = True
                     nuevos.extend(self._emitir_reaccion_servicio("inicio", permitir_micro=True))
                 elif prog >= 100:
+                    self._comio_t = self.t_sim
                     self.servicio["estado"] = "SERVICIO_COMPLETADO"
                     self.servicio["completado"] = True
                     self._impulso(+4)
@@ -2847,6 +2851,25 @@ class Pasajeros:
         self.servicio["disponible"] = disp
         self.servicio["motivo"] = mot
         return nuevos
+
+    def reparto(self):
+        """Por dónde va la comida, para la vista de pasajero. None si no hay nada en las mesas. `pasa`: dónde está
+        el carrito, de 0 (adelante) a 1 (atrás), o None si nadie está repartiendo; `servido`: hasta dónde ya comieron.
+        Vale igual si lo pide el capitán o si sale solo con el anuncio (`comida_t`)."""
+        if self.sin_pasajeros or self._servicio_fase != "crucero":
+            return None
+        fin = getattr(self, "_comio_t", None)         # un vuelo guardado antes de esto no lo trae
+        ya = fin is not None and self.t_sim - fin < MESA_PUESTA_S
+        estado, va = self.servicio["estado"], None
+        if estado in ("OFRECIENDO_BEBIDA_SNACK", "SUSPENDIDO_TURBULENCIA"):
+            va = self._servicio_s / SERVICIO_DURACION_S
+        elif self.comida_t is not None:
+            va = 1.0 - (self.comida_t - self.t_sim) / T_COMIDA
+        if va is None:
+            return {"pasa": None, "servido": 1.0} if ya else None
+        va = round(max(0.0, min(1.0, va)), 4)
+        quieto = estado == "SUSPENDIDO_TURBULENCIA" or getattr(self, "_carrito_quieto", False)
+        return {"pasa": None if quieto else va, "servido": 1.0 if ya else va}
 
     def iniciar_servicio(self, t=None, fase=None):
         """Activa o reanuda el servicio a bordo en crucero estable (idempotente ante doble clic)."""
@@ -3453,6 +3476,7 @@ class Pasajeros:
                 "progreso": 0, "duracion_vuelo_min": None, "suspensiones": 0, "completado": False,
             }
             self._servicio_s = 0.0
+            self.comida_t = self._comio_t = None
             self.clima_actual = None
             self._clima_fases_comentadas = set()
             self.recurrentes = {}
@@ -3589,7 +3613,7 @@ class Pasajeros:
             if fase != "crucero":
                 self.comida_t = None
             elif self.t_sim >= self.comida_t:
-                self.comida_t = None
+                self.comida_t, self._comio_t = None, self.t_sim
                 com("servicio")
         if not en_tierra:
             self.vs_aire = vs

@@ -1062,6 +1062,7 @@ def api_ventanilla():
     with cabina.lock_cabina:
         ctx = dict(cabina.cabina.get("contexto") or {})
     paquete = ventanilla.vuelo(est, ctx, _aeropuerto_ventanilla)
+    paquete["comida"] = cabina.comida()
     if request.args.get("cabina"):
         tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
         mtow = est.get("ac_mtow_lb")

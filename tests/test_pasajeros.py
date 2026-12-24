@@ -1836,3 +1836,38 @@ def test_fase9_variantes_anuncios_antirepeticion_reloj_dual_y_sin_placeholders()
     a2 = cabina.seleccionar_variante_anuncio("hito_ruta", ctx_min, memoria=mem_cd, t_mono=1020.0, cooldown_s=60.0)
     a3 = cabina.seleccionar_variante_anuncio("hito_ruta", ctx_min, memoria=mem_cd, t_mono=1070.0, cooldown_s=60.0)
     assert a1 is not None and a2 is None and a3 is not None and a3 != a1
+
+
+def test_la_comida_solo_esta_en_la_mesa_si_ya_paso_el_carrito():
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    c = {"duracion_min": 90}
+    p.paso(m, 0.0, "crucero", ctx=c)
+    assert p.reparto() is None
+    p.iniciar_servicio(t=1.0, fase="crucero")
+    for s in range(1, 91):
+        p.paso(m, float(s), "crucero", ctx=c)
+    r = p.reparto()
+    assert .4 < r["pasa"] < .6 and r["servido"] == r["pasa"]
+    p.paso(m, 91.0, "crucero", vivos=["turbulencia"], ctx=c)      # el carrito se guarda; lo servido se queda
+    assert p.reparto()["pasa"] is None and .4 < p.reparto()["servido"] < .6
+    p.paso(m, 95.0, "crucero", ctx=c)
+    p.iniciar_servicio(t=96.0, fase="crucero")
+    for s in range(96, 200):
+        p.paso(m, float(s), "crucero", ctx=c)
+    assert p.reparto() == {"pasa": None, "servido": 1.0}
+    p.paso(dict(m, vs=-1800), 201.0, "descenso", ctx=c)           # para bajar, mesas cerradas
+    assert p.reparto() is None
+
+
+def test_el_servicio_que_sale_solo_tambien_reparte():
+    p = pasajeros.Pasajeros()
+    m = {"lat": 6.16, "lon": -75.42, "alt": 34000, "agl": 28000, "gs": 440, "vs": 0, "on_ground": False}
+    p.paso(m, 0.0, "crucero", ctx={"duracion_min": 90})
+    p.paso(m, 1.0, "crucero", vivos=["servicio"], ctx={"duracion_min": 90})
+    for s in range(2, 200):
+        p.paso(m, float(s), "crucero", ctx={"duracion_min": 90})
+    assert .4 < p.reparto()["pasa"] < .7
+    for s in range(200, 380):
+        p.paso(m, float(s), "crucero", ctx={"duracion_min": 90})
+    assert p.reparto() == {"pasa": None, "servido": 1.0}

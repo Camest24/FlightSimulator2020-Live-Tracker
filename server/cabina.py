@@ -283,6 +283,11 @@ def _geo_desde_telemetria(estado_sim):
 # Contexto (aerolínea, vuelo, destino) y armado de textos
 # ----------------------------------------------------------------------------
 
+# Solo lo cambia el avión de prueba (tools/prueba_cabina.py): con otro avión elegido en su botón, la aerolínea es la
+# de esa librea aunque el viaje sea de otra. En un vuelo de verdad manda el viaje.
+aerolinea_de_la_librea = False
+
+
 def contexto(estado_sim, est_despacho=None):
     """Datos para los textos. El despacho manda si hay viaje activo; sin despacho, intenta
     el plan de vuelo activo de MSFS / telemetría real con fallback neutral (nunca una ciudad fija)."""
@@ -322,6 +327,10 @@ def contexto(estado_sim, est_despacho=None):
                    fin_jornada=fin_j)
         if t.get("destino_lat") is not None and t.get("destino_lon") is not None:
             ctx["destino_pos"] = (t["destino_lat"], t["destino_lon"])
+        if aerolinea_de_la_librea:
+            slug = flota.identificar(estado_sim.get("atc_airline") or "", estado_sim.get("aircraft") or "")
+            if slug != ctx["slug"]:      # el número de vuelo del viaje es de la otra aerolínea
+                ctx.update(slug=slug, aerolinea=flota.nombre_aerolinea(slug) if slug else None, vuelo=None, callsign=None)
     else:
         slug = flota.identificar(estado_sim.get("atc_airline") or "", estado_sim.get("aircraft") or "")
         if slug:
@@ -1705,6 +1714,18 @@ def poner_manual(aerolinea, idioma):
     manual.update(aerolinea=aerolinea, idioma=idioma)
     _guardar_config()
     return True
+
+
+def comida():
+    """Lo que la vista de pasajero necesita para la comida: por dónde va el carrito y qué clase de vuelo es."""
+    with lock_cabina:
+        r = _pasajeros.reparto()
+        if r:
+            ctx = cabina.get("contexto") or {}
+            r.update(min=_pasajeros.servicio.get("duracion_vuelo_min"),
+                     estilo=flota.AEROLINEAS.get(ctx.get("slug") or "", {}).get("estilo", "completo"),
+                     vuelo="%s/%s/%s" % (ctx.get("vuelo") or "", ctx.get("destino_icao") or "", _pasajeros.vuelo_n))
+        return r
 
 
 def resumen_pasajeros(desde=0, estado_sim=None):

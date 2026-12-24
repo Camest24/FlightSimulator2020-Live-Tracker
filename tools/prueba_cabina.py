@@ -216,6 +216,7 @@ class AvionPrueba:
             self.vestir(tipo, librea)
         else:
             return "Ese avión no está en tu flota."
+        cabina.aerolinea_de_la_librea = bool(self.mano)       # la Copa que elegiste es Copa, aunque el viaje sea de Avianca
         # En el aire la cabina ya no cambia a nadie de asiento: se le dice que vuelva a embarcar
         # con el avión nuevo (en un vuelo de verdad esto no pasa nunca)
         with cabina.lock_cabina:

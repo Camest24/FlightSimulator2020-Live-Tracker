@@ -89,3 +89,20 @@ def test_cambiar_de_avion(avion, monkeypatch, tmp_path):
     assert avion.estado()["avion"] == "ATR 72-600"
     assert avion.accion("avion", "A388|Inventado") and avion.icao_tipo == "AT76"
     assert avion.accion("avion", "") is None and avion.icao_tipo == "A20N"
+
+
+def test_la_aerolinea_es_la_del_avion_elegido(avion, monkeypatch, tmp_path):
+    """Con un viaje de Avianca, elegir el 737 de Copa en el botón dejaba la cabina en Avianca."""
+    import prueba_cabina as pc
+    from server import cabina
+    f = tmp_path / "flota.txt"
+    f.write_text("Copa Airlines | B738 | Boeing 737-800 Copa Airlines\n", encoding="utf-8")
+    monkeypatch.setattr(pc.despacho, "FLOTA_FILE", str(f))
+    est = {"viaje": {"aerolinea": "avianca", "aerolinea_nombre": "Avianca", "tipo": "A20N", "tramos": [{"vuelo": "AV123", "destino": "SKCL"}]}, "tramo": 0}
+    copa = {"aircraft": "Boeing 737-800 Copa Airlines", "ac_icao": "B738"}
+    assert cabina.contexto(copa, est)["slug"] == "avianca"         # en un vuelo de verdad manda el viaje
+    avion.accion("avion", "B738|Boeing 737-800 Copa Airlines")
+    c = cabina.contexto(copa, est)
+    assert (c["slug"], c["vuelo"], c["destino_icao"]) == ("copa", None, "SKCL")
+    avion.accion("avion", "")
+    assert cabina.contexto(copa, est)["slug"] == "avianca"
