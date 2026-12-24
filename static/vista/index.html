@@ -663,7 +663,7 @@ if (VIVO) {
   setInterval(() => { if (son && au.state === 'running') son.paso(TU.d, performance.now() / 1000, lim((silla().f - F0) / 8 + .5, 0, 1), !oye || performance.now() / 1000 - TU.viejo > 6 ? 0 : TU.hablan ? .3 : 1); if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
   window.addEventListener('pagehide', () => { if (au) au.close(); });
   R.sonido = () => (au ? au.state : 'sin audio');
-  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo) return location.reload(); gente.bajar(d.cabina.fuera); } setTimeout(vuelta, 200); };
+  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo || d.cabina.slug !== CAB.slug) return location.reload(); gente.bajar(d.cabina.fuera); } setTimeout(vuelta, 200); };
   TU.empezar = () => { llego(CFG); vuelta(); };
 }
 function volar(dt, t) {

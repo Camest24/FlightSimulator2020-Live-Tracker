@@ -161,6 +161,7 @@ class AvionPrueba:
         self.cinturones = None        # None = el avión no expone la señal (se usan los 10.000 ft)
         self.titulo, self.icao_tipo, self.mtow = "Airbus A320 Neo", "A20N", 174000.0
         self.cat_kt, self.crucero_ft = 450.0, 30000.0
+        self.mano = None              # avión elegido en la barrita; manda sobre el del viaje
         self.origen = self.destino = self.rumbo_dep = None
         self.fuel = 6000.0
         self.camino = []              # puntos (lat, lon) del rodaje en tierra
@@ -180,6 +181,9 @@ class AvionPrueba:
         if not despacho.viaje_activo(est):
             return None
         v = est["viaje"]
+        if self.mano:
+            self.vestir(*self.mano)
+            return v["tramos"][est.get("tramo", 0)]
         t = v["tramos"][est.get("tramo", 0)]
         tipo = flota.TIPOS.get(v.get("tipo") or "", {})
         self.titulo = v.get("librea") or (v.get("aerolinea_nombre", "") + " " + v.get("tipo_nombre", ""))
@@ -191,6 +195,32 @@ class AvionPrueba:
         techo = {"turbohelice": 22000, "privado": 41000, "regional": 35000}.get(cat, 37000)
         self.crucero_ft = min(techo, max(9000.0, round((3000 + t["dist_nm"] * 90) / 1000.0) * 1000))
         return t
+
+    def vestir(self, tipo, librea):
+        """Ponerle otro modelo y otra librea al avión de prueba, con su peso, velocidad y techo."""
+        t = flota.TIPOS.get(tipo, {})
+        cat = t.get("categoria")
+        self.titulo, self.icao_tipo, self.cat_kt = librea, tipo, float(t.get("crucero_kt", 450))
+        self.mtow = {"widebody": 500000, "narrowbody": 170000, "regional": 80000, "turbohelice": 50000, "privado": 30000}.get(cat, 170000)
+        self.crucero_ft = min({"turbohelice": 22000.0, "privado": 41000.0, "regional": 35000.0}.get(cat, 37000.0), max(self.crucero_ft, 18000.0))
+
+    def cambiar_avion(self, valor):
+        """`valor`: "TIPO|librea" de tu flota, o "" para volver al avión del viaje."""
+        tipo, _, librea = (valor or "").partition("|")
+        if not tipo:
+            self.mano = None
+            if not self.leer_despacho():
+                self.vestir("A20N", "Airbus A320 Neo")
+        elif any(e["tipo"] == tipo and e["librea"] == librea for e in flota.leer(despacho.FLOTA_FILE)[0]):
+            self.mano = (tipo, librea)
+            self.vestir(tipo, librea)
+        else:
+            return "Ese avión no está en tu flota."
+        # En el aire la cabina ya no cambia a nadie de asiento: se le dice que vuelva a embarcar
+        # con el avión nuevo (en un vuelo de verdad esto no pasa nunca)
+        with cabina.lock_cabina:
+            cabina._pasajeros.en_el_aire = False
+        return None
 
     def tramo(self):
         t = self.leer_despacho()
@@ -599,6 +629,8 @@ class AvionPrueba:
                 self.local = (self.local + float(valor) * 3600) % 86400
             elif accion == "pausa":
                 self.pausado = not self.pausado
+            elif accion == "avion":
+                return self.cambiar_avion(valor)
             elif accion == "iniciar":
                 return self.iniciar()
             elif accion == "saltar":
@@ -699,7 +731,8 @@ class AvionPrueba:
         with self.lock:
             dd = self.dist_destino()
             return {"modo": NOMBRES.get(self.modo, self.modo), "quieto": self.modo in ("puerta", "en_pista"), "en_pista": self.modo == "en_pista",
-                    "origen": self.origen and self.origen["icao"],
+                    "origen": self.origen and self.origen["icao"], "tipo": self.icao_tipo, "librea": self.titulo, "a_mano": bool(self.mano),
+                    "avion": flota.TIPOS.get(self.icao_tipo, {}).get("nombre") or self.icao_tipo,
                     "alt": round(self.alt), "agl": round(self.alt - self.suelo()), "gs": round(self.gs),
                     "vs": round(self.vs), "rate": self.rate, "pausado": self.pausado, "auto": self.auto,
                     "toque": self.toque, "hora": "%d:%02d" % (int(self.local // 3600) % 24, int(self.local % 3600 // 60)),
@@ -779,15 +812,28 @@ PANEL_JS = r"""
   #prb-vuelo button.on{background:rgba(56,189,248,.25);color:#7dd3fc}
   #prb-vuelo button.ya{background:var(--amber);color:#1a1204}
   #prb-vuelo span{padding:0 10px;opacity:.85} #prb-vuelo i{width:1px;height:20px;background:rgba(255,255,255,.16);margin:0 3px}
-  body.asiento-on #prb-vuelo{display:none}`; document.head.appendChild(vst);
+  #prb-avion{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--pila-alto,110px) + 80px);z-index:901;display:flex;gap:6px;padding:7px;border-radius:17px;color:var(--text);max-width:94vw}
+  #prb-avion[hidden]{display:none} #prb-avion select{height:38px;border:none;border-radius:12px;padding:0 10px;background:rgba(255,255,255,.12);color:inherit;font:600 13px inherit;font-family:inherit;max-width:330px}
+  #prb-avion option{color:#111}
+  body.asiento-on #prb-vuelo,body.asiento-on #prb-avion{display:none}`; document.head.appendChild(vst);
   const vu = document.createElement('div'); vu.id = 'prb-vuelo'; vu.className = 'glass';
-  vu.innerHTML = '<span id="prb-v-est"></span>' + B('iniciar','▶ Iniciar vuelo') + '<i></i>' + B('saltar','Ir a la pista','pista') + B('saltar','Ir en vuelo','vuelo') + B('saltar','Ir a aterrizar','final')
+  vu.innerHTML = '<button id="prb-v-av" aria-expanded="false"></button><i></i><span id="prb-v-est"></span>' + B('iniciar','▶ Iniciar vuelo') + '<i></i>' + B('saltar','Ir a la pista','pista') + B('saltar','Ir en vuelo','vuelo') + B('saltar','Ir a aterrizar','final')
     + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚');
   document.body.appendChild(vu); let queja = 0;
   vu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return;
     fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json())
       .then(r => { if (r.motivo) { document.getElementById('prb-v-est').textContent = r.motivo; queja = Date.now() + 5000; } pedir(); }).catch(() => {}); });
+  // Cambiar de avión: modelo y librea de tu flota. Vale en tierra y en el aire
+  const pa = document.createElement('div'); pa.id = 'prb-avion'; pa.className = 'glass'; pa.hidden = true; pa.innerHTML = '<select aria-label="Modelo"></select><select aria-label="Aerolínea y librea"></select>'; document.body.appendChild(pa);
+  const [selT, selL] = pa.querySelectorAll('select'), op = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }; let flota = null;
+  const libreas = (tipo, cual) => { const f = flota.find(x => x.tipo === tipo); selL.replaceChildren(...(f ? f.libreas.map(([a, l]) => op(l, a + ' · ' + l)) : [])); selL.hidden = !f; if (f) selL.value = cual || (f.libreas.find(([a]) => /avianca|latam|satena|jetsmart/i.test(a)) || f.libreas[0])[1]; };
+  const ponerAvion = () => fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accion:'avion', valor: selT.value ? selT.value + '|' + selL.value : ''})}).then(r => r.json()).then(pedir).catch(() => {});
+  selT.onchange = () => { libreas(selT.value); ponerAvion(); }; selL.onchange = ponerAvion;
+  document.getElementById('prb-v-av').onclick = async () => { if (!pa.hidden) { pa.hidden = true; return; }
+    if (!flota) { flota = await fetch('/prueba/flota').then(r => r.json()).catch(() => null); if (!flota) return; selT.replaceChildren(op('', 'El del viaje'), ...flota.map(f => op(f.tipo, f.nombre))); }
+    const m = ultimo && ultimo.a_mano; selT.value = m ? ultimo.tipo : ''; libreas(selT.value, m && ultimo.librea); pa.hidden = false; };
   function pintarVuelo(s){
+    document.getElementById('prb-v-av').textContent = '✈ ' + s.avion.replace(/^(Airbus|Boeing) /, '') + ' ▾'; document.getElementById('prb-v-av').setAttribute('aria-expanded', !pa.hidden);
     const ini = vu.querySelector('[data-a=iniciar]'), est = document.getElementById('prb-v-est'); ini.hidden = !s.quieto && s.auto; ini.classList.add('ya'); ini.textContent = s.en_pista ? '▶ Despegar' : s.quieto ? '▶ Iniciar vuelo' : '▶ Seguir solo';
     if (Date.now() > queja) est.textContent = s.modo + (s.destino && !s.quieto ? ' · a ' + s.destino + ', ' + s.dist + ' NM' : '') + (s.rate_ef < s.rate ? ' · 1x por ahora' : '');
     vu.querySelectorAll('[data-a=velocidad]').forEach(b => b.classList.toggle('on', +b.dataset.v === s.rate)); vu.querySelector('[data-a=pausa]').classList.toggle('on', s.pausado);
@@ -1039,6 +1085,14 @@ def instalar_rutas(avion):
         d = request.get_json(silent=True) or {}
         motivo = avion.accion(d.get("accion"), d.get("valor"))
         return jsonify({"ok": motivo is None, "motivo": motivo})
+
+    @flask_app.route("/prueba/flota")
+    def prueba_flota():
+        por_tipo = {}
+        for e in flota.leer(despacho.FLOTA_FILE)[0]:
+            por_tipo.setdefault(e["tipo"], set()).add((e["aerolinea"], e["librea"]))
+        orden = [t for t in flota.TIPOS if t in por_tipo] + sorted(set(por_tipo) - set(flota.TIPOS))
+        return jsonify([{"tipo": t, "nombre": flota.TIPOS.get(t, {}).get("nombre") or t, "libreas": sorted(por_tipo[t])} for t in orden])
 
     @flask_app.route("/ipad")
     def prueba_ipad():

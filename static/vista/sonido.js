@@ -20,7 +20,7 @@ function crear(ctx, salida) {
     const m = S * .25 | 0; for (let i = 0; i < m; i++) { const k = i / m; x[i] = x[i] * k + x[n - m + i] * (1 - k); } b.fin = (n - m) / S; return b; };      // el final se funde con el principio: sin eso, un chasquido cada 4 s
   const blanco = ruido(false), pardo = ruido(true), total = ctx.createGain(), va = (p, v, s = .6) => p.setTargetAtTime(v, ctx.currentTime, s); total.gain.value = 0; total.connect(salida);
   const capa = (buf, tipo, hz, q) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = buf; f.loop = true; f.loopEnd = buf.fin; fi.type = tipo; fi.frequency.value = hz; fi.Q.value = q || .7; g.gain.value = 0; f.connect(fi); fi.connect(g); g.connect(total); f.start(0, Math.random() * 2); return { f: fi.frequency, g: g.gain }; };
-  const motor = capa(pardo, 'lowpass', 160), soplo = capa(pardo, 'bandpass', 420, .5), viento = capa(blanco, 'bandpass', 900, .35), aire = capa(blanco, 'bandpass', 2300, .4), ruedas = capa(pardo, 'lowpass', 95), rev = capa(blanco, 'bandpass', 520, .6);
+  const motor = capa(pardo, 'lowpass', 160), cuerpo = capa(pardo, 'bandpass', 480, .3), soplo = capa(pardo, 'bandpass', 420, .5), viento = capa(blanco, 'bandpass', 900, .35), aire = capa(blanco, 'bandpass', 2300, .4), ruedas = capa(pardo, 'lowpass', 95), rev = capa(blanco, 'bandpass', 520, .6);
   const zumba = (tipo, hz) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = tipo; o.frequency.value = hz; g.gain.value = 0; o.connect(g); g.connect(total); o.start(); return { f: o.frequency, g: g.gain }; };
   const t1 = zumba('sine', 180), t2 = zumba('sine', 372), flap = zumba('triangle', 310);
   const nota = (hz, cuando, dura, v) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + cuando; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + dura); o.connect(g); g.connect(total); o.start(t); o.stop(t + dura + .05); };
@@ -35,8 +35,9 @@ function crear(ctx, salida) {
         if (Math.abs((ant.tren || 0) - (d.tren || 0)) > .5) golpe(.7);
         mueveFlap = Math.abs((ant.flaps || 0) - (d.flaps || 0)) > .004 ? ahora + 2.5 : mueveFlap; ant = d; tAnt = ahora; } else if (!ant) { ant = d; tAnt = ahora; }
       const k = niveles(d, acel), p = k.potencia; va(total.gain, d.pausado ? 0 : calla * .8, .35);
-      va(motor.g, p * (.55 + .4 * atras), 1.2); va(motor.f, 110 + p * 190, 1.2); va(soplo.g, p * p * (.3 + .3 * atras), 1.2); va(viento.g, k.viento * .085); va(viento.f, 500 + k.viento * 900); va(aire.g, .012 * k.aire); va(ruedas.g, k.ruedas * .85, .3); va(rev.g, k.reversa * .22, .5);
-      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .022, 1); va(t2.g, p * (p > .9 ? .013 : .006) * (1.4 - atras), 1); va(flap.g, ahora < mueveFlap ? .016 : 0, .2);
+      // Sentado adentro no se oye «el motor»: se oye un soplido parejo de aire, y el motor queda de fondo (lo dijo el usuario)
+      va(cuerpo.g, .035 + k.viento * .2 + (d.suelo ? 0 : .05), 1); va(motor.g, p * (.17 + .16 * atras), 1.2); va(motor.f, 90 + p * 110, 1.2); va(soplo.g, p * p * (.1 + .12 * atras), 1.2); va(viento.g, k.viento * .06); va(viento.f, 500 + k.viento * 900); va(aire.g, .02 * k.aire); va(ruedas.g, k.ruedas * .5, .3); va(rev.g, k.reversa * .1, .5);
+      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .005, 1); va(t2.g, p * (p > .9 ? .003 : .0012) * (1.4 - atras), 1); va(flap.g, ahora < mueveFlap ? .008 : 0, .2);
     } };
 }
 const API = { niveles, crear };

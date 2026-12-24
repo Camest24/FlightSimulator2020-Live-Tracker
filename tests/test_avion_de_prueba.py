@@ -75,3 +75,17 @@ def test_las_luces_se_prenden_solas_y_obedecen(avion):
     assert avion.sim.v["LIGHT_LANDING"] == 0 and avion.sim.v["LIGHT_TAXI"] == 1
     avion.poner_modo("frenar")                 # otro momento: vuelven a ir solas
     assert avion.luces()["LIGHT_LANDING"] == 1
+
+
+def test_cambiar_de_avion(avion, monkeypatch, tmp_path):
+    import prueba_cabina as pc
+    f = tmp_path / "flota.txt"
+    f.write_text("Satena | AT76 | ATR 72-600 Satena\nAvianca | B788 | Boeing 787-8 Avianca\n", encoding="utf-8")
+    monkeypatch.setattr(pc.despacho, "FLOTA_FILE", str(f))
+    assert avion.accion("avion", "AT76|ATR 72-600 Satena") is None
+    avion.accion("saltar", "vuelo")
+    avion.escribir()
+    assert avion.sim.v["ATC_MODEL"] == b"AT76" and avion.alt <= 22000 and avion.gs < 300
+    assert avion.estado()["avion"] == "ATR 72-600"
+    assert avion.accion("avion", "A388|Inventado") and avion.icao_tipo == "AT76"
+    assert avion.accion("avion", "") is None and avion.icao_tipo == "A20N"
