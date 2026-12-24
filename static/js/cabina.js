@@ -60,6 +60,12 @@ function cabNormalizarTts(texto) {
   return s;
 }
 
+// ¿Este anuncio todavía va en esa fase? `fases` son las que permite el servidor (GUARDAS_ANUNCIOS): «ya pueden
+// soltarse el cinturón» nace subiendo y sigue valiendo en crucero
+function cabValeEn(a, fase) {
+  return !a.invalidar_en_cambio_fase || !fase || !a.fase || a.fase === fase || (a.fases || []).includes(fase);
+}
+
 // Agrega los nuevos a la cola: descarta obsoletos, vencidos por ttl_ms/CAB_MAX_EDAD, fuera de fase
 // y duplicados consecutivos con el mismo texto normalizado.
 function cabEncolar(cola, nuevos, ahora, faseActual) {
@@ -67,7 +73,7 @@ function cabEncolar(cola, nuevos, ahora, faseActual) {
   const frescos = [];
   (nuevos || []).forEach(a => {
     if (!a || a.obsoleto) return;
-    if (a.invalidar_en_cambio_fase && faseActual && a.fase && a.fase !== faseActual) return;
+    if (!cabValeEn(a, faseActual)) return;
     if (ahora != null && a.t != null) {
       const maxS = a.ttl_ms ? (a.ttl_ms / 1000) : CAB_MAX_EDAD;
       if (ahora - a.t > maxS) return;
@@ -291,9 +297,13 @@ function cabSonarRespuesta(pide, op, siFalla, fin) {
     })
     .catch(() => { if (!listo) { listo = true; if (gen === cabVozGen) siFalla(); } });
 }
-// Corta la voz que suene, venga del PC, de un archivo o del navegador
+// Corta la voz que suene, venga del PC, de un archivo o del navegador. Y el ruidito de la radio que la
+// acompaña: solo se apagaba al terminar de hablar, y al callarla quedaba sonando para siempre
+let cabRuidoApagar = null;
+function cabApagarRuido() { const f = cabRuidoApagar; cabRuidoApagar = null; if (f) f(); }
 function cabCortarVoz() {
   cabVozGen += 1;
+  cabApagarRuido();
   try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   try { if (cabFuente) cabFuente.stop(); } catch (e) {}
   cabFuente = null;
@@ -303,6 +313,23 @@ function cabCortarVoz() {
 function cabSubtitulo(a) {
   if (!a) { aeroAviso(null); return; }
   aeroAviso(a.quien === 'capitan' ? 'Capitán' : 'Tripulación', a.texto, 0);
+}
+
+let cabDiciendo = null;          // el anuncio que suena ahora
+// Lo que se está diciendo ya es de otro momento y espera algo que no puede esperar: se corta, como cuando la
+// cabina de mando toma los altavoces. Si no, a x4 la demostración de seguridad seguía en plena carrera, y
+// «preparados para el despegue» se vencía en la cola sin que nadie lo oyera (2026-12-24)
+function cabCeder() {
+  if (!cabDiciendo || cabValeEn(cabDiciendo, cabFaseActual) || !cabCola.some(a => (a.prioridad || 0) >= 2)) return;
+  cabDiciendo = null;
+  cabCortarVoz();
+  const gen = cabVozGen;
+  cabClick(() => {
+    if (gen !== cabVozGen) return;          // lo callaron todo mientras sonaba el clic
+    cabHablando = false;
+    cabSubtitulo(null);
+    cabSiguiente();
+  });
 }
 
 function cabSiguiente() {
@@ -315,12 +342,16 @@ function cabSiguiente() {
     return;
   }
   cabHablando = true;
+  cabDiciendo = a;
   cabSubtitulo(a);
-  let apagarRuido = () => {};
+  const gen = cabVozGen;
   const fin = () => {
-    apagarRuido();
+    if (gen !== cabVozGen) return;          // lo cortaron: su final atrasado no suelta el turno del que habla ahora
+    cabDiciendo = null;
+    cabApagarRuido();
     // Clic de micrófono cuando ya se cortó el ruido, y después el siguiente anuncio
     setTimeout(() => cabClick(() => {
+      if (gen !== cabVozGen) return;
       cabHablando = false;
       cabSubtitulo(null);
       if (typeof cabProcesarColaReacciones === 'function' && colaReacciones.length && cabReacTurnoTimer == null) {
@@ -330,16 +361,17 @@ function cabSiguiente() {
     }), 250);
   };
   const voz = () => cabDecir(a.texto, a.voz || 'es-MX', a.quien, fin);
-  const gen = cabVozGen;
   cabCampana(a.campana, () => {
     if (gen !== cabVozGen) return;      // lo callaron durante la campanita: ya puede estar hablando otro
-    apagarRuido = cabRuido(cabAudio);   // el ruido de la radio, solo mientras habla
+    cabApagarRuido();
+    cabRuidoApagar = cabRuido(cabAudio);   // el ruido de la radio, solo mientras habla
     return a.audio ? cabReproducir(a.audio, voz, fin) : voz();
   });
 }
 
 function cabCallar() {
   cabCola = [];
+  cabDiciendo = null;
   if (typeof copCallar === 'function') copCallar();     // si era el copiloto, que su final atrasado no suelte el turno de otro
   cabCortarVoz();
   cabHablando = false;
@@ -354,7 +386,8 @@ function cabCambiarFase(nuevaFase) {
   cabFaseActual = nuevaFase;
   if (typeof aeroAlCambiarFase === 'function') aeroAlCambiarFase();   // el panel muestra el momento nuevo
   // Invalida anuncios de cabCola marcados como dependientes de fase previa
-  cabCola = cabCola.filter(a => !a.invalidar_en_cambio_fase || !a.fase || a.fase === nuevaFase);
+  cabCola = cabCola.filter(a => cabValeEn(a, nuevaFase));
+  cabCeder();
   // Invalida timers pendientes de 1 s y reacciones ambientales obsoletas de la fase anterior
   cabReacGen += 1;
   cabCancelarReaccionPendiente();
@@ -404,6 +437,7 @@ function cabPedir() {
       cabUltimoId = d.anuncios[d.anuncios.length - 1].id;
       if (typeof aeroPin === 'function') d.anuncios.forEach(a => aeroPin('anuncio', a.texto));   // pasajeros.js
       cabCola = cabEncolar(cabCola, d.anuncios, d.ahora, d.fase || cabFaseActual);
+      cabCeder();
       cabSiguiente();
     }
   }).catch(() => {}).finally(() => { cabPedirEnCurso = false; });

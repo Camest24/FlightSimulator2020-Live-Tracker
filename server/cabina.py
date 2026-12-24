@@ -660,6 +660,8 @@ def _agregar(clave, ctx, t):
              "campana": TEXTOS["campana"].get(clave, 1),
              "idioma": ctx["idioma"], "voz": ctx["voz"], "t": t, "fase": cabina["fase"],
              "ttl_ms": g["ttl_ms"], "prioridad": g["prioridad"],
+             # La página botaba todo lo de la fase anterior, aunque aquí se permitiera: así usan la misma regla
+             "fases": list(g["fases_permitidas"]) if g["fases_permitidas"] else None,
              "invalidar_en_cambio_fase": g["invalidar_en_cambio_fase"],
              "audio": "/api/cabina/audio/%s/%s" % (ctx["slug"], archivo) if archivo else None}
         cabina["anuncios"].append(a)

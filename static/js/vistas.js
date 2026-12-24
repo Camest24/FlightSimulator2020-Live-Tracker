@@ -1,6 +1,7 @@
 // Avisos de vistas para tomar fotos (2026-12-23): el copiloto dice con unos minutos de tiempo cuándo empieza
 // el atardecer o el amanecer, y si vas a pasar al lado de un volcán, un nevado o algo que valga la pena.
 // Todo sale de la hora del simulador y de cuentas; no sabe si hay nubes, y por eso no promete nada.
+// Las esperas y los minutos valen en tu reloj: a x4 se perdían lugares porque 10 minutos eran 40 de vuelo.
 const VIS_CADA_MS = 15000, VIS_ENTRE_MS = 10 * 60000, VIS_LUGARES_MAX = 3, VIS_MIN_SOL = 10;
 const VIS_LUGARES = [
   ['el Nevado del Ruiz', 4.892, -75.324], ['el Nevado del Tolima', 4.658, -75.33], ['el Nevado del Huila', 2.93, -76.03],
@@ -34,25 +35,27 @@ function visAdelante(s, min) {
 // Arriba el horizonte está más abajo: a 35.000 pies el sol se esconde unos 3 grados más tarde
 const visHundido = alt => .0293 * Math.sqrt(Math.max(0, alt || 0) * .3048);
 
-// {k, texto} del sol, o null. Avisa cuando dentro de 10 minutos empieza lo bonito y ahora todavía no
+// {k, texto} del sol, o null. Avisa cuando dentro de 10 minutos empieza lo bonito y ahora todavía no. Acelerado
+// mira hasta 20 de vuelo: más lejos ya no se sabe por dónde vas a ir
 function visAvisoSol(s) {
   if (s.zulu_time == null || !s.zulu_dia) return null;
-  const h = visHundido(s.alt), p = visAdelante(s, VIS_MIN_SOL);
-  const ya = visSol(s.zulu_time, s.zulu_dia, s.lat, s.lon), va = visSol(s.zulu_time + VIS_MIN_SOL * 60, s.zulu_dia, p[0], p[1]);
+  const min = VIS_MIN_SOL * Math.min(2, ritmoSim()), h = visHundido(s.alt), p = visAdelante(s, min);
+  const ya = visSol(s.zulu_time, s.zulu_dia, s.lat, s.lon), va = visSol(s.zulu_time + min * 60, s.zulu_dia, p[0], p[1]);
   const lado = asiLado(s.heading || 0, va.az);
-  if (ya.alt + h > 4 && va.alt + h <= 4) return { k: 'tarde', texto: 'Capi, en unos diez minutos empieza el atardecer, ' + lado + '. Si quieres foto, ve alistando la cámara.' };
-  if (ya.alt + h < -4 && va.alt + h >= -4) return { k: 'alba', texto: 'Capi, en unos diez minutos empieza a amanecer, ' + lado + '. Vale la pena la foto.' };
+  if (ya.alt + h > 4 && va.alt + h <= 4) return { k: 'tarde', texto: 'Capi, ' + copEnMinutos(min) + ' empieza el atardecer, ' + lado + '. Si quieres foto, ve alistando la cámara.' };
+  if (ya.alt + h < -4 && va.alt + h >= -4) return { k: 'alba', texto: 'Capi, ' + copEnMinutos(min) + ' empieza a amanecer, ' + lado + '. Vale la pena la foto.' };
   return null;
 }
-// Lo que se va a ver por una ventana en 2 a 8 minutos: ni debajo del avión ni demasiado lejos, y de día
+// Lo que se va a ver por una ventana en 2 a 8 minutos (nunca menos de uno tuyo): ni debajo del avión ni
+// demasiado lejos, y de día
 function visAvisoLugar(s) {
   if (!(s.alt > 12000) || (s.zulu_time != null && s.zulu_dia && visSol(s.zulu_time, s.zulu_dia, s.lat, s.lon).alt < 3)) return null;
   for (const [nombre, la, lo] of VIS_LUGARES) {
     if (vis.lugares[nombre] || Math.abs(la - s.lat) > 3) continue;
     const nm = haversineNM(s.lat, s.lon, la, lo), rel = ((bearingTo(s.lat, s.lon, la, lo) - (s.heading || 0) + 540) % 360) - 180;
     const min = nm * Math.cos(rel * Math.PI / 180) / s.gs * 60, aparte = Math.abs(nm * Math.sin(rel * Math.PI / 180));
-    if (min < 2 || min > 8 || aparte < 3 || aparte > 35) continue;
-    return { k: nombre, texto: 'Capi, en unos ' + Math.round(min) + ' minutos pasamos al lado de ' + nombre + ', ' + (rel > 0 ? 'por la derecha' : 'por la izquierda') + '.' };
+    if (min < Math.max(2, ritmoSim()) || min > 8 * Math.max(1, ritmoSim() / 4) || aparte < 3 || aparte > 35) continue;
+    return { k: nombre, texto: ('Capi, ' + copEnMinutos(min) + ' pasamos al lado de ' + nombre + ', ' + (rel > 0 ? 'por la derecha' : 'por la izquierda') + '.').replace(' de el ', ' del ') };
   }
   return null;
 }
@@ -64,7 +67,7 @@ function visVigilar() {
   if (!(s.gs > 120) || !(s.alt > 8000) || Math.abs(s.vs || 0) > 2500 || Math.abs(s.bank || 0) > 12) return;
   const t = Date.now(), sol = visAvisoSol(s);
   if (sol && !vis.sol[sol.k]) { vis.sol[sol.k] = true; vis.ultimo = t; copAvisar(sol.texto); return; }
-  if (vis.n >= VIS_LUGARES_MAX || t - vis.ultimo < VIS_ENTRE_MS) return;
+  if (vis.n >= VIS_LUGARES_MAX || t - vis.ultimo < VIS_ENTRE_MS / ritmoSim()) return;
   const l = visAvisoLugar(s);
   if (l) { vis.lugares[l.k] = true; vis.n += 1; vis.ultimo = t; copAvisar(l.texto); }
 }

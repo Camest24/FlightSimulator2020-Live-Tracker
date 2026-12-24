@@ -286,6 +286,14 @@ def test_api_probar(cliente):
     assert cliente.post("/api/cabina/probar", json={"clave": "nada"}).status_code == 400
 
 
+def test_cada_anuncio_dice_en_que_fases_vale(cliente):
+    """La página botaba todo lo de la fase anterior, aunque el servidor lo permitiera: así usan la misma regla."""
+    cabina.cabina["fase"] = "despegue"
+    a = cabina._agregar("despegue", {"idioma": "es", "voz": "es-MX", "estilo": "bajo_costo", "slug": None}, 0.0)
+    assert a["fases"] == ["rodaje_salida", "despegue"]
+    assert cliente.get("/api/cabina?desde=0").get_json()["anuncios"][-1]["fases"] == a["fases"]
+
+
 def test_corchetes_anidados_y_sin_doble_punto():
     p = "En crucero[ a {altitud}].[ Llegaremos a {destino}[ hacia las {llegada}].]"
     assert cabina.rellenar(p, {"altitud": "mil pies"}) == "En crucero a mil pies."

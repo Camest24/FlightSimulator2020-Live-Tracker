@@ -305,13 +305,19 @@ function copRevisarQuien(nombre) {
     .then(d => { if (d && d.ok) { copQuien = d; copPintar(); } }).catch(() => {});
 }
 
+// Los minutos que avisa son los de tu reloj: a x4, «en 3 minutos» del vuelo eran 45 segundos. Y dice la
+// velocidad, para que no choque con la cuenta del vuelo que está en pantalla.
+const copAx = () => (ritmoSim() > 1 ? 'a x' + ritmoSim() + ', ' : '');
+function copEnMinutos(deVuelo) {
+  const n = Math.max(1, Math.round(deVuelo / ritmoSim()));
+  return copAx() + 'en ' + (n === 1 ? '1 minuto' : 'unos ' + n + ' minutos');
+}
+
 // Aviso de descenso (avisoTod en flight-progress.js). Devuelve true si lo dio el copiloto; con
-// el interruptor apagado queda el aviso de siempre.
+// el interruptor apagado queda el aviso de siempre. `minutos`: de vuelo
 function copAvisoDescenso(ahora, minutos) {
   if (!copAvisa) return false;
-  const t = ahora ? 'Capi, ya toca bajar.'
-    : 'Capi, en ' + (minutos <= 1 ? '1 minuto' : 'unos ' + minutos + ' minutos') + ' empezamos a bajar.';
-  copAvisar(t);
+  copAvisar(ahora ? 'Capi, ' + copAx() + 'ya toca bajar.' : 'Capi, ' + copEnMinutos(minutos) + ' empezamos a bajar.');
   return true;
 }
 

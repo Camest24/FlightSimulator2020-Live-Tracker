@@ -81,12 +81,16 @@ function tieBajoConRazon(d, t, s) {
   }
   return false;
 }
+// Se mira la altura que vas a tener en 2 segundos de reloj: a x4, bajando a 1.800, son 240 pies más. Con la de
+// ahora, el aviso salía hasta 800 pies por debajo de la mínima (2026-12-24)
 function tieVigilarMinima(c, s) {
   const d = tie.d, t = dspDatos.estado.viaje.tramos[c.i], ft = d.seguridad && tieMinima(d.seguridad, cur.lat, cur.lng, tiePista(c));
-  if (!ft || s.alt == null || s.alt >= ft - 200 || tieBajoConRazon(d, t, s)) { tie.bajo = 0; return; }
+  const pronto = s.alt == null ? null : s.alt + Math.min(0, s.vs || 0) / 60 * ritmoSim() * 2;
+  if (!ft || pronto == null || pronto >= ft - 200 || tieBajoConRazon(d, t, s)) { tie.bajo = 0; return; }
   tie.bajo = (tie.bajo || 0) + 1;
-  // Dos lecturas seguidas, y como mucho un aviso cada tres minutos
-  if (tie.bajo < 2 || Date.now() - (tie.avisoMin || 0) < 180000) return;
+  // Dos lecturas seguidas (al nivelarte justo en la mínima, la segunda ya no baja), y como mucho un aviso cada
+  // tres minutos de vuelo, sin pasar de uno cada 45 segundos tuyos
+  if (tie.bajo < 2 || Date.now() - (tie.avisoMin || 0) < Math.max(45000, 180000 / ritmoSim())) return;
   tie.avisoMin = Date.now();
   const txt = 'Vas bajo: aquí la altura mínima es de ' + planN(ft) + ' pies. Sube, o confirma que ves el terreno.';
   aeroAviso('Altura mínima', txt, 12000); copDecir(txt);
@@ -155,7 +159,7 @@ function tieVigilar() {
   const d = tie.d, ps = d && d.puntos;
   if (!d) return Date.now() - tie.pedido > 60000 ? tiePedir(c, k) : Promise.resolve(false);
   if (!s.on_ground && d.seguridad && d.seguridad.calculando && Date.now() - tie.pedido > 8000) return tiePedir(c, k);   // el relieve se calcula aparte
-  if (!s.on_ground) { if (c.modo === 'llegada') tieVigilarMinima(c, s); tiePintar(); return Promise.resolve(false); }
+  if (!s.on_ground) { tiePintar(); return Promise.resolve(false); }      // la altura mínima va aparte: tieVigilarAltura
   if (tieEsperaId) { tieEsperaId = null; tiePintar(); }                  // ya aterrizaste
   if (tie.fin) return Promise.resolve(false);
   const gs = s.gs || 0;
@@ -209,3 +213,9 @@ function tiePintar() {
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tie-espera]'); if (b) tieVerEspera(b.dataset.tieEspera); });
 setInterval(tieVigilar, 3000);
+// La altura mínima no puede esperar la vuelta de 3 s: a x4 son 12 segundos de vuelo
+function tieVigilarAltura() {
+  const s = lastState, c = tie && tie.d && s && !s.on_ground ? tieContexto() : null;
+  if (c && c.modo === 'llegada' && tie.modo === 'llegada' && tie.i === c.i) tieVigilarMinima(c, s);
+}
+setInterval(tieVigilarAltura, 1000);

@@ -16,6 +16,9 @@ function isRealSpeed(){ return !!(lastGs && lastGs>=40); }
 function etaMinutes(nm){
   return isRealSpeed() ? (nm/lastGs*60) : (nm/assumedKt()*60 + CLIMB_DESC_MIN);
 }
+// Cuántos segundos de vuelo pasan en uno tuyo: 1, 2, 4... Todo aviso que uno tenga que oír y obedecer se mide en
+// los tuyos (a x4, 20 segundos de vuelo son 5)
+function ritmoSim(){ return Math.max(1,(lastState&&lastState.sim_rate)||1); }
 function fmtHm(min){ const h=Math.floor(min/60), m=Math.round(min%60);
   return (h>0? h+'h '+m+'m' : m+'m'); }
 function routeEta(nm){ const min=etaMinutes(nm), hh=Math.floor(min/60), mm=Math.round(min%60);
@@ -169,7 +172,7 @@ function updateProgress(nmLeft, brg){
   // Dos lecturas, se cambia tocando la fila: la hora local del SIMULADOR a la que llegás
   // (la que importa para saber si aterrizás de día o de noche), o la hora REAL en el iPad,
   // que con sim rate x4 es mucho antes. Antes no decía cuál era y no se sabía.
-  const rate=Math.max(1,(lastState&&lastState.sim_rate)||1);
+  const rate=ritmoSim();
   const fila=document.getElementById('pg-eta-row');
   let h;
   if(llegadaReal){
@@ -602,13 +605,16 @@ function vsSuavizado(){
   vsSuave = vsSuave==null ? s.vs : vsSuave+(s.vs-vsSuave)*Math.min(1,dt/6);
   return vsSuave;
 }
-// Cuánto llevás nivelado a la misma altura (para tomarla como tu crucero)
-let nivelDesde=null, nivelAlt=null;
+// Cuántos segundos DE VUELO llevás nivelado a la misma altura (para tomarla como tu crucero): a x4 pasan cuatro por
+// cada uno tuyo, y contando los tuyos se demoraba 4 minutos de vuelo en vez de 1. Con menos de 15 de reloj no
+// cuenta: a x16 un respiro en la subida ya parecía el crucero.
+let nivelDesde=null, nivelAlt=null, nivelVuelo=0, nivelT=0;
 function segundosNivelado(){
-  const s=lastState||{};
+  const s=lastState||{}, ahora=Date.now();
   if(s.on_ground!==false || s.alt==null || s.vs==null || Math.abs(s.vs)>=300){ nivelDesde=null; return 0; }
-  if(nivelDesde==null || Math.abs(s.alt-nivelAlt)>200){ nivelDesde=Date.now(); nivelAlt=s.alt; }
-  return (Date.now()-nivelDesde)/1000;
+  if(nivelDesde==null || Math.abs(s.alt-nivelAlt)>200){ nivelDesde=nivelT=ahora; nivelAlt=s.alt; nivelVuelo=0; }
+  nivelVuelo+=(ahora-nivelT)/1000*ritmoSim(); nivelT=ahora;
+  return ahora-nivelDesde<15000 ? 0 : nivelVuelo;
 }
 
 // La altura de crucero es la que VOS vas a volar, no un número fijo. En orden:
@@ -702,7 +708,8 @@ function puntoEnRuta(nodos, dist){
 }
 // Features para la fuente 'planroute' (capas planroute-vnav-* en geo-utils.js)
 // Aviso unos minutos antes del T/D y otro al llegar, una sola vez por ruta. No avisa si
-// ya venís bajando (empezaste antes) ni en tierra.
+// ya venís bajando (empezaste antes) ni en tierra. El tiempo es el tuyo, no el del vuelo: a x4, tres
+// minutos de vuelo son 45 segundos, y el último aviso salía 6 segundos antes (2026-12-24).
 let todAviso={clave:null, previo:false, ahora:false};
 function avisoTod(v){
   const s=lastState||{};
@@ -710,15 +717,17 @@ function avisoTod(v){
   if(todAviso.clave!==clave) todAviso={clave:clave, previo:false, ahora:false};
   if(!v || v.tod==null || s.on_ground!==false) return;
   if(s.vs!=null && s.vs<-500) return;
-  if(!todAviso.ahora && v.tod<=3){
+  const r=ritmoSim();
+  // Subiendo todavía (vuelo cortico), «ya toca bajar» espera a que de verdad falte poco
+  if(!todAviso.ahora && v.tod<=(v.toc!=null && s.vs>300 ? 3 : 3*r)){
     todAviso.ahora=todAviso.previo=true;
     // Lo dice el copiloto (copiloto.js); con sus avisos apagados queda el de siempre
     if(typeof copAvisoDescenso==='function' && copAvisoDescenso(true)) return;
     showToast('Empezá a bajar ahora · desde '+fmtFL(Math.max(v.techo, s.alt||0)));
-  } else if(!todAviso.previo && v.todMin<=3){
+  } else if(!todAviso.previo && v.todMin<=3*r){
     todAviso.previo=true;
-    if(typeof copAvisoDescenso==='function' && copAvisoDescenso(false, Math.max(1,Math.round(v.todMin)))) return;
-    showToast('En ~'+Math.max(1,Math.round(v.todMin))+' min empezás a bajar · preparate');
+    if(typeof copAvisoDescenso==='function' && copAvisoDescenso(false, v.todMin)) return;
+    showToast((r>1?'A x'+r+', en':'En')+' ~'+Math.max(1,Math.round(v.todMin/r))+' min empezás a bajar · preparate');
   }
 }
 function featuresVnav(nodos, nmLeft){
