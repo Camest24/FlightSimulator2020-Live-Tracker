@@ -6,7 +6,7 @@ más datos reales del mundo (aeropuertos, pistas y VOR de OurAirports; aerovías
 Puerto: 5001  (http://localhost:5001)
 """
 
-from flask import Flask, render_template, jsonify, request, redirect
+from flask import Flask, Response, render_template, jsonify, request, redirect, send_from_directory, stream_with_context
 import collections
 import ctypes
 import threading
@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz
+from server import aviones, cabina, cargar_avion, carrera, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1078,6 +1078,36 @@ def api_interior():
     with lock:
         titulo, peso = state.get("aircraft"), state.get("ac_mtow_lb")
     return jsonify(interiores.del_avion(titulo, peso))
+
+
+@app.route("/api/destino/<icao>")
+def api_destino(icao):
+    """Fotos reales de la ciudad de ese aeropuerto, con su autor (server/destinos.py)."""
+    a = cabina._aeropuerto_por_icao(icao.upper())
+    if not a:
+        return ("", 404)
+    return jsonify(destinos.fotos(a["icao"], pasaporte.ciudad(a), (a["lat"], a["lon"])))
+
+
+@app.route("/api/destino/<icao>/<int:n>.jpg")
+def api_destino_foto(icao, n):
+    if not re.fullmatch(r"[A-Z0-9]{3,4}", icao):
+        return ("", 404)
+    return send_from_directory(destinos.CARPETA, "%s-%d.jpg" % (icao, n), max_age=86400)
+
+
+@app.route("/api/cine")
+def api_cine_lista():
+    return jsonify(cine.lista())
+
+
+@app.route("/api/cine/<cual>")
+def api_cine(cual):
+    """Una película o canción libre de la pantalla del asiento, de paso desde Internet Archive."""
+    r = cine.abrir(cual, request.headers.get("Range"))
+    if not r:
+        return ("", 404)
+    return Response(stream_with_context(r[2]), status=r[0], headers=r[1])
 
 
 @app.route("/api/planos/<int:x>/<int:y>")

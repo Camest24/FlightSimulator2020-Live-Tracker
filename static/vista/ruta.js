@@ -31,8 +31,8 @@ function encuadre(m, w, h, margen = 26) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, e: Math.min((w - margen * 2) / Math.max(x1 - x0, 1e-5), (h - margen * 2) / Math.max(y1 - y0, 1e-5), 40000) };
 }
 // Los cuadros del mapa que llenan ese encuadre, pocos: [z, x, y] con la x ya dentro del mundo y `u` donde se pinta
-function cuadros(q, w, h) {
-  const z = lim(Math.round(Math.log2(q.e / 256)), 1, 12), n = 2 ** z, r = [], a = v => Math.floor(v * n);
+function cuadros(q, w, h, tope = 12) {
+  const z = lim(Math.round(Math.log2(q.e / 256)), 1, tope), n = 2 ** z, r = [], a = v => Math.floor(v * n);
   for (let x = a(q.x - w / 2 / q.e); x <= a(q.x + w / 2 / q.e); x++) for (let y = Math.max(0, a(q.y - h / 2 / q.e)); y <= Math.min(n - 1, a(q.y + h / 2 / q.e)); y++) r.push({ z, x: ((x % n) + n) % n, y, u: x / n, v: y / n, l: 1 / n });
   return r;
 }

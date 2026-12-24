@@ -584,7 +584,8 @@ def test_el_sexo_cuadra_con_el_nombre():
     p._bautizar("es_latam", "SKRG", "SKBO")
     latam = pasajeros.NOMBRES["es_latam"]["nombres"]
     hombres = latam[:latam.index("Sofía")]
-    vistos = [(n.split()[0] in hombres, p.generos[a]) for a, n in p.nombres.items() if n.split()[0] in latam[:20] + latam[80:]]
+    vistos = [(n.split()[0] in hombres, p.generos[a]) for a, n in p.nombres.items() if n.split()[0] in latam[:20] + latam[80:]
+              and n.split()[0] not in ("Andrea", "Juan")]        # un italiano Andrea es hombre y una china puede ser Juan
     assert len(vistos) > 40 and all(g == ("M" if h else "F") for h, g in vistos)
     assert len(set(p.generos.values())) == 2
     de = pasajeros.sexo_de

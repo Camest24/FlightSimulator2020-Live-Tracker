@@ -2,10 +2,8 @@
 
    Va en el idioma del avión (lo decide server/ventanilla.py con la aerolínea y la matrícula). Los datos del vuelo son los
    de verdad; lo que no se sabe no aparece. Las aerolíneas de Colombia y sus destinos llevan textos propios; las demás,
-   un dato suyo en su idioma, su color y su logo. `paginas` es lógica pura; `html` arma el papel.
-   Son dos papeles, cada uno con frente y dorso (el usuario no quería un menú, quería el papelito): la tarjeta de
-   seguridad (los cuidados | las salidas de ese avión y tu silla) y la revista (tu destino | la aerolínea). Los dibujos
-   son propios: las tarjetas de verdad son de cada aerolínea y no se copian. */
+   un dato suyo en su idioma, su color y su logo. Aquí solo hay textos y datos (lógica pura): los papeles los pinta
+   hoja.js y se tienen en la mano dentro de la cabina (index.html, `mano`). */
 (function (raiz) {
 'use strict';
 // En orden: las cuatro pestañas · seis cuidados · avión: modelo, matrícula, largo, envergadura, sillas, primer vuelo del
@@ -57,45 +55,9 @@ function paginas(f, v) {
   return { idioma: id, derecha: id === 'ar', cerrar: t[25], paginas: r };
 }
 
-const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
-// Dibujos de la hoja de seguridad, como los de verdad: sin letras
-const P = (x, y, r = 5) => '<circle class="l" cx="' + x + '" cy="' + y + '" r="' + r + '"/>', SILLA = '<path class="s" d="M22 14v34h26v14M26 48v14"/>';
-const DIBUJOS = [SILLA + P(33, 14) + '<path class="p" d="M32 21v22h16v16"/><path class="m" d="M27 40h16"/><rect class="m" x="33" y="37" width="7" height="6"/>',
-  SILLA + P(33, 14) + '<path class="p" d="M32 21v22h16v16"/><path class="s" d="M66 12v50"/><path class="m" d="M62 24v16M52 28l8 4-8 4"/>',
-  P(40, 30, 9) + '<path class="p" d="M22 64q2-20 18-20t18 20"/><path class="m" d="M36 6v18M44 6v18"/><path class="m f" d="M34 31h12l-2 9h-8z"/>',
-  P(40, 14, 7) + '<path class="p" d="M22 64q0-38 18-38t18 38"/><path class="m f" d="M29 30l8-4v26h-9zM51 30l-8-4v26h9z"/><path class="m" d="M28 46h24"/>',
-  '<path class="s" d="M18 14v34h26v14M22 48v14"/>' + P(54, 40) + '<path class="p" d="M26 44q6-20 24-10M28 45h18l2 16M36 36l10 24"/>',
-  '<rect class="s" x="24" y="8" width="26" height="54" rx="8"/><path class="m" d="M54 35h18M65 28l8 7-8 7"/>' + P(37, 24) + '<path class="p" d="M37 30v14l-6 14M37 44l7 13M30 38l7-5 8 5"/>'];
 // Salidas de cada familia: [dónde va, de 0 (nariz) a 1 (cola), y si es sobre el ala]. De las dos bandas, siempre iguales
 const SALIDAS = { A319: [[.17], [.47, 1], [.83]], A320: [[.15], [.43, 1], [.465, 1], [.84]], A321: [[.13], [.34], [.6], [.86]], B737: [[.17], [.47, 1], [.83]], B738: [[.15], [.44, 1], [.475, 1], [.84]], E170: [[.17], [.83]], E190: [[.15], [.47, 1], [.84]], ATR: [[.2], [.82]], DOS: [[.12], [.33], [.62], [.86]], B747: [[.13], [.27], [.45], [.63], [.84]] };
 const salidas = tipo => SALIDAS[/^A319|^A318|^A03N/.test(tipo) ? 'A319' : /^A2?0N|^A320|^A20/.test(tipo) ? 'A320' : /^A21N|^A321/.test(tipo) ? 'A321' : /^B737|^B736|^B37M/.test(tipo) ? 'B737' : /^B73|^B3[89]M/.test(tipo) ? 'B738' : /^E1?7/.test(tipo) ? 'E170' : /^E|^CRJ/.test(tipo) ? 'E190' : /^AT|^DH/.test(tipo) ? 'ATR' : /^B74|^A38/.test(tipo) ? 'B747' : 'DOS'];
-// El avión desde arriba, nariz a la izquierda: salidas en verde, y tu silla. `v.silla`: [de 0 a 1 a lo largo, -1 a 1 a lo ancho]
-function plano(v) {
-  const l = salidas(v.tipo || ''), atr = l === SALIDAS.ATR, X = q => 40 + q * 520, ala = atr ? '<path class="a" d="M284 78 292 6h20l10 72zM284 122l8 72h20l10-72z"/>' : '<path class="a" d="M236 78 330 4h26l-22 74zM236 122l94 74h26l-22-74z"/>', y = v.silla ? 100 - v.silla[1] * 15 : 0;      // con la nariz a la izquierda, el lado A queda abajo
- 
-  return '<svg class="fo-plano" viewBox="0 0 600 200" aria-hidden="true">' + ala + '<path class="a" d="M520 84 556 44h20l-10 40zM520 116l36 40h20l-10-40z"/><path class="c" d="M36 100q4-20 60-24h400q54 4 80 24-26 20-80 24H96q-56-4-60-24z"/><path class="v" d="M58 92q8-8 20-10v36q-12-2-20-10z"/>' +
-    Array.from({ length: 34 }, (_, i) => '<path class="s" d="M' + (112 + i * 11.6).toFixed(1) + ' 83v11M' + (112 + i * 11.6).toFixed(1) + ' 106v11"/>').join('') +
-    l.map(([q, enAla]) => [-1, 1].map(b => { const x = X(q).toFixed(0), y0 = 100 + b * 25, y1 = 100 + b * (enAla ? 44 : 50); return '<rect class="p" x="' + (x - (enAla ? 4 : 6)) + '" y="' + (y0 - 4) + '" width="' + (enAla ? 8 : 12) + '" height="8" rx="2"/><path class="f" d="M' + x + ' ' + (100 + b * 32) + 'V' + y1 + 'm-6 ' + -b * 7 + ' 6 ' + b * 7 + ' 6 ' + -b * 7 + '"/>'; }).join('')).join('') +
-    (v.silla ? '<circle class="y" cx="' + (108 + v.silla[0] * 394).toFixed(0) + '" cy="' + y.toFixed(0) + '" r="7"/>' : '') + '</svg>';
-}
-const datos = l => '<dl>' + l.map(([a, b]) => '<div><dt>' + esc(a) + '</dt><dd><bdi>' + esc(b) + '</bdi></dd></div>').join('') + '</dl>';
-// La tapa de la revista: montañas o mar según a qué altura queda el destino (del aeropuerto, dato real)
-const paisaje = m => '<svg class="fo-paisaje" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="338" cy="58" r="22" fill="#fff" fill-opacity=".85"/>' + (m == null || m >= 500 ? '<path d="M0 130 70 70l50 40 70-70 80 80 50-36 80 60v66H0z" fill="#fff" fill-opacity=".2"/><path d="M0 164l80-50 60 34 90-56 70 50 100-30v98H0z" fill="#000" fill-opacity=".22"/>' : '<path d="M0 128h400v82H0z" fill="#fff" fill-opacity=".16"/><path d="M0 146q50-12 100 0t100 0 100 0 100 0v64H0z" fill="#fff" fill-opacity=".14"/><path d="M0 170q50-14 100 0t100 0 100 0 100 0v40H0z" fill="#000" fill-opacity=".2"/>') + '</svg>';
-const marca = (f, v) => v.logo ? '<img src="' + esc(v.logo) + '" alt="' + esc(f.aerolinea) + '">' : f.aerolinea ? '<b>' + esc(f.aerolinea) + '</b>' : '';
-// Los papeles del bolsillo: [{que, frente, dorso}], cada cara ya en html
-function papeles(f, v) {
-  const h = paginas(f, v), de = q => h.paginas.find(p => p.que === q), s = de('seguridad'), a = de('avion'), d = de('destino'), c = de('aerolinea'), titulo = '<header>' + marca(f, v) + '<strong>' + esc(s.titulo) + '</strong><span>' + esc(v.modelo) + '</span></header>';
-  const r = [{ que: 'seguridad', titulo: s.titulo, frente: titulo + '<div class="fo-cui">' + s.cuidados.map((q, i) => '<figure><i>' + (i + 1) + '</i><svg viewBox="0 0 80 70" aria-hidden="true">' + DIBUJOS[i] + '</svg><figcaption>' + esc(q) + '</figcaption></figure>').join('') + '</div>', dorso: titulo + '<h3>' + esc(s.cuidados[5]) + '</h3>' + plano(v) + datos(a.filas) }];
-  if (d || c) { const tapa = d || c, atras = d && c ? c : a, textos = p => (p.texto ? '<p>' + esc(p.texto) + '</p>' : '') + (p.notas || []).map(n => '<p>' + esc(n) + '</p>').join('');
-    r.push({ que: 'revista', titulo: tapa.titulo, frente: paisaje(d ? (f.destino || {}).elev_m : null) + '<header>' + marca(f, v) + '</header><div class="fo-tapa"><small>' + esc(tapa.titulo) + '</small><h2>' + esc(tapa.grande) + '</h2>' + textos(tapa) + '</div>' + datos(tapa.filas), dorso: '<header>' + marca(f, v) + '</header><h2>' + esc(atras.grande || atras.titulo) + '</h2>' + textos(atras) + '<div class="fo-banda">' + paisaje(d ? (f.destino || {}).elev_m : null) + '</div>' + datos(atras.filas) }); }
-  return { idioma: h.idioma, derecha: h.derecha, cerrar: h.cerrar, papeles: r };
-}
-// El papel de encima se voltea (index.html); del otro asoma la punta, y al tocarla pasa adelante
-function html(f, v, cual = 0) {
-  const h = papeles(f, v), l = h.papeles, k = Math.min(cual, l.length - 1), p = l[k], q = l[1 - k];
-  return '<div class="fo-mano" lang="' + h.idioma + '" dir="' + (h.derecha ? 'rtl' : 'ltr') + '">' + (q ? '<button class="fo-otro ' + q.que + '" data-fo="' + (1 - k) + '"><span>' + esc(q.titulo) + '</span></button>' : '') +
-    '<div class="fo-papel ' + p.que + '" role="button" tabindex="0" aria-label="' + esc(p.titulo) + '"><div class="fo-cara">' + p.frente + '</div><div class="fo-cara fo-dorso">' + p.dorso + '</div></div><button class="fo-x" data-fo="x" aria-label="' + esc(h.cerrar) + '">✕</button></div>';
-}
-const API = { paginas, papeles, salidas, html, IDIOMAS: Object.keys(T), CASA, DESTINO, T };
+const API = { paginas, salidas, IDIOMAS: Object.keys(T), CASA, DESTINO, T };
 raiz.Folleto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

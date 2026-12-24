@@ -12,9 +12,10 @@ nunca se inventa (la vista decide qué hacer sin ese dato).
 """
 
 import math
+import re
 import zlib
 
-from server import aviones, flota
+from server import aviones, flota, pasaporte
 from server.geo import _haversine_nm
 from server.noche import _sol
 
@@ -53,7 +54,7 @@ def idioma(slug, matricula):
     return IDIOMA_MATRICULA.get(m[:2] if m[:2] in ("JA", "HL") else m, "en")      # las de Japón y Corea van sin guion
 
 
-def _lugar(icao, ap_de):
+def _lugar(icao, ap_de, es=True):
     """Lo que se sabe del aeropuerto, de la base de datos. None si no se conoce."""
     a = ap_de(icao) if icao else None
     if not a:
@@ -62,16 +63,17 @@ def _lugar(icao, ap_de):
         elev = round(float(a.get("elev_ft")) * 0.3048)
     except (TypeError, ValueError):
         elev = None
-    return {"icao": a.get("icao"), "nombre": a.get("name"), "ciudad": a.get("city") or None, "pais": a.get("pais") or None,
+    return {"icao": a.get("icao"), "nombre": a.get("name"), "ciudad": (pasaporte.ciudad(a) if es else re.split(r"\s*[(/,]", a.get("city") or "")[0].strip()) or None, "pais": a.get("pais") or None,
             "elev_m": elev, "pos": [a["lat"], a["lon"]]}
 
 
 def folleto(est, ctx, ap_de=lambda icao: None):
     """Lo que cuenta la hojita del asiento: idioma, matrícula y los dos aeropuertos. Los textos los pone la vista."""
     mat = aviones.matricula(est.get("aircraft"), est.get("atc_id"))
+    es = idioma(ctx.get("slug"), mat) == "es"        # la ciudad, como se dice en el idioma del avión
     return {"idioma": idioma(ctx.get("slug"), mat), "matricula": mat, "aerolinea": ctx.get("aerolinea"), "slug": ctx.get("slug"),
             "pais": (flota.AEROLINEAS.get(ctx.get("slug") or "") or {}).get("pais"),
-            "origen": _lugar(ctx.get("origen_icao"), ap_de), "destino": _lugar(ctx.get("destino_icao"), ap_de)}
+            "origen": _lugar(ctx.get("origen_icao"), ap_de, es), "destino": _lugar(ctx.get("destino_icao"), ap_de, es)}
 
 
 def _viaje(est, ctx, pos_de):
