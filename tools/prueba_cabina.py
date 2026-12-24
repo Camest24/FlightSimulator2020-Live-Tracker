@@ -37,7 +37,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, especiales, flight_store, flota, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
+from server import cabina, core, despacho, entrega, especiales, flight_store, flota, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -1320,7 +1320,7 @@ def main():
         print("HTTPS activo con certificado local: %s" % ssl_ctx[0], flush=True)
     elif ssl_ctx == "adhoc":
         print("HTTPS adhoc (respaldo sin cert.pem/key.pem): en Safari (iPad) acepta el certificado autofirmado.", flush=True)
-    appmod.app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False, threaded=True, ssl_context=ssl_ctx)
+    entrega.servir(appmod.app, "0.0.0.0", 5001, ssl_ctx)
 
 
 if __name__ == "__main__":

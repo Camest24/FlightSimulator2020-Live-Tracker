@@ -53,3 +53,6 @@ test('con el cielo tapado se va el sol y queda todo gris; despejado no cambia na
   const h = { hor: [.6, .75, .95], op: [.6, .7, .9], alto: [.2, .4, .9], cSol: [1, .95, .8], cAmb: [.5, .6, .8], halo: [1, 1, 1], di: ['#fff', 3], franja: 1, gris: 0, claro: 1, ala: 1, he: ['a', 'b', 1] };
   assert.equal(A.nublar(h, 0), h); const r = A.nublar(h, 1), v = c => Math.max(...c) - Math.min(...c); assert.ok(r.di[1] < .2 && r.cSol[0] < .1 && v(r.hor) < v(h.hor) / 3); assert.equal(h.di[1], 3);
 });
+test('baja a 30 cuadros solo sentado y quieto en crucero; cualquier otra cosa lo devuelve a 60', () => {
+  const e = { ahorro: true, crucero: true, ocupado: false, quieto: 20, mueve: 0 }; assert.equal(F.ritmoCuadros(e), 30); for (const c of [{ ahorro: false }, { crucero: false }, { ocupado: true }, { quieto: 2 }, { mueve: .6 }]) assert.equal(F.ritmoCuadros({ ...e, ...c }), 60, JSON.stringify(c));
+});

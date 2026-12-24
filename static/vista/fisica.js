@@ -37,6 +37,9 @@ function vibra(t, { tierra = 0, aire = 0, reversa = 0, golpe = null }) {
 // Alerones y frenos de aire de cada ala: {izq, der} con `ale` (-1 arriba, 1 abajo) y `spo` (0 a 1). A la derecha baja el
 // alerón izquierdo y sube el derecho; con la palanca muy echada, el freno de aire de ese lado ayuda
 function mandos(d) { const p = lim(d.aleron || 0, -1, 1), s = lim(d.frenos || 0, 0, 1), rol = d.suelo ? 0 : q => suave(.25, 1, q) * .45; return { izq: { ale: p, spo: Math.max(s, rol && rol(-p)) }, der: { ale: -p, spo: Math.max(s, rol && rol(p)) } }; }
-const API = { turbulencia, carga, ala, frenada, vibra, mandos, REPOSO, VUELO };
+/* Cuántos cuadros por segundo hacen falta. Con turbulencia, cerca del suelo, caminando o recién tocada la pantalla, 60;
+   sentado y quieto en crucero, 30: afuera todo pasa despacio y la batería dura mucho más */
+const ritmoCuadros = e => (e.ahorro && e.crucero && !e.ocupado && e.quieto > 8 && !(e.mueve > .25) ? 30 : 60);
+const API = { ritmoCuadros, turbulencia, carga, ala, frenada, vibra, mandos, REPOSO, VUELO };
 raiz.Fisica = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

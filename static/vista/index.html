@@ -64,7 +64,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
 <div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v">Levantarme</button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido y desenfoque"></button></div>
 <div id="luces" class="v" hidden></div>
-<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button></div>
+<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button></div>
 <div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
@@ -103,6 +103,11 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 (async () => {
 'use strict';
 const T = THREE, $ = id => document.getElementById(id), RAD = Math.PI / 180;
+// Three.js recalcula en cada cuadro dónde está cada pieza, y aquí hay más de 400 que casi nunca se mueven: si no cambió
+// de lugar, de giro, de tamaño ni de grupo, se queda con la cuenta de la vez pasada
+{ const P = T.Object3D.prototype, va = P.updateMatrix; P.updateMatrix = function () {
+  const p = this.position, q = this.quaternion, e = this.scale, u = this.__u; if (u && u.pa === this.parent && u.a === p.x && u.b === p.y && u.c === p.z && u.d === q.x && u.e === q.y && u.f === q.z && u.g === q.w && u.h === e.x && u.i === e.y && u.j === e.z) return;
+  const n = u || (this.__u = {}); n.pa = this.parent; n.a = p.x; n.b = p.y; n.c = p.z; n.d = q.x; n.e = q.y; n.f = q.z; n.g = q.w; n.h = e.x; n.i = e.y; n.j = e.z; va.call(this); }; }
 const Q0 = new URLSearchParams(location.search);          // solo para las fotos de prueba
 const E = { modo: Q0.get('modo') || 'giro', hora: Q0.get('hora') || 'tarde', silla: Q0.get('silla') || '23A', aero: Q0.get('aero') || 'avianca', avion: Q0.get('avion') || 'a320' };
 // Cabinas mirando fotos de las reales. `fina`: silla delgada, sin pantalla y con el bolsillo arriba.
@@ -1495,8 +1500,16 @@ $('med').addEventListener('click', medir); $('app').hidden = $('mio').hidden = !
 let nit = Math.min(devicePixelRatio, 2), lentos = 0;          // si el aparato no da abasto, baja la nitidez poco a poco
 // Un cuadro que falla no puede congelar la vista: el siguiente se pide siempre, y el error queda en la consola del servidor
 let fallas = 0;
+// Batería: nunca más de 60 por segundo (en el computador iba a 180 y le quitaba tarjeta gráfica al juego), y 30 cuando
+// llevas un rato quieto en crucero y no hay nada rápido que mirar. Al primer toque vuelve a 60 (Fisica.ritmoCuadros)
+const AHORRO = { on: Q0.get('ahorro') !== '0', toco: 0, tope: 60, deuda: 0, pantalla: 16 }; try { if (localStorage.getItem('vista-ahorro') === '0') AHORRO.on = false; } catch (e) { /* sin memoria */ }
+for (const n of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(n, () => { AHORRO.toco = performance.now(); }, { passive: true, capture: true });
+{ const pinta = () => $('vahorro').setAttribute('aria-pressed', AHORRO.on); pinta(); $('vahorro').onclick = () => { AHORRO.on = !AHORRO.on; try { localStorage.setItem('vista-ahorro', AHORRO.on ? '1' : '0'); } catch (e) { /* sin memoria */ } pinta(); }; }
+const quietud = ms => ({ ahorro: AHORRO.on, quieto: (ms - AHORRO.toco) / 1000, crucero: VIVO && !TU.d.suelo && TU.d.agl > 10000, mueve: V.mueve, ocupado: AND.on || !!mano.fuera || lee.u > .01 || lee.meta || Math.abs(asoma.meta - asoma.u) > .01 || Math.abs(C.ty - C.y) + Math.abs(C.tp - C.p) > .002 || gente.susto > .1 || !!(DET && (DET.mascaras || DET.fugaz)) });
 function cuadro(ms) {
   requestAnimationFrame(cuadro);
+  // Se lleva la cuenta de lo que sobra: en una pantalla de 144 no salen 48, salen 60 en promedio
+  if (!mide && !Q0.has('libre')) { const meta = 1000 / (AHORRO.tope = Fisica.ritmoCuadros(quietud(ms))), paso = ms - (AHORRO.ult || ms); AHORRO.ult = ms; if (paso > 0 && paso < 60) AHORRO.pantalla += (paso - AHORRO.pantalla) * .05; AHORRO.deuda = Math.min(AHORRO.deuda + paso, meta * 2); if (AHORRO.deuda < meta - 1.5) return; AHORRO.deuda = Math.max(0, AHORRO.deuda - meta); }
   try { pintar(ms); fallas = Math.max(0, fallas - .02); } catch (e) { console.error(e); if (++fallas < 3) avisarFalla(String(e && e.stack || e)); if (fallas > 90) recargar(); }
 }
 const avisarFalla = que => { if (EN_APP) fetch('/api/vista/falla', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ que: que.slice(0, 900), silla: E.silla, equipo: navigator.userAgent }) }).catch(() => {}); };
@@ -1554,7 +1567,9 @@ function pintar(ms) {
   const vert = innerWidth < innerHeight ? 74 : 62; cam.near = AND.on ? .09 : .04; cam.fov = camM.fov = 2 * Math.atan(Math.tan(vert / 2 * RAD) / zoom) / RAD; cam.updateProjectionMatrix(); camM.updateProjectionMatrix();
   qC.setFromEuler(eu.set(C.p + VIB.cab, C.y, VIB.ban, 'YXZ')); cam.quaternion.copy(qC); camM.quaternion.copy(qA).multiply(qC); camM.position.copy(W.pos);
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); { const h = dir.intensity / 3.4; uC.lado.value.set(Math.max(0, -solAv.x) * h, Math.max(0, solAv.x) * h); } dir.target.position.set(0, 1, AND.on ? cam.position.z - Math.cos(C.y) * 5.5 : z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
-  if (cu % 3 === 1 && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1 && quita !== 'sombra' && dir.intensity > .12) R.shadowMap.needsUpdate = true;
+  // La gente y las sombras se rehacen cada tantos cuadros. En un equipo rápido (pantalla de más de 80 por segundo), más seguido
+  const cada = AHORRO.pantalla < 12 && !mide ? [1, 2] : AHORRO.tope < 60 ? [2, 2] : [3, 4];
+  if ((cada[0] === 1 || cu % cada[0] === 1) && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % cada[1] === 1 && quita !== 'sombra' && dir.intensity > .12) R.shadowMap.needsUpdate = true;
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } pantallas(ms); if (t - uP > 1) { uP = t; if (sillas.pantallas()) { pantalla(); if (!otros.vueltas) uP = t - .8; } $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
   // El estrobo se apaga suave y de noche va a media fuerza: a tope encandilaba y a pocos cuadros por segundo parpadeaba feo
   const c1 = t % 1.3, fz = c1 < .16 ? Math.exp(-c1 * 24) : Math.exp(-(c1 - .16) * 24), fl = fz > .12; const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => { d.visible = fl && !!est; d.scale.setScalar((.4 + .1 * HOY.noche) * (.5 + .5 * fz)); }); lucesDe(t, dt, est ? fz : 0); alas.helices(dt, !VIVO || !TU.d.suelo || (TU.d.gs || 0) > 2 || !!(TU.d.luces || {}).beacon); uC.flash.value = Q0.has('flash') ? 1 : est ? fz * (HOY.noche * .22 + V.nube * (.05 + .5 * HOY.noche)) : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
@@ -1562,7 +1577,7 @@ function pintar(ms) {
   INT.senal((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : 0);
   camaras(ms); R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); enfocar(dt); }
   tuboMover(); if (mide) mide.cuadro(ms, performance.now() - ini);
-  nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < 48 ? lentos + 1 : 0;
+  nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < Math.min(48, AHORRO.tope * .8) ? lentos + 1 : 0;
     if (lentos > 1 && FOCO.on && !FOCO.lento && !mide) { FOCO.lento = true; FOCO.pinta(); lentos = 0; }      // lo primero que se sacrifica es el desenfoque
     if (lentos > 1 && LOD.r.value > 2.6 && !mide) LOD.r.value = 2.6;      // y la gente detallada, solo la de al lado
     if (lentos > 1 && nit > .9 && !dedos.size && !mide) { nit = Math.max(.9, nit * (f < 28 ? .76 : .87)); lentos = 0; R.setPixelRatio(nit); tamano(); } nc = 0; tc = t; }
@@ -1575,6 +1590,10 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
   const p = document.createElement('canvas'); p.width = p.height = 1024; p.getContext('2d').drawImage(f, 0, 0, 1024, 1024); pantalla.foto = p; }
   V.alt = MODOS[E.modo].alt; V.ban = MODOS[E.modo].ban; V.r = MODOS[E.modo].r || 6.6; ponerAero(); gente.poner(); mirada(); persi.baja = +(Q0.get('persiana') || 0); ponerPersi(); if (Q0.has('asoma')) { asomar(1); asoma.u = 1; } if (!VIVO) servicio(Q0.has('pasa') || Q0.has('servido') ? { pasa: Q0.has('pasa') ? +Q0.get('pasa') : null, servido: +(Q0.get('servido') || Q0.get('pasa')), min: +(Q0.get('dura') || 60), estilo: Q0.get('estilo') || 'completo', vuelo: Q0.get('vuelo') || 'AV1' } : null); if (Q0.has('pan')) { const [v, q] = Q0.get('pan').split('.'); ponerIfe(); if (v === 'juegos' && q) IFE.jugar(q); else { IFE.vista = v; if (q && v === 'reales') IFE.ratos.en = q; else if (q && v === 'musica') IFE.musica = q; else if (q) IFE.mapa = q; if (v === 'hola') IFE.suelto(); } } if (Q0.has('sube')) gente.embarcar(Q0.get('sube') === 'todos'); if (Q0.has('baja')) { gente.bajar([]); gente.forEach((p, i) => { p.id = 'x' + i; }); gente.bajar(gente.filter(p => p.f < 16).map(p => p.id)); } if (Q0.has('wc')) gente.alBano(0, 4, Q0.get('wc') === 'atras'); if (Q0.has('luz')) AJ.luz = true; if (Q0.has('lee')) { acercar(1); lee.u = 1; } sillas.mio.u = sillas.mio.meta = Q0.has('mesa') || sillas.mio.sirven ? 1 : 0; C.y = C.ty; C.p = C.tp; if (Q0.has('andar')) { const [x, z, y, p] = Q0.get('andar').split(',').map(Number); AND.poner({ x, z: z + Z0, y: y * RAD, quien: Q0.get('quien') || 'tripu' }); C.p = C.tp = (p || 0) * RAD; if (Q0.has('mando')) proa.meta.mando = proa.A.mando = 1; if (Q0.has('puerta')) proa.meta.puerta = proa.A.puerta = 1; } if (Q0.has('hoja')) mano.sacar(+Q0.get('hoja'), Q0.has('dorso'));
   if (VIVO) { V.nube = V.mueve = 0; TU.empezar(); leerVivo(performance.now() / 1000, .02); decir({ que: 'listo' }); }
+  // Un material usado a la vez en piezas sueltas y repetidas obligaba a rehacer su programa dos veces por cuadro. Las
+  // repetidas usan un gemelo que hereda todo del original: si algo lo cambia después, los dos cambian
+  { const usos = new Map(); cabina.traverse(o => { const m = o.material; if (!m || Array.isArray(m)) return; const u = usos.get(m) || usos.set(m, [[], []]).get(m); u[o.isInstancedMesh ? 1 : 0].push(o); });
+    for (const [m, [a, b]] of usos) if (a.length && b.length) { const g = Object.create(m); Object.defineProperty(g, 'id', { value: m.id + .5 }); for (const o of b) o.material = g; } }
   requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
 window.PRUEBA = R; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });

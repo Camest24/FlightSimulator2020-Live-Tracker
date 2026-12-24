@@ -141,3 +141,13 @@ def test_ningun_nombre_global_se_declara_en_dos_scripts():
                 repetidos.append("%s (%s y %s)" % (n, visto[n], nombre))
             visto.setdefault(n, nombre)
     assert repetidos == []
+
+
+def test_la_app_no_arranca_en_modo_de_desarrollo():
+    """Ese modo muestra el código por dentro a toda la red, y su servidor se congelaba entero con una conexión muda
+    (server/entrega.py)."""
+    import pathlib
+    raiz = pathlib.Path(__file__).resolve().parent.parent
+    for f in ("app.py", "tools/prueba_cabina.py"):
+        t = (raiz / f).read_text(encoding="utf-8")
+        assert "entrega.servir(" in t and "debug=True" not in t, f

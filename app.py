@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
+from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1024,9 +1024,9 @@ def telemetry_loop():
 # ---------------------------------------------------------------------------
 @app.after_request
 def _no_cache(resp):
-    # Evita que el navegador (iPad) sirva una versión vieja cacheada de la interfaz
-    resp.headers["Cache-Control"] = "no-store"
-    return resp
+    # Evita que el navegador (iPad) sirva una versión vieja cacheada de la interfaz. Qué se guarda y qué se
+    # comprime, en server/entrega.py
+    return entrega.preparar(resp)
 
 
 def _mapbox_token():
@@ -2204,7 +2204,7 @@ def api_perfiles_avatar(pid):
         ruta = perfiles.ruta_avatar(perfiles.buscar(_perfiles_cargados(), pid))
     if not ruta:
         abort(404)
-    return send_file(ruta, max_age=3600)
+    return send_file(ruta)            # sin plazo: el navegador pregunta si cambió
 
 
 @app.route("/api/perfiles/elegir", methods=["POST"])
@@ -2456,7 +2456,7 @@ def api_cabina_audio(slug, archivo):
     if not os.path.isfile(os.path.join(carpeta, archivo)):
         return "", 404
     from flask import send_from_directory
-    return send_from_directory(carpeta, archivo, mimetype="audio/mpeg", max_age=3600)
+    return send_from_directory(carpeta, archivo, mimetype="audio/mpeg")
 
 
 @app.route("/api/cabina/probar", methods=["POST"])
@@ -3423,4 +3423,4 @@ if __name__ == "__main__":
         print("HTTPS activo con certificado local: %s" % ssl_ctx[0], flush=True)
     elif ssl_ctx == "adhoc":
         print("HTTPS adhoc (respaldo sin cert.pem/key.pem): en Safari (iPad) acepta el certificado autofirmado.", flush=True)
-    app.run(host="0.0.0.0", debug=True, port=5001, use_reloader=False, threaded=True, ssl_context=ssl_ctx)
+    entrega.servir(app, "0.0.0.0", 5001, ssl_ctx)
