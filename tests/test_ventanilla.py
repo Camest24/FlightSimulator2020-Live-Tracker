@@ -101,3 +101,10 @@ def test_el_piso_de_arriba_llega_con_su_numero_de_fila():
     plano = pasajeros.plano_para("B748")
     c = ventanilla.cabina(plano, {"asientos": {"81A": 0, "14A": 0}}, {})
     assert c["se_puede"] and [z.get("desde") for z in c["zonas"]] == [None, None, None, 81]
+
+
+def test_las_filas_de_salida_llegan_a_la_vista():
+    """Van más separadas y con su letrero; lo que no sea un número de fila no llega."""
+    pax = {"asientos": {"1A": 0}}
+    assert ventanilla.cabina(dict(PLANO, salidas=[12, "x", 13]), pax, {})["salidas"] == [12, 13]
+    assert ventanilla.cabina({k: v for k, v in PLANO.items() if k != "salidas"}, pax, {})["salidas"] == []

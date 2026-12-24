@@ -175,6 +175,8 @@ def cabina(plano, pax, ctx):
         "tipo": plano.get("tipo"), "nombre": plano.get("nombre"), "zonas": zonas,
         "pasillos": max([z["letras"].count("_") for z in zonas] or [0]),
         "ala_filas": [alas.get("desde_fila") or 0, alas.get("hasta_fila") or 0],
+        # Las filas de salida de emergencia: van más separadas y con su letrero (caracter.js)
+        "salidas": [f for f in plano.get("salidas") or [] if isinstance(f, int)],
         "slug": ctx.get("slug"), "logo": flota.mapa_logos({ctx["slug"]: ctx.get("aerolinea")}).get(ctx["slug"]) if ctx.get("slug") else None,
         "vuelo_n": pax.get("vuelo_n"),
         # El último es un número propio de cada persona (sale del nombre, sin mandarlo): siempre se ve igual

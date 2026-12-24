@@ -18,6 +18,8 @@ function crear(o) {
   const armar = (l, i) => {
     const [z0, z1] = tramos[i], a = z0 + .014, b = z1 - .014, P = l.puerta, [bx, by] = P[0], [hx, hy] = P[P.length - 1], af = l.hacia, r = azarDe(i * 4 + (l.centro ? 2 : 0) + (l.l > 0 ? 1 : 0)), G = [], ancho = Math.abs(l.fondo - bx), cx = (l.fondo + bx) / 2, largo = b - a, zc = (a + b) / 2, al = hy - by, en = (g, c, x, y, z, rx = 0, ry = 0, rz = 0) => G.push(pieza(g, c, M(x, y, z, rx, ry, rz), false, 0));
     en(new T.BoxGeometry(ancho, .012, largo), '#c9c6bf', cx, by + .004, zc); en(new T.BoxGeometry(.012, al + .03, largo), '#d2cfc8', l.fondo, by + al / 2, zc); en(new T.BoxGeometry(Math.abs(l.fondo - hx) + .01, .012, largo), '#b5b2ab', (l.fondo + hx) / 2, hy + .004, zc);
+    // Un espejito en el techo del maletero, como los de verdad: desde el pasillo se ve si quedó algo atrás
+    if (o.espejo) { const xe = bx + (l.fondo - bx) * .55; en(new T.BoxGeometry(Math.min(.24, ancho * .5), .006, .3), '#8f959c', xe, hy - .006, zc); en(new T.BoxGeometry(Math.min(.225, ancho * .47), .004, .285), '#e3edf5', xe, hy - .01, zc); en(new T.BoxGeometry(.03, .003, .27), '#ffffff', xe + .03, hy - .0125, zc, 0, .35); }
     // Las puntas siguen el perfil de la compuerta: con una caja recta quedaba una esquina negra
     const cara = new T.Shape(P.concat([[l.fondo, hy], [l.fondo, by]]).map(q => new T.Vector2(q[0], q[1]))); for (const [z, n] of [[a, 1], [b, -1]]) { const g = new T.ShapeGeometry(cara), N = g.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 0, n); en(g, '#c4c1ba', 0, 0, z); }
     // Lo que la gente guardó: maletas de canto, un morral y alguna chaqueta
