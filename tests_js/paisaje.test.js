@@ -44,3 +44,14 @@ test('el avión pisa el mismo suelo que se dibuja', () => {
   const r = P.rejilla(h, .25, .5, .25); assert.equal(r.length, (P.N + 1) ** 2);
   for (const [u, v] of [[0, 0], [.3, .7], [.99, .4]]) assert.ok(Math.abs(P.alturaEn(r, u, v) - (1 + ((.25 + u * .25) * 256 - .5) * .001 + ((.5 + v * .25) * 256 - .5) * .002)) < 1e-4);
 });
+
+test('los aeropuertos quedan planos, se unen suave con el terreno y no tapan el mar', () => {
+  const [mx, mz] = merc(6.16, -75.42), z = 15, l = .5, x = Math.floor(mx / l), y = Math.floor(mz / l), e = P.escala(mz), n = P.N + 1;
+  const en = (u, v) => [(x + u) * l, (y + v) * l], pista = { alt: 2.127, p: [en(.45, .3), en(.55, .3), en(.55, .7), en(.45, .7)] };
+  const r = P.aplanar(Float32Array.from({ length: n * n }, (_, k) => 2.1 + (k % 5) * .02), z, x, y, [pista]), H = (u, v) => r[Math.round(v * P.N) * n + Math.round(u * P.N)];
+  for (const [u, v] of [[.5, .5], [.46, .31], [.5, .68]]) assert.ok(Math.abs(H(u, v) - 2.127) < 1e-6);
+  assert.equal(P.alContorno(pista.p, ...en(.5, .5)), 0); assert.ok(Math.abs(P.alContorno(pista.p, ...en(.75, .5)) * e - .2 * l * e) < 1e-6);
+  for (let i = 0; i < P.N; i++) assert.ok(Math.abs(r[16 * n + i + 1] - r[16 * n + i]) < .09);
+  const mar = P.aplanar(new Float32Array(n * n).fill(-.02), z, x, y, [{ ...pista, alt: .003 }]); assert.ok(mar[16 * n + 16] > 0); assert.ok(mar[0] < 0);
+  const lejos = new Float32Array(n * n).fill(2); assert.ok(P.aplanar(lejos, z, x + 40, y, [pista]).every(v => v === 2));
+});

@@ -600,7 +600,7 @@ function vivo(dt, t) {
 function leerVivo(t, dt) {
   const v = TU.off === null ? null : suav.en(t - TU.off, dt); if (!v) return; let [x, y, z, rum, ban, cab, agl] = v;
   const q = paisaje.poner(x / TES + 4744, z / TES + 7900); x = q.x; z = q.z; if (q.salto) nubes.correr(...q.salto);
-  paisaje.paso(agl >= 0 ? agl : y, performance.now(), [Math.sin(rum * RAD - C.y), -Math.cos(rum * RAD - C.y)]); const real = paisaje.listo, piso = real ? paisaje.piso(agl, dt) : null; suelo.malla.value.visible = !real;
+  paisaje.paso(agl >= 0 ? agl : y, performance.now(), [Math.sin(rum * RAD - C.y), -Math.cos(rum * RAD - C.y)]); const real = paisaje.listo, piso = real ? paisaje.altura() : null; suelo.malla.value.visible = !real;
   if (agl >= 0) { const n = y - agl; suelo.nivel.value = TU.listo ? suelo.nivel.value + (n - suelo.nivel.value) * (1 - Math.exp(-dt * 2)) : n; TU.listo = true; suelo.mar.value += ((n < .004 && !TU.d.suelo ? 1 : 0) - suelo.mar.value) * (1 - Math.exp(-dt)); 
     nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
