@@ -34,3 +34,17 @@ test('le pasa lo que falta según la ruta, y sin ruta nada', () => {
   assert.equal(v.nm, 200); assert.equal(v.min, 30); assert.match(v.llega, /^10:30/);
   assert.equal(js('routeTarget = null; venViaje()'), null);
 });
+
+test('el menú cuenta si el avión trae cabina en el simulador, y si no se sabe calla', async () => {
+  const { js } = cargarApp();
+  const pinta = async d => {
+    js(`__t = { textContent: '' }; __d = ${JSON.stringify(d)}; fetch = () => Promise.resolve({ ok: !!__d, json: () => Promise.resolve(__d) }); venInterior({ isConnected: true, querySelector: () => __t }, 0)`);
+    await new Promise(r => setTimeout(r, 5));
+    return js('__t.textContent');
+  };
+  assert.match(await pinta({ listo: true, cabina: true }), /También tiene cabina/);
+  assert.match(await pinta({ listo: true, cabina: false }), /no tiene cabina/);
+  assert.equal(await pinta({ listo: true, cabina: null }), '');
+  assert.equal(await pinta({ listo: false, cabina: null }), '');
+  assert.equal(await pinta(null), '');
+});

@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz
+from server import aviones, cabina, cargar_avion, carrera, control, copiloto, despacho, en_vuelo, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, ventanilla, vista, voz
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1068,6 +1068,14 @@ def api_ventanilla():
         plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
         paquete["cabina"] = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
     return jsonify(paquete)
+
+
+@app.route("/api/interior")
+def api_interior():
+    """¿El avión cargado trae cabina de pasajeros en el propio simulador? (server/interiores.py)"""
+    with lock:
+        titulo = state.get("aircraft")
+    return jsonify(interiores.del_avion(titulo))
 
 
 @app.route("/api/planos/<int:x>/<int:y>")

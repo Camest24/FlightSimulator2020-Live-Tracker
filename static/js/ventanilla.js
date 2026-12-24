@@ -52,15 +52,26 @@ function venCerrar() {
 
 // ---- Toque largo sobre un pasajero ----
 function venMenuCerrar() { const m = document.getElementById('ven-menu'); if (m) m.remove(); }
+// Si el avión trae cabina en el propio juego, el piloto puede meterse allá: se lo cuenta el menú. El
+// servidor lo mira en el modelo instalado; la primera vez se demora unos segundos y se pregunta de nuevo.
+function venInterior(m, veces) {
+  fetch('/api/interior').then(r => (r.ok ? r.json() : null)).then(d => {
+    if (!d || !m.isConnected) return;
+    if (!d.listo) { if (veces > 0) setTimeout(() => venInterior(m, veces - 1), 1500); return; }
+    const t = m.querySelector('.ven-juego');
+    if (t && d.cabina !== null) t.textContent = d.cabina ? 'También tiene cabina en el simulador' : 'En el simulador no tiene cabina';
+  }).catch(() => {});
+}
 function venMenu(id, x, y) {
   venMenuCerrar();
   const m = document.createElement('div'), nom = paxDatos.nombres && paxDatos.nombres[id];
   m.id = 'ven-menu';
   m.className = 'glass';
-  m.innerHTML = '<small>' + (nom ? dspEsc(nom) + ' · ' : '') + dspEsc(id) + '</small>' + venBoton(id);
+  m.innerHTML = '<small>' + (nom ? dspEsc(nom) + ' · ' : '') + dspEsc(id) + '</small>' + venBoton(id) + '<small class="ven-juego"></small>';
   m.style.left = Math.max(90, Math.min(window.innerWidth - 90, x)) + 'px';
   m.style.top = Math.max(96, y - 14) + 'px';
   document.body.appendChild(m);
+  venInterior(m, 6);
 }
 function venSoltar() { clearTimeout(venPulso); venPulso = null; }
 document.addEventListener('pointerdown', e => {

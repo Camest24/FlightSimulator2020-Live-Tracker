@@ -54,7 +54,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
 <div id="abajo" class="v">
-  <div class="f" data-g="avion"><button data-v="a320">A320</button><button data-v="787">787</button><button id="tinte" hidden>Ventana clara</button></div>
+  <div class="f" data-g="avion"><button data-v="a320">A320</button><button data-v="787">787</button><button data-v="a330">A330</button><button data-v="747">747</button><button data-v="atr">ATR</button><button id="tinte" hidden>Ventana clara</button></div>
   <div class="f" data-g="aero"><button data-v="avianca">Avianca</button><button data-v="latam">LATAM</button><button data-v="jetsmart">JetSMART</button><button data-v="prueba">Pantallas</button></div>
   <div class="f" data-g="modo"><button data-v="giro">Girando</button><button data-v="crucero">Crucero</button><button data-v="bajo">Bajito</button></div>
   <div class="f" data-g="hora"><button data-v="dia">Día</button><button data-v="tarde">Atardecer</button><button data-v="noche">Noche</button></div>
@@ -88,7 +88,7 @@ if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('s
 // Aerolíneas sin cabina propia: sillas neutras con su color y su logo
 const colorDe = async () => { const m = /([^/]+)\.png$/.exec(CAB.logo || ''), t = m ? await fetch('../logos/colores.json').then(r => r.json()).catch(() => ({})) : {}, c = m && t[m[1]] ? t[m[1]][0] : '#4a6078', k = new T.Color(c);
   AERO[CAB.slug || 'otra'] = { fina: 1, logo: m ? m[0] : null, sinLogo: !m, cuero: '#2a2c33', cuero2: '#212329', borde: c, espalda: '#cfd1d4', espalda2: '#b2b5ba', mesa: '#c2c5c9', marca: c, piso: '#3a3e48', pasillo: '#484d59', costura: [k.r * .6 + .1, k.g * .6 + .1, k.b * .6 + .1], ala: '#e6eaee', motor: '#dfe3e7', aros: [], led: 0x8f7bff, techo: 0xa3aee6 }; };
-if (VIVO) { E.avion = CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
+if (VIVO) { const t = CAB.tipo || ''; E.avion = /^AT[47]/.test(t) ? 'atr' : /^(B74|A38)/.test(t) ? '747' : /^(A33|A34|A310)/.test(t) ? 'a330' : CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
 const aero = () => AERO[E.aero];
 const EN_APP = location.pathname.startsWith('/static/vista'), LOGOS = EN_APP ? '../logos/' : 'logo_';     // en la app o en la página suelta
 let semilla = 7; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
@@ -159,27 +159,53 @@ const curva = (pts, n) => new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0]
 const tira = (perfil, z0, z1, inv) => tejido([perfil.map(p => [p[0], p[1], z0]), perfil.map(p => [p[0], p[1], z1])], false, inv);
 
 // ---------------------------------------------------------------- Cabina (metros; nariz hacia -z)
-const VENT = [], ANCHO = E.avion === '787', PASO = .8;
+// Un avión por cabina, con las medidas del real. pared: medio ancho a la altura de la ventana; ini y e: silla de la
+// ventana y cuánto hay de una a otra (`justa` cuando van más sillas de `max`); vpaso, wx, wh, vy: cada cuánto hay
+// ventana, su tamaño frente a la del A320 y su altura; ala: x, y, borde de ataque z, cuerda y giro (0 plana, 1
+// vertical); ea: cuánto se estiran sus juntas; motores: x, y, z y tamaño; nav y des: luces de la punta.
+const TIPO_AV = CAB && CAB.tipo || Q0.get('tipo') || '';
+const AVIONES = {
+  a320: { pared: 1.86, ini: 1.54, e: .51, sillas: [3, 3], dy: 0, vy: 1.12, vpaso: .5333, wx: 1, wh: 1, sombra: 1, vuelta: 15, flex: 1, punta: 1, persiana: 1, ea: 1,
+    ala: [[1.7, -.62, -3.3, 6.6, 0], [6.4, -.2, -.75, 3.9, 0], [12, .42, 1.95, 2.55, 0], [16.4, .98, 4.05, 1.62, 0], [16.95, 1.09, 4.35, 1.5, .18], [17.3, 1.32, 4.65, 1.36, .5], [17.52, 1.75, 5.05, 1.15, .8], [17.68, 2.45, 5.6, .8, .95], [17.76, 3.1, 6.05, .5, 1]],
+    motores: [[5.75, -1.72, -2.35, 1]], nav: [16.98, 1.14, 4.4], des: [17.1, 1.2, 4.9] },
+  // En el 787 la punta no se dobla: el ala entera sube en curva y se afila hacia atrás
+  787: { ancho: 1, pared: 2.72, ini: 2.4, e: .49, max: 9, justa: .455, sillas: [3, 3, 3], dy: .08, vy: 1.17, vpaso: .61, wx: 1.2, wh: 1.4, sombra: 1.74, vuelta: 26, flex: 4, dientes: 1, ea: 1.65,
+    ala: [[2.6, -1.1, -5.6, 11.2, 0], [9.6, -.3, -.9, 6.5, 0], [18, .95, 4.7, 4, 0], [25, 2.35, 9.35, 2.6, 0], [27, 2.9, 10.9, 2, 0], [28.4, 3.35, 12.35, 1.4, 0], [29.3, 3.7, 13.6, .85, 0], [29.9, 3.95, 14.8, .35, 0], [30.05, 4.02, 15.2, .1, 0]],
+    motores: [[9.75, -2.5, -4.1, 1.5]], nav: [29.2, 3.72, 13.55], des: [29.6, 3.88, 14.3] },
+  // A330 y A340: misma cabina (5,28 m, 2-4-2), misma ala; el A340 lleva cuatro motores chicos
+  a330: { ancho: 1, pared: 2.64, ini: 2.29, e: .52, max: 8, justa: .465, sillas: [2, 4, 2], dy: .04, vy: 1.13, vpaso: .5333, wx: 1, wh: 1.06, sombra: 1.74, vuelta: 27, flex: 2.6, punta: 1, persiana: 1, ea: 1.6,
+    ala: [[2.55, -1.15, -5.3, 10.6, 0], [9.4, -.35, -1.3, 7, 0], [18, .75, 3.8, 4.4, 0], [25, 1.75, 7.6, 3, 0], [27.4, 2.1, 8.9, 2.55, 0]].concat(TIPO_AV === 'A339' || TIPO_AV === 'A338' ? [[29.4, 2.5, 10.1, 2, .1], [30.6, 3, 11.2, 1.5, .35], [31.5, 3.9, 12.6, .9, .65], [32, 5, 14, .3, .8]] : [[28.9, 2.35, 9.7, 2.25, .15], [29.4, 2.7, 10.2, 1.9, .55], [29.7, 3.3, 10.8, 1.4, .85], [29.95, 4.1, 11.6, .7, 1]]),
+    motores: /^A34/.test(TIPO_AV) ? [[9.4, -2.1, -3.5, 1], [19.2, -.85, 2.2, 1]] : [[9.4, -2.55, -4.1, 1.42]], nav: [29.1, 2.5, 9.85], des: [29.3, 2.65, 10.3] },
+  // 747 (y A380, por la planta baja): 6,10 m, 3-4-3, paredes casi derechas y cuatro motores
+  747: { ancho: 1, pared: 3.05, ini: 2.73, e: .5, max: 10, justa: .47, sillas: [3, 4, 3], dy: .2, vy: 1.15, vpaso: .508, wx: 1.12, wh: 1.16, sombra: 1.95, vuelta: 30, flex: 3, persiana: 1, ea: 1.8, dientes: TIPO_AV === 'B748',
+    ala: [[3, -1.6, -7.6, 14.6, 0], [11.6, -.6, -1.4, 9, 0], [21, .85, 6, 5.7, 0], [28.6, 2.05, 11.9, 4.1, 0], [31, 2.45, 13.8, 3.5, 0]].concat(TIPO_AV === 'B744' ? [[31.8, 2.65, 14.5, 3.2, .15], [32.1, 3.1, 15, 2.7, .6], [32.3, 3.9, 15.9, 1.9, .85], [32.4, 4.7, 16.9, 1, 1]] : [[32.3, 2.7, 14.95, 2.8, 0], [33.3, 2.95, 16.1, 1.9, 0], [34, 3.12, 17.2, 1, 0], [34.25, 3.2, 17.95, .3, 0]]),
+    motores: [[11.7, -2.95, -4.9, 1.4], [21, -1.35, 2.9, 1.4]], nav: [31.7, 2.62, 14.4], des: [31.9, 2.75, 15] },
+  // ATR: cabina angosta y bajita (2,57 m; 1,91 de alto), sillas de a dos, el ala por encima y hélices de seis palas
+  atr: { pared: 1.285, ini: .955, e: .46, sillas: [2, 2], filas: 18, f0: 9, dy: 0, vy: 1.0, vpaso: .508, wx: .92, wh: .92, sombra: .8, vuelta: 13, flex: .3, helice: 1, bajo: .7, k: .63, sx: .93, ea: 1, grueso: 1.7,
+    ala: [[.4, 2.3, -1.1, 2.57, 0], [4.9, 2.3, -1.1, 2.57, 0], [9.2, 2.42, -.82, 2.02, 0], [12.4, 2.52, -.6, 1.6, 0], [13, 2.54, -.55, 1.48, 0], [13.3, 2.55, -.42, 1.2, 0], [13.5, 2.56, -.12, .65, 0]],
+    motores: [], nav: [13.42, 2.55, -.35], des: [13.45, 2.56, .3] } };
+const VENT = [], MO = AVIONES[E.avion] || AVIONES.a320, ANCHO = !!MO.ancho, ATR = MO === AVIONES.atr, PASO = .8;
 // Medidas del A320 real: 3,70 m de cabina, tres sillas de 18 pulgadas con sus brazos (1,57 m) pegadas a la
 // pared, pasillo de 50 cm y una ventana cada 53 cm.
 // Puestos de una fila. Con tu avión salen de su plano: 3-3, 2-4-2, 3-4-3... Los de la ventana quedan fijos
 // y los del centro repartidos, así que el pasillo se acomoda solo.
 const bloques = l => l.split('_'), ZONAS = CAB ? CAB.zonas : null, MAYOR = ZONAS && bloques(ZONAS.reduce((a, b) => (b.filas * b.letras.length > a.filas * a.letras.length ? b : a)).letras).map(b => b.length);
-const SILLAS = (() => { if (!ZONAS) return ANCHO ? [-2.4, -1.91, -1.42, -.49, 0, .49, 1.42, 1.91, 2.4] : [-1.54, -1.03, -.52, .52, 1.03, 1.54];
-  const n = MAYOR.reduce((a, b) => a + b), e = ANCHO ? (n > 9 ? .455 : .49) : .51, b = ANCHO ? 2.4 : 1.54, r = [], hueco = (2 * b - MAYOR.reduce((a, k) => a + (k - 1) * e, 0)) / Math.max(1, MAYOR.length - 1); let x = -b;
-  MAYOR.forEach(k => { for (let i = 0; i < k; i++) r.push(+(x + i * e).toFixed(3)); x += (k - 1) * e + hueco; }); return r; })();
+const SILLAS = (() => { const MAYOR_ = MAYOR || MO.sillas;
+  const n = MAYOR_.reduce((a, b) => a + b), e = n > (MO.max || 99) ? MO.justa : MO.e, b = MO.ini, r = [], hueco = (2 * b - MAYOR_.reduce((a, k) => a + (k - 1) * e, 0)) / Math.max(1, MAYOR_.length - 1); let x = -b;
+  MAYOR_.forEach(k => { for (let i = 0; i < k; i++) r.push(+(x + i * e).toFixed(3)); x += (k - 1) * e + hueco; }); return r; })();
 // Cada asiento del plano ("14C") a su fila y su puesto. En ejecutiva hay menos sillas y se saltan puestos.
-const LUGAR = new Map(), HAY = new Set(); let FILAS = 28;
+const LUGAR = new Map(), HAY = new Set(); let FILAS = MO.filas || 28;
 if (ZONAS) { let f = 0; for (const z of ZONAS) for (let i = 0; i < z.filas; i++) { f++; let ini = 0; bloques(z.letras).forEach((b, k, todos) => { const n = todos.length === MAYOR.length ? MAYOR[k] : Math.floor(SILLAS.length / todos.length);
       [...b].forEach((l, j) => { const q = b.length === 1 ? (k === 0 ? 0 : k === todos.length - 1 ? n - 1 : n >> 1) : Math.round(j * (n - 1) / (b.length - 1)), s = Math.min(SILLAS.length - 1, ini + q); LUGAR.set(f + l, { f, s }); HAY.add(f * 100 + s); }); ini += n; }); } FILAS = f; }
-const hay = (f, s) => !ZONAS || HAY.has(f * 100 + s), F0 = CAB && CAB.ala_filas[1] ? (CAB.ala_filas[0] + CAB.ala_filas[1]) / 2 : 14;       // la fila que queda a la mitad del ala
+const hay = (f, s) => !ZONAS || HAY.has(f * 100 + s), F0 = CAB && CAB.ala_filas[1] ? (CAB.ala_filas[0] + CAB.ala_filas[1]) / 2 : MO.f0 || 14;       // la fila que queda a la mitad del ala
 const ZF = f => (f - F0) * PASO, Z0 = ZF(0) - .5, Z1 = ZF(FILAS + 1) + .2;
 if (VIVO && !LUGAR.has(E.silla)) E.silla = [...LUGAR.keys()].find(k => LUGAR.get(k).s === 0 && LUGAR.get(k).f > F0 + 5) || [...LUGAR.keys()][0];
 const FSILLA = parseInt(E.silla, 10);
 // El 787 usa las mismas piezas del A320 corridas hacia afuera (DX) y hacia arriba (DY); lo propio va con ANCHO.
-// WX y WH agrandan la ventana; mx y my llevan los puntos del maletero y del panel a su sitio.
-const PARED = ANCHO ? 2.72 : 1.86, DX = PARED - 1.86, DY = ANCHO ? .08 : 0, VY = ANCHO ? 1.17 : 1.12, VPASO = ANCHO ? .61 : .5333, WX = ANCHO ? 1.2 : 1, WH = ANCHO ? 1.4 : 1, ARR = ANCHO ? 1.6 : 1.5;
-const mx = x => x > 1.7 || !ANCHO ? x + DX : 1.7 + DX - (1.7 - x) * 1.277, my = y => y >= 1.7 || !ANCHO ? y + DY : 1.7 + DY - (1.7 - y) * .9, PASILLOS = (() => { const g = SILLAS.slice(1).map((x, i) => [x - SILLAS[i], (x + SILLAS[i]) / 2]).filter(q => q[0] > .6).map(q => q[1]); return g.length ? g : [0]; })(), PANEL = [[-mx(1.4), 1.7 + DY], [mx(1.4), 1.7 + DY]].concat(ANCHO ? [[0, 1.8]] : []), LEDS = ANCHO ? [-1.62, -.78, .78, 1.62] : [-.98, .98];
+// WX y WH agrandan la ventana; mx y my llevan los puntos del maletero y del panel a su sitio, y am los del techo.
+// En el ATR todo lo que va por encima de la ventana se encoge: el techo queda a 1,91 m.
+const PARED = MO.pared, DX = PARED - 1.86, DY = MO.dy, VY = MO.vy, VPASO = MO.vpaso, WX = MO.wx, WH = MO.wh, KX = MO.k || (ANCHO ? 1.277 : 1), DT = ANCHO ? DY - .08 : 0;
+const mx = x => x > 1.7 ? x + DX : 1.7 + DX - (1.7 - x) * KX, my = y => ATR ? 1.3 + (y - 1.5) * .73 : y >= 1.7 || !ANCHO ? y + DY : 1.7 + DY - (1.7 - y) * .9, am = x => .66 + (x - .66) * (mx(1.08) - .66) / 1.108, ARR = my(1.5), BAJO = MO.bajo || .74, FX = mx(1.08) / 1.08, PASILLOS = (() => { const g = SILLAS.slice(1).map((x, i) => [x - SILLAS[i], (x + SILLAS[i]) / 2]).filter(q => q[0] > .6).map(q => q[1]); return g.length ? g : [0]; })(), PANEL = [[-mx(1.4), my(1.7)], [mx(1.4), my(1.7)]].concat(ANCHO ? [[0, 1.8 + DT]] : []), LEDS = ANCHO ? [-am(1.62), -am(.78), am(.78), am(1.62)] : [-mx(.98), mx(.98)];
 
 // Una sola imagen chica con las tres texturas: rojo tela, verde alfombra, azul plástico
 const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n);
@@ -188,7 +214,7 @@ const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.w
   x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
 const uC = { det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, luzAla: { value: new T.Color(1, 1, 1) }, golpes: { value: new T.Vector2() } };
 const ZONA = {
-  fijo: `float x=abs(vP.x)-${DX.toFixed(3)},yy=vP.y-${DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
+  fijo: `float x=abs(vP.x)-(${DX.toFixed(3)}),yy=${ATR ? 'vP.y<1.3?vP.y:(vP.y-1.3)/.73+1.5' : 'vP.y-' + DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
    o*=1.-.42*smoothstep(1.42,1.7,yy)*step(yy,1.72)*smoothstep(1.05,1.75,x);
    o*=1.-.3*smoothstep(.16,0.,abs(yy-2.18))*smoothstep(.98,1.14,x);
    float zf=fract(vP.z/.8+.5+${(F0 % 1).toFixed(2)})-.5-.24;o*=1.-.34*exp(-zf*zf*26.)*smoothstep(1.3,.75,vP.y)*smoothstep(1.55,1.8,x);
@@ -210,19 +236,19 @@ vH=fract(dot(instanceColor,vec3(37.1,91.7,13.3))*7.);
       // Correr la lectura un poquito distinto en cada píxel lo vuelve penumbra, sin una sola lectura de más
       .replace('#include <lights_fragment_begin>', z === 'fijo' ? T.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', 'corrida(vDirectionalShadowCoord[ i ])') : '#include <lights_fragment_begin>')
       .replace('void main() {', 'vec4 corrida(vec4 c){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832,q=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5);return c+vec4(vec2(cos(r),sin(r))*sqrt(q)*.0009*c.w,0.,0.);}\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (z === 'fijo' ? 'totalEmissiveRadiance+=vec3(.75,.86,1.)*flash*.16*smoothstep(1.83,1.98,abs(vP.x)-' + DX.toFixed(3) + ')*step(vP.y,1.5);{float x=abs(vP.x)-' + DX.toFixed(3) + ';totalEmissiveRadiance+=diffuseColor.rgb*dia*smoothstep(1.857,1.95,x)*step(vP.y,1.75);}' : '')); }; return m; };
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (z === 'fijo' ? 'totalEmissiveRadiance+=vec3(.75,.86,1.)*flash*.16*smoothstep(1.83,1.98,abs(vP.x)-(' + DX.toFixed(3) + '))*step(vP.y,1.5);{float x=abs(vP.x)-(' + DX.toFixed(3) + ');totalEmissiveRadiance+=diffuseColor.rgb*dia*smoothstep(1.857,1.95,x)*step(vP.y,1.75);}' : '')); }; return m; };
 const matCab = mate({ side: T.DoubleSide }, 'fijo'), matSilla = mate({}, 'silla');
 let quita = '', ponerPiso, ponerSillas, ponerAla; const cambiar = (m, g) => { m.geometry.dispose(); m.geometry = g; };
 const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
 {
   const est = [], CL = '#e4e1da', CP = '#d3d0c9', OS = '#9b9a97';
   // Banda de ventanas, plana, con los huecos
-  const banda = new T.Shape(); banda.moveTo(-Z1, .74); banda.lineTo(-Z0, .74); banda.lineTo(-Z0, ARR); banda.lineTo(-Z1, ARR); banda.closePath();
+  const banda = new T.Shape(); banda.moveTo(-Z1, BAJO); banda.lineTo(-Z0, BAJO); banda.lineTo(-Z0, ARR); banda.lineTo(-Z1, ARR); banda.closePath();
   const sup = (a, b, n = 44, k = 2.9) => Array.from({ length: n }, (_, i) => { const t = -i / n * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.pow(Math.abs(c), 2 / k), b * Math.sign(s) * Math.pow(Math.abs(s), 2 / k)]; });
   const zs = []; for (let z = Z0 + .45; z < Z1 - .4; z += VPASO) zs.push(z);      // cada tres ventanas, dos filas: así a todas les queda una al lado o un poco adelante
   VENT.push(...zs);
   // Unas cuantas persianas a medio bajar, nunca donde te sientas
-  const cae = zs.map(z => [-1, 1].map(() => azar() < .2 && !ANCHO && [6, 14, 23, FSILLA].every(f => Math.abs(z - ZF(f)) > 1.3) ? mez(.08, .36, azar()) : 0));
+  const cae = zs.map(z => [-1, 1].map(() => azar() < .2 && MO.persiana && [6, 14, 23, FSILLA].every(f => Math.abs(z - ZF(f)) > 1.3) ? mez(.08, .36, azar()) : 0));
   const borde = sup(.205 * WX, .272 * WH);
   zs.forEach(z => { const h = new T.Path(); borde.forEach((p, i) => i ? h.lineTo(p[0] - z, p[1] + VY) : h.moveTo(p[0] - z, p[1] + VY)); banda.holes.push(h); });
   for (const L of [-1, 1]) {
@@ -236,12 +262,12 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
     const emb = tejido(an.map(a => sup(a[0] * WX, a[1] * WH).map(p => [L * (PARED + a[2]), p[1] + VY, p[0]])), true, L < 0);
     zs.forEach(z => {
       est.push(pieza(emb.clone(), '#efece6', M(0, 0, z)), pieza(goma.clone(), '#26282c', M(0, 0, z)));
-      const cd = cae[zs.indexOf(z)][L > 0 ? 1 : 0]; if (!ANCHO) est.push(pieza(new T.BoxGeometry(.012, .07 + cd, .27), '#d8d5ce', M(L * (PARED + .075), VY + .235 - cd / 2, z)));   // persiana
+      const cd = cae[zs.indexOf(z)][L > 0 ? 1 : 0]; if (!MO.dientes || MO.persiana) est.push(pieza(new T.BoxGeometry(.012, .07 + cd, .27 * WX), '#d8d5ce', M(L * (PARED + .075), VY + .235 * WH - cd / 2, z)));   // persiana
     });
     // Junta entre paneles
     for (let z = Z0 + .45 + VPASO / 2; z < Z1; z += VPASO * 2) est.push(pieza(new T.BoxGeometry(.006, ANCHO ? .84 : .76, .008), OS, M(L * (PARED - .001), VY, z)));
     const m = p => p.map(q => [L * mx(q[0]), q[1] > 1.4 ? my(q[1]) : q[1]]);
-    est.push(pieza(tira(m(curva([[ANCHO ? 1.71 : 1.62, 0], [1.76, .22], [1.84, .5], [1.86, .74]], 10)), Z0, Z1, L < 0), CP));
+    est.push(pieza(tira(m(curva([[ANCHO ? 1.71 : 1.62, 0], [1.76, .22], [1.84, .5], [1.86, BAJO]], 10)), Z0, Z1, L < 0), CP));
     est.push(pieza(new T.BoxGeometry(.05, .13, Z1 - Z0), '#8d9096', M(L * (PARED - .14), .1, (Z0 + Z1) / 2)));
     est.push(pieza(tira(m(curva([[1.86, 1.5], [1.835, 1.58], [1.78, 1.66], [1.7, 1.7]], 8)), Z0, Z1, L < 0), CL));
     // Panel de servicio y maletero curvo
@@ -249,25 +275,25 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
     est.push(pieza(tira(m(curva([[1.16, 1.69], [1.0, 1.73], [.9, 1.83], [.87, 1.96], [.93, 2.1], [1.08, 2.18]], 16)), Z0, Z1, L < 0), '#ece9e3'));
     for (let f = 1; f <= FILAS; f += 2) {
       est.push(pieza(tira(m(curva([[1.16, 1.687], [.998, 1.727], [.897, 1.83], [.867, 1.96], [.927, 2.1]], 12)), ZF(f) - .404, ZF(f) - .396, L < 0), '#8f8d88'));
-      est.push(pieza(cojin(.16, .035, .02, .012, .006), '#a9a7a2', M(L * mx(.93), 1.79 + DY, ZF(f), 0, L * Math.PI / 2)));
+      est.push(pieza(cojin(.16, .035, .02, .012, .006), '#a9a7a2', M(L * mx(.93), my(1.79), ZF(f), 0, L * Math.PI / 2)));
     }
   }
   for (const [x, y] of PANEL) for (let f = 1; f <= FILAS; f++) {
-    est.push(pieza(cojin(.52, .2, .03, .05, .01), '#dedbd4', M(x, y - .015, ZF(f) - .08, Math.PI / 2)));
-    for (const dx of [-.16, 0, .16]) { est.push(pieza(new T.CylinderGeometry(.022, .017, .03, 10), '#74777d', M(x + dx, y - .035, ZF(f) - .13)));
+    est.push(pieza(cojin(ATR ? .36 : .52, .2, .03, .05, .01), '#dedbd4', M(x, y - .015, ZF(f) - .08, Math.PI / 2)));
+    for (const dx of ATR ? [-.1, .1] : [-.16, 0, .16]) { est.push(pieza(new T.CylinderGeometry(.022, .017, .03, 10), '#74777d', M(x + dx, y - .035, ZF(f) - .13)));
       est.push(pieza(new T.CylinderGeometry(.018, .018, .012, 10), '#f3ead6', M(x + dx, y - .033, ZF(f) - .04), false)); }
   }
   if (ANCHO) {                                             // maletero del centro y un techo en arco sobre cada pasillo
-    const cen = curva([[-.66, 2.3], [-.73, 2.12], [-.7, 1.95], [-.58, 1.84], [-.4, 1.8], [0, 1.795], [.4, 1.8], [.58, 1.84], [.7, 1.95], [.73, 2.12], [.66, 2.3]], 40); est.push(pieza(tira(cen, Z0, Z1), '#ece9e3'));
-    for (let f = 1; f <= FILAS; f += 2) { est.push(pieza(tira(cen.map(p => [p[0] * 1.004, p[1] - .003]), ZF(f) - .404, ZF(f) - .396), '#8f8d88')); for (const l of [-1, 1]) est.push(pieza(cojin(.16, .035, .02, .012, .006), '#a9a7a2', M(l * .655, 1.9, ZF(f), 0, l * Math.PI / 2))); }
-    for (const l of [-1, 1]) est.push(pieza(tira(curva([[.66, 2.3], [.78, 2.4], [1.0, 2.47], [1.22, 2.48], [1.45, 2.43], [1.62, 2.34], [mx(1.08), 2.18 + DY]].map(p => [l * p[0], p[1]]), 24), Z0, Z1), '#efece6'));
+    const cen = curva([[-.66, 2.3], [-.73, 2.12], [-.7, 1.95], [-.58, 1.84], [-.4, 1.8], [0, 1.795], [.4, 1.8], [.58, 1.84], [.7, 1.95], [.73, 2.12], [.66, 2.3]].map(p => [p[0], p[1] + DT]), 40); est.push(pieza(tira(cen, Z0, Z1), '#ece9e3'));
+    for (let f = 1; f <= FILAS; f += 2) { est.push(pieza(tira(cen.map(p => [p[0] * 1.004, p[1] - .003]), ZF(f) - .404, ZF(f) - .396), '#8f8d88')); for (const l of [-1, 1]) est.push(pieza(cojin(.16, .035, .02, .012, .006), '#a9a7a2', M(l * .655, 1.9 + DT, ZF(f), 0, l * Math.PI / 2))); }
+    for (const l of [-1, 1]) est.push(pieza(tira(curva([[.66, 2.3], [.78, 2.4], [1.0, 2.47], [1.22, 2.48], [1.45, 2.43], [1.62, 2.34], [1.768, 2.26]].map(p => [l * am(p[0]), p[1] + DT]), 24), Z0, Z1), '#efece6'));
   } else {
-  est.push(pieza(tira(curva([[-1.08, 2.18], [-.8, 2.23], [-.4, 2.3], [0, 2.32], [.4, 2.3], [.8, 2.23], [1.08, 2.18]], 24), Z0, Z1, true), '#efece6'));
-  for (let f = 1; f <= FILAS; f += 2) est.push(pieza(new T.BoxGeometry(1.5, .004, .01), '#b9b6af', M(0, 2.262, ZF(f) - .4)));
+  est.push(pieza(tira(curva([[-1.08, 2.18], [-.8, 2.23], [-.4, 2.3], [0, 2.32], [.4, 2.3], [.8, 2.23], [1.08, 2.18]].map(p => [p[0] * FX, my(p[1])]), 24), Z0, Z1, true), '#efece6'));
+  for (let f = 1; f <= FILAS; f += 2) est.push(pieza(new T.BoxGeometry(1.5 * FX, .004, .01), '#b9b6af', M(0, my(2.262), ZF(f) - .4)));
   }
   // Piso con pasillo
   const piso = new T.Mesh(new T.BufferGeometry(), matCab); piso.receiveShadow = true; piso.renderOrder = 4; cabina.add(piso);
-  ponerPiso = () => cambiar(piso, unir([pieza(new T.BoxGeometry(PARED * 2 - .12, .04, Z1 - Z0), aero().piso, M(0, -.02, (Z0 + Z1) / 2), false, 2), ...PASILLOS.map(x => pieza(new T.BoxGeometry(ANCHO ? .42 : .5, .006, Z1 - Z0), aero().pasillo, M(x, .003, (Z0 + Z1) / 2), false, 2))]));
+  ponerPiso = () => cambiar(piso, unir([pieza(new T.BoxGeometry(PARED * 2 - .12, .04, Z1 - Z0), aero().piso, M(0, -.02, (Z0 + Z1) / 2), false, 2), ...PASILLOS.map(x => pieza(new T.BoxGeometry(ANCHO || ATR ? .42 : .5, .006, Z1 - Z0), aero().pasillo, M(x, .003, (Z0 + Z1) / 2), false, 2))]));
   for (const z of [Z0, Z1]) {                              // mamparos y puerta
     est.push(pieza(new T.BoxGeometry(PARED * 2 + .18, 2.7, .05), '#d9d6cf', M(0, 1.25, z)));
     for (const x of PASILLOS) est.push(pieza(cojin(.62, 1.86, .05, .06), '#bdbab4', M(x, .95, z + (z === Z0 ? .03 : -.03))));
@@ -277,11 +303,11 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   for (const g of tr.values()) { const m = new T.Mesh(unir(g), matCab); m.receiveShadow = true; m.renderOrder = 3; cabina.add(m); }
   // Para la sombra: la pared con sus huecos y un techo, nada más
   const som = unir([-1, 1].map(L => { const g = new T.ShapeGeometry(banda, 1); g.rotateY(Math.PI / 2); g.translate(L * (PARED + .14), 0, 0); return pieza(g, '#fff'); })
-    .concat([-1, 1].flatMap(L => [pieza(new T.BoxGeometry(.05, .8, Z1 - Z0), '#fff', M(L * (PARED + .12), .38, (Z0 + Z1) / 2)), pieza(new T.BoxGeometry(.05, .9, Z1 - Z0), '#fff', M(L * (PARED + .12), 1.93 + DY, (Z0 + Z1) / 2))]), [pieza(new T.BoxGeometry(PARED * 2 + .48, .05, Z1 - Z0), '#fff', M(0, ANCHO ? 2.55 : 2.4, (Z0 + Z1) / 2))], zs.flatMap((z, i) => [-1, 1].filter((L, k) => cae[i][k]).map(L => pieza(new T.BoxGeometry(.01, cae[i][L > 0 ? 1 : 0] + .1, .3), '#fff', M(L * (PARED + .12), VY + .22 - cae[i][L > 0 ? 1 : 0] / 2, z))))));
+    .concat([-1, 1].flatMap(L => [pieza(new T.BoxGeometry(.05, .8, Z1 - Z0), '#fff', M(L * (PARED + .12), .38, (Z0 + Z1) / 2)), pieza(new T.BoxGeometry(.05, .9, Z1 - Z0), '#fff', M(L * (PARED + .12), ARR + .43, (Z0 + Z1) / 2))]), [pieza(new T.BoxGeometry(PARED * 2 + .48, .05, Z1 - Z0), '#fff', M(0, ANCHO ? 2.55 + DT : 2.4, (Z0 + Z1) / 2))], zs.flatMap((z, i) => [-1, 1].filter((L, k) => cae[i][k]).map(L => pieza(new T.BoxGeometry(.01, cae[i][L > 0 ? 1 : 0] + .1, .3), '#fff', M(L * (PARED + .12), VY + .22 - cae[i][L > 0 ? 1 : 0] / 2, z))))));
   const ms = new T.Mesh(som, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide })); ms.castShadow = true; ms.material.shadowSide = T.DoubleSide; cabina.add(ms);
-  const led = []; for (const x of LEDS) led.push(pieza(new T.BoxGeometry(.05, .012, Z1 - Z0 - .4), '#fff', M(x, ANCHO ? 2.335 : 2.195, (Z0 + Z1) / 2), false));
+  const led = []; for (const x of LEDS) led.push(pieza(new T.BoxGeometry(.05, .012, Z1 - Z0 - .4), '#fff', M(x, ANCHO ? 2.335 + DT : my(2.195), (Z0 + Z1) / 2), false));
   cabina.add(new T.Mesh(unir(led), matLuz));
-  const sal = marca(new T.MeshBasicMaterial({ color: 0x3ddc84 })); for (const x of PASILLOS) for (const z of [Z0 + .06, Z1 - .06]) { const s = new T.Mesh(new T.BoxGeometry(.24, .08, .02), sal); s.position.set(x, 2.06, z); cabina.add(s); }
+  const sal = marca(new T.MeshBasicMaterial({ color: 0x3ddc84 })); for (const x of PASILLOS) for (const z of [Z0 + .06, Z1 - .06]) { const s = new T.Mesh(new T.BoxGeometry(.24, .08, .02), sal); s.position.set(x, ATR ? 1.72 : 2.06, z); cabina.add(s); }
 }
 
 // ---------------------------------------------------------------- Sillas: una sola malla repetida
@@ -303,7 +329,7 @@ const juntar = gs => { const g = new T.BufferGeometry(), P = [], V = [], I = [];
 const matSenal = marca(new T.MeshBasicMaterial({ map: graf }));
 { const gs = []; for (let f = 1; f <= FILAS; f++) for (const [x, y] of PANEL) { const g = recorte(.17, .08, 0, .5, .5, 1); g.applyMatrix4(M(x, y - .028, ZF(f) - .225, 1.2)); gs.push(g); } matSenal.side = T.DoubleSide; const m = new T.Mesh(juntar(gs), matSenal); m.renderOrder = 3; cabina.add(m);
   // El logo en los mamparos, a los lados de la puerta
-  const lg = juntar((ANCHO ? [0] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < Z1 - .1 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
+  const lg = juntar((ANCHO ? [0] : ATR ? [-.7, .7] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < Z1 - .1 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
 const sillas = {}, seVe = (x, z) => { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz); if (d < 1.3) return 1; if (d > 21) return 0; const h = Math.atan(Math.tan(cam.fov / 2 * RAD) * cam.aspect);
   return (dx * -Math.sin(C.y) - dz * Math.cos(C.y)) / d < Math.cos(Math.min(3.1, h + .12 + .45 / d)) ? 0 : d < 2.3 ? 1 : 2; };
 const pant = document.createElement('canvas'); pant.width = 320; pant.height = 192; const px = pant.getContext('2d'), pantTex = new T.CanvasTexture(pant); pantTex.encoding = T.sRGBEncoding;
@@ -345,7 +371,7 @@ const pant = document.createElement('canvas'); pant.width = 320; pant.height = 1
   const pa = new T.InstancedMesh(gp, marca(new T.MeshBasicMaterial({ map: pantTex })), n);
   // La sombra la hacen dos cajas por silla: nadie nota la diferencia y cuesta cien veces menos
   const bul = new T.InstancedMesh(unir([pieza(new T.BoxGeometry(.43, .8, .08), '#fff', M(0, .82, .25, inc)), pieza(new T.BoxGeometry(.43, .1, .44), '#fff', M(0, .4, -.03))]), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), n); let i = 0;
-  const L = []; for (let f = 1; f <= FILAS; f++) for (const x of SILLAS) { if (!hay(f, SILLAS.indexOf(x))) continue; const m = M(x, 0, ZF(f)); pie.setMatrixAt(i, m); bul.setMatrixAt(i++, m); L.push({ x, z: ZF(f), m }); }
+  const L = []; for (let f = 1; f <= FILAS; f++) for (const x of SILLAS) { if (!hay(f, SILLAS.indexOf(x))) continue; const m = M(x, 0, ZF(f), 0, 0, 0, [MO.sx || 1, 1, 1]); pie.setMatrixAt(i, m); bul.setMatrixAt(i++, m); L.push({ x, z: ZF(f), m }); }
   pie.count = bul.count = i; bul.castShadow = true; for (const m of [cerca, lejos, pa, bul, ad, pie]) { m.frustumCulled = false; m.receiveShadow = m === cerca || m === lejos; cabina.add(m); }
   ad.renderOrder = 6; ponerSillas = () => { cambiar(cerca, armar()); FINO = false; cambiar(lejos, armar()); FINO = true; cambiar(ad, papeles()); const f = !!aero().cuero; pa.visible = !fina(); uC.tela.value = f ? 0 : 1; uC.costura.value.setRGB(...aero().costura); matSilla.specular.setHex(f ? 0x2c2c30 : 0x0c0c0c); matSilla.shininess = f ? 26 : 14; };
   sillas.elegir = () => { let a = 0, b = 0, c = 0, d = 0; const z = cam.position.z; L.sort((m, n) => Math.abs(m.z - z) - Math.abs(n.z - z)); for (const s of L) { const v = seVe(s.x, s.z); if (!v) continue; v === 1 ? cerca.setMatrixAt(a++, s.m) : lejos.setMatrixAt(b++, s.m); if (C.y > -1.9 && C.y < 1.9) { pa.setMatrixAt(c++, s.m); if (Math.abs(s.z - z) < 4) ad.setMatrixAt(d++, s.m); } }
@@ -404,17 +430,29 @@ const gente = [];
 
 // ---------------------------------------------------------------- Ala y motor
 const matAla = marca(new T.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .25, side: T.DoubleSide }));
-matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte;uniform vec3 luzAla;uniform vec2 golpes;varying vec3 pA,nA;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + (ANCHO ? '29.' : '16.9') + '-x,0.)/1.7));}').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.48;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + (ANCHO ? '26.' : '15.') + ';transformed.y+=aleteo*ax*ax-tipo*flaps;transformed.z+=tipo*flaps*.35;'); };
-const alas = new T.Group(); cabina.add(alas);
-let destello; const fan = [];
+matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte;uniform vec3 luzAla;uniform vec2 golpes;varying vec3 pA,nA;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));}').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.48;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax-tipo*flaps;transformed.z+=tipo*flaps*.35;'); };
+const alas = new T.Group(); cabina.add(alas); const HUB = [4.05, 1.98, -3.35];
+let destello; const fan = [], discos = [];
 {
   const PF = [[1, 0], [.8, .028], [.6, .052], [.4, .066], [.2, .062], [.08, .044], [.02, .02], [0, 0], [.02, -.014], [.1, -.03], [.3, -.042], [.6, -.03], [.85, -.01]];
   // x, y, borde de ataque z, cuerda, giro hacia arriba (0 plana, 1 vertical)
-  // En el 787 la punta no se dobla: el ala entera sube en curva y se afila hacia atrás
-  const EA = ANCHO ? 1.65 : 1, SE = ANCHO ? [[2.6, -1.1, -5.6, 11.2, 0], [9.6, -.3, -.9, 6.5, 0], [18, .95, 4.7, 4, 0], [25, 2.35, 9.35, 2.6, 0], [27, 2.9, 10.9, 2, 0], [28.4, 3.35, 12.35, 1.4, 0], [29.3, 3.7, 13.6, .85, 0], [29.9, 3.95, 14.8, .35, 0], [30.05, 4.02, 15.2, .1, 0]] : [[1.7, -.62, -3.3, 6.6, 0], [6.4, -.2, -.75, 3.9, 0], [12, .42, 1.95, 2.55, 0], [16.4, .98, 4.05, 1.62, 0], [16.95, 1.09, 4.35, 1.5, .18], [17.3, 1.32, 4.65, 1.36, .5], [17.52, 1.75, 5.05, 1.15, .8], [17.68, 2.45, 5.6, .8, .95], [17.76, 3.1, 6.05, .5, 1]];
+  const EA = MO.ea, SE = MO.ala, GR = MO.grueso || 1;
+  // El motor del ATR: una góndola larga colgada del ala, con la toma de aire debajo del cono
+  const turbohelice = L => { const [hx, hy, hz] = HUB, an = [[.02, .27, .3, 0], [.5, .37, .44, -.04], [1.3, .42, .52, -.03], [2.6, .42, .5, .04], [3.8, .34, .36, .16], [4.7, .16, .16, .28], [5, .02, .02, .32]], g = [];
+    g.push(pieza(tejido(an.map(([z, a, b, y]) => Array.from({ length: 24 }, (_, i) => { const t = i / 24 * 6.2832; return [L * hx + a * Math.cos(t), hy + y + b * Math.sin(t), hz + z]; })), true, false), aero().motor, null, false));
+    g.push(pieza(new T.SphereGeometry(1, 18, 12), '#cfd4d9', M(L * hx, hy, hz + .04, 0, 0, 0, [.27, .28, .5]), false));
+    g.push(pieza(new T.SphereGeometry(1, 18, 12), aero().motor, M(L * hx, hy - .33, hz + .75, -.06, 0, 0, [.2, .13, .62]), false), pieza(new T.SphereGeometry(1, 14, 8), '#14181e', M(L * hx, hy - .3, hz + .2, 0, 0, 0, [.14, .06, .1]), false), pieza(new T.CylinderGeometry(.09, .1, .5, 14), '#4d5158', M(L * (hx - .42), hy + .02, hz + 2.7, 1.25), false));
+    for (const z of [.55, 1.4, 2.5]) { const q = an.reduce((a, b) => Math.abs(b[0] - z) < Math.abs(a[0] - z) ? b : a), w = new T.TorusGeometry(1, .012, 4, 30); g.push(pieza(w, '#8b939d', M(L * hx, hy + q[3], hz + q[0], 0, 0, 0, [q[1] * 1.004, q[2] * 1.004, 1]), false)); }
+    // Por debajo del ala, que es la cara que se ve: juntas, flaps y sus guías
+    const deb = (x, u) => { let i = 0; while (i < 3 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]), c = mez(SE[i][3], SE[i + 1][3], t); return [L * x, mez(SE[i][1], SE[i + 1][1], t) - (u > .6 ? .03 - (u - .6) * .08 : .042) * GR * c - .008, mez(SE[i][2], SE[i + 1][2], t) + u * c]; };
+    const raya = (a, b, u, w) => { const p = Array.from({ length: 9 }, (_, i) => deb(mez(a, b, i / 8), u)); g.push(pieza(tejido([p.map(q => [q[0], q[1], q[2] - w]), p.map(q => [q[0], q[1], q[2] + w])], false, false), '#7d8792', null, false)); };
+    raya(1.4, 9, .74, .012); raya(9.2, 12.8, .76, .01); raya(1.4, 12.8, .14, .01); raya(1.4, 12.8, .5, .006);
+    for (const x of [2.7, 6, 8.4]) { const p = deb(x, .84); g.push(pieza(new T.SphereGeometry(1, 12, 8), '#a7b0ba', M(p[0], p[1] - .03, p[2], 0, 0, 0, [.06, .09, .5]), false)); }
+    return g; };
   const lado = L => {
-    const sec = SE.map(([x, y, z, c, v]) => PF.map(([u, h]) => [L * (x - h * c * v), y + h * c * (1 - v), z + u * c])), g = [];
-    const pl = tejido(sec.slice(0, 5), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(SE.slice(0, 5).flatMap((e, i) => PF.map(([u]) => i < 3 && u > .75 ? (u - .72) * e[3] * .62 : 0)), 1)); g.push(pieza(pl, '#b9c1ca', null, false)); g.push(pieza(tejido(sec.slice(4), true, L < 0), ANCHO ? '#b9c1ca' : aero().ala, null, false));
+    const sec = SE.map(([x, y, z, c, v]) => PF.map(([u, h]) => [L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c])), g = [];
+    const pl = tejido(sec.slice(0, 5), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(SE.slice(0, 5).flatMap((e, i) => PF.map(([u]) => i < 3 && u > .75 ? (u - .72) * e[3] * .62 : 0)), 1)); g.push(pieza(pl, '#b9c1ca', null, false)); g.push(pieza(tejido(sec.slice(4), true, L < 0), MO.punta ? aero().ala : '#b9c1ca', null, false));
+    if (ATR) return g.concat(turbohelice(L));
     // En la superficie: juntas de alerón, flaps y borde de ataque
     const en = (x, u, dy = .012) => { let i = 0; while (i < 3 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]), c = mez(SE[i][3], SE[i + 1][3], t); let j = 0; while (PF[j + 1][0] > u) j++; const h = mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); return [L * x, mez(SE[i][1], SE[i + 1][1], t) + h * c + dy, mez(SE[i][2], SE[i + 1][2], t) + u * c]; };
     const linea = (p, ancho, c) => g.push(pieza(tejido([p.map(q => [q[0], q[1], q[2] - ancho]), p.map(q => [q[0], q[1], q[2] + ancho])], false, L > 0), c, null, false));
@@ -423,21 +461,29 @@ let destello; const fan = [];
     linea(xs(2, 16.3).map(x => en(x, .035, .02)), .05, '#dfe5ea');
     for (const x of [4.3, 6.4, 8.2, 10.1, 12.4].map(x => x * EA)) { const a = en(x, .56, .014), b = en(x, .99, .02); const ra = tejido([[[a[0] - .012, a[1], a[2]], [a[0] + .012, a[1], a[2]]], [[b[0] - .012, b[1], b[2]], [b[0] + .012, b[1], b[2]]]], false, true), dr = (b[2] - a[2]) / .43 * .27 * .62; ra.setAttribute('tipo', new T.Float32BufferAttribute([0, 0, dr, dr], 1)); g.push(pieza(ra, '#6f7a86', null, false)); }
     for (const x of [4.6, 8, 11.6]) { const p = en(x * EA, .92, -.2 * EA); g.push(pieza(new T.SphereGeometry(1, 14, 10), '#a7b0ba', M(p[0], p[1], p[2], .06, 0, 0, [.17 * EA, .2 * EA, (1.25 - x * .04) * EA]), false)); }
-    // Motor. El del 787 es más grande y termina en dientes
+    // Motor. Se arma uno a la medida del A320 y se repite donde vaya; el del 787 y el del 747-8 terminan en dientes
     const n0 = g.length;
-    const mo = new T.LatheGeometry([[.86, -1.72], [.95, -1.8], [1.02, -1.74], [1.1, -1.45], [1.15, -.9], [1.13, -.1], [1.0, .9], [.86, 1.5], [.8, 1.5]].map(p => new T.Vector2(...p)), 36); if (ANCHO) { const a = mo.attributes.position; for (let i = 0; i < a.count; i++) if (i % 9 > 6) a.setY(i, a.getY(i) + ((i / 9 | 0) % 2 ? .13 : -.08)); } mo.rotateX(Math.PI / 2);
+    const mo = new T.LatheGeometry([[.86, -1.72], [.95, -1.8], [1.02, -1.74], [1.1, -1.45], [1.15, -.9], [1.13, -.1], [1.0, .9], [.86, 1.5], [.8, 1.5]].map(p => new T.Vector2(...p)), 36); if (MO.dientes) { const a = mo.attributes.position; for (let i = 0; i < a.count; i++) if (i % 9 > 6) a.setY(i, a.getY(i) + ((i / 9 | 0) % 2 ? .13 : -.08)); } mo.rotateX(Math.PI / 2);
     for (const [c, a, b] of aero().aros) { const q = y => 1.1 + .05 * (y + 1.45) / .55 + .008, w = new T.LatheGeometry([[q(a), a], [q(b), b]].map(p => new T.Vector2(...p)), 36); w.rotateX(Math.PI / 2); g.push(pieza(w, c, M(L * 5.75, -1.72, -2.35), false)); }
     g.push(pieza(mo, aero().motor, M(L * 5.75, -1.72, -2.35), false));
     const la = new T.LatheGeometry([[.84, -1.66], [.95, -1.812], [1.035, -1.74]].map(p => new T.Vector2(...p)), 36); la.rotateX(Math.PI / 2); g.push(pieza(la, '#f2f5f7', M(L * 5.75, -1.72, -2.36), false));
     g.push(pieza(new T.CylinderGeometry(.6, .34, 1.4, 20), '#6b6f76', M(L * 5.75, -1.72, -.5, Math.PI / 2), false)); g.push(pieza(new T.CylinderGeometry(.9, .9, .02, 24), '#14181e', M(L * 5.75, -1.72, -3.4, Math.PI / 2), false));
     g.push(pieza(cojin(.24, .9, 2.8, .1, .05), '#b9c1ca', M(L * 5.75, -.72, -1.35, -.24), false));
-    if (ANCHO) for (const p of g.slice(n0)) p.applyMatrix4(new T.Matrix4().makeTranslation(L * 9.75, -2.5, -4.1).multiply(M(0, 0, 0, 0, 0, 0, 1.5)).multiply(new T.Matrix4().makeTranslation(L * -5.75, 1.72, 2.35)));
+    const uno = g.splice(n0); for (const [x, y, z, k] of MO.motores) for (const p of uno) g.push(p.clone().applyMatrix4(new T.Matrix4().makeTranslation(L * x, y, z).multiply(M(0, 0, 0, 0, 0, 0, k)).multiply(new T.Matrix4().makeTranslation(L * -5.75, 1.72, 2.35))));
     return g;
   };
-  const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala); ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); punta.forEach(p => p.visible = !ANCHO && (E.aero === 'avianca' || E.aero === 'jetsmart')); };
+  const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala); ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); punta.forEach(p => p.visible = MO === AVIONES.a320 && (E.aero === 'avianca' || E.aero === 'jetsmart')); };
   const punta = [-1, 1].map(L => { const m = new T.Mesh(recorte(1.15, 1.15, .5, 0, .75, .5), marca(new T.MeshLambertMaterial({ map: graf, alphaTest: .4, side: T.DoubleSide }))); m.position.set(L * 17.5, 2.1, 5.62); m.rotation.set(0, -L * Math.PI / 2, 0); m.rotateX(-.17); m.renderOrder = 6; alas.add(m); return m; });
   const luz = (c, x, y, z, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), marca(new T.MeshBasicMaterial({ color: c }))); m.position.set(x, y, z); alas.add(m); return m; };
-  const PL = ANCHO ? [29.2, 3.72, 13.55] : [16.98, 1.14, 4.4], PD = ANCHO ? [29.6, 3.88, 14.3] : [17.1, 1.2, 4.9]; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav, ...punta]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { if (ANCHO) f *= 4; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
+  const PL = MO.nav, PD = MO.des; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav, ...punta]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { f *= MO.flex; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
+  // Hélices. Quietas o arrancando se ven las palas; a sus vueltas queda el disco que ve el ojo. El disco se pinta
+  // con el vidrio, encima del paisaje, y solo donde no tapa el avión
+  alas.helices = () => {}; if (ATR) { const pala = tejido([[.16, .07, .9], [.45, .13, .75], [.95, .17, .5], [1.45, .165, .33], [1.8, .12, .25], [1.95, .05, .2]].map(([r, w, gi]) => [[-w, 0], [0, .022], [w, 0], [0, -.022]].map(([a, b]) => [a * Math.cos(gi) - b * Math.sin(gi) + (r > 1.2 ? (r - 1.2) * .16 : 0), r, a * Math.sin(gi) + b * Math.cos(gi)])), true, false);
+    const ge = unir([...Array.from({ length: 6 }, (_, i) => pieza(pala.clone(), '#3c4046', M(0, 0, 0, 0, 0, i * Math.PI / 3), false)), ...Array.from({ length: 6 }, (_, i) => pieza(new T.BoxGeometry(.2, .12, .02), '#e8e6df', M(0, 0, 0, 0, 0, i * Math.PI / 3).multiply(M(.09, 1.82, 0, 0, .25)), false))]);
+    const dm = afuera(new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, uniforms: { a: { value: 0 }, giro: { value: 0 }, luz: { value: new T.Color() }, sol: { value: new T.Color() } }, vertexShader: 'varying vec2 u;void main(){u=position.xy/1.965;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}',
+      fragmentShader: 'uniform float a,giro;uniform vec3 luz,sol;varying vec2 u;void main(){float r=length(u),t=atan(u.y,u.x);if(r>1.||r<.1)discard;float s=.55+.45*pow(.5+.5*cos(6.*(t-giro)+r*2.),3.),p=smoothstep(.9,.93,r);vec3 c=mix(vec3(.09,.1,.11),vec3(.75,.74,.7),p)*(luz*1.4+sol*.5);gl_FragColor=vec4(c,a*(.13+.2*s*(1.-r*.45)+.1*p));}' }));
+    const lados = [-1, 1].map(L => { const m = new T.Mesh(ge, matAla), d = new T.Mesh(new T.CircleGeometry(1.965, 48), dm); m.position.set(L * HUB[0], HUB[1], HUB[2]); d.position.copy(m.position); d.renderOrder = -1; d.frustumCulled = false; alas.add(m); discos.push(d); return m; }); let w = 1, g = 0;
+    alas.helices = (dt, prende) => { w = lim(w + (prende ? dt / 7 : -dt / 10), 0, 1); g = (g + dt * (w < .55 ? w * w * 34 : 3.1)) % 6.2832; for (const m of lados) { m.rotation.z = g; m.scale.set(w > .6 ? .16 : 1, w > .6 ? .16 : 1, 1); } dm.uniforms.a.value = suave(.4, .75, w); dm.uniforms.giro.value = g; dm.uniforms.luz.value.copy(U.cAmb.value); dm.uniforms.sol.value.copy(U.cSol.value); }; }
 }
 
 // ---------------------------------------------------------------- El mundo (kilómetros; x este, z sur)
@@ -544,7 +590,7 @@ const hemi = new T.HemisphereLight(0xffffff, 0x8a8f9a, .8), dir = new T.Directio
 Object.assign(dir.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 40 }); cabina.add(hemi, dir, dir.target);
 // La foto de la sombra se ajusta a lo que mide la cabina vista desde el sol: con el sol casi de frente
 // sobraba la mitad del cuadro y el borde de la luz en la pared salía con dientes.
-const ajusteSombra = () => { const c = dir.shadow.camera, d = Math.hypot(solAv.x, solAv.z) || 1e-3, w = ANCHO ? 3.2 : 2.2;
+const ajusteSombra = () => { const c = dir.shadow.camera, d = Math.hypot(solAv.x, solAv.z) || 1e-3, w = PARED + (ANCHO ? .48 : .34);
   const rx = Math.abs(solAv.z) / d, rz = Math.abs(solAv.x) / d, y = Math.abs(solAv.y), h = rx * w + rz * 5, v = d * 1.7 + y * (rz * w + rx * 5);
   c.left = -h; c.right = h; c.top = v; c.bottom = -v; c.updateProjectionMatrix(); };
 const HORAS = {
@@ -567,7 +613,7 @@ function ponerHora() { if (!VIVO) HOY = HORAS[E.hora]; conSombra();
 }
 
 // ---------------------------------------------------------------- Vidrio: reflejo, escarcha y nube encima
-const vidrio = new T.Scene(), uV = Object.assign({ asi: { value: new T.Color() }, solA: { value: new T.Vector3() }, helada: { value: 0 }, tinte: uC.tinte, blanco: { value: 0 }, cab: { value: 1 } }, U);
+const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Object.assign({ asi: { value: new T.Color() }, solA: { value: new T.Vector3() }, helada: { value: 0 }, tinte: uC.tinte, blanco: { value: 0 }, cab: { value: 1 } }, U);
 {
   const P = [], V = [], I = []; for (const L of [-1, 1]) for (const z of VENT) { const n = P.length / 3, x = L * (PARED + .1); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, VY + b * .215 * WH, z + a * .152 * WX); V.push(a, b); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); g.setIndex(I);
@@ -592,11 +638,11 @@ const persi = new T.Mesh(unir([(() => { const g = cojin(.3, .47, .008, .02, .003
 const logos = {}; function ponerAero() { const A = aero(), q = E.aero; ponerSillas(); ponerPiso(); ponerAla(); uV.asi.value.copy(col(A.asi || A.cuero)); graf.pintar(logos[q]); ponerHora();
   if (A.logo && !logos[q]) { const i = new Image(); i.onload = () => { logos[q] = i; if (E.aero === q) graf.pintar(i); }; i.src = LOGOS + A.logo; } }
 const ventana = () => { const z = ZF(silla().f) - .2; return VENT.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); };
-const ponerPersi = () => { persi.visible = !!silla().lado && !ANCHO; persi.rotation.y = silla().lado > 0 ? Math.PI : 0; persi.position.set((silla().lado || -1) * (PARED + .082), VY + .2 - persi.baja, ventana()); };
+const ponerPersi = () => { persi.visible = !!silla().lado && !!MO.persiana; persi.scale.set(1, WH, WX); persi.rotation.y = silla().lado > 0 ? Math.PI : 0; persi.position.set((silla().lado || -1) * (PARED + .082), VY + .2 * WH - persi.baja, ventana()); };
 const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position), k = ((silla().lado || -1) * (PARED + .07) - cam.position.x) / v.x; return k > 0 && k < 9 ? { y: cam.position.y + v.y * k, z: cam.position.z + v.z * k } : null; };
 
 // ---------------------------------------------------------------- Vuelo, cabeza y botones
-const silla = () => { if (VIVO) { const u = LUGAR.get(E.silla); return { f: u.f, s: u.s, x: SILLAS[u.s], lado: u.s === 0 ? -1 : u.s === SILLAS.length - 1 ? 1 : 0 }; } const f = parseInt(E.silla, 10), s = (ANCHO ? 'ABCDEGHJK' : 'ABCDEF').indexOf(E.silla.slice(-1)); return { f, s, x: SILLAS[s], lado: s === 0 ? -1 : 0 }; };
+const silla = () => { if (VIVO) { const u = LUGAR.get(E.silla); return { f: u.f, s: u.s, x: SILLAS[u.s], lado: u.s === 0 ? -1 : u.s === SILLAS.length - 1 ? 1 : 0 }; } const f = Math.min(FILAS - 2, parseInt(E.silla, 10)), s = Math.min(SILLAS.length - 1, 'ABCDEFGHJK'.indexOf(E.silla.slice(-1))); return { f, s, x: SILLAS[s], lado: s === 0 ? -1 : 0 }; };
 const MODOS = { giro: { alt: 4.35, v: .16, r: 6.6, ban: 23 }, bajo: { alt: 3.6, v: .11, r: 5.0, ban: 15 }, crucero: { alt: 11.4, v: .23, r: 0, ban: 0 } };
 const V = { a: +(Q0.get('a') || 40) * RAD, s: +(Q0.get('s') || 0), pos: new T.Vector3(), rum: 0, ban: 0, cab: 0, alt: 4.35, r: 6.6 };
 const C = { y: 0, p: 0, ty: 0, tp: 0 }; let zoom = 1;
@@ -629,7 +675,7 @@ function leerVivo(t, dt) {
     nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
     agl = Math.max(agl, .0035); if (piso === null) y = Math.max(y, suelo.nivel.value + .0035); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032); }
-  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl, rum * RAD, ANCHO ? 1.74 : 1, [cam.position.x, cam.position.z]); }
+  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl, rum * RAD, MO.sombra, [cam.position.x, cam.position.z]); }
   TU.agl = agl >= 0 ? agl : y; V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }
@@ -660,7 +706,7 @@ if (VIVO) {
   for (const n of ['pointerup', 'touchend', 'click']) document.addEventListener(n, despertar); despertar();
   $('vson').onclick = () => { oye = !oye; try { localStorage.setItem('vista-sonido', oye ? '1' : '0'); } catch (e) { /* sin memoria */ } icono(); despertar(); };
   document.addEventListener('visibilitychange', () => { if (au) document.hidden ? au.suspend() : oye && au.resume().catch(() => {}); });
-  setInterval(() => { if (son && au.state === 'running') son.paso(TU.d, performance.now() / 1000, lim((silla().f - F0) / 8 + .5, 0, 1), !oye || performance.now() / 1000 - TU.viejo > 6 ? 0 : TU.hablan ? .3 : 1); if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
+  setInterval(() => { if (son && au.state === 'running') son.paso(ATR ? Object.assign({ helice: 1 }, TU.d) : TU.d, performance.now() / 1000, lim((silla().f - F0) / 8 + .5, 0, 1), !oye || performance.now() / 1000 - TU.viejo > 6 ? 0 : TU.hablan ? .3 : 1); if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
   window.addEventListener('pagehide', () => { if (au) au.close(); });
   R.sonido = () => (au ? au.state : 'sin audio');
   const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo || d.cabina.slug !== CAB.slug) return location.reload(); gente.bajar(d.cabina.fuera); } setTimeout(vuelta, 200); };
@@ -723,7 +769,8 @@ document.querySelectorAll('.f').forEach(f => { const g = f.dataset.g, pinta = ()
   f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return; E[g] = b.dataset.v; pinta(); if (g === 'avion') { if (E.aero === 'jetsmart') E.aero = 'avianca'; location.search = new URLSearchParams(E); return; } if (g === 'hora') ponerHora(); if (g === 'aero') ponerAero(); if (g === 'silla') { persi.baja = 0; ponerPersi(); gente.poner(); mirada(); } }); });
 // El 787 no tiene persianas: el vidrio se oscurece con un botón, poco a poco
 let tinte = +(Q0.get('tinte') || 0); uV.tinte.value = [0, .62, .97][tinte]; const TINTES = ['Ventana clara', 'Ventana a media luz', 'Ventana oscura'];
-if (ANCHO) { document.querySelector('[data-v=jetsmart]').hidden = true; for (const b of [$('tinte'), $('vtinte')]) { b.hidden = false; b.textContent = TINTES[tinte]; b.addEventListener('click', () => { tinte = (tinte + 1) % 3; $('tinte').textContent = $('vtinte').textContent = TINTES[tinte]; }); } }
+if (ANCHO) document.querySelector('[data-v=jetsmart]').hidden = true;
+if (E.avion === '787') { for (const b of [$('tinte'), $('vtinte')]) { b.hidden = false; b.textContent = TINTES[tinte]; b.addEventListener('click', () => { tinte = (tinte + 1) % 3; $('tinte').textContent = $('vtinte').textContent = TINTES[tinte]; }); } }
 $('ver').addEventListener('click', () => document.body.classList.toggle('limpio'));
 if (Q0.has('foto')) { document.body.classList.add('limpio'); $('ver').style.display = 'none'; }
 const dedos = new Map(); let sep = 0; const li = R.domElement;
@@ -781,7 +828,7 @@ function pintar(ms) {
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
   if (cu % 3 === 1 && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1 && quita !== 'sombra') R.shadowMap.needsUpdate = true;
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } if (t - uP > .5) { uP = t; pantalla(); $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
-  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => d.visible = fl && !!est); lucesDe(t, dt, fl && !!est); uC.flash.value = fl && est || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
+  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => d.visible = fl && !!est); lucesDe(t, dt, fl && !!est); alas.helices(dt, !VIVO || !TU.d.suelo || (TU.d.gs || 0) > 2 || !!(TU.d.luces || {}).beacon); uC.flash.value = fl && est || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
   matSenal.color.setScalar((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : .16);
   R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); }
   if (mide) mide.cuadro(ms, performance.now() - ini);

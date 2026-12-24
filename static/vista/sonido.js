@@ -22,7 +22,7 @@ function crear(ctx, salida) {
   const capa = (buf, tipo, hz, q) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = buf; f.loop = true; f.loopEnd = buf.fin; fi.type = tipo; fi.frequency.value = hz; fi.Q.value = q || .7; g.gain.value = 0; f.connect(fi); fi.connect(g); g.connect(total); f.start(0, Math.random() * 2); return { f: fi.frequency, g: g.gain }; };
   const motor = capa(pardo, 'lowpass', 160), cuerpo = capa(pardo, 'bandpass', 480, .3), soplo = capa(pardo, 'bandpass', 420, .5), viento = capa(blanco, 'bandpass', 900, .35), aire = capa(blanco, 'bandpass', 2300, .4), ruedas = capa(pardo, 'lowpass', 95), rev = capa(blanco, 'bandpass', 520, .6);
   const zumba = (tipo, hz) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = tipo; o.frequency.value = hz; g.gain.value = 0; o.connect(g); g.connect(total); o.start(); return { f: o.frequency, g: g.gain }; };
-  const t1 = zumba('sine', 180), t2 = zumba('sine', 372), flap = zumba('triangle', 310);
+  const t1 = zumba('sine', 180), t2 = zumba('sine', 372), flap = zumba('triangle', 310), helice = zumba('triangle', 98);
   const nota = (hz, cuando, dura, v) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + cuando; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + dura); o.connect(g); g.connect(total); o.start(t); o.stop(t + dura + .05); };
   const golpe = v => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime; f.buffer = pardo; fi.type = 'lowpass'; fi.frequency.value = 130; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .5); f.connect(fi); fi.connect(g); g.connect(total); f.start(t, Math.random() * 2, .6); };
   let ant = null, tAnt = 0, acel = 0, mueveFlap = 0;
@@ -37,7 +37,10 @@ function crear(ctx, salida) {
       const k = niveles(d, acel), p = k.potencia; va(total.gain, d.pausado ? 0 : calla * .8, .35);
       // Sentado adentro no se oye «el motor»: se oye un soplido parejo de aire, y el motor queda de fondo (lo dijo el usuario)
       va(cuerpo.g, .035 + k.viento * .2 + (d.suelo ? 0 : .05), 1); va(motor.g, p * (.17 + .16 * atras), 1.2); va(motor.f, 90 + p * 110, 1.2); va(soplo.g, p * p * (.1 + .12 * atras), 1.2); va(viento.g, k.viento * .06); va(viento.f, 500 + k.viento * 900); va(aire.g, .02 * k.aire); va(ruedas.g, k.ruedas * .5, .3); va(rev.g, k.reversa * .1, .5);
-      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .005, 1); va(t2.g, p * (p > .9 ? .003 : .0012) * (1.4 - atras), 1); va(flap.g, ahora < mueveFlap ? .008 : 0, .2);
+      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .005, 1); va(t2.g, p * (p > .9 ? .003 : .0012) * (1.4 - atras), 1); 
+      // Turbohélice: seis palas a 1.200 vueltas por minuto (menos en crucero) son un ronroneo grave, y no hay silbido de turbina
+      if (d.helice) { va(helice.f, k.potencia > .8 ? 118 : 98, 2); va(helice.g, p * .022, 1.2); va(t1.g, 0, 1); va(t2.g, p * .0008, 1); }
+      va(flap.g, ahora < mueveFlap ? .008 : 0, .2);
     } };
 }
 const API = { niveles, crear };
