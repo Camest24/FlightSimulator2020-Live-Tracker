@@ -24,6 +24,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #res{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(94vw,440px);padding:16px;font-size:14px;font-variant-numeric:tabular-nums}
 #res table{width:100%;border-collapse:collapse;margin:8px 0 12px}#res td,#res th{padding:6px 4px;text-align:right;border-top:1px solid rgba(255,255,255,.14)}#res th{border:0;opacity:.7;font-weight:500}#res td:first-child,#res th:first-child{text-align:left}
 #res button{width:100%}
+#res{max-height:92vh;overflow:auto}#res td,#res th{padding:4px}
+body.sindifuso .v{-webkit-backdrop-filter:none;backdrop-filter:none}
 #ver{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));flex:none;width:44px;padding:0;font-size:18px}
 #carga{position:fixed;inset:0;display:grid;place-items:center;background:#1b2838;transition:opacity .6s;text-align:center;padding:24px}
 #carga b{display:block;font-size:22px;margin-bottom:6px}
@@ -539,20 +541,21 @@ li.addEventListener('pointermove', e => { const d = dedos.get(e.pointerId); if (
 for (const n of ['pointerup', 'pointercancel']) li.addEventListener(n, e => { dedos.delete(e.pointerId); sep = 0; jala = null; });
 li.addEventListener('wheel', e => { zoom = lim(zoom * Math.exp(-e.deltaY * .001), .8, 3); }, { passive: true });
 
-// Medidor: cinco vistas de cuatro segundos, a nitidez fija para que se puedan comparar. La última repite
-// a la gente con menos nitidez: si sube mucho, lo que pesa son los píxeles; si no, las piezas.
-let mide = null; const ritmo = +(Q0.get('medir') || 1), VISTAS = [['Ventana, día', '23A', 'dia', 0, 1], ['Ventana, noche', '23A', 'noche', 0, 1], ['Gente cerca', '14C', 'dia', 24, 1], ['Toda la cabina', '14C', 'tarde', -25, 1], ['Toda la cabina, borrosa', '14C', 'tarde', -25, .5]];
+// Medidor: primero las vistas, a nitidez fija; después la ventana quitando una cosa a la vez. Lo que
+// haga subir los fps al quitarlo es lo que pesa. `quita` lo miran cuadro() y el CSS.
+let mide = null, quita = ''; const ritmo = +(Q0.get('medir') || 1), VISTAS = [['Ventana, día', '23A', 'dia', 0, 1], ['Ventana, noche', '23A', 'noche', 0, 1], ['Gente cerca', '14C', 'dia', 24, 1], ['Toda la cabina', '14C', 'tarde', -25, 1], ['Toda la cabina, borrosa', '14C', 'tarde', -25, .5],
+  ...[['nada', 'Pantalla vacía'], ['cabina', 'Sin cabina'], ['mundo', 'Sin paisaje'], ['vidrio', 'Sin vidrio'], ['sombra', 'Sombras quietas'], ['sinsombra', 'Sin sombras'], ['instancias', 'Gente quieta'], ['difuso', 'Botones sin desenfoque']].map(([k, n]) => [n, '23A', 'dia', 0, 1, k])];
 function medir() {
   if (mide) return; const antes = { ...E }, n0 = nit, tope = Math.min(devicePixelRatio, 2), filas = []; let i = -1, t0 = 0, ds = [], cs = [], ult = 0; document.body.classList.add('midiendo');
   const pon = () => { gente.poner(); persi.baja = 0; ponerPersi(); mirada(); ponerHora(); document.querySelectorAll('.f').forEach(f => f.querySelectorAll('button').forEach(b => { const s = b.dataset.v === E[f.dataset.g]; b.classList.toggle('on', s); b.setAttribute('aria-pressed', s); })); };
   const nitidez = n => { nit = n; R.setPixelRatio(n); tamano(); };
-  const sigue = ms => { i++; t0 = ms; ds = []; cs = []; ult = 0; const v = VISTAS[i]; if (!v) return fin(); E.silla = v[1]; E.hora = v[2]; pon(); if (v[3]) C.ty = v[3] * RAD; nitidez(tope * v[4]); };
-  const fin = () => { mide = null; Object.assign(E, antes); pon(); nitidez(n0); document.body.classList.remove('midiendo');
+  const sigue = ms => { i++; t0 = ms; ds = []; cs = []; ult = 0; const v = VISTAS[i]; if (!v) return fin(); E.silla = v[1]; E.hora = v[2]; pon(); if (v[3]) C.ty = v[3] * RAD; nitidez(tope * v[4]); quita = v[5] || ''; document.body.classList.toggle('sindifuso', quita === 'difuso'); dir.castShadow = quita !== 'sinsombra'; };
+  const fin = () => { mide = null; quita = ''; dir.castShadow = true; document.body.classList.remove('sindifuso'); Object.assign(E, antes); pon(); nitidez(n0); document.body.classList.remove('midiendo');
     const o = { filas, pantalla: innerWidth + 'x' + innerHeight, nitidez: +tope.toFixed(2), aero: E.aero, equipo: navigator.userAgent }; const caja = $('res');
     caja.innerHTML = '<b>Fluidez en este aparato</b><table><tr><th>Vista</th><th>fps</th><th>Peor momento</th><th>Cálculo</th></tr>' + filas.map(f => '<tr><td>' + f.vista + '</td><td><b>' + f.fps + '</b></td><td>' + f.peor + '</td><td>' + f.js + ' ms</td></tr>').join('') + '</table><button>Cerrar</button>'; caja.hidden = false; caja.querySelector('button').onclick = () => { caja.hidden = true; };
     if (EN_APP) fetch('/api/vista/medida', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).catch(() => {}); };
-  mide = { cuadro(ms, js) { if (i < 0) return sigue(ms); if (ms - t0 < 1300 * ritmo) return; if (ult) { ds.push(ms - ult); cs.push(js); } ult = ms;
-    if (ms - t0 > 5000 * ritmo) { const s = ds.reduce((a, b) => a + b, 0) / ds.length, o = [...ds].sort((a, b) => a - b); filas.push({ vista: VISTAS[i][0], fps: Math.round(1000 / s), peor: Math.round(1000 / o[Math.floor(o.length * .97)]), js: +(cs.reduce((a, b) => a + b, 0) / cs.length).toFixed(1) }); sigue(ms); } } };
+  mide = { cuadro(ms, js) { if (i < 0) return sigue(ms); if (ms - t0 < 800 * ritmo) return; if (ult) { ds.push(ms - ult); cs.push(js); } ult = ms;
+    if (ms - t0 > 2900 * ritmo) { const s = ds.reduce((a, b) => a + b, 0) / ds.length, o = [...ds].sort((a, b) => a - b); filas.push({ vista: VISTAS[i][0], fps: Math.round(1000 / s), peor: Math.round(1000 / o[Math.floor(o.length * .97)]), js: +(cs.reduce((a, b) => a + b, 0) / cs.length).toFixed(1) }); sigue(ms); } } };
 }
 $('med').addEventListener('click', medir); $('app').hidden = !EN_APP; if (Q0.has('medir')) setTimeout(medir, 1500);
 let nit = Math.min(devicePixelRatio, 2), lentos = 0;          // si el aparato no da abasto, baja la nitidez poco a poco
@@ -567,11 +570,11 @@ function cuadro(ms) {
   const vert = innerWidth < innerHeight ? 74 : 62; cam.fov = camM.fov = 2 * Math.atan(Math.tan(vert / 2 * RAD) / zoom) / RAD; cam.updateProjectionMatrix(); camM.updateProjectionMatrix();
   qC.setFromEuler(eu.set(C.p, C.y, 0, 'YXZ')); cam.quaternion.copy(qC); camM.quaternion.copy(qA).multiply(qC); camM.position.copy(W.pos);
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18);
-  if (cu % 3 === 1) { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1) R.shadowMap.needsUpdate = true;
+  if (cu % 3 === 1 && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1 && quita !== 'sombra') R.shadowMap.needsUpdate = true;
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } if (t - uP > .5) { uP = t; pantalla(); $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
   const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); destello.forEach(d => d.visible = fl); uC.flash.value = fl || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = HORAS[E.hora].noche ? .5 : .75;
   matSenal.color.setScalar(E.modo !== 'crucero' || V.mueve > .1 ? 1 : .16);
-  R.clear(); R.render(cabina, cam); R.info.cab = R.info.render.calls; R.clearDepth(); R.render(mundo, camM); R.render(vidrio, cam);
+  R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); }
   if (mide) mide.cuadro(ms, performance.now() - ini);
   nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < 48 ? lentos + 1 : 0;
     if (lentos > 1 && nit > .9 && !dedos.size && !mide) { nit = Math.max(.9, nit * (f < 28 ? .76 : .87)); lentos = 0; R.setPixelRatio(nit); tamano(); } nc = 0; tc = t; }
