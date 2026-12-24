@@ -262,7 +262,7 @@ function pasPintar() {
 // ---- Fotos: las que tomas desde tu silla (botón de la cámara en la vista de pasajero) y las de la cabina de mando,
 // que son de la ventana del simulador y se toman desde aquí. Se guardan en este PC (server/fotos.py)
 let pasVista = 'sellos';     // 'sellos' | 'fotos'
-let fotLista = null, fotError = '', fotFiltro = 'todas', fotAbierta = null, fotBorra = null, fotPide = false;
+let fotLista = null, fotError = '', fotFiltro = 'todas', fotAbierta = null, fotBorra = null, fotPide = false, fotPostal = null;     // fotPostal: { id, url, b } de la foto que se está viendo como postal
 
 function fotPie(f) {
   const h = f.hora == null ? '' : String(Math.floor(f.hora / 3600) % 24).padStart(2, '0') + ':' + String(Math.floor(f.hora / 60) % 60).padStart(2, '0');
@@ -275,11 +275,11 @@ function fotHtml() {
   if (!fotLista) return '<div class="hist-empty">' + dspEsc(fotError || 'Cargando…') + '</div>';
   const abierta = fotAbierta && fotLista.find(f => f.id === fotAbierta);
   if (abierta) {
-    const p = fotPie(abierta), l = fotVisibles(), i = l.indexOf(abierta);
-    return '<div class="fot-ver"><img src="/api/fotos/' + dspEsc(abierta.id) + '.jpg" alt="' + dspEsc(p.donde + ', ' + p.cuando) + '">'
+    const p = fotPie(abierta), l = fotVisibles(), i = l.indexOf(abierta), po = fotPostal && fotPostal.id === abierta.id ? fotPostal : null;
+    return '<div class="fot-ver"><img src="' + (po && po.url ? dspEsc(po.url) : '/api/fotos/' + dspEsc(abierta.id) + '.jpg') + '" alt="' + dspEsc(p.donde + ', ' + p.cuando) + '">'
       + '<div class="fot-datos"><span><b>' + dspEsc(p.donde) + '</b>' + dspEsc(p.cuando) + (p.vuelo ? '<br>' + dspEsc(p.vuelo) : '') + '</span>'
       + '<button type="button" class="dsp-chip" data-fot="antes"' + (i > 0 ? '' : ' disabled') + ' aria-label="Foto anterior">‹</button><button type="button" class="dsp-chip" data-fot="sigue"' + (i < l.length - 1 ? '' : ' disabled') + ' aria-label="Foto siguiente">›</button></div>'
-      + '<div class="fot-bot"><button type="button" class="dsp-chip" data-fot="lista">Todas las fotos</button><button type="button" class="dsp-chip" data-fot="compartir">Compartir</button>'
+      + '<div class="fot-bot"><button type="button" class="dsp-chip" data-fot="lista">Todas las fotos</button><button type="button" class="dsp-chip' + (po ? ' on' : '') + '" aria-pressed="' + !!po + '" data-fot="postal"' + (po && !po.url ? ' disabled' : '') + '>Postal</button><button type="button" class="dsp-chip" data-fot="compartir">Compartir</button>'
       + '<button type="button" class="dsp-chip fot-quita" data-fot="borrar">' + (fotBorra === abierta.id ? 'Toca otra vez para borrarla' : 'Borrar') + '</button></div></div>';
   }
   const chip = (k, n) => '<button type="button" class="dsp-chip' + (fotFiltro === k ? ' on' : '') + '" aria-pressed="' + (fotFiltro === k) + '" data-fot-tipo="' + k + '">' + n + '</button>', l = fotVisibles();
@@ -311,24 +311,74 @@ function fotHacer(que) {
     if (fotBorra !== f.id) fotBorra = f.id;
     else { fotBorra = null; fotPost('/api/fotos/borrar', { id: f.id }).then(r => { if (!r.ok) throw new Error(); fotAbierta = null; return fotCargar(); }).catch(() => { fotAbierta = null; fotError = 'No pude borrar la foto.'; pasPintar(); }); return; }
   }
+  if (que === 'postal' && f) { if (fotPostal && fotPostal.id === f.id) fotSoltarPostal(); else fotHacerPostal(f); }
+  else if (que !== 'compartir') fotSoltarPostal();
   if (que === 'compartir' && f) { fotCompartir(f); return; }
   pasPintar();
 }
 // En el iPad abre la hoja de compartir (ahí está «Guardar imagen»); donde no exista, la baja
 function fotCompartir(f) {
-  const nombre = 'vuelo-' + f.id + '.jpg', bajar = () => { const a = document.createElement('a'); a.href = '/api/fotos/' + f.id + '.jpg'; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); };
-  return fetch('/api/fotos/' + f.id + '.jpg').then(r => (r.ok ? r.blob() : Promise.reject(new Error('servidor')))).then(b => {
+  const po = fotPostal && fotPostal.id === f.id && fotPostal.b ? fotPostal : null, nombre = (po ? 'postal-' : 'vuelo-') + f.id + '.jpg', bajar = () => { const a = document.createElement('a'); a.href = po ? po.url : '/api/fotos/' + f.id + '.jpg'; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); };
+  return (po ? Promise.resolve(po.b) : fetch('/api/fotos/' + f.id + '.jpg').then(r => (r.ok ? r.blob() : Promise.reject(new Error('servidor'))))).then(b => {
     const files = [new File([b], nombre, { type: 'image/jpeg' })];
     if (!navigator.canShare || !navigator.canShare({ files })) return bajar();
     return navigator.share({ files }).catch(e => { if (e.name !== 'AbortError') bajar(); });
   }).catch(() => { fotError = 'No pude abrir la foto. Revisa la conexión con la app.'; fotAbierta = null; pasPintar(); });
 }
 
+// ---- Postal: la misma foto impresa, con la estampilla de la aerolínea y el matasellos de ese vuelo. Todo sale de los datos
+// de la foto; lo que no se sabe no se pone. Se arma en la página: no se guarda ni se le manda a nadie hasta compartirla
+function postalTextos(f) {
+  const hora = f.hora == null ? '' : String(Math.floor(f.hora / 3600) % 24).padStart(2, '0') + ':' + String(Math.floor(f.hora / 60) % 60).padStart(2, '0');
+  return { antes: f.lugar && !f.suelo ? 'Volando cerca de' : 'Un saludo desde', lugar: f.lugar || 'las nubes', hora,
+    ruta: f.origen && f.destino ? f.origen + ' a ' + f.destino : '', vuelo: f.vuelo && f.vuelo !== f.aerolinea ? f.vuelo : '', aerolinea: f.aerolinea || '',
+    fecha: f.t ? new Date(f.t * 1000).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/ de /g, ' ').replace('.', '') : '',
+    pie: [f.aerolinea, f.vuelo !== f.aerolinea && f.vuelo, f.origen && f.destino ? f.origen + ' a ' + f.destino : '', f.asiento ? 'silla ' + f.asiento : '', f.suelo || f.alt == null ? '' : Math.round(f.alt).toLocaleString('es-CO') + ' pies'].filter(Boolean).join('  ·  ') };
+}
+// `im`: la foto; `logo`: el de la aerolínea o null; `color`: el suyo
+function postalPintar(x, W, H, im, logo, f, color) {
+  const t = postalTextos(f), m = 46, abajo = 104, w = W - m * 2, h = H - m - abajo, LE = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+  const letra = (n, p = 600) => { x.font = p + ' ' + n + 'px ' + LE; }, cabe = (s, n, p, max) => { letra(n, p); while (n > 14 && x.measureText(s).width > max) letra(n -= 2, p); return n; };
+  x.fillStyle = '#f7f2e7'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
+  // La foto llena el marco sin deformarse
+  const k = Math.max(w / im.width, h / im.height), a = w / k, b = h / k; x.save(); x.beginPath(); x.rect(m, m, w, h); x.clip(); x.drawImage(im, (im.width - a) / 2, (im.height - b) / 2, a, b, m, m, w, h);
+  const g = x.createLinearGradient(0, m + h * .5, 0, m + h); g.addColorStop(0, 'rgba(8,14,26,0)'); g.addColorStop(1, 'rgba(8,14,26,.68)'); x.fillStyle = g; x.fillRect(m, m, w, h); x.restore();
+  x.textAlign = 'left'; x.fillStyle = 'rgba(255,255,255,.94)'; const n = cabe(t.lugar, Math.round(H * .15), 800, w - 110); x.fillText(t.lugar, m + 52, m + h - 58); letra(Math.round(H * .034), 500); x.fillText(t.antes, m + 56, m + h - 82 - n * .78);
+  // Franjas de correo aéreo en el borde de abajo, y el pie
+  x.save(); x.beginPath(); x.rect(0, H - 16, W, 16); x.clip(); for (let i = 0; i * 34 < W + 40; i++) { x.fillStyle = i % 2 ? '#2a4d86' : color; x.beginPath(); x.moveTo(i * 34, H); x.lineTo(i * 34 + 20, H); x.lineTo(i * 34 + 34, H - 16); x.lineTo(i * 34 + 14, H - 16); x.fill(); } x.restore();
+  x.fillStyle = '#4a4438'; cabe(t.pie, 30, 500, w); x.fillText(t.pie, m, H - 46);
+  // La estampilla: papel blanco con los bordes picados
+  const ew = 236, eh = 286, ex = W - m - 44 - ew, ey = m + 40, c = [ex + ew / 2, ey + eh / 2];
+  x.save(); x.translate(...c); x.rotate(.035); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 16; x.shadowOffsetY = 5; x.fillStyle = '#fffdf7'; x.beginPath();
+  { const r = 7, p = (x0, y0, dx, dy, l) => { const q = Math.round(l / 22), s = l / q, an = Math.atan2(dy, dx); for (let i = 0; i < q; i++) { const u = (i + .5) * s; x.lineTo(x0 + dx * (u - r), y0 + dy * (u - r)); x.arc(x0 + dx * u, y0 + dy * u, r, an + Math.PI, an, true); } x.lineTo(x0 + dx * l, y0 + dy * l); }; x.moveTo(-ew / 2, -eh / 2); p(-ew / 2, -eh / 2, 1, 0, ew); p(ew / 2, -eh / 2, 0, 1, eh); p(ew / 2, eh / 2, -1, 0, ew); p(-ew / 2, eh / 2, 0, -1, eh); x.closePath(); x.fill(); }
+  x.shadowColor = 'transparent'; const iw = ew - 40, ih = eh - 40; x.fillStyle = color; x.fillRect(-iw / 2, -ih / 2, iw, ih); x.textAlign = 'center';
+  if (logo) { x.fillStyle = '#fffdf7'; x.fillRect(-iw / 2 + 10, -ih / 2 + 10, iw - 20, 92); const e = Math.min((iw - 44) / logo.width, 68 / logo.height); x.drawImage(logo, -logo.width * e / 2, -ih / 2 + 56 - logo.height * e / 2, logo.width * e, logo.height * e); }
+  else { x.fillStyle = '#fff'; const s = t.aerolinea || 'Correo aéreo'; cabe(s, 34, 700, iw - 24); x.fillText(s, 0, -ih / 2 + 66); }
+  // Un avioncito subiendo, y las dos ciudades
+  x.save(); x.translate(0, 28); x.rotate(-.32); x.fillStyle = '#fff'; x.beginPath(); for (const [i, q] of [[62, 0], [50, -6], [14, -7], [-16, -46], [-30, -46], [-14, -7], [-44, -6], [-56, -20], [-65, -20], [-58, 0], [-65, 20], [-56, 20], [-44, 6], [-14, 7], [-30, 46], [-16, 46], [14, 7], [50, 6]].entries()) i ? x.lineTo(...q) : x.moveTo(...q); x.closePath(); x.fill(); x.restore();
+  x.fillStyle = '#fff'; const r_ = t.ruta || (t.aerolinea ? 'Correo aéreo' : ''); cabe(r_, 22, 600, iw - 18); x.fillText(r_, 0, ih / 2 - 14); x.restore();
+  // El matasellos, medio encima de la estampilla
+  x.save(); x.textAlign = 'center'; x.translate(ex - 72, ey + eh - 58); x.rotate(-.2); x.globalAlpha = .84; x.strokeStyle = x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 5; x.lineWidth = 4; const R = 88; x.beginPath(); x.arc(0, 0, R, 0, 7); x.stroke(); x.lineWidth = 2; x.beginPath(); x.arc(0, 0, R - 9, 0, 7); x.stroke();
+  cabe(t.fecha, 25, 700, R * 1.6); x.fillText(t.fecha, 0, 9); if (t.vuelo) { cabe(t.vuelo, 23, 600, R * 1.25); x.fillText(t.vuelo, 0, -28); } if (t.hora) { letra(23); x.fillText(t.hora, 0, 44); }
+  x.lineWidth = 3.5; for (let i = -2; i < 3; i++) { x.beginPath(); for (let j = 0; j <= 40; j++) { const u = -R - 8 - j * 5, v = i * 22 + Math.sin(j / 40 * 12.5) * 7; j ? x.lineTo(u, v) : x.moveTo(u, v); } x.stroke(); } x.restore();
+}
+const fotImagen = u => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); i.onerror = () => no(new Error('imagen')); i.src = u; });
+function fotSoltarPostal() { if (fotPostal && fotPostal.url) URL.revokeObjectURL(fotPostal.url); fotPostal = null; }
+function fotHacerPostal(f) {
+  fotSoltarPostal(); const yo = fotPostal = { id: f.id, url: '', b: null }, lu = f.aerolinea ? aeroLogoUrl('', f.aerolinea) : null;
+  return Promise.all([fotImagen('/api/fotos/' + f.id + '.jpg'), lu ? fotImagen(lu).catch(() => null) : null]).then(([im, logo]) => {
+    const c = document.createElement('canvas'), alta = im.height > im.width; c.width = alta ? 1200 : 1800; c.height = alta ? 1800 : 1200;
+    postalPintar(c.getContext('2d'), c.width, c.height, im, logo, f, ((f.aerolinea && aeroColor('', f.aerolinea)) || ['#c0392b'])[0]);
+    return new Promise((si, no) => c.toBlob(b => (b ? si(b) : no(new Error('imagen'))), 'image/jpeg', .92));
+  }).then(b => { if (fotPostal !== yo) return; yo.b = b; yo.url = URL.createObjectURL(b); pasPintar(); })
+    .catch(() => { if (fotPostal !== yo) return; fotPostal = null; fotAbierta = null; fotError = 'No pude armar la postal. Revisa la conexión con la app.'; pasPintar(); });
+}
+
 function pasCargar() {
   return fetch('/api/pasaporte').then(r => (r.ok ? r.json() : Promise.reject(new Error('servidor'))));
 }
 function pasAbrir() {
-  fotAbierta = fotBorra = null;
+  fotAbierta = fotBorra = null; fotSoltarPostal();
   if (pasVista === 'fotos') fotCargar();
   pasPintar();
   pasCargar().then(d => { pasDatos = d; pasError = ''; if (pasFiltro && !d.sellos.some(s => s.pais === pasFiltro)) pasFiltro = null; if (pasVista === 'sellos') pasPintar(); })
@@ -388,7 +438,7 @@ function pasMover(dx, dy, escala) {
     if (t) {
       if (t.dataset.pasVista) { pasVista = t.dataset.pasVista; fotAbierta = null; pasPintar(); if (pasVista === 'fotos') fotCargar(); }
       else if (t.dataset.fotTipo) { fotFiltro = t.dataset.fotTipo; pasPintar(); }
-      else if (t.dataset.fotVer) { fotAbierta = t.dataset.fotVer; pasPintar(); }
+      else if (t.dataset.fotVer) { fotSoltarPostal(); fotAbierta = t.dataset.fotVer; pasPintar(); }
       else fotHacer(t.dataset.fot);
       return;
     }

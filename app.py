@@ -1287,7 +1287,8 @@ def _pie_de_foto(asiento=None):
         d["alt"] = round(est["alt"])
     lugar = cabina.buscar_lugar(est["lat"], est["lon"], max_nm=60.0)
     d["lugar"] = pasaporte.ciudad(lugar) if lugar else None
-    d.update({k: ctx.get(k) for k in ("aerolinea", "vuelo", "origen", "destino")})
+    d.update({k: ctx.get(k) for k in ("aerolinea", "vuelo")})
+    d.update({k: pasaporte.ciudad({"city": ctx[k]}) for k in ("origen", "destino") if ctx.get(k)})      # «Bogota» sale como Bogotá
     return d
 
 

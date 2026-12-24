@@ -101,3 +101,12 @@ test('el zoom tiene tope por los dos lados', () => {
   app.js('pasMover(0, 0, 100)'); assert.equal(app.js('pasGiro.z'), app.js('PAS_ZOOM_MAX'));
   app.js('pasMover(0, 0, 0.0001)'); assert.equal(app.js('pasGiro.z'), 1);
 });
+test('postal: solo dice lo que la foto sabe, y el botón va y vuelve', () => {
+  const app = cargarApp();
+  app.ctx.__f = { id: '7', lugar: 'San Andrés', aerolinea: 'Avianca', vuelo: 'AV 2667', origen: 'Cali', destino: 'San Andrés', asiento: '14A', alt: 21000, hora: 65000, t: 1798123765 };
+  const t = app.js('postalTextos(__f)'); assert.equal(t.antes, 'Volando cerca de'); assert.equal(t.hora, '18:03'); assert.match(t.pie, /Avianca.*AV 2667.*Cali a San Andrés.*silla 14A.*21.000 pies/);
+  const v = app.js("postalTextos({ id: '8', t: null })"); assert.equal(v.lugar, 'las nubes'); assert.equal(v.pie + v.hora + v.vuelo + v.ruta + v.fecha, '');
+  app.js("fotLista = [__f]; fotAbierta = '7'"); assert.match(app.js('fotHtml()'), /data-fot="postal">Postal/);
+  app.js("fotPostal = { id: '7', url: 'blob:x', b: {} }"); assert.match(app.js('fotHtml()'), /img src="blob:x"/); assert.match(app.js('fotHtml()'), /aria-pressed="true" data-fot="postal"/);
+  app.js("fotPostal.url = ''; fotHacer('lista')"); assert.equal(app.js('fotPostal'), null);
+});
