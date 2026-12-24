@@ -58,3 +58,39 @@ def test_viejo_roto_o_con_otras_clases_se_ignora(archivo):
             f.write(malo)
         en_vuelo.abrir(1001.0)
         assert en_vuelo._reloj["pendiente"] is None
+
+
+@pytest.mark.parametrize("ahora,sigue", [({"on_ground": False}, True), ({"on_ground": True}, False), ({"on_ground": False, "lat": 60.0}, False)])
+def test_con_la_app_caida_mas_de_15_minutos_siguen_los_mismos_si_todavia_vuela(archivo, ahora, sigue):
+    """El rastro también espera hasta tres horas (app._retomar_vuelo); en tierra ya puede ser otro vuelo."""
+    volando = dict(VOLANDO, on_ground=False, sim_rate=1.0)
+    cabina._pasajeros.humor = 74
+    cabina._detector.fase = "crucero"
+    en_vuelo.guardar(volando, 1000.0)
+    cabina.reiniciar()
+    t = 1000.0 + 40 * 60
+    en_vuelo.abrir(t)
+    assert en_vuelo.retomar(dict(volando, **dict({"lat": 18.0}, **ahora)), t + 1) is False
+    assert (cabina._pasajeros.humor == 74) is sigue
+
+
+def test_en_tierra_a_los_15_minutos_ya_es_otro_vuelo(archivo):
+    en_vuelo.guardar(dict(VOLANDO, on_ground=True), 1000.0)
+    en_vuelo.abrir(1000.0 + en_vuelo.VIGENCIA_S + 1)
+    assert en_vuelo._reloj["pendiente"] is None
+
+
+def test_una_foto_danada_no_tumba_la_cabina(archivo):
+    """`abrir` corre antes del bucle: un error ahí dejaba sin anuncios ni pasajeros hasta reiniciar la app."""
+    import random
+    bueno, azar = en_vuelo.foto(VOLANDO, 100.0), random.Random(1)
+    for i in range(4000):
+        b = bytearray(bueno)
+        if i % 2:
+            b = b[:azar.randrange(len(b))]
+        else:
+            for _ in range(3):
+                b[azar.randrange(len(b))] = azar.randrange(256)
+        with open(en_vuelo.ARCHIVO, "wb") as f:
+            f.write(b)
+        en_vuelo.abrir(101.0)

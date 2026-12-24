@@ -329,13 +329,26 @@ def test_adelantar_la_hora_del_sim_no_suma_ese_salto(monkeypatch, reloj, salto):
 
 
 @pytest.mark.parametrize("atras", [301, 600, 3600])
-def test_si_el_reloj_vuelve_mas_de_5_minutos_atras_es_un_vuelo_reiniciado(monkeypatch, reloj, atras):
+def test_si_el_reloj_vuelve_mas_de_5_minutos_atras_y_aparece_parado_es_un_vuelo_reiniciado(monkeypatch, reloj, atras):
     def mover(s, r, n):
-        s.mover_nm(0.0125, 90)
+        if n < 30:
+            s.mover_nm(0.0125, 90)
         s.v["ABSOLUTE_TIME"] += -atras if n == 30 else 1.0
+        if n == 30:
+            s.v.update(SIM_ON_GROUND=1, GROUND_VELOCITY=0.0)
     correr(monkeypatch, reloj, SimFalso(GROUND_VELOCITY=450.0, SIM_ON_GROUND=0), 35, mover)
     assert len(core.route) < 10
     assert core.state["elapsed_min"] < 0.1
+
+
+def test_atrasar_la_hora_volando_no_es_reiniciar_el_vuelo(monkeypatch, reloj):
+    """Desde el menú de la hora del juego: antes borraba el rastro y de dónde habías salido (2026-12-24)."""
+    def mover(s, r, n):
+        s.mover_nm(0.0125, 90)
+        s.v["ABSOLUTE_TIME"] += -3600 if n == 30 else 1.0
+    correr(monkeypatch, reloj, SimFalso(GROUND_VELOCITY=450.0, SIM_ON_GROUND=0), 35, mover)
+    assert len(core.route) == 35
+    assert core.state["elapsed_min"] == pytest.approx(33 / 60, abs=0.05)
 
 
 @pytest.mark.parametrize("atras", [10, 60, 299])

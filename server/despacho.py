@@ -1761,7 +1761,9 @@ def _con_imprevisto(est):
 
 
 def registrar_vuelo(vuelo, ruta=None):
-    """Lo llama el historial al archivar un vuelo. Nunca rompe el guardado del vuelo."""
+    """Lo llama el historial al archivar un vuelo. OSError = despacho.json no se dejó leer o escribir ahora:
+    el historial espera y vuelve a llamar (antes el tramo se quedaba sin contar, sin avisar). Cualquier otro
+    problema no frena el guardado del vuelo."""
     try:
         with lock_despacho:
             est, info = al_archivar(cargar(ruta), vuelo)
@@ -1770,6 +1772,8 @@ def registrar_vuelo(vuelo, ruta=None):
                     est = _con_imprevisto(est)
                 guardar(est, ruta)
             return info
+    except OSError:
+        raise
     except Exception:
         return None
 

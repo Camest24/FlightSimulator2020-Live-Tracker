@@ -109,6 +109,10 @@ def estado_limpio(monkeypatch):
     core.state.clear()
     core.state.update(copy.deepcopy(_STATE_INICIAL))
     core.route.clear()
+    flight_store.reanudado.clear()
+    flight_store.ciclo.update(avion=None, extra_nm=0.0)
+    flight_store._sin_escribir.clear()
+    appmod._archivado_falla["desde"] = None
     navdata.NAV.update({"airports": [], "vors": [], "waypoints": {}, "ready": False})
     navdata.AWY.update({"graph": {}, "pos": {}, "cells": {}, "ready": False, "fuente": None})
     navdata._MSFS.update({"marca": None, "cargando": False})

@@ -53,7 +53,7 @@ except Exception:
 # Solo los que se usan: la demo necesita state, route, lock, app, MAX_ROUTE_POINTS,
 # _haversine_nm y load_navdata (ver tests/test_protecciones.py). Los ~25 que se
 # importaban sin usar se sacaron el 2026-12-02.
-from server.core import DATA_DIR, state, route, MAX_ROUTE_POINTS, lock, sim_lock
+from server.core import DATA_DIR, state, route, lock, sim_lock
 from server.geo import _haversine_nm, _flat_distance
 from server.msfs_plan import read_msfs_plan
 from server import lnm, tierra
@@ -65,6 +65,8 @@ from server.flight_store import (load_current_flight, save_current_flight, read_
 from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
+
+MAX_ROUTE_POINTS = flight_store.MAX_ROUTE_POINTS      # la app ya no la usa: es para la demo
 
 app = Flask(__name__)
 
@@ -105,7 +107,7 @@ DEBUG_FALLBACK_ELEV_FT = 7031.0
 # al detectar que el vuelo terminó (despegaste, aterrizaste y quedaste quieto un rato).
 fue_al_aire = False        # ¿este vuelo llegó a despegar? (si no, no hay nada que guardar)
 quieto_desde = None        # desde cuándo está detenido en tierra, después de haber volado
-vuelo_archivado = False    # ya lo mandamos al historial: no lo repetimos
+vuelo_archivado = False    # ya lo mandamos al historial: no lo repetimos (se guarda en current_flight.json)
 sim_aq = None       # AircraftRequests, para setear posición/variables (teletransporte)
 sim_events = None   # AircraftEvents, para disparar eventos (ej. bajar el tren)
 
@@ -299,19 +301,14 @@ def _revisar_fin_de_vuelo(on_ground, gs):
         # nuevo: recién ahora limpiamos el rastro viejo.
         if vuelo_archivado:
             with lock:
-                route.clear()
-                state["distance_nm"] = 0.0
-                state["max_alt"] = 0
-                state["flight_start"] = time.time()
-                state["elapsed_min"] = 0
+                flight_store.rastro_a_cero()
                 state["guardado_en"] = None
                 state["aterrizaje"] = None
             vuelo_archivado = False
         if not fue_al_aire:
             # Combustible al despegar: con esto el resumen dice cuánto se gastó en el vuelo
             with lock:
-                antes = flight_store.reanudado.pop("fuel_despegue", None)     # la app se reinició en vuelo
-                state["fuel_despegue"] = antes if antes is not None else state.get("fuel_gal")
+                state["fuel_despegue"] = state.get("fuel_gal")
                 state["aterrizaje"] = None
         fue_al_aire = True
         quieto_desde = None
@@ -336,27 +333,154 @@ def _revisar_fin_de_vuelo(on_ground, gs):
 
 # El vuelo lo cierra el hilo de telemetría o Flask (al despachar la escala): uno solo a la vez
 _lock_fin_de_vuelo = threading.Lock()
+INSISTIR_S = 60              # con un archivo ocupado más que esto, el vuelo se guarda sin contar el tramo
+_archivado_falla = {"desde": None}
 
 
-def _archivar_vuelo_terminado():
-    """Pasa el vuelo al historial, una sola vez. Es lo que avanza el tramo del despacho."""
+def _archivar_vuelo_terminado(fin=None, insistir=True):
+    """Pasa el vuelo al historial, una sola vez. Es lo que avanza el tramo del despacho. False = no se
+    pudo leer algún archivo en este momento: queda sin marcar y se vuelve a intentar.
+    `fin`: a qué hora terminó, si se guarda después (ver _archivar_guardado)."""
     global fue_al_aire, quieto_desde, vuelo_archivado
     with _lock_fin_de_vuelo:
         if not fue_al_aire or vuelo_archivado:
-            return
+            return True
+        desde = _archivado_falla["desde"]
         try:
-            archivado = archive_flight_to_history()
+            archivado = archive_flight_to_history(fin, insistir and (desde is None or time.time() - desde < INSISTIR_S))
         except OSError as e:
-            # El historial no se pudo leer en este momento: queda sin marcar como archivado
-            # y la próxima vuelta lo vuelve a intentar (no se pisa el historial).
-            print("No pude archivar el vuelo todavía:", e, flush=True)
-            return
+            if desde is None:
+                _archivado_falla["desde"] = time.time()
+                print("No pude archivar el vuelo todavía:", e, flush=True)
+            return False
+        _archivado_falla["desde"] = None
         if archivado:
             with lock:
                 state["guardado_en"] = time.time()
         vuelo_archivado = True
         fue_al_aire = False
         quieto_desde = None
+        return True
+
+
+# ---------------------------------------------------------------------------
+# Los 45 segundos no siempre llegan (2026-12-24): cerrar el juego, salir al menú o cargar otro avión antes
+# de eso borraba el vuelo entero, y si la app se cerraba con el rastro en el mapa, al otro día no sabía si
+# ya estaba guardado y le pegaba el vuelo siguiente.
+# ---------------------------------------------------------------------------
+CHOQUE_FPM = -2500
+VACIAS_MENU = 3              # lecturas seguidas sin posición (1 por segundo): una suelta es un hipo del juego
+VACIAS_FUERA = 15            # si estaba rodando, se le da más tiempo a que vuelva
+RETOMAR_S = 900              # la app estuvo cerrada menos que esto: el vuelo sigue donde iba
+RETOMAR_VOLANDO_S = 3 * 3600
+
+
+def _por_donde_va():
+    """Lo que hay que saber del vuelo para seguirlo si la app se cierra."""
+    return {"archivado": vuelo_archivado, "volo": fue_al_aire, "en_tierra": en_tierra_antes}
+
+
+def _aterrizo():
+    """¿El vuelo ya terminó, aunque falten los 45 s? Volvió a tierra en un aeropuerto, y no fue un choque ni
+    un salto de la pista: guardar eso contaría como desvío y cancelaría el resto del día."""
+    if not fue_al_aire or vuelo_archivado or not en_tierra_antes:
+        return False
+    with lock:
+        if not route:
+            return False
+        (la, lo), (la0, lo0) = route[-1][:2], route[0][:2]
+        fpm, millas = (state.get("aterrizaje") or {}).get("fpm"), state["distance_nm"]
+    if fpm is not None and fpm <= CHOQUE_FPM:
+        return False
+    if millas < 5 and _haversine_nm(la, lo, la0, lo0) < 3:
+        return False
+    return not NAV["ready"] or nearest_airport(la, lo, max_nm=3.0) is not None
+
+
+def _archivar_ya(fin=None):
+    """Para cuando no hay próxima vuelta: lo que sigue borra el rastro."""
+    for i in range(10):
+        if _archivar_vuelo_terminado(fin, insistir=i < 9):
+            return
+        time.sleep(0.5)
+
+
+def _guardar_al_cerrar():
+    """El juego se cerró y la app se va con él."""
+    if _aterrizo():
+        _archivar_ya()
+    save_current_flight(_por_donde_va())
+
+
+def _archivar_guardado(r):
+    """La app se cortó con el avión ya en tierra: ese vuelo se guarda ahora, con lo que había entonces."""
+    global fue_al_aire, en_tierra_antes
+    for _ in range(120):                # sin los aeropuertos no se sabe de dónde salió ni adónde llegó
+        if NAV["ready"]:
+            break
+        time.sleep(0.5)
+    with lock:
+        state["fuel_gal"] = r.get("fuel_gal")
+    fue_al_aire = en_tierra_antes = True
+    if _aterrizo():
+        _archivar_ya(r["guardado_t"])
+    fue_al_aire = False
+
+
+def _guardar_el_que_quedo():
+    """En cada vuelta: lo de arriba, sin esperar al simulador si ya pasó el rato en que podía seguir."""
+    r = flight_store.reanudado
+    if r and r.get("volo") and r.get("en_tierra") and not r.get("archivado") \
+            and time.time() - r["guardado_t"] > RETOMAR_S and NAV["ready"]:
+        r = dict(r)
+        flight_store.reanudado.clear()
+        _archivar_guardado(r)
+
+
+def _en_el_destino(lat, lon):
+    """¿Está en el aeropuerto adonde va el tramo que toca?"""
+    est = despacho.cargar()
+    if not despacho.viaje_activo(est):
+        return False
+    ap = despacho.aeropuerto(est["viaje"]["tramos"][est.get("tramo", 0)]["destino"], despacho.indice_nav(NAV["airports"]))
+    return bool(ap) and _haversine_nm(lat, lon, ap["lat"], ap["lon"]) < 5
+
+
+def _retomar_vuelo(lat, lon, en_tierra, titulo, fuel):
+    """Primera lectura después de abrir la app: ¿es el mismo vuelo que quedó guardado? Sin seguridad es otro:
+    perder un rastro a medias es menos malo que pegar dos vuelos."""
+    global fue_al_aire, vuelo_archivado, en_tierra_antes, last_pos_t
+    r = dict(flight_store.reanudado)
+    flight_store.reanudado.clear()
+    if r.get("archivado"):
+        vuelo_archivado = True
+        return
+    hace = max(0.0, time.time() - (r.get("guardado_t") or 0))
+    volo = r.get("volo", r.get("fuel_despegue") is not None)
+    with lock:
+        ult = route[-1] if route else None
+        antes = (flight_store.ciclo["avion"] or {}).get("aircraft")
+    lejos = _haversine_nm(ult[0], ult[1], lat, lon) if ult else 0.0
+    alcance = 600 / 3600.0 * max(1.0, last_known_sim_rate) * hace * 1.2 + 3.0
+    mismo = (not antes or not titulo or antes == titulo) and lejos <= alcance \
+        and not (fuel and r.get("fuel_gal") and fuel > r["fuel_gal"] * 1.02 + 5)
+    if volo and r.get("en_tierra"):
+        if not (mismo and en_tierra and lejos < 3 and hace < RETOMAR_S):
+            _archivar_guardado(r)
+            return
+        en_tierra_antes = True
+    elif not mismo or hace > (RETOMAR_VOLANDO_S if volo else RETOMAR_S) \
+            or (volo and en_tierra and hace > RETOMAR_S and not _en_el_destino(lat, lon)):
+        with lock:
+            flight_store.rastro_a_cero()
+            state.update(despegue=None, aterrizaje=None, fuel_despegue=None)
+        return
+    fue_al_aire = bool(volo)
+    if r.get("fuel_despegue") is not None:
+        with lock:
+            state["fuel_despegue"] = r["fuel_despegue"]
+    # Para que lo que avanzó mientras tanto no parezca un teletransporte
+    last_pos_t = r.get("guardado_t")
 
 
 
@@ -565,23 +689,28 @@ FUEL_FLOW_CADA = 10   # s. ENG_FUEL_FLOW_GPH:n comparte UN Request para todos lo
 
 
 def telemetry_loop():
-    global last_save, sim_aq, sim_events, last_pos_t
+    global last_save, sim_aq, sim_events, last_pos_t, fue_al_aire
     global prev_sim_clock, prev_wall_clock, prev_time_source, last_known_sim_rate
     sm = None
     aq = None
     consecutive_errors = 0
     ERROR_THRESHOLD = 5   # solo damos por "desconectado" tras varios fallos seguidos
     fuel_flow, fuel_flow_t, motores = 0.0, 0.0, None
+    vacias = 0               # lecturas seguidas sin posición
+    otro_inicio_t = None     # volando, el juego pasó por el menú o su reloj volvió atrás
+    abierta_t = None
 
     if not SIMCONNECT_AVAILABLE:
         # Sin librería SimConnect: el server sirve la UI igual, pero sin telemetría.
         while True:
+            _guardar_el_que_quedo()
             with lock:
                 state["connected"] = False
             time.sleep(2)
 
     while True:
         try:
+            _guardar_el_que_quedo()
             if sm is None:
                 sm = SimConnect()
                 aq = AircraftRequests(sm, _time=100)   # caché de lo que se pide en cada vuelta;
@@ -607,15 +736,26 @@ def telemetry_loop():
             if lat is not None and lon is not None and abs(lat) < SIN_POSICION_GRADOS \
                     and abs(lon) < SIN_POSICION_GRADOS:
                 lat = lon = None
+                vacias = max(vacias, VACIAS_MENU)
             if lat is None or lon is None:
                 # Conectado pero sin posición válida: menú principal, pantalla de carga
                 # o transición entre vuelos. NO tiramos la conexión ni marcamos
                 # desconectado; simplemente esperamos a que haya datos. Se avisa, porque el
                 # resto de `state` se queda con el último vuelo y la cabina seguía hablando.
-                with lock:
-                    state["sin_posicion"] = True
+                # Una lectura vacía suelta no es el menú: con ella se volvía a cargar el
+                # combustible del plan encima de lo que hubieras cambiado (2026-12-24).
+                vacias += 1
+                if vacias >= VACIAS_MENU:
+                    with lock:
+                        state["sin_posicion"] = True
+                        gs_ult = state.get("gs") or 0
+                    if (gs_ult <= FIN_GS_KT or vacias >= VACIAS_FUERA) and _aterrizo():
+                        _archivar_ya()
+                    if fue_al_aire and not en_tierra_antes:
+                        otro_inicio_t = time.time()
                 time.sleep(1)
                 continue
+            vacias = 0
 
             # INDICATED_ALTITUDE = lo que marca el altímetro de la cabina (según presión),
             # para que coincida con lo que ves en el juego (no la altitud verdadera MSL).
@@ -762,7 +902,76 @@ def telemetry_loop():
             if fuel_gal is not None and fuel_flow and fuel_flow > 0.1:
                 endurance_min = (fuel_gal / fuel_flow) * 60.0
 
+            # ---- ¿Esta lectura sigue siendo del mismo vuelo? ----
+            # Va antes de tocar `state`: si no lo es, el vuelo que terminó se guarda con lo suyo.
+            #
+            # Si esta lectura puntual de SIMULATION_RATE falló, usamos la última válida
+            # en vez de asumir 1.0 a secas: con sim rate alto (x4, x8...) un solo hueco acá
+            # subestimaba mucho lo que el avión pudo recorrer y disparaba un reinicio de
+            # vuelo falso ("salto imposible" que en realidad era vuelo normal acelerado).
+            if sim_rate:
+                last_known_sim_rate = float(sim_rate)
+            now_t = time.time()
+            if flight_store.reanudado:
+                # El avión y si está en tierra llegan sin esperar: en la primera vuelta no están
+                abierta_t = abierta_t or now_t
+                if (titulo is None or on_ground is None) and now_t - abierta_t < 5:
+                    time.sleep(0.1)
+                    continue
+                _retomar_vuelo(lat, lon, on_ground, titulo, fuel_gal)
+            # El tiempo de vuelo se mide con el RELOJ DEL SIMULADOR, no con el de la
+            # PC. Así se congela solo cuando pausás el juego (el reloj del sim se
+            # detiene) y avanza acelerado cuando usás sim rate, que es lo correcto.
+            #
+            # Se prefiere ABSOLUTE_TIME (segundos corridos) sobre LOCAL_TIME porque
+            # no da la vuelta a medianoche y no cambia si movés la hora del vuelo.
+            reloj_sim = None if pausado else (abs_time if abs_time is not None else local_time)
+            cur_time_source = None if reloj_sim is None else ("abs" if abs_time is not None else "local")
+            paso_reloj = None
+            # ABSOLUTE_TIME (segundos desde 1900) y LOCAL_TIME (segundos desde
+            # medianoche) son magnitudes completamente distintas. Antes, si una sola
+            # lectura de ABSOLUTE_TIME fallaba (más frecuente cuanto más rápido corre
+            # el sim rate, según reportado con x4), el código caía a LOCAL_TIME por un
+            # tick y comparaba contra el prev_sim_clock viejo basado en ABSOLUTE_TIME:
+            # eso da un "salto atrás" de miles de millones de segundos, que disparaba
+            # el reinicio de vuelo de más abajo SIN que el vuelo se haya reiniciado de
+            # verdad. Por eso: si la fuente cambió respecto a la muestra anterior, no
+            # comparamos — solo re-anclamos el reloj con la fuente nueva y seguimos.
+            if reloj_sim is not None and prev_sim_clock is not None and prev_time_source == cur_time_source:
+                paso_reloj = reloj_sim - prev_sim_clock
+                if cur_time_source == "local" and paso_reloj < -43200:   # LOCAL_TIME cruzó medianoche
+                    paso_reloj += 86400
+            # Teletransporte: un salto imposible reinicia el vuelo. El umbral se
+            # calcula según lo que el avión PUDO recorrer: con sim rate alto se
+            # recorre mucho más por segundo real, y antes eso disparaba falsos
+            # positivos que reiniciaban el vuelo solos.
+            dt = max(0.05, now_t - (last_pos_t or now_t))
+            last_pos_t = now_t
+            posible = (float(gs or 600) / 3600.0) * last_known_sim_rate * dt * 3.0 + 1.0
             with lock:
+                salto = bool(route) and _haversine_nm(route[-1][0], route[-1][1], lat, lon) > max(2.7, posible)
+                otro_avion = bool(titulo and state.get("aircraft") and titulo != state["aircraft"])
+            # El reloj del sim retrocedió más de 5 min: cambiaste la hora, o reiniciaste el
+            # vuelo desde el menú de MSFS. Lo segundo puede NO saltar lo suficiente para que
+            # se note (si reiniciás cerca de donde ya estabas). Se distinguen porque al reiniciar
+            # el avión aparece parado en tierra; antes cambiar la hora volando borraba el rastro
+            # y con él de dónde habías salido (2026-12-24). El umbral de 5 min (en vez de
+            # cualquier retroceso) es para no confundir esto con un ajuste chico de la hora.
+            atras = paso_reloj is not None and paso_reloj <= -300
+            if atras:
+                otro_inicio_t = now_t
+            if (salto or otro_avion or atras) and _aterrizo():
+                _archivar_ya()
+            reinicio = bool(otro_inicio_t is not None and now_t - otro_inicio_t < 5 and on_ground
+                            and (gs or 0) < 5 and not vuelo_archivado)
+            if salto or reinicio:
+                fue_al_aire = False      # si aparece volando, _revisar_fin_de_vuelo lo cuenta de nuevo
+                otro_inicio_t = None
+
+            with lock:
+                if salto or reinicio:
+                    flight_store.rastro_a_cero()
+                    state["despegue"] = None
                 state["connected"] = True
                 state["sin_posicion"] = False
                 state["lat"] = lat
@@ -848,12 +1057,7 @@ def telemetry_loop():
                 if state["flight_start"] is None:
                     state["flight_start"] = time.time()
 
-                # El tiempo de vuelo se mide con el RELOJ DEL SIMULADOR, no con el de la
-                # PC. Así se congela solo cuando pausás el juego (el reloj del sim se
-                # detiene) y avanza acelerado cuando usás sim rate, que es lo correcto.
-                #
-                # Se prefiere ABSOLUTE_TIME (segundos corridos) sobre LOCAL_TIME porque
-                # no da la vuelta a medianoche y no cambia si movés la hora del vuelo.
+                # El tiempo de vuelo, con el reloj del sim que se leyó arriba.
                 #
                 # Segunda red de seguridad: SimConnect avisa por evento cuando pausás
                 # ("Paused"/"Unpaused") y la librería lo guarda en sm.paused. Si por lo que
@@ -861,44 +1065,12 @@ def telemetry_loop():
                 # Va aparte a propósito: en algunas versiones ese evento no llega nunca, así
                 # que no se puede depender solo de él.
                 if pausado:
-                    prev_sim_clock = reloj_sim = None
+                    prev_sim_clock = None
                     prev_wall_clock = None
                     prev_time_source = None
-                else:
-                    reloj_sim = abs_time if abs_time is not None else local_time
-                cur_time_source = None if reloj_sim is None else ("abs" if abs_time is not None else "local")
                 if reloj_sim is not None:
-                    # ABSOLUTE_TIME (segundos desde 1900) y LOCAL_TIME (segundos desde
-                    # medianoche) son magnitudes completamente distintas. Antes, si una sola
-                    # lectura de ABSOLUTE_TIME fallaba (más frecuente cuanto más rápido corre
-                    # el sim rate, según reportado con x4), el código caía a LOCAL_TIME por un
-                    # tick y comparaba contra el prev_sim_clock viejo basado en ABSOLUTE_TIME:
-                    # eso da un "salto atrás" de miles de millones de segundos, que disparaba
-                    # el reinicio de vuelo de más abajo SIN que el vuelo se haya reiniciado de
-                    # verdad. Por eso: si la fuente cambió respecto a la muestra anterior, no
-                    # comparamos — solo re-anclamos el reloj con la fuente nueva y seguimos.
-                    if prev_sim_clock is not None and prev_time_source == cur_time_source:
-                        d = reloj_sim - prev_sim_clock
-                        if cur_time_source == "local" and d < -43200:   # LOCAL_TIME cruzó medianoche
-                            d += 86400
-                        if 0 < d < 120:         # descartamos saltos (cambiaste la hora)
-                            state["elapsed_min"] += d / 60.0
-                        elif d <= -300:
-                            # El reloj del sim retrocedió de verdad más de 5 min (esto ya no
-                            # es el cruce de medianoche, corregido arriba): reiniciaste el
-                            # vuelo desde el menú de MSFS. La posición puede NO saltar lo
-                            # suficiente para que el chequeo de "salto imposible" de más
-                            # abajo lo detecte (si reiniciás cerca de donde ya estabas), y
-                            # entonces el cronómetro se quedaba con el valor viejo para
-                            # siempre. Acá lo reiniciamos por nuestra cuenta. El umbral de
-                            # 5 min (en vez de cualquier retroceso) es para no confundir
-                            # esto con un pequeño ajuste manual de la hora del sim.
-                            route.clear()
-                            state["distance_nm"] = 0.0
-                            state["max_alt"] = 0
-                            state["flight_start"] = time.time()
-                            state["elapsed_min"] = 0
-                            state["despegue"] = None
+                    if paso_reloj is not None and 0 < paso_reloj < 120:   # descartamos saltos (cambiaste la hora)
+                        state["elapsed_min"] += paso_reloj / 60.0
                     prev_sim_clock = reloj_sim
                     prev_time_source = cur_time_source
                     prev_wall_clock = None      # volvió el reloj del sim: soltamos el de la PC
@@ -916,44 +1088,11 @@ def telemetry_loop():
                             state["elapsed_min"] += d / 60.0
                     prev_wall_clock = ahora_pc
 
-                # Teletransporte: un salto imposible reinicia el vuelo. El umbral se
-                # calcula según lo que el avión PUDO recorrer: con sim rate alto se
-                # recorre mucho más por segundo real, y antes eso disparaba falsos
-                # positivos que reiniciaban el vuelo solos.
-                now_t = time.time()
-                # Al arrancar en pleno vuelo, el último punto es de antes de cerrar la app: con
-                # dt = 0 el avance normal parecía un teletransporte y borraba todo el rastro
-                reanuda_t = flight_store.reanudado.pop("guardado_t", None)
-                dt = max(0.05, now_t - (last_pos_t or reanuda_t or now_t))
-                last_pos_t = now_t
-                # Si esta lectura puntual de SIMULATION_RATE falló, usamos la última válida
-                # en vez de asumir 1.0 a secas: con sim rate alto (x4, x8...) un solo hueco acá
-                # subestimaba mucho lo que el avión pudo recorrer y disparaba un reinicio de
-                # vuelo falso ("salto imposible" que en realidad era vuelo normal acelerado).
-                if sim_rate:
-                    last_known_sim_rate = float(sim_rate)
-                rate = last_known_sim_rate
-                posible = (float(gs or 600) / 3600.0) * rate * dt * 3.0 + 1.0
-                if route and _haversine_nm(route[-1][0], route[-1][1], lat, lon) > max(2.7, posible):
-                    route.clear()
-                    state["distance_nm"] = 0.0
-                    state["max_alt"] = 0
-                    state["flight_start"] = time.time()
-                    state["elapsed_min"] = 0
-                    state["despegue"] = None
-                    route.append([lat, lon, alt])
-                # Si no, agregamos el punto solo si nos movimos (evita duplicados en tierra)
-                elif not route or _flat_distance(route[-1][:2], (lat, lon)) > 0.00005:
-                    if route:
-                        state["distance_nm"] += _haversine_nm(route[-1][0], route[-1][1], lat, lon)
-                    route.append([lat, lon, alt])
-                    # A 4 lecturas por segundo, un vuelo de 8 h son ~115.000 puntos: el
-                    # navegador se arrastra redibujando eso. Cuando pasamos del tope,
-                    # adelgazamos la mitad más vieja (1 de cada 2). La forma del trazo
-                    # se mantiene, y lo reciente queda con todo el detalle.
-                    if len(route) > MAX_ROUTE_POINTS:
-                        mitad = len(route) // 2
-                        route[:mitad] = route[:mitad:2]
+                # Agregamos el punto solo si nos movimos (evita duplicados en tierra)
+                if not route or _flat_distance(route[-1][:2], (lat, lon)) > 0.00005:
+                    flight_store.sumar_punto(lat, lon, alt)
+                if not on_ground and on_ground is not None and state["aircraft"]:
+                    flight_store.ciclo["avion"] = {k: state.get(k) for k in flight_store.AVION}
 
             # Fuera del `with lock` de arriba a propósito: estas funciones toman el mismo
             # candado y `lock` no es reentrante.
@@ -961,7 +1100,8 @@ def telemetry_loop():
             _revisar_fin_de_vuelo(on_ground, gs)
 
             if time.time() - last_save > 10:
-                save_current_flight()
+                save_current_flight(_por_donde_va())
+                flight_store.escribir_pendientes()
                 last_save = time.time()
 
         except Exception:
@@ -970,6 +1110,8 @@ def telemetry_loop():
             if consecutive_errors >= ERROR_THRESHOLD:
                 # Ahora sí asumimos que el sim se cerró: soltamos la conexión y esperamos
                 # un poco más antes de reintentar (backoff), para no martillar SimConnect.
+                if _aterrizo():
+                    _archivar_ya()
                 with lock:
                     state["connected"] = False
                     state["aircraft"] = None   # al reconectar puede haber otro avión cargado
@@ -3381,7 +3523,10 @@ def _cerrar_con_msfs():
             if ausencias >= 3:
                 # flush: os._exit no vacía el buffer de salida y el aviso se perdía
                 print("MSFS se cerró: guardando el vuelo y cerrando MSFS Live.", flush=True)
-                save_current_flight()
+                try:
+                    _guardar_al_cerrar()
+                except Exception as e:   # noqa: BLE001 — cerrar es lo importante
+                    print("No se pudo guardar el vuelo:", e, flush=True)
                 try:
                     with lock:
                         est_sim = dict(state)

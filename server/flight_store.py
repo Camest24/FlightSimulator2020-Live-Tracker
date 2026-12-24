@@ -9,7 +9,7 @@ import threading
 import time
 
 from . import archivos
-from .core import CURRENT_FILE, HISTORY_FILE, DATA_DIR, state, route, lock
+from .core import CURRENT_FILE, HISTORY_FILE, DATA_DIR, MAX_ROUTE_POINTS, state, route, lock
 from .geo import _haversine_nm
 from .navdata import nearest_airport, NAV
 from .despacho import registrar_vuelo
@@ -29,15 +29,30 @@ lock_historial = threading.RLock()
 # ---------------------------------------------------------------------------
 # Persistencia del vuelo
 # ---------------------------------------------------------------------------
-reanudado = {}        # lo que hay que devolverle al vuelo que ya iba en el aire
+reanudado = {}        # por dónde iba el vuelo cuando se cerró la app; lo gasta app._retomar_vuelo
+
+# Lo del vuelo en curso que la página no necesita (por eso no va en `state`):
+#   avion     con qué avión se vuela. Al guardar el vuelo ya puede haber otro cargado, o ninguno
+#   extra_nm  millas que la suma del rastro no ve: huecos de verdad y lo que se pierde al adelgazarlo
+ciclo = {"avion": None, "extra_nm": 0.0}
+AVION = ("aircraft", "atc_id", "ac_icao", "ac_mtow_lb", "atc_airline")
 
 
 def load_current_flight():
+    escribir_pendientes()
     if not os.path.exists(CURRENT_FILE):
         return
     try:
         with open(CURRENT_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
+        # Los archivos de antes del 2026-12-24 no dicen si el vuelo ya estaba guardado: si el historial
+        # tiene uno que salió a la misma hora, es ese
+        archivado = data.get("archivado")
+        if archivado is None:
+            archivado = any(_mismo_vuelo(v, {"start_time": data.get("flight_start")}) for v in read_history()[-5:])
+        volo = data.get("volo")
+        if volo is None:
+            volo = data.get("fuel_despegue") is not None or data.get("despegue") is not None
         with lock:
             route.extend(data.get("route", []))
             state["distance_nm"] = data.get("distance_nm", 0.0)
@@ -46,15 +61,18 @@ def load_current_flight():
             state["elapsed_min"] = data.get("elapsed_min", 0)
             # Para no perder la hora de despegue si la app se reinicia en pleno vuelo
             state["despegue"] = data.get("despegue")
-            # Con cuánto combustible despegó, si el reinicio fue hace poco (app._revisar_fin_de_vuelo)
-            if time.time() - (data.get("guardado_t") or 0) < 900:
-                reanudado["fuel_despegue"] = data.get("fuel_despegue")
-                reanudado["guardado_t"] = data["guardado_t"]
+            state["aterrizaje"] = data.get("aterrizaje")
+            state["fuel_despegue"] = data.get("fuel_despegue")
+            ciclo.update(avion=data.get("avion"), extra_nm=data.get("extra_nm") or 0.0)
+            reanudado.update(archivado=bool(archivado), volo=bool(volo), guardado_t=data.get("guardado_t") or 0.0,
+                             **{k: data.get(k) for k in ("en_tierra", "gs", "fuel_gal", "fuel_despegue")})
     except Exception:
         pass
 
 
-def save_current_flight():
+def save_current_flight(vuelo=None):
+    """`vuelo`: por dónde va ({"archivado", "volo", "en_tierra"}, ver app._por_donde_va). Sin eso, al
+    abrir la app otro día no se sabía que el rastro ya estaba guardado y el vuelo nuevo se le pegaba."""
     try:
         with lock:
             # Copia: json.dump va fuera del candado, y el hilo de cerrar con MSFS guarda
@@ -66,8 +84,14 @@ def save_current_flight():
                 "flight_start": state["flight_start"],
                 "elapsed_min": state["elapsed_min"],
                 "despegue": state.get("despegue"),
+                "aterrizaje": state.get("aterrizaje"),
                 "fuel_despegue": state.get("fuel_despegue"),
+                "fuel_gal": state.get("fuel_gal"),
+                "gs": state.get("gs"),
+                "avion": ciclo["avion"],
+                "extra_nm": ciclo["extra_nm"],
                 "guardado_t": time.time(),
+                **(vuelo or {}),
             }
         # A un temporal y después reemplazo: un corte a mitad dejaba el archivo a medias
         archivos.escribir_json(CURRENT_FILE, payload)
@@ -75,8 +99,121 @@ def save_current_flight():
         pass
 
 
+def rastro_a_cero():
+    """Con `lock` tomado: el rastro y las cuentas del vuelo empiezan de nuevo."""
+    route.clear()
+    state.update(distance_nm=0.0, max_alt=0, flight_start=time.time(), elapsed_min=0)
+    ciclo.update(avion=None, extra_nm=0.0)
+
+
+def sumar_punto(lat, lon, alt):
+    """Con `lock` tomado: agrega la posición al rastro y a la distancia."""
+    if route:
+        d = _haversine_nm(route[-1][0], route[-1][1], lat, lon)
+        state["distance_nm"] += d
+        if d > SALTO_NM:
+            # Quien llama ya vio que no es un teletransporte: la app o el juego estuvieron un rato sin
+            # contestar y el avión siguió. Al guardar el vuelo ese tramo no se suma por el rastro.
+            ciclo["extra_nm"] += d
+    route.append([lat, lon, alt])
+    if len(route) > MAX_ROUTE_POINTS:
+        _adelgazar()
+
+
+# Entre dos lecturas del rastro más que esto es un salto (teletransporte) o un hueco sin datos
+SALTO_NM = 5.0
+RECIENTES = 1500             # lo último del rastro queda con todo el detalle
+VIEJOS = 1500                # y lo de antes, en más o menos esto
+HUECO_MAX_NM = 4.0
+
+
+def _largo_nm(pts):
+    """Lo que mide el rastro, sin contar los saltos."""
+    ds = (_haversine_nm(a[0], a[1], b[0], b[1]) for a, b in zip(pts, pts[1:]))
+    return sum(d for d in ds if d <= SALTO_NM)
+
+
+def _adelgazar():
+    """A 4 lecturas por segundo un vuelo de 8 h son 115.000 puntos y el navegador se arrastra
+    redibujándolos. Lo viejo se deja en los puntos que hacen falta para la forma y los colores. Antes se
+    quitaba uno de cada dos cada vez, y en un vuelo de 3 h el comienzo quedaba con huecos de más de 5 NM:
+    al guardarlo parecían teletransportes y se perdían la mitad de las millas y el trazo de la salida."""
+    viejo = route[:-RECIENTES]
+    eps = 0.0001
+    while True:
+        quedan = set()
+        for i in range(0, len(viejo) - 1, 600):     # de a trozos: entero, una espera en círculos tardaba
+            trozo = viejo[i:i + 601]
+            quedan.update(i + j for j in _rdp(trozo, eps))
+        quedan |= _por_altura(viejo)
+        if len(quedan) <= VIEJOS or eps > 0.02:
+            break
+        eps *= 2
+    nuevo, ult = [], None
+    for i, p in enumerate(viejo):
+        sigue = viejo[i + 1] if i + 1 < len(viejo) else route[-RECIENTES]
+        if i in quedan or ult is None or _haversine_nm(ult[0], ult[1], sigue[0], sigue[1]) > HUECO_MAX_NM:
+            nuevo.append(p)
+            ult = p
+    ciclo["extra_nm"] += _largo_nm(viejo) - _largo_nm(nuevo)
+    route[:-RECIENTES] = nuevo
+
+
+# Vuelos terminados que no se pudieron escribir en el historial (en Windows no se puede reemplazar un
+# archivo que otro programa tiene abierto): van a un archivo aparte, o a la memoria si tampoco se puede. Se
+# ven igual que los demás y entran al historial en la próxima escritura. Antes la app decía «guardado» y el
+# vuelo no estaba en ningún lado (2026-12-24).
+_sin_escribir = []
+
+
+def _archivo_pendientes():
+    return HISTORY_FILE + ".pendientes"
+
+
+def _pendientes():
+    try:
+        p = archivos.leer_json(_archivo_pendientes())
+    except (OSError, ValueError):
+        p = []
+    return (p if isinstance(p, list) else []) + _sin_escribir
+
+
+def _dejar_pendiente(entry):
+    try:
+        archivos.escribir_json(_archivo_pendientes(), _pendientes() + [entry])
+        _sin_escribir.clear()
+    except OSError:
+        _sin_escribir.append(entry)
+
+
+def _con_pendientes(h):
+    for p in _pendientes():
+        if any(v.get("id") == p.get("id") for v in h):
+            continue
+        if h and _mismo_vuelo(h[-1], p):
+            h.pop()
+        h.append(dict(p))
+    return h
+
+
+def escribir_pendientes():
+    """Cada tanto (y al abrir la app): lo que quedó afuera del historial, si ya se puede."""
+    if not _sin_escribir and not os.path.exists(_archivo_pendientes()):
+        return
+    with lock_historial:
+        try:
+            write_history(read_history(estricto=True))
+        except OSError:
+            pass
+
+
 def read_history(estricto=False):
-    """La lista del historial. Para mostrar (estricto=False) cualquier problema es "vacío".
+    """La lista del historial, con lo que todavía no se pudo escribir."""
+    return _con_pendientes(_leer_historial(estricto))
+
+
+def _leer_historial(estricto):
+    """Para mostrar (estricto=False) cualquier problema es "vacío".
     Para escribir encima (estricto=True) no: un error pasajero al leer (en Windows pasa si
     otro hilo está reemplazando el archivo) sale como OSError, y quien iba a escribir no
     escribe. Antes se tomaba como "no hay vuelos" y al archivar quedaba solo el nuevo."""
@@ -102,11 +239,17 @@ def read_history(estricto=False):
 
 
 def write_history(h):
+    """`h` sale siempre de read_history: ya trae lo pendiente (o el usuario lo acaba de borrar)."""
     try:
         archivos.escribir_json(HISTORY_FILE, h, indent=2)
-        return True
     except Exception:
         return False
+    _sin_escribir.clear()
+    try:
+        os.remove(_archivo_pendientes())
+    except OSError:
+        pass
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +288,17 @@ def _rdp(pts, eps):
     return [i for i in range(n) if quedan[i]]
 
 
+def _por_altura(t):
+    """Índices de los puntos que marcan un cambio de altura (cada 1.000 pies)."""
+    idx, ref = set(), None
+    for i, p in enumerate(t):
+        alt = p[2] if len(p) > 2 and p[2] is not None else 0
+        if ref is None or abs(alt - ref) >= 1000:
+            idx.add(i)
+            ref = alt
+    return idx
+
+
 def _simplificar_traza(snapshot):
     """Del rastro completo ([lat, lon, alt] cada ~0,25 s) a tramos cortos para el historial.
     - Se corta en los saltos de más de 5 NM entre dos lecturas (teletransportes, mismo
@@ -158,7 +312,7 @@ def _simplificar_traza(snapshot):
     for p in snapshot:
         if len(p) < 2 or p[0] is None or p[1] is None:
             continue
-        if actual and _haversine_nm(actual[-1][0], actual[-1][1], p[0], p[1]) > 5.0:
+        if actual and _haversine_nm(actual[-1][0], actual[-1][1], p[0], p[1]) > SALTO_NM:
             tramos.append(actual)
             actual = []
         actual.append(p)
@@ -168,16 +322,7 @@ def _simplificar_traza(snapshot):
     if not tramos:
         return []
 
-    def por_altura(t):
-        idx, ref = set(), None
-        for i, p in enumerate(t):
-            alt = p[2] if len(p) > 2 and p[2] is not None else 0
-            if ref is None or abs(alt - ref) >= 1000:
-                idx.add(i)
-                ref = alt
-        return idx
-
-    alturas = [por_altura(t) for t in tramos]
+    alturas = [_por_altura(t) for t in tramos]
     eps = 0.0001
     while True:
         elegidos = [sorted(set(_rdp(t, eps)) | alt) for t, alt in zip(tramos, alturas)]
@@ -338,25 +483,27 @@ def _gastado(inicial, final):
     return round(inicial - final, 1)
 
 
-def archive_flight_to_history():
+def archive_flight_to_history(fin=None, insistir=True):
+    """OSError = algún archivo no se dejó leer ahora; no se cambió nada y hay que volver a llamar.
+    `insistir=False`: es la última oportunidad, se guarda lo que se pueda aunque el tramo no cuente.
+    `fin`: cuándo terminó, si se guarda después (la app se cortó recién aterrizado)."""
     from server import aviones
     with lock:
         if not route:
             return False
-        start, end = state["flight_start"], time.time()
+        start, end = state["flight_start"], fin or time.time()
         snapshot = list(route)
         first, last = route[0], route[-1]
         pts = len(route)
+        # Con qué avión se voló, no el que esté cargado ahora
+        nave = dict(ciclo["avion"] or {k: state.get(k) for k in AVION})
+        extra = ciclo["extra_nm"]
 
     # La distancia la recalculamos desde el rastro en vez de confiar en el acumulador:
     # ese arrastra saltos de teletransporte y valores heredados de sesiones anteriores.
     # Ignoramos tramos de más de 5 NM entre dos lecturas: a 0,25 s ni con el simulador
-    # a 8x se recorre tanto, así que solo pueden ser saltos.
-    dist = 0.0
-    for i in range(len(snapshot) - 1):
-        d = _haversine_nm(snapshot[i][0], snapshot[i][1], snapshot[i + 1][0], snapshot[i + 1][1])
-        if d <= 5.0:
-            dist += d
+    # a 8x se recorre tanto, así que son saltos (los huecos de verdad ya van en `extra`).
+    dist = _largo_nm(snapshot) + extra
 
     if pts < 5 or dist < 1.0:
         if os.path.exists(CURRENT_FILE):
@@ -387,29 +534,21 @@ def archive_flight_to_history():
         "takeoff_real": (state.get("despegue") or {}).get("real"),
         "takeoff_sim_local": (state.get("despegue") or {}).get("sim_local"),
         # Para las estadísticas del historial ("avión más usado"). Antes no se guardaba.
-        "avion": state.get("aircraft"),
-        "matricula": aviones.matricula(state.get("aircraft"), state.get("atc_id")),
+        "avion": nave.get("aircraft"),
+        "matricula": aviones.matricula(nave.get("aircraft"), nave.get("atc_id")),
     }
-    # La traza va antes que la entrada: si falla (disco lleno...), el vuelo se guarda igual,
-    # solo que sin el botón para verlo en el mapa.
-    if guardar_traza(entry["id"], snapshot):
-        entry["traza"] = True
     with lock_historial:
         try:
             history = read_history(estricto=True)
         except OSError:
             # No se pudo leer ahora: mejor no archivar (se reintenta) que pisar los vuelos
-            if entry.get("traza"):
-                borrar_traza(entry["id"])
-            raise
+            if insistir:
+                raise
+            history = None
         # Si el último vuelo guardado salió a la misma hora, es el mismo vuelo archivado otra vez
         # (pasó: tres entradas con la misma salida y 3,4 / 5,1 / 6,8 NM, y dos SKEJ -> SKMD
         # guardados con medio segundo de diferencia). Se reemplaza en vez de sumar otro.
-        viejo = None
-        if history and _mismo_vuelo(history[-1], entry):
-            viejo = history.pop()
-            if viejo.get("id") is not None:
-                borrar_traza(viejo["id"])
+        viejo = history.pop() if history and _mismo_vuelo(history[-1], entry) else None
         # Despacho de aerolínea: si este vuelo era el tramo asignado, queda hecho y se guarda
         # con qué vuelo era y si llegó a tiempo. Una copia repetida no vuelve a avanzar el
         # viaje (su origen ya no es el del tramo que sigue): hereda lo que tenía la anterior.
@@ -418,22 +557,29 @@ def archive_flight_to_history():
         from server import cabina, perfiles
         # Con qué avión se voló (no va al historial): un Pilatus que sale del origen del tramo
         # no es el tramo de Avianca (despacho.avion_ajeno)
-        with lock:
-            avion = {k: state.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
+        avion = {k: nave.get(k) for k in ("ac_icao", "ac_mtow_lb", "atc_airline")}
         # Con qué copiloto se voló, para contar los vuelos juntos. Se mira antes de cerrar el tramo:
         # en la escala puede haber relevo y ya sería otro. Nunca frena el archivado.
-        con_quien = None
+        con_quien = info = None
         with perfiles.lock_perfiles:
             try:
-                from server import copiloto, despacho
+                # Primero se lee todo: si algo está ocupado, el error sale antes de avanzar el tramo
                 pid = perfiles.activo(perfiles.cargar())["id"]
-                dia = time.strftime("%Y-%m-%d", time.localtime(start or end))
-                con_quien = {"nombre": copiloto.de_hoy(pid, dia, [], despacho.cargar())["nombre"], "perfil": pid}
-            except Exception as e:   # noqa: BLE001
-                print("[Copiloto] no se guardó en el vuelo: %s" % e, flush=True)
-            info = registrar_vuelo(dict(entry, perfil_vuelo=cabina._pasajeros.perfil_vuelo, **avion))
-            if info:
-                info["perfil"] = perfiles.activo(perfiles.cargar())["id"]
+                try:
+                    from server import copiloto, despacho
+                    dia = time.strftime("%Y-%m-%d", time.localtime(start or end))
+                    con_quien = {"nombre": copiloto.de_hoy(pid, dia, [], despacho.cargar())["nombre"], "perfil": pid}
+                except OSError:
+                    raise
+                except Exception as e:   # noqa: BLE001
+                    print("[Copiloto] no se guardó en el vuelo: %s" % e, flush=True)
+                info = registrar_vuelo(dict(entry, perfil_vuelo=cabina._pasajeros.perfil_vuelo, **avion))
+                if info:
+                    info["perfil"] = pid
+            except OSError as e:
+                if insistir:
+                    raise
+                print("El tramo no se pudo marcar como hecho: %s" % e, flush=True)
         if info:
             entry["despacho"] = info
         elif viejo and viejo.get("despacho"):
@@ -451,8 +597,15 @@ def archive_flight_to_history():
             entry["cabina"] = res
         elif viejo and viejo.get("cabina"):
             entry["cabina"] = viejo["cabina"]
-        history.append(entry)
-        write_history(history)
+        # La traza va antes que la entrada: si falla (disco lleno...), el vuelo se guarda igual,
+        # solo que sin el botón para verlo en el mapa.
+        if guardar_traza(entry["id"], snapshot):
+            entry["traza"] = True
+        if history is None or not write_history(history + [entry]):
+            print("El historial está ocupado por otro programa: el vuelo queda aparte y entra solo.", flush=True)
+            _dejar_pendiente(entry)
+        if viejo and viejo.get("id") not in (None, entry["id"]):
+            borrar_traza(viejo["id"])
     if os.path.exists(CURRENT_FILE):
         try:
             os.remove(CURRENT_FILE)
