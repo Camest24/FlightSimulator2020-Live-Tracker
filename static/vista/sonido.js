@@ -1,0 +1,44 @@
+/* sonido.js — El sonido de ir sentado en el avión (vista de pasajero con el vuelo real).
+
+   Todo se fabrica aquí con ruido filtrado: no hay grabaciones que bajar ni derechos de nadie, y casi no gasta.
+   El simulador no nos da la potencia de los motores: se estima de lo que el avión está haciendo (`niveles`). */
+(function (raiz) {
+'use strict';
+const lim = (x, a, b) => Math.max(a, Math.min(b, x)), suave = (a, b, x) => { x = lim((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+
+// Cuánto suena cada cosa, de 0 a 1. `acel`: nudos por segundo. Lógica pura
+function niveles(d, acel) {
+  const gs = d.gs || 0, vs = d.vs || 0, suelo = !!d.suelo, prendidos = !suelo || gs > 3 || !!(d.luces && d.luces.beacon);      // la baliza roja quiere decir motores en marcha
+  let potencia = 0;
+  if (prendidos) potencia = suelo ? (gs > 25 && acel > .8 ? 1 : .16 + .1 * suave(0, 15, gs)) : vs > 1200 ? .86 : vs > 300 ? .72 : vs > -300 ? .55 : (d.flaps || 0) > .25 ? .4 : .24;
+  const reversa = suelo && gs > 55 && acel < -1 ? suave(55, 90, gs) : 0;
+  return { potencia: Math.max(potencia, reversa * .8), viento: suelo ? suave(60, 160, gs) * .35 : lim(.25 + gs / 700 + (d.tren || 0) * .16 + (d.frenos || 0) * .35, 0, 1), ruedas: suelo ? suave(1, 130, gs) : 0, reversa, aire: 1 };
+}
+
+function crear(ctx, salida) {
+  const S = ctx.sampleRate, n = S * 4, ruido = pardo => { const b = ctx.createBuffer(1, n, S), x = b.getChannelData(0); let a = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (pardo) { a = (a + .02 * w) / 1.02; x[i] = a * 3.5; } else x[i] = w; }
+    const m = S * .25 | 0; for (let i = 0; i < m; i++) { const k = i / m; x[i] = x[i] * k + x[n - m + i] * (1 - k); } b.fin = (n - m) / S; return b; };      // el final se funde con el principio: sin eso, un chasquido cada 4 s
+  const blanco = ruido(false), pardo = ruido(true), total = ctx.createGain(), va = (p, v, s = .6) => p.setTargetAtTime(v, ctx.currentTime, s); total.gain.value = 0; total.connect(salida);
+  const capa = (buf, tipo, hz, q) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = buf; f.loop = true; f.loopEnd = buf.fin; fi.type = tipo; fi.frequency.value = hz; fi.Q.value = q || .7; g.gain.value = 0; f.connect(fi); fi.connect(g); g.connect(total); f.start(0, Math.random() * 2); return { f: fi.frequency, g: g.gain }; };
+  const motor = capa(pardo, 'lowpass', 160), soplo = capa(pardo, 'bandpass', 420, .5), viento = capa(blanco, 'bandpass', 900, .35), aire = capa(blanco, 'bandpass', 2300, .4), ruedas = capa(pardo, 'lowpass', 95), rev = capa(blanco, 'bandpass', 520, .6);
+  const zumba = (tipo, hz) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = tipo; o.frequency.value = hz; g.gain.value = 0; o.connect(g); g.connect(total); o.start(); return { f: o.frequency, g: g.gain }; };
+  const t1 = zumba('sine', 180), t2 = zumba('sine', 372), flap = zumba('triangle', 310);
+  const nota = (hz, cuando, dura, v) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + cuando; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + dura); o.connect(g); g.connect(total); o.start(t); o.stop(t + dura + .05); };
+  const golpe = v => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime; f.buffer = pardo; fi.type = 'lowpass'; fi.frequency.value = 130; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .5); f.connect(fi); fi.connect(g); g.connect(total); f.start(t, Math.random() * 2, .6); };
+  let ant = null, tAnt = 0, acel = 0, mueveFlap = 0;
+  return {
+    // `atras`: 0 adelante del ala, 1 detrás; `calla`: 1 normal, menos si alguien habla, 0 en silencio
+    paso(d, ahora, atras, calla) {
+      if (ant && ahora - tAnt > .25) { const a = ((d.gs || 0) - (ant.gs || 0)) / (ahora - tAnt); acel += (lim(a, -8, 8) - acel) * .4;
+        if (ant.cinturones !== d.cinturones) { nota(587, 0, 1.5, .11); nota(494, .32, 1.8, .11); }
+        if (!ant.suelo && d.suelo) golpe(lim(.5 + Math.abs(ant.vs || 0) / 700, .5, 1.5));
+        if (Math.abs((ant.tren || 0) - (d.tren || 0)) > .5) golpe(.7);
+        mueveFlap = Math.abs((ant.flaps || 0) - (d.flaps || 0)) > .004 ? ahora + 2.5 : mueveFlap; ant = d; tAnt = ahora; } else if (!ant) { ant = d; tAnt = ahora; }
+      const k = niveles(d, acel), p = k.potencia; va(total.gain, d.pausado ? 0 : calla * .8, .35);
+      va(motor.g, p * (.55 + .4 * atras), 1.2); va(motor.f, 110 + p * 190, 1.2); va(soplo.g, p * p * (.3 + .3 * atras), 1.2); va(viento.g, k.viento * .085); va(viento.f, 500 + k.viento * 900); va(aire.g, .012 * k.aire); va(ruedas.g, k.ruedas * .85, .3); va(rev.g, k.reversa * .22, .5);
+      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .022, 1); va(t2.g, p * (p > .9 ? .013 : .006) * (1.4 - atras), 1); va(flap.g, ahora < mueveFlap ? .016 : 0, .2);
+    } };
+}
+const API = { niveles, crear };
+raiz.Sonido = API; if (typeof module !== 'undefined') module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);

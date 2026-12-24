@@ -95,7 +95,7 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
    c+=cSol*pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.)*mar*.55*(.6+fb(w.xz*42.))*(1.-noche*.6);
    if(noche>.02){float lu=texture2D(ciudad,cb.xy+u*cb.z).r*(1.-mar);c*=1.-.25*noche;float den=smoothstep(.03,.75,lu);vec2 g=w.xz*26.,i=floor(g),f=fract(g)-.5-(vec2(az(i),az(i+9.))-.5)*.6;float k=az(i+4.);
     float r=mix(.16,.5,smoothstep(3.,16.,L));float p=exp(-dot(f,f)/(r*r*.28))*step(k,den*.95);vec3 lz=mix(vec3(1.,.66,.3),vec3(1.,.93,.82),step(.72,az(i+2.)));vec3 bl=pow(texture2D(foto,u,4.).rgb,vec3(.8))*1.16;float ca=smoothstep(.0,.2,dot(b-bl,vec3(.4,.45,.15)));      // las calles salen más claras que su alrededor: ahí van las luces
-    c+=noche*(lz*p*mix(.25,1.5,ca)+vec3(1.,.64,.3)*den*(ca*.62+.07))*exp(-L/36.);
+    c+=noche*(lz*p*mix(.25,1.5,ca)+vec3(1.,.64,.3)*den*(ca*.62+.07))*exp(-L/36.)+noche*b*faros(w);
     if(kv>.5){vec2 q=vb.xy+u*vb.z;float vi=texture2D(vias,vec2(q.x,1.-q.y)).r*step(0.,min(q.x,q.y))*step(max(q.x,q.y),1.);c+=noche*mix(vec3(1.,.62,.27),vec3(1.,.86,.62),vi)*vi*(.75+.65*step(.45,az(floor(w.xz*42.))))*1.25*exp(-L/42.);}}
    float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(c,cielo(d),clamp(h,0.,1.)),1.);}`;
   const yo = { listo: false, medellin: false, avion: null, O: null, cuadros: 0, bajados: 0 };

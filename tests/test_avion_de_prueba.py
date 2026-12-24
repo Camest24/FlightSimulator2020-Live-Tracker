@@ -63,3 +63,15 @@ def test_la_velocidad_elegida_manda_aunque_suene_un_anuncio(avion):
     assert avion.rate_efectivo() == 1
     avion.accion("velocidad", 16)
     assert avion.rate_efectivo() == 16
+
+
+def test_las_luces_se_prenden_solas_y_obedecen(avion):
+    assert avion.luces() == {"LIGHT_LANDING": 0, "LIGHT_TAXI": 0, "LIGHT_STROBE": 0, "LIGHT_BEACON": 0, "LIGHT_NAV": 1}
+    avion.accion("saltar", "final")
+    assert avion.luces()["LIGHT_LANDING"] and avion.luces()["LIGHT_BEACON"]
+    avion.sim.al_evento("LANDING_LIGHTS_TOGGLE", 0)
+    avion.sim.al_evento("TOGGLE_TAXI_LIGHTS", 0)
+    avion.escribir()
+    assert avion.sim.v["LIGHT_LANDING"] == 0 and avion.sim.v["LIGHT_TAXI"] == 1
+    avion.poner_modo("frenar")                 # otro momento: vuelven a ir solas
+    assert avion.luces()["LIGHT_LANDING"] == 1

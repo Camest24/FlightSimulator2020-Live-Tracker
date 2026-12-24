@@ -153,6 +153,8 @@ class _EventoFalso:
 
     def send_event(self, ev):
         self.sim.eventos.append((self.nombre, None))
+        if self.sim.al_evento:
+            self.sim.al_evento(self.nombre, 0)
         return True
 
 

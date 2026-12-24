@@ -27,7 +27,7 @@ function venViaje() {
   return v;
 }
 function venContar() {
-  if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje() }, location.origin);
+  if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje(), hablan: !!(cabHablando || cabPaxHablando) }, location.origin);
 }
 function venAbrir(id) {
   if (ven || !venSePuede(id)) return;

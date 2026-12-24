@@ -35,6 +35,11 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #vuelo[hidden]{display:none}#vuelo button{flex:none;min-width:44px;height:40px;padding:0 13px;font-size:15px}
 #hud{flex:1;min-width:0;height:40px;display:flex;align-items:center;gap:20px;padding:0 18px;border-radius:20px;overflow:hidden;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
 #hud b{font-weight:650}#hud span{opacity:.72}#hud .der{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+#luces{position:fixed;top:calc(58px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;gap:4px;padding:5px;z-index:3}#luces[hidden]{display:none}
+#luces button{height:40px;min-height:0;padding:0 13px;font-size:14px;flex:none;display:flex;align-items:center;gap:8px;background:transparent}#luces button::before{content:'';width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22)}
+#luces button.on::before{background:var(--c);box-shadow:0 0 9px 1px var(--c)}#luces button.on{background:rgba(255,255,255,.14);color:inherit}#luces button:disabled{opacity:.5}
+#vson svg{display:block}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
+body.vivo.limpio #luces{display:none}
 body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
 @media(max-width:760px){#hud{gap:12px;padding:0 13px;font-size:13px}#hud .sobra{display:none}}
 body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
@@ -43,7 +48,8 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vtinte" class="v" hidden></button></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vson" class="v" aria-pressed="true" aria-label="Sonido del avión"></button></div>
+<div id="luces" class="v" hidden></div>
 <div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
@@ -180,7 +186,7 @@ const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.w
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4, u = i & 7, v = j & 7, tr = ((i >> 3) + (j >> 3)) & 1;
     im.data[k] = 104 + (tr ? 46 * Math.sin((u + .5) / 8 * Math.PI) : 46 * Math.sin((v + .5) / 8 * Math.PI)) + (azar() - .5) * 44; im.data[k + 1] = 128 + (azar() - .5) * 170; im.data[k + 2] = 128 + (azar() - .5) * 110; im.data[k + 3] = 255; }
   x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
-const uC = { det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, luzAla: { value: new T.Color(1, 1, 1) } };
+const uC = { det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, luzAla: { value: new T.Color(1, 1, 1) }, golpes: { value: new T.Vector2() } };
 const ZONA = {
   fijo: `float x=abs(vP.x)-${DX.toFixed(3)},yy=vP.y-${DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
    o*=1.-.42*smoothstep(1.42,1.7,yy)*step(yy,1.72)*smoothstep(1.05,1.75,x);
@@ -398,7 +404,7 @@ const gente = [];
 
 // ---------------------------------------------------------------- Ala y motor
 const matAla = marca(new T.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .25, side: T.DoubleSide }));
-matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte;uniform vec3 luzAla;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.48;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat ax=max(abs(position.x)-2.,0.)/' + (ANCHO ? '26.' : '15.') + ';transformed.y+=aleteo*ax*ax-tipo*flaps;transformed.z+=tipo*flaps*.35;'); };
+matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte;uniform vec3 luzAla;uniform vec2 golpes;varying vec3 pA,nA;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + (ANCHO ? '29.' : '16.9') + '-x,0.)/1.7));}').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.48;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + (ANCHO ? '26.' : '15.') + ';transformed.y+=aleteo*ax*ax-tipo*flaps;transformed.z+=tipo*flaps*.35;'); };
 const alas = new T.Group(); cabina.add(alas);
 let destello; const fan = [];
 {
@@ -431,12 +437,12 @@ let destello; const fan = [];
   const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala); ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); punta.forEach(p => p.visible = !ANCHO && (E.aero === 'avianca' || E.aero === 'jetsmart')); };
   const punta = [-1, 1].map(L => { const m = new T.Mesh(recorte(1.15, 1.15, .5, 0, .75, .5), marca(new T.MeshLambertMaterial({ map: graf, alphaTest: .4, side: T.DoubleSide }))); m.position.set(L * 17.5, 2.1, 5.62); m.rotation.set(0, -L * Math.PI / 2, 0); m.rotateX(-.17); m.renderOrder = 6; alas.add(m); return m; });
   const luz = (c, x, y, z, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), marca(new T.MeshBasicMaterial({ color: c }))); m.position.set(x, y, z); alas.add(m); return m; };
-  const PL = ANCHO ? [29.2, 3.72, 13.55] : [16.98, 1.14, 4.4], PD = ANCHO ? [29.6, 3.88, 14.3] : [17.1, 1.2, 4.9]; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); const luces = [...alas.children.slice(-2), ...punta]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { if (ANCHO) f *= 4; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
+  const PL = ANCHO ? [29.2, 3.72, 13.55] : [16.98, 1.14, 4.4], PD = ANCHO ? [29.6, 3.88, 14.3] : [17.1, 1.2, 4.9]; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav, ...punta]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { if (ANCHO) f *= 4; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
 }
 
 // ---------------------------------------------------------------- El mundo (kilómetros; x este, z sur)
 const TES = 40075.017 / 16384 * Math.cos(6.23 * RAD), CERCA = TES * 16, LX = (4720 - 4744) * TES, LZ = (7888 - 7900) * TES, LEJOS = TES * 64, CIUDAD = [CERCA * .527, CERCA * .52];
-const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, brillo: { value: 1 } };
+const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, brillo: { value: 1 }, faro: { value: new T.Vector4(0, 0, 0, -1) }, luz: { value: new T.Vector4() } };
 // Nubosidad, neblina y grano salen de esta imagen que se repite sin costura. Antes cada píxel hacía la cuenta
 const ruido = (() => { const n = 512, U0 = 32, d = new Uint8Array(n * n), v = new Float32Array(n * n); let a = .5;
   for (let o = 0, c = U0; o < 4; o++, c *= 2, a *= .5) { const g = Float32Array.from({ length: c * c }, azar), e = c / n; for (let j = 0; j < n; j++) { const y = j * e, j0 = y | 0, j1 = (j0 + 1) % c, q = y - j0, fy = q * q * (3 - 2 * q); for (let i = 0; i < n; i++) { const x = i * e, i0 = x | 0, i1 = (i0 + 1) % c, p = x - i0, f = p * p * (3 - 2 * p); v[j * n + i] += a * mez(mez(g[j0 * c + i0], g[j0 * c + i1], f), mez(g[j1 * c + i0], g[j1 * c + i1], f), fy); } } }
@@ -445,6 +451,12 @@ U.ruido = { value: ruido };
 const CIELO = `uniform sampler2D ruido;uniform vec3 sol,cSol,cAmb,cHor,cOp,cAlto,cHalo;uniform float noche,bruma,t,brillo,altu,baja,franja;
 float az(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float fb(vec2 p){return texture2D(ruido,p/32.).r;}
+// Las luces de tu avión sobre el suelo. faro: dónde va y para dónde mira; luz: aterrizaje, rodaje, baliza y estrobo.
+// Son cuentas en el piso, no luces de verdad: una luz 3D más la pagarían todos los píxeles
+uniform vec4 faro,luz;
+vec3 faros(vec3 w){vec2 r=w.xz-faro.xy;float a=dot(r,faro.zw),l=abs(r.x*faro.w-r.y*faro.z),q=dot(r,r);if(q>1.)return vec3(0.);
+ float at=smoothstep(.004,.05,a)*exp(-pow(l/(.014+max(a,0.)*.3),2.))*exp(-max(a,0.)/.2),ro=smoothstep(.0,.02,a)*exp(-pow(l/(.011+max(a,0.)*.5),2.))*exp(-max(a,0.)/.05);
+ return vec3(1.,.95,.84)*(at*luz.x*2.4+ro*luz.y*1.8)+vec3(1.,.07,.04)*luz.z*exp(-q/.0011)*1.5+vec3(.85,.92,1.)*luz.w*exp(-pow(sqrt(q)-.017,2.)/.0004)*.8;}
 // Con la altura el horizonte baja ('baja', lo que pide la curva de la Tierra), el aire se vuelve una capa
 // delgada y brillante y arriba el azul se oscurece. 'franja': el naranja pegado al horizonte del atardecer.
 vec3 cielo(vec3 d){float e=d.y+baja,h=max(e,0.),la=dot(normalize(d.xz+1e-4),normalize(sol.xz));vec3 ho=mix(cOp,cHor,smoothstep(-.7,.9,la));
@@ -502,7 +514,7 @@ const suelo = VIVO && (() => {
      float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
   const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return Object.assign(m.uniforms, { malla: { value: q } }); })();
 // El paisaje real de cualquier ruta vive aparte (paisaje.js); la muestra de Medellín no lo necesita
-if (VIVO) for (const f of ['paisaje.js', 'aeropuerto.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
+if (VIVO) for (const f of ['paisaje.js', 'aeropuerto.js', 'sonido.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
 const paisaje = VIVO && Paisaje.crear({ T, U, CIELO, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }), aerop = VIVO && Aeropuerto.crear({ T, U, CIELO, afuera, mundo }); let vecinos = [], vecT = 0; if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
 
 // Nubes: racimos de copos que miran a la cámara, con luz arriba y sombra abajo
@@ -538,7 +550,7 @@ const ajusteSombra = () => { const c = dir.shadow.camera, d = Math.hypot(solAv.x
 const HORAS = {
   dia: { az: 300, el: 42, cSol: [1, .97, .9], cAmb: [.36, .41, .47], hor: [.74, .85, .94], alto: [.16, .4, .74], op: [.62, .78, .93], gris: 0, valle: .2, halo: [1, .95, .82], noche: 0, bruma: 34, he: [0xeef3ff, 0xa8a097, .42], ala: .62, claro: .4, di: [0xfff0d8, 2.7], led: 0xfffaf0 },
   tarde: { az: 283, el: 9, cSol: [1.3, .88, .52], cAmb: [.55, .56, .68], op: [.6, .52, .68], gris: .95, valle: .5, hor: [1, .7, .46], alto: [.2, .28, .55], halo: [1, .56, .22], noche: 0, franja: 1, bruma: 30, he: [0xffe0cc, 0x857689, .4], ala: .78, claro: .28, di: [0xff9a52, 2.5], led: 0xffcf96 },
-  noche: { az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], ala: .36, claro: .02, di: [0x9fb4e8, .14], led: 0x8f7bff } };
+  noche: { az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], ala: .13, claro: .02, di: [0x9fb4e8, .14], led: 0x8f7bff } };
 let HOY = HORAS[E.hora], prendidas = 0;                     // la luz de ahora; prendidas: luces de la cabina en tierra
 const conSombra = () => { dir.castShadow = quita !== 'sinsombra' && HOY.noche < .5; };
 const mezLuz = (a, b, k) => { const r = {}; for (const n in a) r[n] = n === 'he' || n === 'di' ? a[n].map((v, i) => (i === a[n].length - 1 ? mez(v, b[n][i], k) : new T.Color(v).lerp(new T.Color(b[n][i]), k).getHex())) : n === 'led' ? new T.Color(a[n]).lerp(new T.Color(b[n]), k).getHex() : Array.isArray(a[n]) ? a[n].map((v, i) => mez(v, b[n][i], k)) : mez(a[n] || 0, b[n] || 0, k); r.franja = mez(a.franja || 0, b.franja || 0, k); return r; };
@@ -618,7 +630,7 @@ function leerVivo(t, dt) {
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
     agl = Math.max(agl, .0035); if (piso === null) y = Math.max(y, suelo.nivel.value + .0035); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032); }
   { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl, rum * RAD, ANCHO ? 1.74 : 1, [cam.position.x, cam.position.z]); }
-  V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
+  TU.agl = agl >= 0 ? agl : y; V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }
 const reloj = s => { const m = Math.round(s / 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
@@ -631,10 +643,26 @@ function pintarHud() {
   n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real ? '' : ' · bajando el paisaje') + '</span></div>'); $('hud').innerHTML = n.join('');
 }
 if (VIVO) {
-  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') TU.viaje = e.data.viaje || null; });
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; } });
   let toca = null, nv = 0; R.domElement.addEventListener('pointerdown', e => { toca = [e.clientX, e.clientY, performance.now()]; });
   R.domElement.addEventListener('pointerup', e => { if (toca && Math.hypot(e.clientX - toca[0], e.clientY - toca[1]) < 8 && performance.now() - toca[2] < 350) document.body.classList.toggle('limpio'); toca = null; });
   // Un pedido a la vez: con mala red no se apilan. La gente se revisa cada 5 s (se van bajando al llegar)
+  // Las cinco luces del menú de la app, con los mismos eventos. Se marca prendida solo cuando el avión lo confirma
+  const LUCES = [['landing', 'Aterrizaje', 'LANDING_LIGHTS_TOGGLE', '#fff3cf'], ['taxi', 'Taxi', 'TOGGLE_TAXI_LIGHTS', '#ffe2a0'], ['beacon', 'Beacon', 'TOGGLE_BEACON_LIGHTS', '#ff4a3d'], ['strobe', 'Strobe', 'STROBES_TOGGLE', '#dff0ff'], ['nav', 'Navegación', 'TOGGLE_NAV_LIGHTS', '#58e08a']];
+  $('luces').innerHTML = LUCES.map(l => '<button data-l="' + l[0] + '" data-ev="' + l[2] + '" style="--c:' + l[3] + '">' + l[1] + '</button>').join('');
+  TU.luces = () => { const e = TU.d.luces || {}; $('luces').querySelectorAll('button').forEach(b => { const s = !!e[b.dataset.l]; b.classList.toggle('on', s); b.setAttribute('aria-pressed', s); }); };
+  $('vluces').onclick = () => { const p = $('luces'); p.hidden = !p.hidden; $('vluces').setAttribute('aria-expanded', !p.hidden); TU.luces(); };
+  $('luces').onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; b.disabled = true; const r = await fetch('/api/cmd?ev=' + b.dataset.ev, { method: 'POST' }).then(r => (r.ok ? r.json() : null)).catch(() => null); setTimeout(() => { b.disabled = false; TU.luces(); }, r && r.ok ? 1100 : 0); if (!r || !r.ok) { const n = b.textContent; b.textContent = 'No respondió'; setTimeout(() => { b.textContent = n; }, 1800); } };
+  // Sonido: el navegador solo lo deja empezar después de un toque dentro de esta página
+  let au = null, son = null, oye = true; try { oye = localStorage.getItem('vista-sonido') !== '0'; } catch (e) { /* sin memoria */ }
+  const icono = () => { $('vson').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' + (oye ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="m16 9 5 6m0-6-5 6"/>') + '</svg>'; $('vson').setAttribute('aria-pressed', oye); }; icono();
+  const despertar = () => { if (!oye) return; try { if (!au) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; au = new A(); son = Sonido.crear(au, au.destination); } if (au.state !== 'running') au.resume().catch(() => {}); } catch (e) { au = son = null; } };
+  for (const n of ['pointerup', 'touchend', 'click']) document.addEventListener(n, despertar); despertar();
+  $('vson').onclick = () => { oye = !oye; try { localStorage.setItem('vista-sonido', oye ? '1' : '0'); } catch (e) { /* sin memoria */ } icono(); despertar(); };
+  document.addEventListener('visibilitychange', () => { if (au) document.hidden ? au.suspend() : oye && au.resume().catch(() => {}); });
+  setInterval(() => { if (son && au.state === 'running') son.paso(TU.d, performance.now() / 1000, lim((silla().f - F0) / 8 + .5, 0, 1), !oye || performance.now() / 1000 - TU.viejo > 6 ? 0 : TU.hablan ? .3 : 1); if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
+  window.addEventListener('pagehide', () => { if (au) au.close(); });
+  R.sonido = () => (au ? au.state : 'sin audio');
   const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo) return location.reload(); gente.bajar(d.cabina.fuera); } setTimeout(vuelta, 200); };
   TU.empezar = () => { llego(CFG); vuelta(); };
 }
@@ -735,6 +763,12 @@ const avisarFalla = que => { if (EN_APP) fetch('/api/vista/falla', { method: 'PO
 const recargar = () => { let u = 0; try { u = +sessionStorage.getItem('vista-r') || 0; sessionStorage.setItem('vista-r', Date.now()); } catch (e) { return; } if (Date.now() - u > 60000) location.reload(); };
 R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); avisarFalla('la tarjeta gráfica soltó la vista'); setTimeout(recargar, 800); });      // el iPad se queda sin memoria
 let ant = 0, nc = 0, tc = 0, cu = 0, uO = -9, uP = -9;
+// Las cinco luces del avión. Las de adelante tardan un poquito en llegar a su brillo, como las de verdad
+function lucesDe(t, dt, estrobo) {
+  const l = VIVO && TU.d.luces || { nav: 1, strobe: 1, beacon: 1 }, z = U.luz.value, k = 1 - Math.exp(-dt * 7), bajo = VIVO ? Math.exp(-Math.max(0, TU.agl || 0) / .22) : 0, b = l.beacon ? Math.pow(Math.max(0, Math.sin(t * 6.283)), 10) : 0;
+  z.x += ((l.landing ? bajo : 0) - z.x) * k; z.y += ((l.taxi ? bajo : 0) - z.y) * k; z.z = b * Math.exp(-Math.max(0, TU.agl || 0) / .03); z.w = estrobo ? Math.exp(-Math.max(0, TU.agl || 0) / .03) : 0; if (!VIVO) z.z = z.w = 0;
+  U.faro.value.set(W.pos.x, W.pos.z, Math.sin(V.rum), -Math.cos(V.rum)); const os = .12 + .88 * HOY.noche; uC.golpes.value.set(b * os, estrobo ? os * 1.3 : 0); alas.nav.forEach(m => m.visible = !!l.nav);
+}
 function pintar(ms) {
   const ini = performance.now();
   const t = ms / 1000, dt = Math.min(.05, Math.max(0, t - ant)); ant = t; cu++; volar(dt, t); leer(t, dt); U.t.value = t;
@@ -747,7 +781,7 @@ function pintar(ms) {
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
   if (cu % 3 === 1 && quita !== 'instancias') { gente.mover(t); sillas.elegir(); } if (cu % 4 === 1 && quita !== 'sombra') R.shadowMap.needsUpdate = true;
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } if (t - uP > .5) { uP = t; pantalla(); $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
-  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => d.visible = fl && !!est); uC.flash.value = fl && est || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
+  const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => d.visible = fl && !!est); lucesDe(t, dt, fl && !!est); uC.flash.value = fl && est || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
   matSenal.color.setScalar((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : .16);
   R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); }
   if (mide) mide.cuadro(ms, performance.now() - ini);

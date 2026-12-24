@@ -168,6 +168,7 @@ class AvionPrueba:
         # Piloto automático de mentira, para las órdenes del copiloto (server/control.py)
         self.ap = {"on": False, "alt": 10000.0, "hdg": 0.0, "vel": 250.0, "vs": 0.0, "flc": False, "vs_on": False, "hdg_on": False}
         self.obedece = True           # apagado: como un avión que bloquea el control
+        self.luces_mano, self.luces_modo = {}, None      # las que tocaste a mano, y en qué momento del vuelo
         self.sim.al_evento = self.orden
         self.hablando_hasta = 0.0     # la página avisa que suena un anuncio: va a 1x
         self.sync_anuncios = True
@@ -288,7 +289,25 @@ class AvionPrueba:
         return dist_nm(self.lat, self.lon, self.destino["lat"], self.destino["lon"])
 
     # -- piloto automático: los eventos estándar del simulador --
+    LUCES = {"LANDING_LIGHTS_TOGGLE": "LIGHT_LANDING", "TOGGLE_TAXI_LIGHTS": "LIGHT_TAXI", "TOGGLE_BEACON_LIGHTS": "LIGHT_BEACON",
+             "STROBES_TOGGLE": "LIGHT_STROBE", "TOGGLE_NAV_LIGHTS": "LIGHT_NAV"}
+
+    def luces(self):
+        """Las cinco luces: solas según el momento, salvo la que tocaste (vuelve a ser automática al
+        cambiar de momento, como quien sigue la lista de chequeo)."""
+        alto, m = self.alt - self.suelo(), self.modo
+        solas = {"LIGHT_LANDING": alto < 10000 and m not in ("puerta", "puerta_auto", "rodar", "rodar_llegada"),
+                 "LIGHT_TAXI": m in ("rodar", "rodar_llegada"), "LIGHT_STROBE": not self.en_tierra or self.gs >= 30 or m == "en_pista",
+                 "LIGHT_BEACON": m not in ("puerta", "puerta_auto"), "LIGHT_NAV": True}
+        if self.luces_modo != m:
+            self.luces_modo, self.luces_mano = m, {}
+        return {k: int(self.luces_mano.get(k, v)) for k, v in solas.items()}
+
     def orden(self, ev, valor):
+        if ev in self.LUCES:
+            k = self.LUCES[ev]
+            self.luces_mano[k] = not self.luces()[k]
+            return
         if not self.obedece:
             return
         a = self.ap
@@ -537,9 +556,7 @@ class AvionPrueba:
             "SIMULATION_RATE": self.rate_efectivo(),
             "LOCAL_TIME": self.local % 86400, "ZULU_TIME": (self.local + 5 * 3600) % 86400,
             "ABSOLUTE_TIME": self.abs, "ZULU_DAY_OF_YEAR": time.gmtime().tm_yday,
-            "LIGHT_LANDING": 1 if (self.alt - suelo < 10000 and self.modo not in ("puerta", "puerta_auto", "rodar", "rodar_llegada")) else 0,
-            "LIGHT_TAXI": 1 if self.modo in ("rodar", "rodar_llegada") else 0,
-            "LIGHT_STROBE": 0 if self.en_tierra and self.gs < 30 else 1,
+            **self.luces(),
             "FUEL_TOTAL_QUANTITY": self.fuel,
             "AUTOPILOT_MASTER": int(self.ap["on"]), "AUTOPILOT_ALTITUDE_LOCK_VAR": self.ap["alt"],
             "AUTOPILOT_HEADING_LOCK_DIR": self.ap["hdg"], "AUTOPILOT_HEADING_LOCK": int(self.ap["hdg_on"]), "AUTOPILOT_AIRSPEED_HOLD_VAR": self.ap["vel"],

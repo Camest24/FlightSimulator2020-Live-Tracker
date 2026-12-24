@@ -77,7 +77,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
  else if(t0<5.5){a=texture2D(letras,Q.xy).r*lejos*.9;b=vec3(.86,.86,.84);}
  else{float r=length(Q.xy);b=mix(hor,asf,.35);b*=1.-.3*smoothstep(.35,.05,r)*g2;a=.8*cerca*smoothstep(1.,.72,r);}
  if(a<.01)discard;float nub=smoothstep(.5,.72,fb(w.xz*.23+sol.xz*2.))*.42*(1.-noche);
- vec3 c=b*(cAmb+cSol*max(sol.y,0.)*1.05*(1.-nub))*(1.-.25*noche);if(t0<1.5||t0>5.5)c+=noche*b*vec3(1.,.8,.55)*.3;
+ vec3 c=b*(cAmb+cSol*max(sol.y,0.)*1.05*(1.-nub))*(1.-.25*noche);if(t0<1.5||t0>5.5)c+=noche*b*vec3(1.,.8,.55)*.3;if(noche>.02)c+=noche*b*faros(w);
  ${NIEBLA}gl_FragColor=vec4(mix(c,cielo(d),clamp(h,0.,1.)),a*lejos);}` }));
   const LUZ = afuera(new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: Object.assign({ alto: { value: 800 } }, U),
     vertexShader: 'uniform float alto,noche;attribute vec3 cl;varying vec3 c;varying float a;void main(){vec3 p=position;vec3 w=(modelMatrix*vec4(p,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);p.y+=.0004+.0007*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);float L=max(gl_Position.w,.001);c=cl;a=noche*exp(-L/9.);gl_PointSize=clamp(alto*.0016/L,alto*.0058,alto*.022);}',
