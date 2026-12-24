@@ -27,3 +27,13 @@ test('un solo dato malo no hace gritar, y el susto se queda un momento', () => {
   assert.ok(n(mal, 0) < .5); for (let i = 1; i < 6; i++) n(bien, i * .3); let s = 0; for (let i = 6; i < 12; i++) s = n(mal, i * .3); assert.ok(s > .6);
   assert.ok(n(bien, 4) >= .5); assert.equal(n({ ...mal, pausado: true }, 4.3), 0); for (let i = 0; i < 40; i++) s = n(bien, 5 + i * .3); assert.ok(s < .05);
 });
+test('el «perro» del A320: al prender el segundo motor y al apagar uno en tierra, nunca en otro avión ni volando', () => {
+  const { puerta } = require('../static/vista/sonido.js'), v = { suelo: true, gs: 0, ptu: true }, p = puerta();
+  assert.deepEqual(p({ ...v, motores: 0 }), []); assert.deepEqual(p({ ...v, motores: 1 }), ['arranca', 'ptu'].slice(0, 1)); assert.deepEqual(p({ ...v, motores: 2 }), ['arranca', 'ptu']); assert.deepEqual(p({ ...v, motores: 2 }), []); assert.deepEqual(p({ ...v, motores: 1 }), ['ptu']);
+  const b = puerta(); b({ suelo: true, motores: 1 }); assert.deepEqual(b({ suelo: true, motores: 2 }), ['arranca']); const c = puerta(); c({ ...v, suelo: false, motores: 2 }); assert.deepEqual(c({ ...v, suelo: false, motores: 1 }), []);
+  const d = puerta(); assert.deepEqual(d({ ...v, motores: null }), []); assert.deepEqual(d({ ...v, motores: 2 }), []);      // recién abierta: no se sabe qué pasó antes
+});
+test('las campanas de los 10.000 pies suenan una vez al subir y una al bajar', () => {
+  const { diezMil } = require('../static/vista/sonido.js'), f = diezMil(); let n = 0; for (let h = 0; h < 20000; h += 90) n += f({ alt_cabina: h }); assert.equal(n, 1); for (let h = 20000; h > 0; h -= 90) n += f({ alt_cabina: h }); assert.equal(n, 2);
+  for (let i = 0; i < 40; i++) n += f({ alt_cabina: 10000 + (i % 2 ? 100 : -100) }); assert.equal(n, 2);
+});

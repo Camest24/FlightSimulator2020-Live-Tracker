@@ -91,7 +91,7 @@ function vapor({ T, afuera, U, ala, borde, vuelta, aleteo, encima, vidrio, cabin
 function nublar(h, s) {
   if (!(s > .01)) return h; const r = Object.assign({}, h), L = c => c[0] * .3 + c[1] * .55 + c[2] * .15, me = (a, b) => a.map((v, i) => v + (b[i] - v) * s), g = L(h.hor) * .5 + L(h.op) * .4, gris = [g * .96, g, g * 1.05];
   r.hor = me(h.hor, gris); r.op = me(h.op, gris); r.alto = me(h.alto, gris.map(v => v * .8)); r.cSol = h.cSol.map(v => v * (1 - .93 * s)); const a = L(h.cAmb) + L(h.cSol) * .16; r.cAmb = me(h.cAmb, [a * .97, a, a * 1.04]);
-  r.halo = h.halo.map(v => v * (1 - s)); r.di = [h.di[0], h.di[1] * (1 - .95 * s)]; r.franja = (h.franja || 0) * (1 - s); r.gris = h.gris * (1 - s); r.claro = h.claro * (1 - .3 * s); r.ala = h.ala * (1 - .12 * s); r.he = [...h.he.slice(0, 2), h.he[2] * (1 - .1 * s)]; return r;
+  r.halo = h.halo.map(v => v * (1 - s)); r.di = [h.di[0], h.di[1] * (1 - .95 * s)]; r.franja = (h.franja || 0) * (1 - s); r.est = (h.est || 0) * (1 - s); r.umbra = (h.umbra || 0) * (1 - s); r.gris = h.gris * (1 - s); r.claro = h.claro * (1 - .3 * s); r.ala = h.ala * (1 - .12 * s); r.he = [...h.he.slice(0, 2), h.he[2] * (1 - .1 * s)]; return r;
 }
 const API = { crear, vapor, nublar, pausado, GOTAS };
 raiz.Aire = API; if (typeof module !== 'undefined') module.exports = API;

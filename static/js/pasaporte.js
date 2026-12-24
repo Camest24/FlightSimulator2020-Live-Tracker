@@ -254,16 +254,84 @@ function pasHtml(d, error) {
 function pasPintar() {
   const el = document.getElementById('aero-p-pasaporte');
   if (!el) return;
-  el.innerHTML = pasHtml(pasDatos, pasError);
-  pasDibujar();
+  el.innerHTML = '<div class="fot-pest" role="group" aria-label="Pasaporte o fotos">' + [['sellos', 'Sellos'], ['fotos', 'Fotos']].map(([k, n]) => '<button type="button" class="dsp-chip'
+    + (pasVista === k ? ' on' : '') + '" aria-pressed="' + (pasVista === k) + '" data-pas-vista="' + k + '">' + n + '</button>').join('') + '</div>' + (pasVista === 'fotos' ? fotHtml() : pasHtml(pasDatos, pasError));
+  if (pasVista === 'sellos') pasDibujar();
+}
+
+// ---- Fotos: las que tomas desde tu silla (botón de la cámara en la vista de pasajero) y las de la cabina de mando,
+// que son de la ventana del simulador y se toman desde aquí. Se guardan en este PC (server/fotos.py)
+let pasVista = 'sellos';     // 'sellos' | 'fotos'
+let fotLista = null, fotError = '', fotFiltro = 'todas', fotAbierta = null, fotBorra = null, fotPide = false;
+
+function fotPie(f) {
+  const h = f.hora == null ? '' : String(Math.floor(f.hora / 3600) % 24).padStart(2, '0') + ':' + String(Math.floor(f.hora / 60) % 60).padStart(2, '0');
+  const alto = f.suelo ? 'en tierra' : f.alt != null ? 'a ' + Math.round(f.alt).toLocaleString('es-CO') + ' pies' : '';
+  return { donde: (f.lugar ? (f.suelo ? '' : 'Cerca de ') + f.lugar : f.tipo === 'piloto' ? 'Cabina de mando' : 'En vuelo'), cuando: [f.momento, h, alto].filter(Boolean).join(' · '),
+    vuelo: [f.aerolinea, f.vuelo, f.origen && f.destino ? f.origen + ' a ' + f.destino : '', f.asiento ? 'silla ' + f.asiento : ''].filter(Boolean).join(' · ') };
+}
+const fotVisibles = () => (fotLista || []).filter(f => fotFiltro === 'todas' || f.tipo === fotFiltro);
+function fotHtml() {
+  if (!fotLista) return '<div class="hist-empty">' + dspEsc(fotError || 'Cargando…') + '</div>';
+  const abierta = fotAbierta && fotLista.find(f => f.id === fotAbierta);
+  if (abierta) {
+    const p = fotPie(abierta), l = fotVisibles(), i = l.indexOf(abierta);
+    return '<div class="fot-ver"><img src="/api/fotos/' + dspEsc(abierta.id) + '.jpg" alt="' + dspEsc(p.donde + ', ' + p.cuando) + '">'
+      + '<div class="fot-datos"><span><b>' + dspEsc(p.donde) + '</b>' + dspEsc(p.cuando) + (p.vuelo ? '<br>' + dspEsc(p.vuelo) : '') + '</span>'
+      + '<button type="button" class="dsp-chip" data-fot="antes"' + (i > 0 ? '' : ' disabled') + ' aria-label="Foto anterior">‹</button><button type="button" class="dsp-chip" data-fot="sigue"' + (i < l.length - 1 ? '' : ' disabled') + ' aria-label="Foto siguiente">›</button></div>'
+      + '<div class="fot-bot"><button type="button" class="dsp-chip" data-fot="lista">Todas las fotos</button><button type="button" class="dsp-chip" data-fot="compartir">Compartir</button>'
+      + '<button type="button" class="dsp-chip fot-quita" data-fot="borrar">' + (fotBorra === abierta.id ? 'Toca otra vez para borrarla' : 'Borrar') + '</button></div></div>';
+  }
+  const chip = (k, n) => '<button type="button" class="dsp-chip' + (fotFiltro === k ? ' on' : '') + '" aria-pressed="' + (fotFiltro === k) + '" data-fot-tipo="' + k + '">' + n + '</button>', l = fotVisibles();
+  return '<div class="fot-tope">' + chip('todas', 'Todas') + chip('pasajero', 'De pasajero') + chip('piloto', 'De piloto')
+    + '<button type="button" class="dsp-chip fot-toma" data-fot="piloto"' + (fotPide ? ' disabled' : '') + '>' + (fotPide ? 'Tomando…' : 'Foto del simulador') + '</button></div>'
+    + (fotError ? '<p class="pas-vacio">' + dspEsc(fotError) + '</p>' : '')
+    + (l.length ? '<div class="fot-lista">' + l.map(f => { const p = fotPie(f); return '<button type="button" data-fot-ver="' + dspEsc(f.id) + '"><img loading="lazy" src="/api/fotos/' + dspEsc(f.id) + '.jpg?mini=1" alt=""><span><b>' + dspEsc(p.donde) + '</b>' + dspEsc(p.cuando) + '</span></button>'; }).join('') + '</div>'
+      : '<div class="aero-sec"><b>' + (fotFiltro === 'piloto' ? 'Todavía no hay fotos de piloto' : 'Tu álbum está vacío') + '</b><p class="pas-vacio">' + (fotFiltro === 'piloto' ? 'Con el simulador abierto, toca «Foto del simulador» y queda guardado lo que ves en tu cabina.'
+        : 'En la vista desde tu silla, toca la cámara de arriba. Cada foto queda aquí con el lugar y la hora del vuelo.') + '</p></div>');
+}
+function fotCargar() {
+  return fetch('/api/fotos').then(r => (r.ok ? r.json() : Promise.reject(new Error('servidor')))).then(d => { fotLista = d.fotos; fotError = ''; })
+    .catch(() => { fotError = 'No pude abrir las fotos. Revisa la conexión con la app.'; }).then(() => { if (pasVista === 'fotos') pasPintar(); });
+}
+const fotPost = (url, cuerpo) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) });
+function fotHacer(que) {
+  const l = fotVisibles(), i = l.findIndex(f => f.id === fotAbierta), f = l[i];
+  if (que !== 'borrar') fotBorra = null;
+  if (que === 'lista') fotAbierta = null;
+  if (que === 'antes' && i > 0) fotAbierta = l[i - 1].id;
+  if (que === 'sigue' && i < l.length - 1) fotAbierta = l[i + 1].id;
+  if (que === 'piloto' && !fotPide) {
+    fotPide = true;
+    fotPost('/api/fotos/piloto').then(r => r.json().catch(() => ({})).then(d => { if (!r.ok || !d.ok) throw new Error(d.motivo || ''); fotFiltro = fotFiltro === 'pasajero' ? 'todas' : fotFiltro; return fotCargar(); }))
+      .catch(e => { fotError = e.message && !/fetch|network|load failed/i.test(e.message) ? e.message : 'No pude tomar la foto. Revisa la conexión con la app.'; }).then(() => { fotPide = false; if (pasVista === 'fotos') pasPintar(); });
+  }
+  // Borrar es para siempre: pide un segundo toque, y la foto solo se va de la pantalla cuando el PC dice que la borró
+  if (que === 'borrar' && f) {
+    if (fotBorra !== f.id) fotBorra = f.id;
+    else { fotBorra = null; fotPost('/api/fotos/borrar', { id: f.id }).then(r => { if (!r.ok) throw new Error(); fotAbierta = null; return fotCargar(); }).catch(() => { fotAbierta = null; fotError = 'No pude borrar la foto.'; pasPintar(); }); return; }
+  }
+  if (que === 'compartir' && f) { fotCompartir(f); return; }
+  pasPintar();
+}
+// En el iPad abre la hoja de compartir (ahí está «Guardar imagen»); donde no exista, la baja
+function fotCompartir(f) {
+  const nombre = 'vuelo-' + f.id + '.jpg', bajar = () => { const a = document.createElement('a'); a.href = '/api/fotos/' + f.id + '.jpg'; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); };
+  return fetch('/api/fotos/' + f.id + '.jpg').then(r => (r.ok ? r.blob() : Promise.reject(new Error('servidor')))).then(b => {
+    const files = [new File([b], nombre, { type: 'image/jpeg' })];
+    if (!navigator.canShare || !navigator.canShare({ files })) return bajar();
+    return navigator.share({ files }).catch(e => { if (e.name !== 'AbortError') bajar(); });
+  }).catch(() => { fotError = 'No pude abrir la foto. Revisa la conexión con la app.'; fotAbierta = null; pasPintar(); });
 }
 
 function pasCargar() {
   return fetch('/api/pasaporte').then(r => (r.ok ? r.json() : Promise.reject(new Error('servidor'))));
 }
 function pasAbrir() {
+  fotAbierta = fotBorra = null;
+  if (pasVista === 'fotos') fotCargar();
   pasPintar();
-  pasCargar().then(d => { pasDatos = d; pasError = ''; if (pasFiltro && !d.sellos.some(s => s.pais === pasFiltro)) pasFiltro = null; pasPintar(); })
+  pasCargar().then(d => { pasDatos = d; pasError = ''; if (pasFiltro && !d.sellos.some(s => s.pais === pasFiltro)) pasFiltro = null; if (pasVista === 'sellos') pasPintar(); })
     .catch(() => { pasError = 'No se pudo abrir el pasaporte. Revisa la conexión con la app.'; if (!pasDatos) pasPintar(); });
   if (!pasMundo) {
     // Sin internet queda el globo con los puntos, sin los países
@@ -316,6 +384,14 @@ function pasMover(dx, dy, escala) {
   // Vuelo nuevo en marcha: el sello de la llegada anterior ya no es noticia
   document.addEventListener('aero-momento', e => { if (e.detail === 'vuelo') pasNuevo = null; });
   el.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-pas-vista],[data-fot],[data-fot-ver],[data-fot-tipo]');
+    if (t) {
+      if (t.dataset.pasVista) { pasVista = t.dataset.pasVista; fotAbierta = null; pasPintar(); if (pasVista === 'fotos') fotCargar(); }
+      else if (t.dataset.fotTipo) { fotFiltro = t.dataset.fotTipo; pasPintar(); }
+      else if (t.dataset.fotVer) { fotAbierta = t.dataset.fotVer; pasPintar(); }
+      else fotHacer(t.dataset.fot);
+      return;
+    }
     const b = e.target.closest && e.target.closest('[data-pas-pais]');
     if (!b || !pasDatos) return;
     pasElegir(b.dataset.pasPais);

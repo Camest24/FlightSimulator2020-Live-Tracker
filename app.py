@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
+from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -554,7 +554,7 @@ SIMVARS_CADA_3S = (
 )
 # 10 s: no cambia en vuelo
 SIMVARS_CADA_10S = ("ENGINE_TYPE", "NUMBER_OF_ENGINES", "MAGVAR", "FUEL_TOTAL_CAPACITY",
-                    "TITLE", "ATC_MODEL", "ATC_AIRLINE", "ATC_FLIGHT_NUMBER", "ATC_ID", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR",
+                    "TITLE", "ATC_MODEL", "ATC_AIRLINE", "ATC_FLIGHT_NUMBER", "ATC_ID", "MAX_GROSS_WEIGHT", "ZULU_DAY_OF_YEAR", "ZULU_YEAR",
                     # Carga útil (total − vacío − combustible): cuántos pasajeros van (modo aerolínea)
                     "TOTAL_WEIGHT", "EMPTY_WEIGHT", "FUEL_TOTAL_QUANTITY_WEIGHT")
 FRECUENCIA_S = dict([(n, 1) for n in SIMVARS_CADA_1S] + [(n, 3) for n in SIMVARS_CADA_3S]
@@ -571,7 +571,7 @@ def telemetry_loop():
     aq = None
     consecutive_errors = 0
     ERROR_THRESHOLD = 5   # solo damos por "desconectado" tras varios fallos seguidos
-    fuel_flow, fuel_flow_t = 0.0, 0.0
+    fuel_flow, fuel_flow_t, motores = 0.0, 0.0, None
 
     if not SIMCONNECT_AVAILABLE:
         # Sin librería SimConnect: el server sirve la UI igual, pero sin telemetría.
@@ -679,6 +679,7 @@ def telemetry_loop():
             # Día del año del sim: con la hora Zulu ubica el sol para la noche real del mapa
             # (server/noche.py). En diciembre la noche es más larga que en junio.
             zulu_dia = _safe_get(aq, "ZULU_DAY_OF_YEAR")
+            zulu_anio = _safe_get(aq, "ZULU_YEAR")      # con el día, la luna y las estrellas de esa noche (vista de pasajero)
             abs_time = _safe_get(aq, "ABSOLUTE_TIME")  # reloj corrido del sim, para el tiempo de vuelo
             # La librería marca esto cuando SimConnect avisa que pausaste el juego
             try:
@@ -750,11 +751,13 @@ def telemetry_loop():
                 # de índice redefine la variable en la librería).
                 fuel_flow_t = time.time()
                 n_motores = int(eng_count) if eng_count else 4
-                fuel_flow = 0.0
+                fuel_flow, n_mot, sabe = 0.0, 0, False
                 for i in range(1, max(1, min(4, n_motores)) + 1):
                     f = _safe_get(aq, "ENG_FUEL_FLOW_GPH:" + str(i))
-                    if f:
+                    if f is not None:
                         fuel_flow += f
+                        sabe, n_mot = True, n_mot + (f > 5)
+                motores = n_mot if sabe else None
             endurance_min = None
             if fuel_gal is not None and fuel_flow and fuel_flow > 0.1:
                 endurance_min = (fuel_gal / fuel_flow) * 60.0
@@ -822,6 +825,8 @@ def telemetry_loop():
                 state["zulu_time"] = zulu_time
                 if zulu_dia:
                     state["zulu_dia"] = int(zulu_dia)
+                if zulu_anio and zulu_anio > 1900:
+                    state["zulu_anio"] = int(zulu_anio)
                 # Se publica para poder ver desde la app si detectamos la pausa o no:
                 # si el contador sigue corriendo con el juego pausado, mirando esto se
                 # sabe si el problema es que el sim no nos avisa.
@@ -835,6 +840,7 @@ def telemetry_loop():
                 state["fuel_gal"] = fuel_gal
                 state["fuel_capacity"] = fuel_cap
                 state["fuel_flow_gph"] = fuel_flow if fuel_flow > 0 else None
+                state["motores"] = motores      # cuántos están prendidos, por lo que gastan (sonido de la vista de pasajero)
                 state["endurance_min"] = endurance_min
 
                 if alt is not None:
@@ -1073,7 +1079,7 @@ METAR_VISTA_S, METAR_VISTA_NM = 600, 40
 def _buscar_metar_vista(lat, lon):
     try:
         m = metar.observacion(lat, lon)
-        _metar_vista["m"] = m and cielo.leer_metar(m["raw"], m["elev_ft"])
+        _metar_vista["m"] = m and cielo.leer_metar(m["raw"], m["elev_ft"], m.get("pos"))
     finally:
         _metar_vista["va"] = False
 
@@ -1251,6 +1257,74 @@ def api_vista_medida():
         with open(ruta, "w", encoding="utf-8") as f:
             json.dump((antes + [dict(d, cuando=time.strftime("%Y-%m-%d %H:%M"))])[-30:], f, ensure_ascii=False, indent=1)
     return jsonify({"ok": True})
+
+
+# ----------------------------------------------------------------------------
+# Las fotos del piloto (server/fotos.py). Se toman solo con un botón y se quedan en este PC
+# ----------------------------------------------------------------------------
+def _pie_de_foto(asiento=None):
+    """Dónde y cuándo fue en el juego, con lo que se sepa en ese momento."""
+    with lock:
+        est = {k: v for k, v in state.items() if k != "route"}
+    if not est.get("connected") or est.get("sin_posicion") or est.get("lat") is None or est.get("lon") is None:
+        return {}
+    ctx, d = cabina.contexto_vista(), {"suelo": bool(est.get("on_ground")), "avion": est.get("aircraft"), "asiento": asiento}
+    d["hora"] = est.get("local_time")
+    d["momento"] = fotos.momento(ventanilla.sol(est["lat"], est["lon"], *ventanilla.fecha(est)))
+    if est.get("alt") is not None:
+        d["alt"] = round(est["alt"])
+    lugar = cabina.buscar_lugar(est["lat"], est["lon"], max_nm=60.0)
+    d["lugar"] = pasaporte.ciudad(lugar) if lugar else None
+    d.update({k: ctx.get(k) for k in ("aerolinea", "vuelo", "origen", "destino")})
+    return d
+
+
+def _piloto_de_fotos():
+    with perfiles.lock_perfiles:
+        return perfiles.activo(_perfiles_cargados())["id"]
+
+
+@app.route("/api/fotos", methods=["GET", "POST"])
+def api_fotos():
+    """El álbum del piloto activo; con POST, guarda la foto que tomó la vista de pasajero."""
+    if request.method == "GET":
+        return jsonify({"fotos": fotos.listar(_piloto_de_fotos())})
+    if request.mimetype != "image/jpeg" or not 0 < (request.content_length or 0) <= fotos.PESO_MAX:
+        return jsonify({"ok": False}), 400
+    asiento = request.args.get("asiento") or ""
+    try:
+        f = fotos.guardar(request.get_data(), "pasajero", _piloto_de_fotos(),
+                          _pie_de_foto(asiento if re.fullmatch(r"\d{1,2}[A-K]", asiento) else None))
+    except ValueError:
+        return jsonify({"ok": False}), 400
+    return jsonify({"ok": True, "foto": f})
+
+
+@app.route("/api/fotos/piloto", methods=["POST"])
+def api_fotos_piloto():
+    """La vista del capitán: una foto de la ventana del simulador, solo cuando la persona toca el botón. No se le manda a nadie."""
+    if not request.is_json:
+        return jsonify({"ok": False}), 400
+    try:
+        f = fotos.guardar(vista.foto(), "piloto", _piloto_de_fotos(), _pie_de_foto())
+    except vista.NoVeo as e:
+        return jsonify({"ok": False, "motivo": str(e)}), 409
+    except ValueError:
+        return jsonify({"ok": False, "motivo": "No me salió la foto. Prueba otra vez."}), 409
+    return jsonify({"ok": True, "foto": f})
+
+
+@app.route("/api/fotos/<ident>.jpg")
+def api_foto(ident):
+    r = fotos.ruta(ident, mini=request.args.get("mini") == "1")
+    return send_from_directory(fotos.CARPETA, os.path.basename(r), max_age=86400 * 30) if r else ("", 404)
+
+
+@app.route("/api/fotos/borrar", methods=["POST"])
+def api_fotos_borrar():
+    d = request.get_json(silent=True)
+    ok = isinstance(d, dict) and fotos.borrar(str(d.get("id")), _piloto_de_fotos())
+    return jsonify({"ok": bool(ok)}), 200 if ok else 404
 
 
 @app.route("/api/vista/falla", methods=["POST"])

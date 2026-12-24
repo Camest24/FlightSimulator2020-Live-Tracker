@@ -13,6 +13,7 @@ nunca se inventa (la vista decide qué hacer sin ese dato).
 
 import math
 import re
+import time
 import zlib
 
 from server import aviones, flota, pasaporte
@@ -44,6 +45,16 @@ def sol(lat, lon, zulu_s, dia):
     alto = math.asin(max(-1.0, min(1.0, math.sin(la) * math.sin(de) + math.cos(la) * math.cos(de) * math.cos(h))))
     az = math.atan2(-math.sin(h) * math.cos(de), math.cos(la) * math.sin(de) - math.sin(la) * math.cos(de) * math.cos(h))
     return {"az": round(math.degrees(az) % 360, 2), "el": round(math.degrees(alto), 2)}
+
+
+def fecha(est):
+    """(segundos Zulu, día del año) del juego. Si todavía no han llegado, lo más parecido que se sepa: sin esto la vista
+    se quedaba de día aunque en el juego ya fuera de noche. La hora local menos la que le toca a esa longitud da la Zulu
+    con menos de una hora de error, y mientras no se sepa la fecha, la de hoy."""
+    zulu, dia = _num(est.get("zulu_time")), _num(est.get("zulu_dia"))
+    if zulu is None and _num(est.get("local_time")) is not None and _num(est.get("lon")) is not None:
+        zulu = (est["local_time"] - round(est["lon"] / 15) * 3600) % 86400
+    return zulu, dia or time.gmtime().tm_yday
 
 
 def idioma(slug, matricula):
@@ -115,6 +126,7 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
         return {"ok": True, "hay": False}
     alt = _num(est.get("alt_real"))
     agl = _num(est.get("agl"))
+    zulu, dia = fecha(est)
     senal = est.get("cinturones")
     if senal is None:
         senal = bool(est.get("on_ground")) or agl is None or agl < FT_CINTURONES
@@ -125,10 +137,10 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
         "gs": _num(est.get("gs")), "ias": _num(est.get("ias")), "vs": _num(est.get("vs")), "g": _num(est.get("g_force")),
         "suelo": bool(est.get("on_ground")), "pausado": bool(est.get("pausado")), "ritmo": _num(est.get("sim_rate")),
         "flaps": _num(est.get("flaps")), "frenos": _num(est.get("frenos_aire")), "tren": _num(est.get("gear_pct")),
-        "aleron": _num(est.get("aleron")), "peso": _num(est.get("peso_rel")),
+        "motores": _num(est.get("motores")), "aleron": _num(est.get("aleron")), "peso": _num(est.get("peso_rel")),
         "luces": est.get("lights"), "cinturones": senal, "hora": _num(est.get("local_time")),
-        "sol": sol(est["lat"], est["lon"], est.get("zulu_time"), est.get("zulu_dia")),
-        "zulu": _num(est.get("zulu_time")), "dia": _num(est.get("zulu_dia")),      # el cielo de la pantalla del asiento
+        "sol": sol(est["lat"], est["lon"], zulu, dia),
+        "zulu": zulu, "dia": dia, "anio": _num(est.get("zulu_anio")),      # la luna, las estrellas y el cielo de la pantalla
         "aire": {"nube": est.get("en_nube"), "vis_m": _num(est.get("visibility_m")), "precip": _num(est.get("precip")),
                  "temp_c": _num(est.get("temp_c")), "viento_kt": _num(est.get("wind_kt")), "viento": _num(est.get("wind_dir"))},
         "viaje": _viaje(est, ctx, pos_de),

@@ -37,7 +37,7 @@ os.chdir(RAIZ)
 import app as appmod  # noqa: E402
 import simfalso  # noqa: E402
 from flask import jsonify, request, Response  # noqa: E402
-from server import cabina, core, despacho, entrega, especiales, flight_store, flota, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
+from server import cabina, core, despacho, entrega, especiales, flight_store, flota, fotos, imprevistos, metar, navdata, pasajeros, perfiles, permanencia, simbrief  # noqa: E402
 
 PRUEBA_DIR = os.path.join(RAIZ, "data", "prueba")
 TICK = 0.1                     # s reales entre pasos del avión
@@ -64,6 +64,7 @@ def aislar_datos():
         shutil.copy(flota_real, despacho.FLOTA_FILE)
     cabina.CONFIG_FILE = os.path.join(PRUEBA_DIR, "cabina.json")
     simbrief.CONFIG_FILE = os.path.join(PRUEBA_DIR, "simbrief.json")
+    fotos.CARPETA = os.path.join(PRUEBA_DIR, "fotos")
     # Los guardados de jornada también: sin esto la prueba escribía en data/saves/ de verdad
     permanencia.SAVES_DIR = os.path.join(PRUEBA_DIR, "saves")
     # Perfiles: copia de los de verdad (Camilo, Esteban...); las fotos se leen de data/avatares
@@ -353,6 +354,20 @@ class AvionPrueba:
     # -- piloto automático: los eventos estándar del simulador --
     LUCES = {"LANDING_LIGHTS_TOGGLE": "LIGHT_LANDING", "TOGGLE_TAXI_LIGHTS": "LIGHT_TAXI", "TOGGLE_BEACON_LIGHTS": "LIGHT_BEACON",
              "STROBES_TOGGLE": "LIGHT_STROBE", "TOGGLE_NAV_LIGHTS": "LIGHT_NAV"}
+
+    def motores(self):
+        """Lo que gasta cada motor. Uno se prende antes que el otro, y al llegar se rueda con uno solo: así se oye en la
+        vista de pasajero la bomba de los A320 (static/vista/sonido.js)."""
+        m, n = self.modo, 2
+        if m in ("puerta", "puerta_auto"):
+            self.prendio, n = None, 0
+        elif m == "rodar_llegada":
+            n = 1
+        else:
+            self.prendio = self.abs if getattr(self, "prendio", None) is None else self.prendio
+            n = 1 if self.en_tierra and self.abs - self.prendio < 25 else 2
+        gasto = 110.0 if self.en_tierra and self.gs < 40 else 380.0
+        return {"ENG_FUEL_FLOW_GPH:%d" % i: gasto if i <= n else 0.0 for i in (1, 2)}
 
     def luces(self):
         """Las cinco luces: solas según el momento, salvo la que tocaste (vuelve a ser automática al
@@ -658,7 +673,7 @@ class AvionPrueba:
             "SIMULATION_RATE": self.rate_efectivo(),
             "LOCAL_TIME": self.local % 86400, "ZULU_TIME": (self.local + 5 * 3600) % 86400,
             "ABSOLUTE_TIME": self.abs, "ZULU_DAY_OF_YEAR": time.gmtime().tm_yday,
-            **self.luces(),
+            **self.luces(), **self.motores(),
             "FUEL_TOTAL_QUANTITY": self.fuel,
             "AUTOPILOT_MASTER": int(self.ap["on"]), "AUTOPILOT_ALTITUDE_LOCK_VAR": self.ap["alt"],
             "AUTOPILOT_HEADING_LOCK_DIR": self.ap["hdg"], "AUTOPILOT_HEADING_LOCK": int(self.ap["hdg_on"]), "AUTOPILOT_AIRSPEED_HOLD_VAR": self.ap["vel"],

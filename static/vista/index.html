@@ -52,7 +52,10 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #pasos{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:min(92vw,calc(100vw - 330px));z-index:3}#pasos button{flex:none;min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;background:rgba(16,26,40,.62);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
 #dice{position:fixed;left:0;top:0;max-width:240px;padding:8px 14px;border-radius:18px;background:rgba(250,251,253,.93);color:#17212e;font-size:15px;line-height:1.25;z-index:2;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.28);width:max-content}
 #negro{position:fixed;inset:0;background:#0b1017;z-index:6;opacity:0;pointer-events:none;transition:opacity .55s;display:grid;place-items:center;font-size:18px;text-align:center;padding:30px}#negro.on{opacity:1}body.apie #vtinte{display:none}@media(max-width:760px){#pasos{max-width:calc(100vw - 180px);left:auto;right:12px;transform:none;justify-content:flex-end}}
-#vson svg{display:block}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
+#vson svg,#vfoto svg{display:block}#vuelo #vfoto,#vuelo #vson{padding:0 12px}
+#ajus #vfiltros{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#ajus #vfiltros button{min-height:0;height:54px;padding:0 0 5px;display:flex;align-items:flex-end;justify-content:center;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);border-radius:12px;background:var(--f);border:2px solid transparent}#ajus #vfiltros button::after{content:none}#ajus #vfiltros button[aria-pressed=true]{border-color:#f4f7fb}
+#destello{position:fixed;inset:0;background:#fff;z-index:8;pointer-events:none;animation:destello .45s ease-out forwards}@keyframes destello{from{opacity:.85}to{opacity:0}}
+#tomada{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));width:172px;padding:6px 6px 8px;z-index:4;font-size:12.5px;text-align:center;transition:opacity .5s}#tomada img{display:block;width:100%;border-radius:9px;margin-bottom:6px}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
 body.vivo.limpio #luces,body.vivo.limpio #ajus{display:none}
 body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
 @media(max-width:760px){#hud{gap:12px;padding:0 13px;font-size:13px}#hud .sobra{display:none}}
@@ -62,9 +65,9 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v">Levantarme</button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido y desenfoque"></button></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v">Levantarme</button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
 <div id="luces" class="v" hidden></div>
-<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button></div>
+<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button><div id="vfiltros" role="group" aria-label="Filtro de la imagen"></div></div>
 <div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
@@ -98,7 +101,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <script src="maletero.js"></script>
 <script src="popa.js"></script>
 <script src="interior.js"></script>
-<script src="fisica.js"></script><script src="clima.js"></script><script src="aire.js"></script><script src="memoria.js"></script>
+<script src="luz.js"></script><script src="fisica.js"></script><script src="clima.js"></script><script src="aire.js"></script><script src="memoria.js"></script>
 <script>
 (async () => {
 'use strict';
@@ -158,7 +161,10 @@ const cam = new T.PerspectiveCamera(62, 1, .04, 60), camM = new T.PerspectiveCam
 // lo que tapa la pared no cuesta nada.
 const marca = m => { m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = T.AlwaysStencilFunc; m.stencilZPass = T.ReplaceStencilOp; return m; };
 const marcaAla = m => { marca(m); m.stencilRef = 3; return m; };      // también tapa el mundo, pero el desenfoque de la cabina no la toca
-const afuera = m => { m.stencilWrite = true; m.stencilRef = 1; m.stencilFuncMask = 1; m.stencilFunc = T.NotEqualStencilFunc; return m; };
+// Todo lo de afuera pasa por el ojo (Luz.ojo): un solo número al final de cada material
+const EXO = { value: 1 };
+const afuera = m => { if (m.isShaderMaterial) { m.uniforms.exOjo = EXO; m.fragmentShader = 'uniform float exOjo;' + m.fragmentShader.replace(/void\s+main\s*\(\s*\)/, 'void pinta_()') + '\nvoid main(){pinta_();gl_FragColor.rgb*=exOjo;}'; }
+  m.stencilWrite = true; m.stencilRef = 1; m.stencilFuncMask = 1; m.stencilFunc = T.NotEqualStencilFunc; return m; };
 
 // ---------------------------------------------------------------- Taller de piezas: todo acaba en pocas mallas
 const col = h => new T.Color(h).convertSRGBToLinear();
@@ -282,7 +288,7 @@ const detTex = (() => { const n = 256, c = document.createElement('canvas'); c.w
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4, u = i & 7, v = j & 7, tr = ((i >> 3) + (j >> 3)) & 1;
     im.data[k] = 104 + (tr ? 46 * Math.sin((u + .5) / 8 * Math.PI) : 46 * Math.sin((v + .5) / 8 * Math.PI)) + (azar() - .5) * 44; im.data[k + 1] = 128 + (azar() - .5) * 170; im.data[k + 2] = 128 + (azar() - .5) * 110; im.data[k + 3] = 255; }
   x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
-const uC = { t: { value: 0 }, det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, lado: { value: new T.Vector2() }, luzAla: { value: new T.Color(1, 1, 1) }, timon: { value: new T.Vector4() }, golpes: { value: new T.Vector2() }, leer: { value: new T.Vector4() } };      // leer: la luz de lectura de tu puesto (x, z, alto de la lámpara, cuánto)
+const uC = { t: { value: 0 }, det: { value: detTex }, flash: { value: 0 }, aleteo: { value: 0 }, flaps: { value: 0 }, tinte: { value: 0 }, tela: { value: 1 }, costura: { value: new T.Color() }, dia: { value: new T.Color() }, lado: { value: new T.Vector2() }, luzAla: { value: new T.Color(1, 1, 1) }, timon: { value: new T.Vector4() }, golpes: { value: new T.Vector2() }, alaOjo: { value: 1 }, leer: { value: new T.Vector4() } };      // leer: la luz de lectura de tu puesto (x, z, alto de la lámpara, cuánto)
 const ZONA = {
   fijo: `float x=abs(vP.x)-(${DX.toFixed(3)}),yy=${CHICO ? `vP.y<${MO.base.toFixed(3)}?vP.y:(vP.y-${MO.base.toFixed(3)})/${MO.tec.toFixed(3)}+1.5` : 'vP.y-' + DY.toFixed(3)};float o=mix(.6,1.,smoothstep(0.,.42,vP.y));
    o*=1.-.42*smoothstep(1.42,1.7,yy)*step(yy,1.72)*smoothstep(1.05,1.75,x);
@@ -915,7 +921,7 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: 1.2, q:
 
 // ---------------------------------------------------------------- Ala y motor
 const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .25, side: T.DoubleSide }));
-matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.uniforms.timon = uC.timon; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte;uniform vec3 luzAla;uniform vec2 golpes;varying vec3 pA,nA;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));}').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.4;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;uniform vec4 timon;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;\nif(tipo<10.){transformed.y-=tipo*flaps;transformed.z+=tipo*flaps*.35;}else if(tipo<20.)transformed.y-=(tipo-10.)*(position.x<0.?timon.x:timon.y)*.4;else{float s=(tipo-20.)*(position.x<0.?timon.z:timon.w);transformed.y+=s*.95;transformed.z-=s*.38;vec3 cv=cameraPosition-transformed;float pa=smoothstep(.0,.12,timon.z+timon.w);vColor*=mix(1.,cv.y-cv.z*.9<0.?2.7:.86,pa);}'); };
+matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.uniforms.timon = uC.timon; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte,alaOjo;uniform vec3 luzAla;uniform vec2 golpes;varying vec3 pA,nA;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));}').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.4;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb*alaOjo,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;uniform vec4 timon;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;\nif(tipo<10.){transformed.y-=tipo*flaps;transformed.z+=tipo*flaps*.35;}else if(tipo<20.)transformed.y-=(tipo-10.)*(position.x<0.?timon.x:timon.y)*.4;else{float s=(tipo-20.)*(position.x<0.?timon.z:timon.w);transformed.y+=s*.95;transformed.z-=s*.38;vec3 cv=cameraPosition-transformed;float pa=smoothstep(.0,.12,timon.z+timon.w);vColor*=mix(1.,cv.y-cv.z*.9<0.?2.7:.86,pa);}'); };
 const alas = new T.Group(); cabina.add(alas); const HUB = [4.05, 1.98, -3.35];
 let destello; const fan = [], discos = [];
 {
@@ -989,13 +995,15 @@ let destello; const fan = [], discos = [];
 
 // ---------------------------------------------------------------- El mundo (kilómetros; x este, z sur)
 const TES = 40075.017 / 16384 * Math.cos(6.23 * RAD), CERCA = TES * 16, LX = (4720 - 4744) * TES, LZ = (7888 - 7900) * TES, LEJOS = TES * 64, CIUDAD = [CERCA * .527, CERCA * .52];
-const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, brillo: { value: 1 }, faro: { value: new T.Vector4(0, 0, 0, -1) }, luz: { value: new T.Vector4() } };
+const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, astro: { value: new T.Vector3(0, 1, 0) }, umbra: { value: 0 }, conta: { value: 0 }, est: { value: 0 }, rayo: { value: new T.Vector3(1, 0, 0) }, luna: { value: new T.Vector4(0, -1, 0, 0) }, lunaS: { value: new T.Vector3(1, 0, 0) }, ecu: { value: new T.Matrix3() }, faro: { value: new T.Vector4(0, 0, 0, -1) }, luz: { value: new T.Vector4() } };
 // Nubosidad, neblina y grano salen de esta imagen que se repite sin costura. Antes cada píxel hacía la cuenta
 const ruido = (() => { const n = 512, U0 = 32, d = new Uint8Array(n * n), v = new Float32Array(n * n); let a = .5;
   for (let o = 0, c = U0; o < 4; o++, c *= 2, a *= .5) { const g = Float32Array.from({ length: c * c }, azar), e = c / n; for (let j = 0; j < n; j++) { const y = j * e, j0 = y | 0, j1 = (j0 + 1) % c, q = y - j0, fy = q * q * (3 - 2 * q); for (let i = 0; i < n; i++) { const x = i * e, i0 = x | 0, i1 = (i0 + 1) % c, p = x - i0, f = p * p * (3 - 2 * p); v[j * n + i] += a * mez(mez(g[j0 * c + i0], g[j0 * c + i1], f), mez(g[j1 * c + i0], g[j1 * c + i1], f), fy); } } }
   for (let i = 0; i < d.length; i++) d[i] = Math.round(v[i] * 255); const t = new T.DataTexture(d, n, n, T.LuminanceFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; })();
 U.ruido = { value: ruido };
-const CIELO = `uniform sampler2D ruido;uniform vec3 sol,cSol,cAmb,cHor,cOp,cAlto,cHalo;uniform float noche,bruma,t,brillo,altu,baja,franja;
+// `sol`: de dónde viene la luz (de noche, la luna); `astro`: dónde está el sol de verdad, aunque ya se haya escondido;
+// `umbra`: la sombra de la Tierra que sube por el otro lado al anochecer; `conta`: cuánto alumbran las ciudades el aire
+const CIELO = `uniform sampler2D ruido;uniform vec3 sol,cSol,cAmb,cHor,cOp,cAlto,cHalo,astro,rayo;uniform float noche,bruma,t,altu,baja,franja,umbra,conta;
 float az(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float fb(vec2 p){return texture2D(ruido,p/32.).r;}
 // Las luces de tu avión sobre el suelo. faro: dónde va y para dónde mira; luz: aterrizaje, rodaje, baliza y estrobo.
@@ -1006,28 +1014,43 @@ vec3 faros(vec3 w){vec2 r=w.xz-faro.xy;float a=dot(r,faro.zw),l=abs(r.x*faro.w-r
  return vec3(1.,.95,.84)*(at*luz.x*2.4+ro*luz.y*1.8)+vec3(1.,.07,.04)*luz.z*exp(-q/.0011)*1.5+vec3(.85,.92,1.)*luz.w*exp(-pow(sqrt(q)-.017,2.)/.0004)*.8;}
 // Con la altura el horizonte baja ('baja', lo que pide la curva de la Tierra), el aire se vuelve una capa
 // delgada y brillante y arriba el azul se oscurece. 'franja': el naranja pegado al horizonte del atardecer.
-vec3 cielo(vec3 d){float e=d.y+baja,h=max(e,0.),la=dot(normalize(d.xz+1e-4),normalize(sol.xz));vec3 ho=mix(cOp,cHor,smoothstep(-.7,.9,la));
+vec3 cielo(vec3 d){float e=d.y+baja,h=max(e,0.),la=dot(normalize(d.xz+1e-4),normalize(astro.xz+1e-5));vec3 ho=mix(cOp,cHor,smoothstep(-.7,.9,la));
  vec3 al=cAlto*mix(vec3(1.),vec3(.3,.4,.58),altu);vec3 c=mix(ho,mix(cAlto,cOp,.35),altu*.75*(1.-exp(-h*26.)));c=mix(c,al,1.-exp(-h*mix(5.5,4.6,altu)));
  float cl=smoothstep(-.35,.95,la)*franja;c=mix(c,vec3(1.22,.4,.12),exp(-h*mix(15.,24.,altu))*cl*.8);c=mix(c,vec3(.98,.55,.56),exp(-pow((h-.13)*11.,2.))*franja*mix(.42,.16,cl));
- c=mix(c,mix(cOp,cAlto,.4)*mix(1.,.86,franja),smoothstep(0.,.16,-e)*altu*.46);float s=max(dot(d,sol),0.);
+ c=mix(c,mix(cOp,cAlto,.4)*mix(1.,.86,franja),smoothstep(0.,.16,-e)*altu*.46);float s=max(dot(d,astro),0.);
+ if(umbra>.01)c=mix(c,cOp*vec3(.5,.56,.72),smoothstep(.2,-.85,la)*umbra*smoothstep(.15,.03,h));
+ if(conta>.01)c+=vec3(.2,.125,.062)*conta*noche*exp(-h*6.5);
+ if(rayo.z>.01)c+=vec3(.62,.7,1.)*rayo.z*exp(-h*9.)*pow(max(dot(normalize(d.xz+1e-4),rayo.xy),0.),26.);
  c+=cHalo*(pow(s,6.)*.34+pow(s,60.)*.45)*(1.-noche*.7);return c;}`;
-const triSol = `float s=dot(d,sol);c=mix(c,cSol*1.25,smoothstep(.99988,.99995,s)*(1.-noche));`;
+const triSol = `float s=dot(d,astro);c=mix(c,max(c*1.15,mix(vec3(1.,.72,.42),vec3(1.25),smoothstep(-.02,.12,d.y+baja))),smoothstep(.99988,.99995,s)*(1.-noche)*smoothstep(-.004,.002,d.y+baja));`;
 {
   const m = afuera(new T.ShaderMaterial({ uniforms: U, side: T.BackSide, depthWrite: false, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.);}',
-    fragmentShader: CIELO + `varying vec3 d;
+    fragmentShader: CIELO + `uniform mat3 ecu;uniform vec4 luna;uniform vec3 lunaS;uniform float est;varying vec3 d;
     // Las estrellas: el cielo va en seis caras partidas en cuadritos y en unos pocos hay una, redonda y corrida al azar para
     // que no se note la cuadrícula. Muchas débiles, pocas brillantes y de color; y la Vía Láctea, una franja apenas más clara
     vec3 capa(vec3 a,vec2 q,float n,float hay,float lo){vec2 g=q*n,i=floor(g)+a.xy*57.+a.z*113.,f=fract(g);float r=az(i);if(r>hay)return vec3(0.);
-     vec2 o=vec2(az(i+3.1),az(i+7.7))*.6+.2;float m=az(i+11.3),b=.1+.9*pow(m,7.),s=lo*(.75+.7*b),e=exp(-dot(f-o,f-o)/(s*s));e*=1.-.22*b*(.5+.5*sin(t*(2.+5.*r/hay)+m*40.));
+     vec2 o=vec2(az(i+3.1),az(i+7.7))*.6+.2;float m=az(i+11.3),b=.1+.9*pow(m,7.),s=lo*(.75+.7*b),e=exp(-dot(f-o,f-o)/(s*s));e*=1.-.22*b*(1.-altu)*(.5+.5*sin(t*(2.+5.*r/hay)+m*40.));
      return mix(vec3(.74,.84,1.),vec3(1.,.86,.7),smoothstep(.35,.9,az(i+19.)))*e*b;}
     vec3 estrellas(vec3 D){vec3 A=abs(D),a;vec2 q;if(A.y>A.x&&A.y>A.z){q=D.xz/D.y;a=vec3(0.,1.,0.);}else if(A.x>A.z){q=D.yz/D.x;a=vec3(sign(D.x),0.,1.);}else{q=D.xy/D.z;a=vec3(0.,sign(D.z),2.);}
-     float l=dot(D,vec3(.61,.42,-.67)),nu=fb(q*3.+a.xy*5.),w=exp(-l*l*26.);
-     return capa(a,q,34.,.2,.05)*1.6+capa(a,q+7.3,85.,.16+.34*w,.085)*.62+vec3(.62,.68,.9)*w*(.018+.05*smoothstep(.35,.8,nu))*(1.-.7*smoothstep(.5,.75,fb(q*7.))*exp(-l*l*160.));}
+     // La Vía Láctea va donde va: su plano y su centro (en Sagitario, de donde sale más ancha y clara) son los de verdad
+     float l=dot(D,vec3(-.8676,-.1981,.456)),ce=.5+.5*dot(D,vec3(-.055,-.8734,-.4839)),nu=fb(q*3.+a.xy*5.),w=exp(-l*l*mix(46.,17.,ce))*(.45+.9*ce*ce),li=1.-conta;
+     return capa(a,q,34.,.2,.05)*1.6+capa(a,q+7.3,85.,.16+.34*w,.085)*.62*li+vec3(.62,.68,.9)*w*li*li*(.045+.12*smoothstep(.35,.8,nu))*(1.-.7*smoothstep(.5,.75,fb(q*7.))*exp(-l*l*160.));}
     void main(){vec3 D=normalize(d);vec3 c=cielo(D);{vec3 d=D;${triSol}}
     vec2 p=D.xz/(max(D.y,.03)+.09);float n=fb(p*vec2(.55,1.9)+t*.002);if(D.y>.03){float k=smoothstep(.5,.86,n)*smoothstep(.03,.22,D.y)*.6*(1.-altu*.5);c=mix(c,mix(cHor,cSol,.55)*mix(1.,.25,noche),k);
-     if(noche>.05){vec3 v=estrellas(D);c+=v*noche*(1.-k)*smoothstep(.0,.22,D.y);}}
+     if(est>.02)c+=estrellas(ecu*D)*est*(1.-.8*conta)*(1.-k)*smoothstep(-.02,mix(.22,.07,altu),D.y+baja*.5);}
+    // La luna de esa noche, con la parte prendida mirando al sol. Mide lo que mide en el cielo: medio grado
+    if(luna.w>.01){float m=dot(D,luna.xyz);if(m>.9){vec3 o=(D-luna.xyz*m)/.0056;float q=dot(o,o),bo=smoothstep(1.,.8,q);vec3 n=o-luna.xyz*sqrt(max(0.,1.-q));float lu=smoothstep(-.05,.2,dot(n,lunaS));
+     c=mix(c,vec3(1.,.97,.9)*(.8+.35*fb(o.xy*3.+o.z*2.+9.)),bo*lu*luna.w);c+=vec3(.5,.56,.7)*exp(-(1.-m)*mix(900.,1500.,altu))*luna.w*noche*.32*(.5-.5*dot(luna.xyz,lunaS));}}
     gl_FragColor=vec4(c+(az(gl_FragCoord.xy)-.5)/255.,1.);}` }));
   const s = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); s.frustumCulled = false; s.renderOrder = -1; mundo.add(s);
+}
+// Las estrellas con nombre, cada una en su lugar: Orión, la Cruz del Sur, la Osa Mayor... Un solo dibujo de puntos
+{
+  const g = new T.BufferGeometry(), P = [], C_ = []; for (const e of Luz.ESTRELLAS) { P.push(...Luz.fija(e)); C_.push(e[2], e[3]); } g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('q', new T.Float32BufferAttribute(C_, 2));
+  const m = afuera(new T.ShaderMaterial({ uniforms: Object.assign({ alto: { value: 800 } }, U), transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: 'uniform mat3 ecu;uniform float alto,est,conta,baja,altu,t;attribute vec2 q;varying vec4 c;void main(){vec3 p=position*ecu;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p*100.,1.);float b=clamp(1.12-.24*q.x,.2,1.5);b*=1.-(1.-altu)*.3*(.5+.5*sin(t*7.+q.x*90.));gl_PointSize=max(2.,alto*(.0034+.0026*b));c=vec4(q.y<0.?mix(vec3(1.),vec3(.72,.82,1.),-q.y):mix(vec3(1.),vec3(1.,.74,.5),q.y),b*est*(1.-.55*conta)*smoothstep(0.,.1,p.y+baja));}',
+    fragmentShader: 'varying vec4 c;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c.rgb*c.a*(exp(-r*r*9.)*1.3+.1*max(0.,1.-r)),1.);}' }));
+  const p = new T.Points(g, m); p.frustumCulled = false; p.renderOrder = -.95; mundo.add(p); p.onBeforeRender = r => { p.visible = true; m.uniforms.alto.value = r.domElement.height; }; U.est.malla = p;
 }
 const SUELO = CIELO + `uniform sampler2D foto,vias;uniform float lado,urb,gris,valle,kv;varying vec3 w,n;varying vec2 u;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
  vec3 b=texture2D(foto,u).rgb;b=pow(b,vec3(.82))*1.24;float ver=smoothstep(-.03,.045,b.r-b.g);
@@ -1089,7 +1112,7 @@ let nubes; const NB = [], VUELTA = 96;
      vec2 q=u-.5;q=vec2(q.x*g.x-q.y*g.y,q.x*g.y+q.y*g.x);float luz=clamp(.44+dot(q,sv)*1.25+h*.42,0.,1.);float bor=pow(max(dot(d,sol),0.),8.)*(1.-a)*.9;
      vec3 c=mix(mix(cAlto,cOp,.6)*.86+cAmb*.12,cSol*.98+cAmb*.12,luz)+cHalo*bor;
      // La gloria: justo al otro lado del sol, la nube devuelve un anillo de colores alrededor de la sombra del avión
-     float co=dot(d,-sol);if(co>.985){float an=acos(min(co,1.))*57.3;vec3 r1=(an-vec3(2.9,2.45,2.05))/.42,r2=(an-vec3(5.4,4.75,4.1))/.7;c=mix(c,c*.84,(1.-noche)*smoothstep(8.,5.,an));c+=cSol*(exp(-an*an*.7)*.2+exp(-r1*r1)*.27+exp(-r2*r2)*.12)*(1.-noche);c*=1.-.4*exp(-pow(an/max(.12,1.1/L),2.))*(1.-noche);}c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
+     float co=dot(d,-astro);if(co>.985){float an=acos(min(co,1.))*57.3;vec3 r1=(an-vec3(2.9,2.45,2.05))/.42,r2=(an-vec3(5.4,4.75,4.1))/.7;c=mix(c,c*.84,(1.-noche)*smoothstep(8.,5.,an));c+=cSol*(exp(-an*an*.7)*.2+exp(-r1*r1)*.27+exp(-r2*r2)*.12)*(1.-noche);c*=1.-.4*exp(-pow(an/max(.12,1.1/L),2.))*(1.-noche);}c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
      float k=1.-exp(-pow(L/(bruma*1.25),1.5));c=mix(c,cielo(d),k);gl_FragColor=vec4(min(c,1.),a*.92*smoothstep(.15,.9,L)*(1.-k*.75));}` }));
   nubes = new T.Mesh(ge, m); nubes.frustumCulled = false; nubes.renderOrder = 5; mundo.add(nubes);
   NB.forEach(n => { n.q = Math.abs(Math.sin(n.c[0] * 12.9 + n.c[1] * 78.2)); }); nubes.sube = 0; nubes.racimos = 1; nubes.correr = (dx, dz) => { for (const n of NB) { n.c[0] += dx; n.c[1] += dz; n.p[0] += dx; n.p[2] += dz; } };
@@ -1113,17 +1136,32 @@ const ajusteSombra = () => { const c = dir.shadow.camera, d = Math.hypot(solAv.x
 const HORAS = {
   dia: { az: 300, el: 42, cSol: [1, .97, .9], cAmb: [.36, .41, .47], hor: [.74, .85, .94], alto: [.16, .4, .74], op: [.62, .78, .93], gris: 0, valle: .2, halo: [1, .95, .82], noche: 0, bruma: 34, he: [0xeef3ff, 0xa8a097, .42], ala: .62, claro: .4, di: [0xfff0d8, 3.4], led: 0xfffaf0 },
   tarde: { az: 283, el: 9, cSol: [1.3, .88, .52], cAmb: [.55, .56, .68], op: [.6, .52, .68], gris: .95, valle: .5, hor: [1, .7, .46], alto: [.2, .28, .55], halo: [1, .56, .22], noche: 0, franja: 1, bruma: 30, he: [0xffe0cc, 0x857689, .4], ala: .78, claro: .28, di: [0xff9a52, 2.5], led: 0xffcf96 },
-  noche: { az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], ala: .13, claro: .02, di: [0x9fb4e8, .14], led: 0x8f7bff } };
+  // El sol se acaba de esconder (o está por salir): naranja abajo, rosado al otro lado y arriba azul oscuro
+  ocaso: { cSol: [.36, .2, .15], cAmb: [.37, .36, .5], hor: [1, .56, .3], alto: [.1, .16, .41], op: [.38, .37, .56], gris: .5, valle: .4, halo: [.85, .38, .13], noche: .12, franja: 1, bruma: 32, he: [0xcbb9cf, 0x625a78, .38], ala: .44, claro: .16, di: [0xff8a52, .3], led: 0xffdcb0 },
+  // La hora azul: queda una raya de color, prenden las ciudades y salen las primeras estrellas
+  azul: { cSol: [0, 0, 0], cAmb: [.165, .195, .32], hor: [.42, .3, .33], alto: [.035, .06, .19], op: [.125, .165, .32], gris: 0, valle: .25, halo: [.2, .1, .07], noche: .55, franja: .45, bruma: 36, he: [0x9fa9dc, 0x4f4a74, .36], ala: .23, claro: .06, di: [0x9fb4e8, 0], led: 0xb9a6ff },
+  noche: { est: 1, az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], ala: .13, claro: .02, di: [0x9fb4e8, .14], led: 0x8f7bff } };
 let HOY = HORAS[E.hora], prendidas = 0;                     // la luz de ahora; prendidas: luces de la cabina en tierra
 const conSombra = () => { dir.castShadow = quita !== 'sinsombra' && HOY.noche < .5; };
-const mezLuz = (a, b, k) => { const r = {}; for (const n in a) r[n] = n === 'he' || n === 'di' ? a[n].map((v, i) => (i === a[n].length - 1 ? mez(v, b[n][i], k) : new T.Color(v).lerp(new T.Color(b[n][i]), k).getHex())) : n === 'led' ? new T.Color(a[n]).lerp(new T.Color(b[n]), k).getHex() : Array.isArray(a[n]) ? a[n].map((v, i) => mez(v, b[n][i], k)) : mez(a[n] || 0, b[n] || 0, k); r.franja = mez(a.franja || 0, b.franja || 0, k); return r; };
+const mezLuz = (a, b, k) => { const r = {}; for (const n in a) r[n] = n === 'he' || n === 'di' ? a[n].map((v, i) => (i === a[n].length - 1 ? mez(v, b[n][i], k) : new T.Color(v).lerp(new T.Color(b[n][i]), k).getHex())) : n === 'led' ? new T.Color(a[n]).lerp(new T.Color(b[n]), k).getHex() : Array.isArray(a[n]) ? a[n].map((v, i) => mez(v, b[n][i], k)) : mez(a[n] || 0, b[n] || 0, k); r.franja = mez(a.franja || 0, b.franja || 0, k); r.est = mez(a.est || 0, b.est || 0, k); return r; };
 // El sol de tu vuelo: arriba manda el día, cerca del horizonte el atardecer y abajo la noche, sin saltos.
-// Ya de noche la luz viene de la luna; el cambio se hace cuando casi no alumbra, para que no se note.
-function luzSol(sl) { const dia = suave(8, 28, sl.el), no = suave(0, -10, sl.el), h = no > 0 ? mezLuz(HORAS.tarde, HORAS.noche, no) : mezLuz(HORAS.tarde, HORAS.dia, dia), f = no > 0 ? Math.abs(2 * no - 1) : 1;
-  h.az = no > .5 ? 250 : sl.az; h.el = no > .5 ? 38 : Math.max(1, sl.el); h.cSol = h.cSol.map(v => v * f); h.di = [h.di[0], h.di[1] * f]; return h; }
+// Ya de noche la luz viene de la luna, donde esté y según cuánta haya; el cambio se hace cuando nada alumbra.
+// Los colores siguen a cuánto le falta al sol para el horizonte que se VE: desde lo alto se oculta minutos después
+function luzSol(sl, lu, baja) {
+  const p = Luz.sobre(sl.el, baja), [a, b, k] = Luz.momento(p), h = mezLuz(HORAS[a], HORAS[b], k), cl = Luz.claroDeLuna(lu), luna = p < -7;
+  h.az = luna && lu ? lu.az : sl.az; h.el = luna ? (lu ? Math.max(4, lu.el) : 38) : Math.max(-3, sl.el);
+  // Allá abajo el sol se va antes que en el avión: el suelo queda en sombra mientras el ala sigue dorada
+  const f = luna ? cl * 1.15 : suave(-3, 4, sl.el); h.cSol = h.cSol.map(v => v * f); if (luna) { h.di = [h.di[0], h.di[1] * cl]; h.cAmb = h.cAmb.map(v => v * (.74 + .4 * cl)); h.ala *= .7 + .45 * cl; h.est *= 1 - .5 * cl; }
+  h.astro = sl; h.luna = lu; h.umbra = suave(3, -1.5, p) * suave(-9, -4, p); return h;
+}
+// Dónde están la luna y las estrellas a la hora y en el lugar del vuelo
+function astros(d) { if (d.zulu == null || d.dia == null) return null; const n = Luz.dias(d.zulu, d.dia, d.anio), g = Luz.giro(n, d.lat, d.lon); U.ecu.value.fromArray(g); return Luz.luna(n, d.lat, d.lon); }
 const PEN = { u: 0, meta: 0, base: 1, antes: 0 }, OSCURO = () => HOY.noche * (1 - prendidas) * (1 - .3 * (AMB.d ? 1 - AMB.d.nivel : 0)), AMB = { d: null, c: new T.Color(1, 1, 1), m: 0, n: 1, t: 0, cambia: 0 }, hexDe = n => '#' + (n >>> 0).toString(16).padStart(6, '0');
-function ponerHora() { if (!VIVO) ponerHora.luz = Q0.has('sol') ? luzSol({ az: +Q0.get('sol').split(',')[0], el: +Q0.get('sol').split(',')[1] }) : HORAS[E.hora]; HOY = Aire.nublar(ponerHora.luz || HOY, AIRE.ver ? AIRE.ver.sombra : 0); conSombra();
+const aza = k => { const [az, el, llena] = Q0.get(k).split(',').map(Number); return { az, el, llena: llena === undefined ? 1 : llena }; }; if (!VIVO) U.ecu.value.fromArray(Luz.giro(Luz.dias(+(Q0.get('zulu') || 4) * 3600, +(Q0.get('dia') || 355), 2026), +(Q0.get('lat') || 6.2), -75.5));
+function ponerHora() { if (!VIVO) ponerHora.luz = Q0.has('sol') ? luzSol(aza('sol'), Q0.has('luna') ? aza('luna') : null, U.baja.value || Math.sqrt(V.alt / 3185)) : HORAS[E.hora]; HOY = Aire.nublar(ponerHora.luz || HOY, AIRE.ver ? AIRE.ver.sombra : 0); conSombra();
   const h = HOY, a = h.az * RAD, e = h.el * RAD; sol.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+  { const pon = (v, q) => { const a = q.az * RAD, e = q.el * RAD; v.x = Math.sin(a) * Math.cos(e); v.y = Math.sin(e); v.z = -Math.cos(a) * Math.cos(e); }, lu = h.luna || (h.astro ? null : { az: 210, el: 48, llena: .7 }); pon(U.astro.value, h.astro || h); if (!h.astro && h.noche > .5) U.astro.value.set(-.94, -.3, .2);
+    if (lu) pon(U.luna.value, lu); U.lunaS.value.copy(U.astro.value); U.luna.value.w = lu ? suave(-1, 1, lu.el + U.baja.value / RAD) * (.25 + .75 * suave(0, .5, h.noche)) * (1 - (AIRE.ver ? AIRE.ver.sombra : 0)) : 0; U.umbra.value = h.umbra || 0; U.est.malla.visible = (h.est || 0) > .02; }
   U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche > .02 && (!VIVO || paisaje.medellin)) ponerVias(); U.franja.value = h.franja || 0;
   hemi.color.set(h.he[0]).convertSRGBToLinear(); hemi.groundColor.set(h.he[1]).convertSRGBToLinear(); hemi.intensity = h.he[2]; dir.color.set(h.di[0]).convertSRGBToLinear(); dir.intensity = h.di[1]; if (h.noche) hemi.color.lerp(new T.Color(CAR.led ? aero().techo : '#8b8a90').convertSRGBToLinear(), h.noche * (1 - prendidas)); matLuz.color.set(h.led).lerp(new T.Color(CAR.led ? aero().led : CAR.tubo).multiplyScalar(CAR.led ? 1 : .55), h.noche * (1 - prendidas)).convertSRGBToLinear(); if (!CAR.led) matLuz.color.multiply(col(CAR.tubo)); if (prendidas) { hemi.color.lerp(new T.Color(0xfff2e2).convertSRGBToLinear(), prendidas * h.noche); hemi.intensity = mez(hemi.intensity, 1.0, prendidas * h.noche); }
   // Adentro siempre hay menos luz que afuera. El ala comparte estas luces pero está al aire libre: se le devuelve lo suyo
@@ -1137,12 +1175,12 @@ const MARCO = Q0.get('fase'); function ambientar(dt) { AMB.t -= dt; if (AMB.t > 
   const k = 1 - Math.exp(-dt / 2.2), a = AMB.d; AMB.c.lerp(a.q, k); AMB.m += (a.mezcla - AMB.m) * k; AMB.n += (a.nivel - AMB.n) * k; AMB.falta = Math.abs(AMB.c.r - a.q.r) + Math.abs(AMB.c.g - a.q.g) + Math.abs(AMB.c.b - a.q.b); AMB.cambia = 1; atenuar(); }
 
 // ---------------------------------------------------------------- Vidrio: reflejo, escarcha y nube encima
-const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Object.assign({ rio: { value: new T.Vector4(0, 1, 0, 1) }, lluvia: { value: 0 }, asi: { value: new T.Color() }, solA: { value: new T.Vector3() }, helada: { value: 0 }, tinte: uC.tinte, blanco: { value: 0 }, cab: { value: 1 } }, U);
+const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Object.assign({ golpes: uC.golpes, rio: { value: new T.Vector4(0, 1, 0, 1) }, lluvia: { value: 0 }, asi: { value: new T.Color() }, solA: { value: new T.Vector3() }, helada: { value: 0 }, tinte: uC.tinte, blanco: { value: 0 }, cab: { value: 1 } }, U);
 {
   const P = [], V = [], I = []; for (const L of [-1, 1]) for (const z of VENT) { const n = P.length / 3, x = L * (PARED + .1); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, VY + b * .215 * WH, z + a * .152 * WX); V.push(a, b); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); g.setIndex(I);
   const m = afuera(new T.ShaderMaterial({ uniforms: uV, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: 'varying vec3 w;varying vec2 u;void main(){w=position;u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-    fragmentShader: CIELO + `uniform vec3 solA,asi;uniform vec4 rio;uniform float helada,blanco,cab,tinte,lluvia;varying vec3 w;varying vec2 u;${Aire.GOTAS}void main(){vec3 v=normalize(w-cameraPosition);vec3 c=vec3(0.);float a=0.;
+    fragmentShader: CIELO + `uniform vec3 solA,asi;uniform vec4 rio;uniform vec2 golpes;uniform float helada,blanco,cab,tinte,lluvia;varying vec3 w;varying vec2 u;${Aire.GOTAS}void main(){vec3 v=normalize(w-cameraPosition);vec3 c=vec3(0.);float a=0.;
      vec3 r=vec3(-v.x,v.y,v.z);float fr=.05+.6*pow(1.-abs(v.x),3.);vec3 re=mix(asi*.8,vec3(.86,.83,.78),smoothstep(-.16,.12,r.y));
      if(r.y>.02){vec3 p=w+r*((2.2-w.y)/r.y);re+=vec3(1.4,1.3,1.15)*exp(-pow((abs(p.x)-${LEDS[LEDS.length - 1].toFixed(2)})/.1,2.));}
      float k=fr*cab;c+=re*k;a+=k*.6;
@@ -1150,7 +1188,9 @@ const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Obj
      float d=pow(pow(abs(u.x),2.9)+pow(abs(u.y),2.9),.3448);vec2 q=(u-vec2(0.,-.78))*vec2(.152,.215);float o=length(q);
      if(helada>.01){float n=fb(u*vec2(7.,10.)+w.z);float f=max(smoothstep(.55,1.0,d+(n-.5)*.8),smoothstep(.045,.012,o)*.8)*helada*(.55+.45*az(floor(gl_FragCoord.xy*.7)));vec3 e=mix(vec3(.85,.9,.96),cSol,.3)*mix(.85,.22,noche);f*=.62;c=mix(c,e,f);a=mix(a,1.,f);}
      float hu=smoothstep(.0052,.004,o);c*=1.-hu*.8;a=mix(a,.85,hu);
-     if(blanco>.005){float n=fb(vec2(w.z*2.2-t*5.,w.y*3.));float b=clamp(blanco*(.72+.6*n),0.,1.);vec3 e=mix(mix(cOp,vec3(1.),.55)*.94,vec3(.05,.06,.09),noche);c=mix(c,e,b);a=mix(a,1.,b);}
+     // Dentro de la nube: jirones que pasan rápido, ratos más tupidos y otros en que casi se abre. De noche tus propias
+     // luces la prenden desde adentro
+     if(blanco>.005){float n=fb(vec2(w.z*2.2-t*6.,w.y*2.6+w.z)),n2=fb(vec2(w.z*7.-t*13.,w.y*8.)),g=fb(vec2(t*1.1,3.7)),b=smoothstep(0.,.52,n*.62+n2*.2+g*.5-mix(1.15,.12,blanco));vec3 e=mix(mix(cOp,vec3(1.),.55)*.94,vec3(.05,.06,.09),noche);e*=.84+.3*n2+.12*g;e+=cSol*.12*g*(1.-noche)+(vec3(.8,.88,1.)*golpes.y*1.5+vec3(1.,.12,.06)*golpes.x*.4)*noche;c=mix(c,e,b);a=mix(a,1.,b);}
      if(lluvia>.01)gotear(u,w.z,c,a);
      c=mix(c,vec3(.012,.035,.075)*(1.-noche*.7),tinte);a=1.-(1.-a)*(1.-tinte);gl_FragColor=vec4(c,a);}` }));
   const me = new T.Mesh(g, m); me.frustumCulled = false; vidrio.add(me);
@@ -1209,7 +1249,7 @@ function vivo(dt, t) {
   uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += (lim(d.flaps || 0, 0, 1) - uC.flaps.value) * k * .6;
   U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, V.alt); U.baja.value = Math.sqrt(Math.max(0, V.alt - (suelo.nivel.value || 0)) / 3185);
   let br = HOY.bruma * (1 + U.altu.value * .45); if (a.vis_m != null && a.vis_m < 60000) br = Math.min(br, Math.max(.35, a.vis_m / 1000 * .8)); U.bruma.value += (br - U.bruma.value) * k;
-  if (t > TU.reloj) { TU.reloj = t + 1; const pr = d.suelo || DET && DET.mascaras ? 1 : 0; prendidas += lim(pr - prendidas, -.25, .25); if (d.sol) ponerHora.luz = luzSol(d.sol); ponerHora(); pintarHud(); }
+  if (t > TU.reloj) { TU.reloj = t + 1; const pr = d.suelo || DET && DET.mascaras ? 1 : 0; prendidas += lim(pr - prendidas, -.25, .25); if (d.sol) ponerHora.luz = luzSol(d.sol, astros(d), U.baja.value); ponerHora(); pintarHud(); }
 }
 function leerVivo(t, dt) {
   // El reloj se corrige de a poquito: de golpe, a x4 eran cien metros de brinco
@@ -1258,7 +1298,7 @@ if (VIVO) {
   DET = Detalles.crear({ T, U, CIELO, afuera, mundo, cabina, marca, avion: aerop.avion, sillas: [...LUGAR.values()].map(u => ({ x: SILLAS[u.s], z: ZF(u.f) - .3 })), techo: PANEL[0][1], lado: () => silla().lado });
   setInterval(() => { const ya = performance.now() / 1000, d = TU.d, a = gente.filter(p => !p.fuera && !p.yo).length / Math.max(1, LUGAR.size); gente.susto = Math.max(asustar(d, ya), TU.emergencia ? .45 : 0);
     { const antes = DET.mascaras, si = caen(d, ya, TU.emergencia); if (si !== !!antes) { DET.soltar(si); if (si && son) son.suena('mascaras'); } if (si) gente.susto = Math.max(gente.susto, .45); for (const q of llegando(d, ya)) if (son) son.suena(q, a); }
-    if (son && au.state === 'running') son.paso(Object.assign({ helice: ATR, tam: ANCHO ? 2 : CHICO ? 0 : 1 }, d), ya, lim(cam.position.z / PASO / 8 + .5, 0, 1), ya - TU.viejo > 6 ? 0 : Math.pow(vol / 100, 2) * (TU.hablan ? .3 : 1), a, gente.susto, Math.max(VIB.tierra * .8, VIB.aire, VIB.reversa));
+    if (son && au.state === 'running') son.paso(Object.assign({ helice: ATR, tam: ANCHO ? 2 : CHICO ? 0 : 1, casa: /^a3/.test(E.avion) ? 'airbus' : /^7/.test(E.avion) ? 'boeing' : 'otro', ptu: E.avion === 'a320' }, d), ya, lim(cam.position.z / PASO / 8 + .5, 0, 1), ya - TU.viejo > 6 ? 0 : Math.pow(vol / 100, 2) * (TU.hablan ? .3 : 1), a, gente.susto, Math.max(VIB.tierra * .8, VIB.aire, VIB.reversa));
     if (d.suelo ? (d.gs || 0) > 3 : !gente.bano && !gente.banoA && AND.modo !== 'fila') { gente.sentar(); if (AND.modo === 'fila' && AND.va === 'baja') { AND.sentado(); aviso('El avión se está moviendo: vuelves a tu silla.'); } else if (AND.modo === 'fila') AND.sentado(); } PEN.meta = Detalles.penumbra(d, HOY.noche); { const r = SERV.ronda, n = alBano(d, ya, SERV.va !== null || !!gente.viene || !!r && Bordo.falta(d.zulu, CAB && CAB.vuelo_n || E.silla) < 90 * Math.max(1, d.ritmo || 1)); if (n) gente.alBano(ya, n); } servicio(d.comida || null);
     if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
   window.addEventListener('pagehide', () => { if (au && !prest) au.close(); });
@@ -1529,12 +1569,42 @@ const miraFuera = () => { const d = aCa.set(0, 0, -1).applyQuaternion(cam.quater
   for (const g of gente) if (!g.yo && !g.fuera && Math.abs(g.z - p.z) < 3 && (topa(g.x, .5 + .655 * g.t, g.z + .05, .14) || topa(g.x, .85, g.z, .2))) return 0;
   for (const g of sillas.todas) if (Math.abs(g.z - p.z) < 3 && (topa(g.x, 1.05, g.z + .3, .2) || topa(g.x, .75, g.z + .26, .22))) return 0;
   const v = VENT.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); return Math.abs(z - v) < .2 * WX + .1 * asoma.u + .04 && Math.abs(y - VY) < .27 * WH + .1 * asoma.u && !(persi.visible && Math.abs(v - persi.position.z) < .05 && y > persi.position.y) ? 1 : 0; };
+function copiar(mips) {
+  const w = R.domElement.width, h = R.domElement.height, gl = R.getContext();
+  if (!FOCO.tex || FOCO.tex.image.width !== w || FOCO.tex.image.height !== h) { if (FOCO.tex) FOCO.tex.dispose(); const t = FOCO.tex = new T.DataTexture(null, w, h, T.RGBFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; mips = true; }
+  R.copyFramebufferToTexture(new T.Vector2(), FOCO.tex); if (mips) { R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(FOCO.tex).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D); }
+}
+// ---- Filtros: el color de una cámara puesto sobre todo lo pintado. Los letreros y los datos van aparte (son de la
+// página), así que se leen igual. Sin filtro no se hace nada; con filtro es una pasada más. Salen también en las fotos
+const FILTROS = {
+  natural: { n: 'Natural', f: 'linear-gradient(160deg,#7fb2e6,#e9eef3 55%,#8c7a66)' },
+  calido: { n: 'Cálido', f: 'linear-gradient(160deg,#f0b77a,#f7e3c4 55%,#8a5a3a)', g: [1.07, 1.005, .88], s: 1.06, c: 1.04, l: [.012, .004, -.008], v: .12 },
+  cine: { n: 'Cine', f: 'linear-gradient(160deg,#1f5963,#d79a62 60%,#3a2418)', g: [1.05, 1, .95], s: 1.02, c: 1.14, l: [-.022, .004, .026], v: .3 },
+  pelicula: { n: 'Película', f: 'linear-gradient(160deg,#a8a07c,#e8d9b8 55%,#6d5a50)', g: [1.02, .99, .9], s: .8, c: .9, l: [.045, .035, .03], v: .26, r: .05 },
+  vivo: { n: 'Vívido', f: 'linear-gradient(160deg,#1d7ff0,#ffd35a 55%,#d8343f)', g: [1, 1, 1], s: 1.32, c: 1.07, l: [0, 0, 0], v: 0 },
+  bn: { n: 'B y N', f: 'linear-gradient(160deg,#8b8b8b,#f1f1f1 50%,#2b2b2b)', g: [1, 1, 1], s: 0, c: 1.16, l: [0, 0, 0], v: .28, r: .035 } };
+const FIL = { cual: Q0.get('filtro') || 'natural' }; if (!Q0.has('filtro')) try { FIL.cual = localStorage.getItem('vista-filtro') || 'natural'; } catch (e) { /* sin memoria */ } if (!FILTROS[FIL.cual]) FIL.cual = 'natural';
+const matFil = new T.ShaderMaterial({ uniforms: { f: { value: null }, g: { value: new T.Vector3() }, l: { value: new T.Vector3() }, k: { value: new T.Vector4() }, t: U.t }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: 'uniform sampler2D f;uniform vec3 g,l;uniform vec4 k;uniform float t;varying vec2 u;void main(){vec3 c=texture2D(f,u,-8.).rgb;float y=dot(c,vec3(.3,.59,.11));c=mix(vec3(y),c,k.x)*g;c=(c-.45)*k.y+.45+l*(1.-y);vec2 q=u-.5;c*=1.-k.z*smoothstep(.12,.62,dot(q,q)*1.35);if(k.w>0.)c+=(fract(sin(dot(gl_FragCoord.xy+floor(fract(t)*24.)*17.,vec2(12.9898,78.233)))*43758.5)-.5)*k.w;gl_FragColor=vec4(clamp(c,0.,1.),1.);}' });
+const esFil = new T.Scene(); { const m = new T.Mesh(new T.PlaneGeometry(2, 2), matFil); m.frustumCulled = false; esFil.add(m); }
+function filtrar() { const q = FILTROS[FIL.cual], u = matFil.uniforms; if (!q.g || FIL.lento || !R.capabilities.isWebGL2) return; copiar(false); u.f.value = FOCO.tex; u.g.value.fromArray(q.g); u.l.value.fromArray(q.l); u.k.value.set(q.s, q.c, q.v, q.r || 0); R.render(esFil, camFoco); }
+{ const b = $('vfiltros'), pinta = () => b.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === FIL.cual)); b.innerHTML = Object.entries(FILTROS).map(([k, q]) => '<button data-f="' + k + '" style="--f:' + q.f + '">' + q.n + '</button>').join(''); pinta();
+  b.onclick = e => { const x = e.target.closest('button'); if (!x) return; FIL.cual = x.dataset.f; try { localStorage.setItem('vista-filtro', FIL.cual); } catch (e2) { /* sin memoria */ } pinta(); }; }
+// ---- Fotos: lo que se ve, con su filtro y sin letreros. Se toma en el mismo cuadro que se pinta (después el navegador
+// lo borra) y va al álbum del piloto (Pasaporte → Fotos)
+const FOTO = { pide: false, antes: 0 };
+$('vfoto').onclick = () => { if (FOTO.pide || $('destello')) return; FOTO.pide = true; $('ajus').hidden = $('luces').hidden = true; const m = Math.min(devicePixelRatio, 2); if (nit < m) { FOTO.antes = nit; R.setPixelRatio(m); tamano(); } };      // si iba con menos nitidez por fluidez, la foto sale entera
+function fotografiar() {
+  if (!FOTO.pide) return; FOTO.pide = false; const d = document.createElement('div'); d.id = 'destello'; d.onanimationend = () => d.remove(); setTimeout(() => d.remove(), 900); document.body.append(d); TU_SUENA('foto');
+  R.domElement.toBlob(async b => {
+    if (!b) return aviso('No me salió la foto.'); let ok = !VIVO; if (VIVO) try { ok = (await fetch('/api/fotos?asiento=' + encodeURIComponent(AND.on ? '' : E.silla), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b })).ok; } catch (e) { ok = false; }
+    const v = $('tomada'); if (v) v.remove(); if (!ok) return aviso('No pude guardar la foto. Revisa la conexión con la app.'); const c = document.createElement('div'), i = new Image(), u = URL.createObjectURL(b); c.id = 'tomada'; c.className = 'v'; i.src = u; i.alt = ''; c.append(i, 'Guardada en tu pasaporte'); document.body.append(c); setTimeout(() => { c.style.opacity = 0; setTimeout(() => { c.remove(); URL.revokeObjectURL(u); }, 600); }, 2800); }, 'image/jpeg', .9);
+  if (FOTO.antes) { const n = FOTO.antes; FOTO.antes = 0; requestAnimationFrame(() => { R.setPixelRatio(n); tamano(); }); }
+}
 function enfocar(dt) {
   if (AND.on) return;
   FOCO.v += (miraFuera() - FOCO.v) * (1 - Math.exp(-dt * 4.5)); if (!FOCO.on || FOCO.lento || !R.capabilities.isWebGL2) return;
-  const c = suave(.35, 1, FOCO.v), m = 1 - suave(0, .65, FOCO.v), fu = c || m; if (fu < .06) return; const w = R.domElement.width, h = R.domElement.height, gl = R.getContext();
-  if (!FOCO.tex || FOCO.tex.image.width !== w || FOCO.tex.image.height !== h) { if (FOCO.tex) FOCO.tex.dispose(); const t = FOCO.tex = new T.DataTexture(null, w, h, T.RGBFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
-  R.copyFramebufferToTexture(new T.Vector2(), FOCO.tex); R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(FOCO.tex).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D);
+  const c = suave(.35, 1, FOCO.v), m = 1 - suave(0, .65, FOCO.v), fu = c || m; if (fu < .06) return; const w = R.domElement.width, h = R.domElement.height; copiar(true);
   const ra = fu * h * (c ? .0062 : .005) * (vertical() ? .7 : 1); matFoco.uniforms.f.value = FOCO.tex; matFoco.uniforms.r.value.set(ra / w, ra / h); matFoco.uniforms.b.value = Math.log2(Math.max(1, ra / 3)); matFoco.stencilFunc = c ? T.EqualStencilFunc : T.NotEqualStencilFunc; R.render(esFoco, camFoco);
 }
 const vertical = () => innerWidth < innerHeight; let RECL = 0;
@@ -1553,6 +1623,23 @@ function lucesDe(t, dt, estrobo) {
   const l = VIVO && TU.d.luces || { nav: 1, strobe: 1, beacon: 1 }, z = U.luz.value, k = 1 - Math.exp(-dt * 7), bajo = VIVO ? Math.exp(-Math.max(0, TU.agl || 0) / .22) : 0, b = l.beacon ? Math.pow(Math.max(0, Math.sin(t * 6.283)), 10) : 0;
   z.x += ((l.landing ? bajo : 0) - z.x) * k; z.y += ((l.taxi ? bajo : 0) - z.y) * k; z.z = b * Math.exp(-Math.max(0, TU.agl || 0) / .03); z.w = estrobo * (1 - .55 * HOY.noche) * Math.exp(-Math.max(0, TU.agl || 0) / .03); if (!VIVO) z.z = z.w = 0;
   U.faro.value.set(W.pos.x, W.pos.z, Math.sin(V.rum), -Math.cos(V.rum)); const os = .03 + .97 * HOY.noche; uC.golpes.value.set(b * os * .6, estrobo * os * .34); alas.nav.forEach(m => m.visible = !!l.nav);
+}
+// El ojo, el resplandor de las ciudades y los relámpagos (luz.js). Son números sueltos: no dibujan nada más
+const ELOJO = Luz.ojo(), RAYO = Luz.rayos(), CONTA = { v: +(Q0.get('conta') || 0), meta: +(Q0.get('conta') || 0), prox: 0 };
+function mirar_(dt, t) {
+  const n = HOY.noche, f = AND.on ? 0 : FOCO.v, s = suave(.93, .995, aCa.set(0, 0, -1).applyQuaternion(camM.quaternion).dot(U.astro.value)) * (HOY.astro ? suave(-1, 1, HOY.astro.el + U.baja.value / RAD) : 1 - n), so = AIRE.ver ? AIRE.ver.sombra : 0, od = VIVO ? OSCURO() : n;
+  const o = ELOJO(dt, { dia: 1 - suave(0, .5, n), fuera: f, nube: V.nube, sombra: so, sol: s * (1 - so), prendida: AJ.luz ? 1 : n * (1 - od) }), q = Q0.has('foto') && !Q0.has('ojo') ? { fuera: 1, dentro: 1, estrellas: 1.2 } : o, ex = Math.pow(q.dentro, 1.5);
+  EXO.value = q.fuera; R.toneMappingExposure = 1.12 * ex; uC.alaOjo.value = Math.pow(q.fuera, 1.5) / ex; U.est.value = (HOY.est || 0) * q.estrellas;
+  if (VIVO && n > .1 && t > CONTA.prox) { CONTA.prox = t + 20; resplandor(); } CONTA.v += (CONTA.meta - CONTA.v) * (1 - Math.exp(-dt / 6)); U.conta.value = CONTA.v * (1 - .8 * suave(.6, 9, VIVO ? Math.max(0, TU.agl || 0) : V.alt - 1.5));
+  const tor = VIVO ? (TU.d.aire || {}).cielo : null, r = RAYO(t, Q0.has('rayos') || !!(tor && tor.tormenta) && V.nube < .5), z = U.rayo.value; z.z = Q0.has('rayos') && Q0.has('foto') ? .9 : r ? r.fuerza * (.35 + .65 * n) : 0; if (r) { const a = ((tor && tor.tormenta_az != null ? tor.tormenta_az : 270) + r.rumbo * 28) * RAD; z.x = Math.sin(a); z.y = -Math.cos(a); }
+}
+// Cuánta luz de ciudad hay alrededor, en las mismas fotos de la NASA que pintan el suelo de noche: sobre Bogotá casi no
+// se ven estrellas, sobre la selva o el mar se ven todas
+const lienzoLuz = document.createElement('canvas'); lienzoLuz.width = lienzoLuz.height = 32;
+function resplandor() {
+  const Z = 7, la = lim(TU.d.lat, -80, 80) * RAD, x = (TU.d.lon + 180) / 360 * (1 << Z), y = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * (1 << Z), i = new Image(), px = lim((x % 1) * 256 - 16, 0, 224), py = lim((y % 1) * 256 - 16, 0, 224);
+  i.onload = () => { const c = lienzoLuz.getContext('2d', { willReadFrequently: true }); c.drawImage(i, px, py, 32, 32, 0, 0, 32, 32); const q = c.getImageData(0, 0, 32, 32).data; let s = 0; for (let k = 0; k < q.length; k += 4) s += q[k]; CONTA.meta = suave(.015, .3, s / 1024 / 255); };
+  i.src = '/api/noche/ciudad/' + Z + '/' + (((x | 0) + (1 << Z)) % (1 << Z)) + '/' + (y | 0) + '.png';
 }
 function pintar(ms) {
   const ini = performance.now();
@@ -1575,7 +1662,7 @@ function pintar(ms) {
   const c1 = t % 1.3, fz = c1 < .16 ? Math.exp(-c1 * 24) : Math.exp(-(c1 - .16) * 24), fl = fz > .12; const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => { d.visible = fl && !!est; d.scale.setScalar((.4 + .1 * HOY.noche) * (.5 + .5 * fz)); }); lucesDe(t, dt, est ? fz : 0); alas.helices(dt, !VIVO || !TU.d.suelo || (TU.d.gs || 0) > 2 || !!(TU.d.luces || {}).beacon); uC.flash.value = Q0.has('flash') ? 1 : est ? fz * (HOY.noche * .22 + V.nube * (.05 + .5 * HOY.noche)) : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
   { const l = uC.leer.value, s0 = silla(); l.set(s0.x, ZF(s0.f) - .12, PANEL[0][1] - .05, l.w + ((AJ.luz ? .3 + .55 * HOY.noche : 0) - l.w) * (1 - Math.exp(-dt * 9))); mano.luz(l.w); }
   INT.senal((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : 0);
-  camaras(ms); R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); enfocar(dt); }
+  mirar_(dt, t); camaras(ms); R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); enfocar(dt); filtrar(); fotografiar(); }
   tuboMover(); if (mide) mide.cuadro(ms, performance.now() - ini);
   nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < Math.min(48, AHORRO.tope * .8) ? lentos + 1 : 0;
     if (lentos > 1 && FOCO.on && !FOCO.lento && !mide) { FOCO.lento = true; FOCO.pinta(); lentos = 0; }      // lo primero que se sacrifica es el desenfoque

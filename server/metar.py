@@ -78,7 +78,7 @@ def por_icao(icao):
 def observacion(lat, lon):
     """Lo crudo del METAR más cercano, para el cielo de la vista de pasajero (server/cielo.py): {raw, elev_ft} o None."""
     m = _cerca(lat, lon)
-    return {"raw": m["rawOb"], "elev_ft": (m.get("elev") or 0) * 3.28084} if isinstance(m, dict) else None
+    return {"raw": m["rawOb"], "elev_ft": (m.get("elev") or 0) * 3.28084, "pos": (m["lat"], m["lon"])} if isinstance(m, dict) else None
 
 
 def cercano(lat, lon):
