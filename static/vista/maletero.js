@@ -34,7 +34,7 @@ function crear(o) {
     return { l, i, g, puerta, manija, u: 0, meta: 0, solo: 0 };
   };
   const quitar = x => { grupo.remove(x.g); x.g.children.forEach(m => m.geometry.dispose()); abiertos.splice(abiertos.indexOf(x), 1); };
-  const yo = { grupo, abiertos,
+  const yo = { grupo, abiertos, asa: lados[0].asa,
     abrir(l, i, solo) { let x = abiertos.find(q => q.l === l && q.i === i); if (!x) { if (abiertos.length >= TOPE) { const v = abiertos.find(q => !q.meta) || (solo ? null : abiertos[0]); if (!v) return null; quitar(v); } x = armar(l, i); abiertos.push(x); } if (!x.meta && o.suena) o.suena(x); x.meta = 1; if (!solo) x.solo = 0; else if (x.solo || !x.u) x.solo = QUEDA_S; return x; },
     // Un toque: abre o cierra la que quede al alcance. true si tocó una
     toque(camara, nx, ny) { rayo.setFromCamera(new T.Vector2(nx, ny), camara); let m = null; for (const t of toca) for (const h of rayo.intersectObject(t)) if (h.distance < ALCANCE && (!m || h.distance < m.distance)) m = h; if (!m) return false; const i = tramos.findIndex(q => m.point.z >= q[0] && m.point.z < q[1]); if (i < 0) return false;

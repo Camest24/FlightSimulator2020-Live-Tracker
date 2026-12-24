@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
+from server import aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1218,6 +1218,18 @@ def api_lugares():
     if not (abs(lat) <= 90 and abs(lon) <= 180):
         return jsonify({"ok": False}), 400
     return jsonify({"ok": True, "lista": ventanilla.lugares(cabina.ciudades(), lat, lon)})
+
+
+@app.route("/api/ondas")
+def api_ondas():
+    """La radio y la TV en vivo que llegan hasta donde va el avión, para la pantalla del asiento."""
+    try:
+        lat, lon, alt = float(request.args["lat"]), float(request.args["lon"]), float(request.args.get("alt") or 0)
+    except (KeyError, ValueError):
+        return jsonify({"ok": False}), 400
+    if not (abs(lat) <= 90 and abs(lon) <= 180 and abs(alt) < 1e5):      # también deja por fuera los nan
+        return jsonify({"ok": False}), 400
+    return jsonify(ondas.todo(cabina.ciudades(), lat, lon, alt))
 
 
 @app.route("/api/planos/<int:x>/<int:y>")

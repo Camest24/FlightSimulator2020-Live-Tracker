@@ -76,3 +76,10 @@ test('cuatro en línea: la pantalla gana si puede y tapa si vas a ganar', () => 
 test('preguntas: la respuesta buena sigue siendo la buena al revolverlas', () => {
   for (const id of ['es', 'en', 'ja']) { const j = I.juegos.preguntas(dado(), id), b = I.PREGUNTAS[id] || I.PREGUNTAS.en; assert.equal(j.l.length, 6); for (const q of j.l) assert.equal(q.o[q.bien], b.find(x => x[0] === q.q)[1]); while (!j.fin) { j.tocar(j.l[j.i].bien); j.seguir(); } assert.equal(j.puntos, 6); }
 });
+test('radio y TV por zona: la emisora lejana se calla, el canal se corta sin señal y vuelve solo', async () => {
+  const est = { lat: 6.2, lon: -75.6 }, r = { ok: true, ciudad: 'Medellín', satelite: true, alcance: 300, tv: [{ id: 'live_stream?channel=UCx', nombre: 'Uno', pais: 'CO', bandera: 'co' }], radios: [{ id: 'a', titulo: 'Cerca', url: 'https://x/a', lat: 6.2, lon: -75.5, km: 11, pais: 'CO', bandera: 'co', que: '', lugar: 'Antioquia' }] }, pedidas = [];
+  const { p, toca, pinta } = pantalla({ extra: () => est, datos: () => ({ alt: '', vel: '', ban: 0, cab: 0, rumbo: 0, pies: 30000, gsKmh: 0 }), pedir: u => { if (!u.startsWith('/api/ondas')) return Promise.resolve(null); pedidas.push(u); return Promise.resolve(JSON.parse(JSON.stringify(r))); } }), sigue = async () => { for (let i = 0; i < 7; i++) { pinta(); await new Promise(s => setImmediate(s)); } pinta(); };
+  p.vista = 'musica'; p.musica = 'radio'; await sigue(); assert.equal(p.onda.ciudad, 'Medellín'); toca(400, 210); assert.ok(p.ocupada, 'suena la emisora');
+  est.lat = 11; await sigue(); assert.ok(!p.ocupada, 'quedó fuera de alcance');
+  p.vista = 'tv'; await sigue(); toca(300, 250); assert.ok(p.tubo); r.satelite = false; await sigue(); assert.equal(p.tubo, null); assert.ok(p.corte); r.satelite = true; await sigue(); assert.ok(p.tubo, 'vuelve solo'); assert.ok(pedidas.every(u => /lat=.+&lon=.+&alt=30000/.test(u)));
+});
