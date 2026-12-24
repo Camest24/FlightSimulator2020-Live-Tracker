@@ -388,22 +388,27 @@ let destello; const fan = [];
 
 // ---------------------------------------------------------------- El mundo (kilómetros; x este, z sur)
 const TES = 40075.017 / 16384 * Math.cos(6.23 * RAD), CERCA = TES * 16, LX = (4720 - 4744) * TES, LZ = (7888 - 7900) * TES, LEJOS = TES * 64, CIUDAD = [CERCA * .527, CERCA * .52];
-const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, t: { value: 0 }, brillo: { value: 1 } };
+const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, brillo: { value: 1 } };
 // Nubosidad, neblina y grano salen de esta imagen que se repite sin costura. Antes cada píxel hacía la cuenta
 const ruido = (() => { const n = 512, U0 = 32, d = new Uint8Array(n * n), v = new Float32Array(n * n); let a = .5;
   for (let o = 0, c = U0; o < 4; o++, c *= 2, a *= .5) { const g = Float32Array.from({ length: c * c }, azar), e = c / n; for (let j = 0; j < n; j++) { const y = j * e, j0 = y | 0, j1 = (j0 + 1) % c, q = y - j0, fy = q * q * (3 - 2 * q); for (let i = 0; i < n; i++) { const x = i * e, i0 = x | 0, i1 = (i0 + 1) % c, p = x - i0, f = p * p * (3 - 2 * p); v[j * n + i] += a * mez(mez(g[j0 * c + i0], g[j0 * c + i1], f), mez(g[j1 * c + i0], g[j1 * c + i1], f), fy); } } }
   for (let i = 0; i < d.length; i++) d[i] = Math.round(v[i] * 255); const t = new T.DataTexture(d, n, n, T.LuminanceFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; })();
 U.ruido = { value: ruido };
-const CIELO = `uniform sampler2D ruido;uniform vec3 sol,cSol,cAmb,cHor,cOp,cAlto,cHalo;uniform float noche,bruma,t,brillo;
+const CIELO = `uniform sampler2D ruido;uniform vec3 sol,cSol,cAmb,cHor,cOp,cAlto,cHalo;uniform float noche,bruma,t,brillo,altu,baja,franja;
 float az(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float fb(vec2 p){return texture2D(ruido,p/32.).r;}
-vec3 cielo(vec3 d){float h=max(d.y,0.);vec3 ho=mix(cOp,cHor,smoothstep(-.7,.9,dot(normalize(d.xz+1e-4),normalize(sol.xz))));vec3 c=mix(ho,cAlto,1.-exp(-h*5.5));float s=max(dot(d,sol),0.);
+// Con la altura el horizonte baja ('baja', lo que pide la curva de la Tierra), el aire se vuelve una capa
+// delgada y brillante y arriba el azul se oscurece. 'franja': el naranja pegado al horizonte del atardecer.
+vec3 cielo(vec3 d){float e=d.y+baja,h=max(e,0.),la=dot(normalize(d.xz+1e-4),normalize(sol.xz));vec3 ho=mix(cOp,cHor,smoothstep(-.7,.9,la));
+ vec3 al=cAlto*mix(vec3(1.),vec3(.3,.4,.58),altu);vec3 c=mix(ho,mix(cAlto,cOp,.35),altu*.75*(1.-exp(-h*26.)));c=mix(c,al,1.-exp(-h*mix(5.5,4.6,altu)));
+ float cl=smoothstep(-.35,.95,la)*franja;c=mix(c,vec3(1.22,.4,.12),exp(-h*mix(15.,24.,altu))*cl*.8);c=mix(c,vec3(.98,.55,.56),exp(-pow((h-.13)*11.,2.))*franja*mix(.42,.16,cl));
+ c=mix(c,mix(cOp,cAlto,.4)*mix(1.,.86,franja),smoothstep(0.,.16,-e)*altu*.46);float s=max(dot(d,sol),0.);
  c+=cHalo*(pow(s,6.)*.34+pow(s,60.)*.45)*(1.-noche*.7);return c;}`;
 const triSol = `float s=dot(d,sol);c=mix(c,cSol*1.25,smoothstep(.99988,.99995,s)*(1.-noche));`;
 {
   const m = afuera(new T.ShaderMaterial({ uniforms: U, side: T.BackSide, depthWrite: false, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.);}',
     fragmentShader: CIELO + `varying vec3 d;void main(){vec3 D=normalize(d);vec3 c=cielo(D);{vec3 d=D;${triSol}}
-    vec2 p=D.xz/(max(D.y,.03)+.09);float n=fb(p*vec2(.55,1.9)+t*.002);if(D.y>.03){float k=smoothstep(.5,.86,n)*smoothstep(.03,.22,D.y)*.6;c=mix(c,mix(cHor,cSol,.55)*mix(1.,.25,noche),k);
+    vec2 p=D.xz/(max(D.y,.03)+.09);float n=fb(p*vec2(.55,1.9)+t*.002);if(D.y>.03){float k=smoothstep(.5,.86,n)*smoothstep(.03,.22,D.y)*.6*(1.-altu*.5);c=mix(c,mix(cHor,cSol,.55)*mix(1.,.25,noche),k);
      vec2 e=floor(p*190.);float z=az(e);c+=step(.9965,z)*noche*(1.-k)*(.4+.6*az(e+3.))*smoothstep(.02,.2,D.y);}
     gl_FragColor=vec4(c+(az(gl_FragCoord.xy)-.5)/255.,1.);}` }));
   const s = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); s.frustumCulled = false; s.renderOrder = -1; mundo.add(s);
@@ -418,7 +423,7 @@ const SUELO = CIELO + `uniform sampler2D foto,vias;uniform float lado,urb,gris,v
  if(kv>.5&&noche>.5){float vi=texture2D(vias,u).r;c+=mix(vec3(1.,.62,.27),vec3(1.,.86,.62),vi)*vi*(.75+.65*step(.45,az(floor(w.xz*42.))))*1.25*exp(-L/42.);}
  vec3 dv=normalize(vec3(d.x,0.,d.z));float re=pow(max(-dot(dv.xz,normalize(sol.xz)),0.),3.)*gris;c+=vec3(1.,.72,.36)*re*ver*step(.9945,az(floor(w.xz*36.)+floor(d.xz*30.)))*1.6;
  float nie=valle*smoothstep(2.15,1.5,w.y)*smoothstep(.3,.72,fb(w.xz*.42+vec2(t*.004,0.)));c=mix(c,mix(cielo(dv),cSol*.7+cAmb*.4,.35*(1.-noche)),nie);
- float h=1.-exp(-pow(L/bruma,1.35));vec3 dh=normalize(vec3(d.x,.0,d.z));gl_FragColor=vec4(mix(c,cielo(dh),clamp(h,0.,1.)),1.);}`;
+ float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(c,cielo(d),clamp(h,0.,1.)),1.);}`;
 let alturaDe = () => 1.6;
 function relieve(foto, alto, lado, x0, z0, div, hueco, urb) {
   const N = alto.width, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(alto, 0, 0); const d = x.getImageData(0, 0, N, N).data;
@@ -429,7 +434,7 @@ function relieve(foto, alto, lado, x0, z0, div, hueco, urb) {
     if (i < div && j < div && !(hueco && hueco(X, Z, 1))) I.push(k, k + n1, k + 1, k + 1, k + n1, k + n1 + 1); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(V, 2)); g.setIndex(I); g.computeVertexNormals();
   const tx = new T.Texture(foto); tx.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); tx.needsUpdate = true;
-  const m = afuera(new T.ShaderMaterial({ uniforms: Object.assign({ foto: { value: tx }, lado: { value: lado }, urb: { value: urb }, kv: { value: hueco ? 0 : 1 } }, U), vertexShader: 'varying vec3 w,n;varying vec2 u;void main(){w=position;n=normal;u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: SUELO }));
+  const m = afuera(new T.ShaderMaterial({ uniforms: Object.assign({ foto: { value: tx }, lado: { value: lado }, urb: { value: urb }, kv: { value: hueco ? 0 : 1 } }, U), vertexShader: 'varying vec3 w,n;varying vec2 u;void main(){w=position;n=normal;u=uv;vec2 q=w.xz-cameraPosition.xz;w.y-=dot(q,q)/12742.;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}', fragmentShader: SUELO }));
   const Q = 10, cu = Array.from({ length: Q * Q }, () => []), nn = div + 1;
   for (let i = 0; i < I.length; i += 3) { const k = Math.min(I[i], I[i + 1], I[i + 2]), x = Math.min(Q - 1, (k % nn) * Q / div | 0), z = Math.min(Q - 1, (k / nn | 0) * Q / div | 0); cu[z * Q + x].push(I[i], I[i + 1], I[i + 2]); }
   cu.forEach(ix => { if (!ix.length) return; const h = new T.BufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(ix);
@@ -451,7 +456,7 @@ let nubes; const NB = [];
     fragmentShader: CIELO + `uniform sampler2D copo;varying vec2 u,g,sv;varying vec3 w;varying float h;void main(){float a=texture2D(copo,u).a;if(a<.01)discard;vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
      vec2 q=u-.5;q=vec2(q.x*g.x-q.y*g.y,q.x*g.y+q.y*g.x);float luz=clamp(.44+dot(q,sv)*1.25+h*.42,0.,1.);float bor=pow(max(dot(d,sol),0.),8.)*(1.-a)*.9;
      vec3 c=mix(mix(cAlto,cOp,.6)*.86+cAmb*.12,cSol*.98+cAmb*.12,luz)+cHalo*bor;c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
-     float k=1.-exp(-pow(L/(bruma*1.25),1.5));c=mix(c,cielo(normalize(vec3(d.x,0.,d.z))),k);gl_FragColor=vec4(min(c,1.),a*.92*smoothstep(.15,.9,L)*(1.-k*.75));}` }));
+     float k=1.-exp(-pow(L/(bruma*1.25),1.5));c=mix(c,cielo(d),k);gl_FragColor=vec4(min(c,1.),a*.92*smoothstep(.15,.9,L)*(1.-k*.75));}` }));
   nubes = new T.Mesh(ge, m); nubes.frustumCulled = false; nubes.renderOrder = 5; mundo.add(nubes);
   nubes.ordenar = p => { for (const n of NB) n.d = (n.p[0] - p.x) ** 2 + (n.p[1] - p.y) ** 2 + (n.p[2] - p.z) ** 2; NB.sort((m, n) => n.d - m.d); NB.forEach((n, i) => { A.setXYZW(i, ...n.p, n.s); B.setXY(i, n.g, n.h); }); A.needsUpdate = B.needsUpdate = true; };
 }
@@ -461,12 +466,12 @@ const hemi = new T.HemisphereLight(0xffffff, 0x8a8f9a, .8), dir = new T.Directio
 Object.assign(dir.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 40 }); cabina.add(hemi, dir, dir.target);
 const HORAS = {
   dia: { az: 300, el: 42, cSol: [1, .97, .9], cAmb: [.36, .41, .47], hor: [.74, .85, .94], alto: [.16, .4, .74], op: [.62, .78, .93], gris: 0, valle: .2, halo: [1, .95, .82], noche: 0, bruma: 34, he: [0xf6f8ff, 0xb5aea4, 1.16], di: [0xfff0d8, 2.0], led: 0xfffaf0 },
-  tarde: { az: 283, el: 9, cSol: [1.3, .88, .52], cAmb: [.55, .56, .68], op: [.6, .52, .68], gris: .95, valle: .5, hor: [1, .7, .46], alto: [.2, .28, .55], halo: [1, .56, .22], noche: 0, bruma: 30, he: [0xffe6d2, 0x8f7f92, 1.05], di: [0xff9a52, 2.0], led: 0xffcf96 },
+  tarde: { az: 283, el: 9, cSol: [1.3, .88, .52], cAmb: [.55, .56, .68], op: [.6, .52, .68], gris: .95, valle: .5, hor: [1, .7, .46], alto: [.2, .28, .55], halo: [1, .56, .22], noche: 0, franja: 1, bruma: 30, he: [0xffe6d2, 0x8f7f92, 1.05], di: [0xff9a52, 2.0], led: 0xffcf96 },
   noche: { az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], di: [0x9fb4e8, .14], led: 0x8f7bff } };
 const conSombra = () => { dir.castShadow = quita !== 'sinsombra' && !HORAS[E.hora].noche; };
 function ponerHora() { conSombra();
   const h = HORAS[E.hora], a = h.az * RAD, e = h.el * RAD; sol.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
-  U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche) ponerVias(); U.bruma.value = h.bruma;
+  U.cSol.value.fromArray(h.cSol); U.cAmb.value.fromArray(h.cAmb); U.cHor.value.fromArray(h.hor); U.cAlto.value.fromArray(h.alto); U.cHalo.value.fromArray(h.halo); U.cOp.value.fromArray(h.op); U.gris.value = h.gris; U.valle.value = h.valle; U.noche.value = h.noche; if (h.noche) ponerVias(); U.franja.value = h.franja || 0;
   hemi.color.set(h.he[0]).convertSRGBToLinear(); hemi.groundColor.set(h.he[1]).convertSRGBToLinear(); hemi.intensity = h.he[2]; dir.color.set(h.di[0]).convertSRGBToLinear(); dir.intensity = h.di[1]; if (h.noche) hemi.color.set(aero().techo).convertSRGBToLinear(); matLuz.color.set(h.noche ? aero().led : h.led).convertSRGBToLinear();
 }
 
@@ -501,7 +506,7 @@ const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1,
 
 // ---------------------------------------------------------------- Vuelo, cabeza y botones
 const silla = () => { const f = parseInt(E.silla, 10), s = (ANCHO ? 'ABCDEGHJK' : 'ABCDEF').indexOf(E.silla.slice(-1)); return { f, s, x: SILLAS[s] }; };
-const MODOS = { giro: { alt: 4.35, v: .16, r: 6.6, ban: 23 }, bajo: { alt: 3.6, v: .11, r: 5.0, ban: 15 }, crucero: { alt: 9.4, v: .23, r: 0, ban: 0 } };
+const MODOS = { giro: { alt: 4.35, v: .16, r: 6.6, ban: 23 }, bajo: { alt: 3.6, v: .11, r: 5.0, ban: 15 }, crucero: { alt: 11.4, v: .23, r: 0, ban: 0 } };
 const V = { a: +(Q0.get('a') || 40) * RAD, s: +(Q0.get('s') || 0), pos: new T.Vector3(), rum: 0, ban: 0, cab: 0, alt: 4.35, r: 6.6 };
 const C = { y: 0, p: 0, ty: 0, tp: 0 }; let zoom = 1;
 function mirada() { const s = silla(); C.ty = +(Q0.get('yaw') || (s.s === 0 ? (s.f > 20 ? 66 : s.f < 10 ? 82 : 62) : 24)) * RAD; C.tp = +(Q0.get('look') || (s.s === 0 ? -7 : -3)) * RAD; }
@@ -509,7 +514,7 @@ const qA = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(), solA
 function volar(dt, t) {
   const m = MODOS[E.modo], k = 1 - Math.exp(-dt * .9); const cn = (t + 25) % 58;      // cada minuto, más o menos, una nube
   V.nube = Q0.has('nube') ? +Q0.get('nube') : E.modo === 'crucero' ? 0 : suave(50, 51.6, cn) * (1 - suave(54.6, 56.4, cn)); V.mueve = Math.max(V.nube, V.mueve - dt * .35 || 0);
-  U.valle.value = HORAS[E.hora].valle; uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += ((E.modo === 'bajo' ? 1 : 0) - uC.flaps.value) * k * .5; V.alt += (m.alt - V.alt) * k; let ban = m.ban;
+  U.valle.value = HORAS[E.hora].valle; U.altu.value = suave(3, 12.5, W.pos.y || V.alt); U.baja.value = Math.sqrt(Math.max(0, W.pos.y || V.alt) / 3185); U.bruma.value = HORAS[E.hora].bruma * (1 + U.altu.value * .45); uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += ((E.modo === 'bajo' ? 1 : 0) - uC.flaps.value) * k * .5; V.alt += (m.alt - V.alt) * k; let ban = m.ban;
   if (m.r) { V.r += (m.r - V.r) * k; V.a += m.v / V.r * dt; V.pos.set(CIUDAD[0] + Math.cos(V.a) * V.r, V.alt, CIUDAD[1] - Math.sin(V.a) * V.r); V.rum = -V.a; }   // a la izquierda, con la ciudad adentro
   else { V.s = (V.s + m.v * dt) % 60; V.pos.set(CIUDAD[0] + 9, V.alt, CIUDAD[1] + 30 - V.s); V.rum = 0; }
   V.ban += (ban + Math.sin(t * .31) * .9 + Math.sin(t * .83) * .35 + Math.sin(t * 4.3) * V.mueve * 1.6 - V.ban) * k; V.cab = 1.6 + Math.sin(t * .23) * .35;
