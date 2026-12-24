@@ -16,3 +16,14 @@ test('la reversa solo frenando rápido en la pista; las ruedas solo en el suelo'
   assert.ok(en({ gs: 110 }, -4).reversa > .9); assert.equal(en({ gs: 20 }, -2).reversa, 0); assert.equal(en({ gs: 140, suelo: false }, -4).reversa, 0); assert.equal(en({ gs: 140, suelo: false }).ruedas, 0);
 });
 test('sin datos no revienta', () => { assert.ok(Object.values(niveles({}, 0)).every(Number.isFinite)); });
+test('la gente solo se asusta si el avión de verdad se cae', () => {
+  const { peligro } = require('../static/vista/sonido.js'), v = { suelo: false, vs: 0, agl: 20000, banqueo: 0, cabeceo: 2, g: 1 };
+  for (const o of [{}, { banqueo: 45 }, { vs: -5500 }, { agl: 900, vs: -900 }, { agl: 3000, vs: -2000 }, { cabeceo: 18, vs: 3000 }]) assert.ok(peligro({ ...v, ...o }) < .2, JSON.stringify(o));
+  for (const o of [{ banqueo: -85 }, { cabeceo: -45 }, { vs: -11000 }, { agl: 700, vs: -5000 }, { g: 3.5 }]) assert.ok(peligro({ ...v, ...o }) > .9, JSON.stringify(o));
+  assert.equal(peligro({ ...v, banqueo: 90, pausado: true }), 0); assert.equal(peligro({ ...v, banqueo: 90, suelo: true }), 0); assert.equal(peligro(null), 0); assert.equal(peligro({}), 0);
+});
+test('un solo dato malo no hace gritar, y el susto se queda un momento', () => {
+  const { nervios } = require('../static/vista/sonido.js'), mal = { vs: -12000, agl: 9000 }, bien = { vs: 0, agl: 9000 }, n = nervios();
+  assert.ok(n(mal, 0) < .5); for (let i = 1; i < 6; i++) n(bien, i * .3); let s = 0; for (let i = 6; i < 12; i++) s = n(mal, i * .3); assert.ok(s > .6);
+  assert.ok(n(bien, 4) >= .5); assert.equal(n({ ...mal, pausado: true }, 4.3), 0); for (let i = 0; i < 40; i++) s = n(bien, 5 + i * .3); assert.ok(s < .05);
+});

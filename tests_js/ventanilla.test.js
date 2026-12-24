@@ -32,7 +32,23 @@ test('le pasa lo que falta según la ruta, y sin ruta nada', () => {
   js(`routeTarget = { icao: 'SKCG', lat: 10.4, lon: -75.5 }; lastNmLeft = 200; lastState = { local_time: 36000, gs: 400 }; etaMinutes = () => 30`);
   const v = js('venViaje()');
   assert.equal(v.nm, 200); assert.equal(v.min, 30); assert.match(v.llega, /^10:30/);
+  js(`routeWaypoints = [{ lat: 8, lon: -75 }]`);
+  assert.equal(JSON.stringify(js('venViaje().ruta')), '[[8,-75],[10.4,-75.5]]');
   assert.equal(js('routeTarget = null; venViaje()'), null);
+});
+
+test('el sonido se despierta con el toque de «Ver vista» y se cierra al salir', () => {
+  const { js } = cargarApp(); js(A_BORDO);
+  js(`__au = ''; window.AudioContext = function () { this.resume = () => { __au += 'r'; return Promise.resolve(); }; this.close = () => { __au += 'c'; return Promise.resolve(); }; }; venAbrir('14C')`);
+  assert.equal(js('__au'), 'r'); assert.ok(js('!!window.venAudio'));
+  js('venCerrar()'); assert.equal(js('__au'), 'rc'); assert.equal(js('window.venAudio'), null);
+});
+
+test('cada quien habla con su color y los avisos de la app van sin color', () => {
+  const { js } = cargarApp();
+  assert.equal(js(`aeroTono('Capitán')`), 42); assert.equal(js(`aeroTono('Tripulación')`), 328); assert.equal(js(`aeroTono('Guardado')`), null); assert.equal(js(`aeroTono(null)`), null);
+  assert.equal(js(`aeroTono('Ana Ruiz · 14C')`), js(`aeroTono('', '14C')`)); assert.ok(js(`new Set(['1A','2B','3C','14F','20D','7E'].map(a => aeroTono('', a))).size`) >= 4);
+  assert.match(js(`cabHtmlReacciones([{ id: 1, titulo: 'Ana · 14C', texto: 'x', tono: 'bien', asiento: '14C' }])`), /quien" style="--qh:\d+" data-reac-id="1"/);
 });
 
 test('el menú cuenta si el avión trae cabina en el simulador, y si no se sabe calla', async () => {

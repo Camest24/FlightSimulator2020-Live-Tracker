@@ -77,7 +77,7 @@ def preguntar(p, fase, t, destino=None, clave=None):
     for k, m in MOTIVOS.items():
         if clave and k != clave or k in p.charla["hechas"] or fase not in m["fases"] or m.get("solo") not in (None, p.perfil_vuelo):
             continue
-        quienes = [a for a in sorted(p.asientos) if p.perfiles.get(a) in m["perfiles"] and a not in p.charla["hablado"]]
+        quienes = [a for a in sorted(p._adultos()) if p.perfiles.get(a) in m["perfiles"] and a not in p.charla["hablado"]]
         if quienes:
             opciones.append((k, quienes))
     if not opciones:

@@ -1067,6 +1067,7 @@ def api_ventanilla():
         mtow = est.get("ac_mtow_lb")
         plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
         paquete["cabina"] = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
+        paquete["folleto"] = ventanilla.folleto(est, ctx, cabina._aeropuerto_por_icao)
     return jsonify(paquete)
 
 

@@ -401,6 +401,7 @@ EDAD_RANGO = {
     "fanatico": (18, 60),
 }
 GENEROS = ("F", "M")
+NINO = 13                    # por debajo de esta edad es un niño
 # Eventos raros de cabina: como mucho uno por vuelo (`evento_raro_usado`). Las probabilidades
 # son por ventana de ~30 min de vuelo (`EVENTO_RARO_VENTANA_S`); `EVENTO_RARO_ESCALA` permite
 # desactivarlos en pruebas (conftest la pone en 0) salvo donde se prueban explícitamente.
@@ -1790,6 +1791,7 @@ ESPERA_ESPECIAL = {"tierra": 40, "crucero": 240, "llegada": 15}
 
 
 class Pasajeros:
+    con_adulto = {}      # un vuelo guardado antes de que hubiera niños no lo trae
     def __init__(self):
         self.modo = "auto"
         self.tono_humor = TONO_HUMOR_DEFECTO
@@ -1804,6 +1806,7 @@ class Pasajeros:
         self.por_peso = None             # pasajeros que da la carga útil del avión
         self.perfiles = {}               # {"14C": "nervioso"}
         self.edades = {}                 # {"14C": 34}
+        self.con_adulto = {}
         self.generos = {}                # {"14C": "F" | "M"}
         self.especial = None             # vuelo especial (especiales.armar): cambia la mezcla y los comentarios
         self.asientos = self._llenar()   # {"14C": carácter}
@@ -1923,8 +1926,39 @@ class Pasajeros:
             elo, ehi = EDAD_RANGO.get(self.perfiles[a], (18, 75))
             self.edades[a] = drng.randint(elo, ehi)
             self.generos[a] = drng.choice(GENEROS)
+        self._sentar_ninos(asientos, random.Random(drng.random()))
         self._armar_grupo(elegidos)
         return asientos
+
+    def _sentar_ninos(self, asientos, rng):
+        """Había pasajeros «de familia» y ni un solo niño a bordo (lo notó el usuario, 2026-12-23): al lado
+        de cada adulto de familia suele ir uno, sin pasillo de por medio. RNG aparte: no altera al resto."""
+        self.con_adulto = {}         # {"14B": "14C"}: el niño y quien lo trae
+        juntos, fila = {}, 0
+        for i, (filas, letras, _) in enumerate(self._zonas()):
+            desde = DESDE.get(self.tipo, {}).get(i)
+            for k in range(filas):
+                fila += 0 if desde else 1
+                f = desde + k if desde else fila
+                for x, y in zip(letras, letras[1:]):
+                    if "_" not in (x, y):
+                        a, b = "%d%s" % (f, x), "%d%s" % (f, y)
+                        juntos.setdefault(a, []).append(b)
+                        juntos.setdefault(b, []).append(a)
+        for a in [a for a in asientos if self.perfiles[a] == "familia"]:
+            if a in self.con_adulto:
+                continue
+            for b, p in zip(juntos.get(a, ()), (.8, .4)):
+                if b in asientos and b not in self.con_adulto and b not in self.con_adulto.values() and rng.random() < p:
+                    self.con_adulto[b] = a
+                    self.perfiles[b] = "familia"
+                    self.edades[b] = rng.randint(4, NINO - 1)
+                    lo, hi = PERSONALIDADES["familia"]["sesgo"]
+                    asientos[b] = max(lo, min(hi, asientos[b]))
+
+    def _adultos(self):
+        """Los que pueden decir una frase de adulto (esposa, trabajo, abogado): un niño no."""
+        return [a for a in self.asientos if self.edades.get(a, 99) >= NINO] or list(self.asientos)
 
     def _armar_grupo(self, ocupados):
         """Quiénes van en el grupo del vuelo especial. RNG aparte: no altera al resto."""
@@ -2043,6 +2077,15 @@ class Pasajeros:
             self.nombres[a] = n
             # El nombre manda: el sexo se sorteaba aparte y José salía mujer la mitad de las veces
             self.generos[a] = _SEXO_NOMBRE[r][pila]
+        # Los niños llevan el apellido y el país de quien los trae
+        for a, b in self.con_adulto.items():
+            if a in self.nombres and b in self.nombres:
+                n = self.nombres[a].split(" ")[0] + " " + self.nombres[b].split(" ", 1)[-1]
+                if n not in usados:
+                    usados.add(n)
+                    self.nombres[a] = n
+                if self.paises.get(b):
+                    self.paises[a] = self.paises[b]
 
     def _region_modismo_de(self, asiento, region_info):
         """Modismos del país de quien habla (un argentino no dice "parce"); sin país, los de
@@ -2080,12 +2123,12 @@ class Pasajeros:
             return None
         lista = None
         if clave:
-            afines = [(a, c) for a, c in self.asientos.items()
+            afines = [(a, self.asientos[a]) for a in self._adultos()
                       if clave in PERSONALIDADES.get(self.perfiles.get(a), {}).get("triggers", ())]
             if afines:
                 lista = afines
         if not lista:
-            lista = list(self.asientos.items())
+            lista = [(a, self.asientos[a]) for a in self._adultos()]
         pesos = []
         for a, c in lista:
             base = (CARACTER + 1 - c) if tono == "mal" else (CARACTER + 1 + c)
@@ -2378,7 +2421,7 @@ class Pasajeros:
             return None
         cfg = EVENTOS_RAROS[clave]
         pref = cfg.get("prefiere")
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         if pref:
             compat = [a for a in todos if self.perfiles.get(a) == pref] or todos
             # Coherencia con memoria en vuelo: si algún perfil compatible ya venía molesto, priorizarlo
@@ -2502,7 +2545,7 @@ class Pasajeros:
         txt = self._elegir_frase_unica(banco.get("frases") or ())
         if not txt:
             return None
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         perfs = set(banco.get("perfiles") or ())
         if self.modo_nocturno_silencio:
             compat = [a for a in todos if self.perfiles.get(a) == "durmiente"] or [a for a in todos if self.perfiles.get(a) in perfs]
@@ -2529,7 +2572,7 @@ class Pasajeros:
         txt = self._elegir_frase_unica(frases)
         if not txt:
             return None
-        asiento = self._rng.choice(sorted(self.asientos))
+        asiento = self._rng.choice(sorted(self._adultos()))
         return self.decir(txt, cfg.get("tono", "bien"), asiento, clave="anuncio_" + clave)
 
     def _estimar_duracion_vuelo_min(self, muestra, ctx):
@@ -2560,7 +2603,7 @@ class Pasajeros:
         banco = CABINA_VIVA.get("servicio_bordo") or {}
         if self.sin_pasajeros or not self.asientos:
             return []
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         usados = set()
         salida = []
         if permitir_micro and len(todos) >= 2:
@@ -2606,7 +2649,7 @@ class Pasajeros:
             return None
         frescos = [it for it in items if it["texto"] not in self._frases_usadas]
         elegido = self._rng.choice(frescos or items)
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         pers = elegido.get("personalidad")
         compat = [a for a in todos if self.perfiles.get(a) == pers]
         asiento = self._rng.choice(compat or todos)
@@ -2618,7 +2661,7 @@ class Pasajeros:
         """Asigna 1-2 pasajeros recurrentes (VIP) a asientos ocupados sin duplicar nombres ni asientos."""
         if not lista or self.sin_pasajeros or not self.asientos:
             return []
-        asientos_disp = [a for a in sorted(self.asientos) if a not in self.recurrentes]
+        asientos_disp = [a for a in sorted(self._adultos()) if a not in self.recurrentes]
         nombres_en_uso = set(self.nombres.values())
         asignados = []
         for rec in lista:
@@ -2712,7 +2755,7 @@ class Pasajeros:
         self._registrar_memoria_anuncio(f"Desvío a {nombre_alterno or icao_alterno} ({icao_alterno})", "desvio_emergencia")
         if self.sin_pasajeros or not self.asientos:
             return None
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         compat = [a for a in todos if self.perfiles.get(a) in ("nervioso", "medico", "frecuente", "familia")]
         asiento = self._rng.choice(compat or todos)
         lugar, en = nombre_alterno or icao_alterno, self.idioma == "en"
@@ -2738,7 +2781,7 @@ class Pasajeros:
             return None
         txt = (f"Back to {nombre_destino} after all. Good." if self.idioma == "en"
                else f"Al final sí vamos a {nombre_destino}. Menos mal.")
-        return self.decir(txt, "bien", self._rng.choice(sorted(self.asientos)), clave="desvio_cancelado")
+        return self.decir(txt, "bien", self._rng.choice(sorted(self._adultos())), clave="desvio_cancelado")
 
     def _paso_servicio(self, fase, dt, t, muestra, ctx, vivos):
         """Evalúa disponibilidad, progreso y suspensión automática del servicio a bordo."""
@@ -2885,8 +2928,8 @@ class Pasajeros:
             if b > 0 and self.nervios_hasta is not None and self.t_sim < self.nervios_hasta:
                 self.nervios_hasta = min(self.nervios_hasta, self.t_sim + 30.0)
             if brief_ev["destino_contradicho"] and self.asientos:
-                compat = [a for a in sorted(self.asientos) if self.perfiles.get(a) in ("nervioso", "exigente", "frecuente")]
-                asiento = self._rng.choice(compat or sorted(self.asientos))
+                compat = [a for a in sorted(self._adultos()) if self.perfiles.get(a) in ("nervioso", "exigente", "frecuente")]
+                asiento = self._rng.choice(compat or sorted(self._adultos()))
                 txt_conf = _formatear_ritmo_tts(f"¿Cómo así? ¿No íbamos para {destino_real}? Qué confusión con ese anuncio.")
                 c_conf = self.decir(txt_conf, "mal", asiento, clave="voz_brief_confusion")
                 salida["reacciones"].insert(0, dict(c_conf, perfil=self.perfiles.get(asiento),
@@ -2902,7 +2945,7 @@ class Pasajeros:
             )
             if ia:
                 self._impulso(ia["delta_humor"])
-                todos = sorted(self.asientos)
+                todos = sorted(self._adultos())
                 usados = set()
                 reacciones = []
                 for idx_i, item in enumerate(ia["reacciones"]):
@@ -2958,7 +3001,7 @@ class Pasajeros:
                 info["tono"] = "mal"
                 info["delta_humor"] = min(info["delta_humor"], -4)
         self._impulso(info["delta_humor"])
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         usados = set()
         reacciones = []
         micro = False
@@ -3241,7 +3284,7 @@ class Pasajeros:
         banco = CABINA_VIVA.get("espontaneos", {}).get(evento)
         if not banco or not self.asientos or self.sin_pasajeros:
             return []
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         usados = set()
         nuevos = []
         suya = None if self.modo_nocturno_silencio else charla.frase_propia(self, evento)
@@ -3337,7 +3380,7 @@ class Pasajeros:
                 f"{etiqueta}{dest_txt}.{eta_txt} Me da tiempo de otra película.",
                 f"{etiqueta}{dest_txt}, y todavía no he abierto el libro que traje.",
             )
-        todos = sorted(self.asientos)
+        todos = sorted(self._adultos())
         if self.modo_nocturno_silencio:
             compat = [a for a in todos if self.perfiles.get(a) == "durmiente"] or todos
         else:
@@ -3672,7 +3715,7 @@ class Pasajeros:
                 self._hito_ult_t = t_m
                 self.ult_comentario_t = t_m
                 if not self.sin_pasajeros and self.asientos:
-                    asiento = self._rng.choice(sorted(self.asientos))
+                    asiento = self._rng.choice(sorted(self._adultos()))
                     txt = _formatear_ritmo_tts("Escala cumplida. Listos para el siguiente tramo.")
                     aviso_com = self.decir(txt, "bien", asiento, clave="escala_completada")
             elif ev["tipo"] in ("adelanto_en_vuelo", "normal"):
@@ -4119,11 +4162,11 @@ class Pasajeros:
             {"asiento": a, "nombre": self.nombres.get(a), "perfil": self.perfiles.get(a),
              "edad": self.edades.get(a), "genero": self.generos.get(a), "pais": self.paises.get(a)}
             # Los conocidos primero: así siguen volviendo en vuelos futuros
-            for a in (sorted(self.recurrentes) + [x for x in sorted(self.asientos) if x not in self.recurrentes])[:6]
+            for a in (sorted(self.recurrentes) + [x for x in sorted(self._adultos()) if x not in self.recurrentes])[:6]
             if self.nombres.get(a)
         ]
         n_fall = int((self.consecuencias or {}).get("fallecidos") or 0)
-        fallecidos_nombres = [self.nombres[a] for a in sorted(self.asientos)[:n_fall] if self.nombres.get(a)] if n_fall > 0 else []
+        fallecidos_nombres = [self.nombres[a] for a in sorted(self._adultos())[:n_fall] if self.nombres.get(a)] if n_fall > 0 else []
         return {"puntaje": puntaje, "nota": nota(puntaje), "estrellas": estrellas,
                 "humor": round(self.humor), "humor_prom": round(humor_prom),
                 "texto": None if self.sin_pasajeros else frases[(puntaje + estrellas) % len(frases)],

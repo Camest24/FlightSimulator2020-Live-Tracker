@@ -14,11 +14,19 @@ nunca se inventa (la vista decide qué hacer sin ese dato).
 import math
 import zlib
 
-from server import flota
+from server import aviones, flota
 from server.geo import _haversine_nm
 from server.noche import _sol
 
 FT_CINTURONES = 10000           # sin la señal del avión: prendida por debajo de esta altura sobre el suelo
+# Idioma de lo que se lee a bordo (el folleto del asiento). Manda la aerolínea: un avión de Avianca puede tener
+# matrícula de Estados Unidos y el folleto sigue en español. Si no se conoce, la matrícula.
+IDIOMA_PAIS = {"NL": "nl", "TR": "tr", "AE": "ar", "QA": "ar", "SA": "ar", "EG": "ar", "CN": "zh", "TW": "zh", "HK": "zh", "JP": "ja",
+               "KR": "ko", "BR": "pt", "PT": "pt", "FR": "fr", "DE": "de", "AT": "de", "IT": "it"}
+IDIOMA_MATRICULA = {"B": "zh", "JA": "ja", "HL": "ko", "PR": "pt", "PT": "pt", "PP": "pt", "PS": "pt", "CS": "pt", "F": "fr", "D": "de",
+                    "OE": "de", "I": "it", "EI": "en", "PH": "nl", "TC": "tr", "A6": "ar", "A7": "ar", "HZ": "ar", "SU": "ar",
+                    "HK": "es", "CC": "es", "LV": "es", "LQ": "es", "EC": "es", "XA": "es", "HP": "es", "HC": "es", "OB": "es",
+                    "YV": "es", "CP": "es", "CU": "es", "TG": "es", "TI": "es", "ZP": "es", "CX": "es", "YS": "es", "HR": "es"}
 FAMILIAS_SIN_VISTA = ("avioneta", "privado", "carga", "sin_pasajeros")
 
 
@@ -37,6 +45,35 @@ def sol(lat, lon, zulu_s, dia):
     return {"az": round(math.degrees(az) % 360, 2), "el": round(math.degrees(alto), 2)}
 
 
+def idioma(slug, matricula):
+    a = flota.AEROLINEAS.get(slug or "")
+    if a:
+        return IDIOMA_PAIS.get(a.get("pais")) or a.get("idioma") or "en"
+    m = str(matricula or "").split("-")[0]
+    return IDIOMA_MATRICULA.get(m[:2] if m[:2] in ("JA", "HL") else m, "en")      # las de Japón y Corea van sin guion
+
+
+def _lugar(icao, ap_de):
+    """Lo que se sabe del aeropuerto, de la base de datos. None si no se conoce."""
+    a = ap_de(icao) if icao else None
+    if not a:
+        return None
+    try:
+        elev = round(float(a.get("elev_ft")) * 0.3048)
+    except (TypeError, ValueError):
+        elev = None
+    return {"icao": a.get("icao"), "nombre": a.get("name"), "ciudad": a.get("city") or None, "pais": a.get("pais") or None,
+            "elev_m": elev, "pos": [a["lat"], a["lon"]]}
+
+
+def folleto(est, ctx, ap_de=lambda icao: None):
+    """Lo que cuenta la hojita del asiento: idioma, matrícula y los dos aeropuertos. Los textos los pone la vista."""
+    mat = aviones.matricula(est.get("aircraft"), est.get("atc_id"))
+    return {"idioma": idioma(ctx.get("slug"), mat), "matricula": mat, "aerolinea": ctx.get("aerolinea"), "slug": ctx.get("slug"),
+            "pais": (flota.AEROLINEAS.get(ctx.get("slug") or "") or {}).get("pais"),
+            "origen": _lugar(ctx.get("origen_icao"), ap_de), "destino": _lugar(ctx.get("destino_icao"), ap_de)}
+
+
 def _viaje(est, ctx, pos_de):
     destino = ctx.get("destino_pos") or (pos_de(ctx["destino_icao"]) if ctx.get("destino_icao") else None)
     nm = minutos = None
@@ -46,7 +83,9 @@ def _viaje(est, ctx, pos_de):
         if gs > 60 and not est.get("on_ground"):
             minutos = round(nm / gs * 60)
     return {"aerolinea": ctx.get("aerolinea"), "slug": ctx.get("slug"), "vuelo": ctx.get("vuelo"),
-            "origen": ctx.get("origen"), "destino": ctx.get("destino"), "nm": nm, "min": minutos}
+            "origen": ctx.get("origen"), "destino": ctx.get("destino"), "nm": nm, "min": minutos,
+            "destino_pos": list(destino) if destino else None,
+            "origen_pos": list(pos_de(ctx["origen_icao"]) or ()) or None if ctx.get("origen_icao") else None}
 
 
 def vuelo(est, ctx, pos_de=lambda icao: None):
@@ -75,6 +114,12 @@ def vuelo(est, ctx, pos_de=lambda icao: None):
     }
 
 
+def animo(pax):
+    """Cómo se siente cada uno, de 0 a 100: el humor de la cabina más su carácter (la misma cuenta del dibujo del avión)."""
+    h = _num(pax.get("humor"))
+    return {} if h is None else {a: max(0, min(100, round(h + (c or 0)))) for a, c in (pax.get("asientos") or {}).items()}
+
+
 def cabina(plano, pax, ctx):
     """La cabina del avión cargado y su gente. Sin vista posible (carguero, avioneta): `se_puede` en False."""
     ids = [] if pax.get("sin_pasajeros") else sorted(pax.get("asientos") or {})
@@ -90,5 +135,6 @@ def cabina(plano, pax, ctx):
         "vuelo_n": pax.get("vuelo_n"),
         # El último es un número propio de cada persona (sale del nombre, sin mandarlo): siempre se ve igual
         "gente": [[a, generos.get(a), edades.get(a), zlib.crc32(nombres[a].encode()) if nombres.get(a) else None] for a in ids],
+        "animo": animo(pax), "emergencia": pax.get("estado_emergencia") not in (None, "NORMAL", "PRECAUCION"),
         "fuera": list((pax.get("desembarque") or {}).get("asientos_fuera") or []),
     }

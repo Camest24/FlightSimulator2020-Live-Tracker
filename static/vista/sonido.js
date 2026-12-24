@@ -1,6 +1,7 @@
 /* sonido.js — El sonido de ir sentado en el avión (vista de pasajero con el vuelo real).
 
-   Todo se fabrica aquí con ruido filtrado: no hay grabaciones que bajar ni derechos de nadie, y casi no gasta.
+   El ambiente es una cabina de A320 de verdad (audio/, grabaciones de dominio público) y encima va lo que cambia con
+   el vuelo, fabricado con ruido filtrado. Si las grabaciones no llegan, alcanza con lo fabricado.
    El simulador no nos da la potencia de los motores: se estima de lo que el avión está haciendo (`niveles`). */
 (function (raiz) {
 'use strict';
@@ -15,9 +16,24 @@ function niveles(d, acel) {
   return { potencia: Math.max(potencia, reversa * .8), viento: suelo ? suave(60, 160, gs) * .35 : lim(.25 + gs / 700 + (d.tren || 0) * .16 + (d.frenos || 0) * .35, 0, 1), ruedas: suelo ? suave(1, 130, gs) : 0, reversa, aire: 1 };
 }
 
-function crear(ctx, salida) {
-  const S = ctx.sampleRate, n = S * 4, ruido = pardo => { const b = ctx.createBuffer(1, n, S), x = b.getChannelData(0); let a = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (pardo) { a = (a + .02 * w) / 1.02; x[i] = a * 3.5; } else x[i] = w; }
-    const m = S * .25 | 0; for (let i = 0; i < m; i++) { const k = i / m; x[i] = x[i] * k + x[n - m + i] * (1 - k); } b.fin = (n - m) / S; return b; };      // el final se funde con el principio: sin eso, un chasquido cada 4 s
+// ¿El avión se está cayendo? De 0 (normal) a 1. Un viraje fuerte, una bajada de emergencia o un avión en pausa no
+// asustan a nadie: hace falta algo que de verdad se vea mal por la ventana. Lógica pura
+function peligro(d) {
+  if (!d || d.pausado || d.suelo) return 0;
+  const vs = d.vs || 0, agl = d.agl == null ? Infinity : d.agl, cae = vs < -2500 ? agl / -vs * 60 : Infinity;      // segundos para tocar el suelo
+  return Math.max(suave(52, 72, Math.abs(d.banqueo || 0)), suave(24, 40, Math.abs(d.cabeceo || 0)), suave(-6500, -9500, vs), suave(22, 11, cae), d.g == null ? 0 : Math.max(suave(2.2, 3, d.g), suave(.1, -.4, d.g)));
+}
+
+// Un dato suelto malo no asusta a nadie: el susto sube en un par de segundos y se queda un rato. Se llama cada 0,3 s
+function nervios() { let m = 0, hasta = 0; return (d, ahora) => { m += (peligro(d) - m) * .3; if (m > .5) hasta = ahora + 4; return !d || d.pausado ? 0 : ahora < hasta ? Math.max(m, .6) : m; }; }
+
+const GRABADOS = ['vuelo', 'murmullo', 'gritos', 'timbre'];
+// `carpeta`: de dónde bajar las grabaciones (audio/CREDITOS.txt). Mientras llegan, o sin ellas, suena lo fabricado
+function crear(ctx, salida, carpeta) {
+  const S = ctx.sampleRate, n = S * 4;
+  // El final se funde con el principio: sin eso, un chasquido en cada vuelta
+  const coser = (b, seg) => { const m = Math.min(b.length >> 2, S * seg | 0); for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c); for (let i = 0; i < m; i++) { const k = i / m; x[i] = x[i] * Math.sqrt(k) + x[b.length - m + i] * Math.sqrt(1 - k); } } b.fin = (b.length - m) / b.sampleRate; return b; };
+  const ruido = pardo => { const b = ctx.createBuffer(1, n, S), x = b.getChannelData(0); let a = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (pardo) { a = (a + .02 * w) / 1.02; x[i] = a * 3.5; } else x[i] = w; } return coser(b, .25); };
   const blanco = ruido(false), pardo = ruido(true), total = ctx.createGain(), va = (p, v, s = .6) => p.setTargetAtTime(v, ctx.currentTime, s); total.gain.value = 0; total.connect(salida);
   const capa = (buf, tipo, hz, q) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = buf; f.loop = true; f.loopEnd = buf.fin; fi.type = tipo; fi.frequency.value = hz; fi.Q.value = q || .7; g.gain.value = 0; f.connect(fi); fi.connect(g); g.connect(total); f.start(0, Math.random() * 2); return { f: fi.frequency, g: g.gain }; };
   const motor = capa(pardo, 'lowpass', 160), cuerpo = capa(pardo, 'bandpass', 480, .3), soplo = capa(pardo, 'bandpass', 420, .5), viento = capa(blanco, 'bandpass', 900, .35), aire = capa(blanco, 'bandpass', 2300, .4), ruedas = capa(pardo, 'lowpass', 95), rev = capa(blanco, 'bandpass', 520, .6);
@@ -25,24 +41,32 @@ function crear(ctx, salida) {
   const t1 = zumba('sine', 180), t2 = zumba('sine', 372), flap = zumba('triangle', 310), helice = zumba('triangle', 98);
   const nota = (hz, cuando, dura, v) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + cuando; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + dura); o.connect(g); g.connect(total); o.start(t); o.stop(t + dura + .05); };
   const golpe = v => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime; f.buffer = pardo; fi.type = 'lowpass'; fi.frequency.value = 130; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .5); f.connect(fi); fi.connect(g); g.connect(total); f.start(t, Math.random() * 2, .6); };
+  const G = {}; if (carpeta) GRABADOS.forEach(q => fetch(carpeta + q + '.mp3').then(r => { if (!r.ok) throw r; return r.arrayBuffer(); }).then(b => new Promise((si, no) => ctx.decodeAudioData(b, si, no)))
+    .then(b => { G[q] = q === 'timbre' ? { b } : capa(coser(b, q === 'gritos' ? .6 : 2.5), 'lowpass', 16000); }).catch(() => {}));
+  const timbre = () => { if (!G.timbre) { nota(587, 0, 1.5, .11); nota(494, .32, 1.8, .11); return; } const f = ctx.createBufferSource(), g = ctx.createGain(); f.buffer = G.timbre.b; g.gain.value = .5; f.connect(g); g.connect(total); f.start(); };
   let ant = null, tAnt = 0, acel = 0, mueveFlap = 0;
   return {
-    // `atras`: 0 adelante del ala, 1 detrás; `calla`: 1 normal, menos si alguien habla, 0 en silencio
-    paso(d, ahora, atras, calla) {
+    // `atras`: 0 adelante del ala, 1 detrás; `calla`: el volumen, menos si alguien habla, 0 en silencio;
+    // `gente`: qué tan llena va la cabina, de 0 a 1; `susto`: lo que da `nervios`
+    paso(d, ahora, atras, calla, gente = .8, susto = 0) {
       if (ant && ahora - tAnt > .25) { const a = ((d.gs || 0) - (ant.gs || 0)) / (ahora - tAnt); acel += (lim(a, -8, 8) - acel) * .4;
-        if (ant.cinturones !== d.cinturones) { nota(587, 0, 1.5, .11); nota(494, .32, 1.8, .11); }
+        if (ant.cinturones !== d.cinturones) timbre();
         if (!ant.suelo && d.suelo) golpe(lim(.5 + Math.abs(ant.vs || 0) / 700, .5, 1.5));
         if (Math.abs((ant.tren || 0) - (d.tren || 0)) > .5) golpe(.7);
         mueveFlap = Math.abs((ant.flaps || 0) - (d.flaps || 0)) > .004 ? ahora + 2.5 : mueveFlap; ant = d; tAnt = ahora; } else if (!ant) { ant = d; tAnt = ahora; }
-      const k = niveles(d, acel), p = k.potencia; va(total.gain, d.pausado ? 0 : calla * .8, .35);
+      const k = niveles(d, acel), p = k.potencia, real = !!G.vuelo, f = real ? .4 : 1; va(total.gain, d.pausado ? 0 : calla * .8, .35);
+      // La grabación de la cabina hace casi todo; lo fabricado pone lo que cambia: despegue, reversa, ruedas, tren
+      if (G.vuelo) { va(G.vuelo.g, d.suelo ? .3 + .6 * k.viento + .15 * p : .8 + .55 * k.viento, 1.2); va(G.vuelo.f, d.suelo ? 1500 + 9000 * k.viento : 12000, 1.5); }
+      if (G.murmullo) va(G.murmullo.g, susto > .4 ? 0 : gente * (d.suelo ? 1.5 : 1), 1.5);
+      if (G.gritos) va(G.gritos.g, susto > .5 ? 1.6 * gente * susto : 0, susto > .5 ? .5 : 1.4);
       // Sentado adentro no se oye «el motor»: se oye un soplido parejo de aire, y el motor queda de fondo (lo dijo el usuario)
-      va(cuerpo.g, .035 + k.viento * .2 + (d.suelo ? 0 : .05), 1); va(motor.g, p * (.17 + .16 * atras), 1.2); va(motor.f, 90 + p * 110, 1.2); va(soplo.g, p * p * (.1 + .12 * atras), 1.2); va(viento.g, k.viento * .06); va(viento.f, 500 + k.viento * 900); va(aire.g, .02 * k.aire); va(ruedas.g, k.ruedas * .5, .3); va(rev.g, k.reversa * .1, .5);
-      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .005, 1); va(t2.g, p * (p > .9 ? .003 : .0012) * (1.4 - atras), 1); 
+      va(cuerpo.g, (.035 + k.viento * .2 + (d.suelo ? 0 : .05)) * (real ? .15 : 1), 1); va(motor.g, p * (.17 + .16 * atras) * (real ? .55 : 1), 1.2); va(motor.f, 90 + p * 110, 1.2); va(soplo.g, p * p * (.1 + .12 * atras) * f, 1.2); va(viento.g, k.viento * .06 * f); va(viento.f, 500 + k.viento * 900); va(aire.g, .02 * k.aire * f); va(ruedas.g, k.ruedas * .5, .3); va(rev.g, k.reversa * .1, .5);
+      va(t1.f, 95 + p * 150, 1.6); va(t2.f, 210 + p * 330, 1.6); va(t1.g, p * .005, 1); va(t2.g, p * (p > .9 ? .003 : .0012) * (1.4 - atras), 1);
       // Turbohélice: seis palas a 1.200 vueltas por minuto (menos en crucero) son un ronroneo grave, y no hay silbido de turbina
       if (d.helice) { va(helice.f, k.potencia > .8 ? 118 : 98, 2); va(helice.g, p * .022, 1.2); va(t1.g, 0, 1); va(t2.g, p * .0008, 1); }
       va(flap.g, ahora < mueveFlap ? .008 : 0, .2);
     } };
 }
-const API = { niveles, crear };
+const API = { niveles, peligro, nervios, crear };
 raiz.Sonido = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

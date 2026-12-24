@@ -639,6 +639,19 @@ function dspPedir(url, cuerpo, btn) {
 // (aeroAviso(null)), como el subtítulo mientras suena un anuncio.
 let aeroAvisoTimer = null;
 let aeroAvisoFijo = false;
+// Un colorcito según quién habla (lo pidió el usuario, 2026-12-23): el capitán, la tripulación y el copiloto tienen el
+// suyo fijo, y cada pasajero uno propio que sale de su asiento. Los avisos de la app van sin color.
+function aeroTono(titulo, asiento) {
+  const t = String(titulo || '');
+  if (/^Capit/.test(t)) return 42;
+  if (/^Tripulaci/.test(t)) return 328;
+  if (t === 'Copiloto' || (typeof copQuien !== 'undefined' && copQuien && t && t === copQuien.nombre)) return 206;
+  const a = asiento || (/\b\d{1,3}[A-K]\b/.exec(t) || [])[0];
+  if (!a) return null;
+  let h = 7;
+  for (const c of a) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  return [96, 128, 158, 178, 232, 262, 288, 14, 70][h % 9];      // lejos de los tres fijos
+}
 function aeroAviso(titulo, texto, ms) {
   const el = document.getElementById('aero-aviso');
   if (!el) return;
@@ -647,6 +660,9 @@ function aeroAviso(titulo, texto, ms) {
   if (aeroAvisoFijo && ms !== 0) return;          // no pisar el subtítulo que está sonando
   aeroAvisoFijo = ms === 0;
   el.innerHTML = (titulo ? '<small>' + dspEsc(titulo) + '</small>' : '') + dspEsc(texto);
+  const tono = aeroTono(titulo);
+  el.classList.toggle('quien', tono !== null);
+  if (tono !== null) el.style.setProperty('--qh', tono);
   el.classList.remove('hidden');
   if (ms !== 0) aeroAvisoTimer = setTimeout(() => el.classList.add('hidden'), ms || 5000);
 }

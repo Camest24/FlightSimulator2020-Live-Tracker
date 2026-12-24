@@ -25,6 +25,13 @@ function aspecto(sexo, edad, sem) {
     talla: nino ? .68 + .22 * crece : (F ? .93 : H ? .99 : .96) + d(6) * .07 - (e > 65 ? .02 : 0), ancho: nino ? .94 : (F ? .9 : H ? 1.02 : .96) + d(7) * .08, cabeza: nino ? 1.14 - .1 * crece : F ? .985 : 1,
     barba: H && e >= 20 && d(8) < .32, gafas: d(9) < (nino ? .06 : e < 45 ? .16 : e < 60 ? .34 : .56), audi: !gorra && !mayor && d(10) < .17, piel: d(11), tinte: d(12), ropa: d(13) };
 }
-const API = { aspecto, semilla, CORTO, LARGO, MONO, RIZADO, CALVO };
+// La cara que pone: sale de cómo se siente (0 a 100, la misma cuenta del dibujo del avión) y del susto que haya a bordo.
+// Nadie sonríe sin parar: el que va contento descansa la cara de a ratos, y no todos al tiempo
+function gesto(animo, susto, duerme, t, fase) {
+  if (susto > .4) return 'susto'; if (duerme) return 'normal';
+  const a = animo == null ? 65 : animo, s = Math.sin(t * .13 + fase * 5);
+  return a >= 74 ? (s > -.4 ? 'feliz' : 'normal') : a >= 58 ? (s > .45 ? 'feliz' : 'normal') : a >= 42 ? 'normal' : s > -.5 ? 'triste' : 'normal';
+}
+const API = { aspecto, gesto, semilla, CORTO, LARGO, MONO, RIZADO, CALVO };
 raiz.Aspecto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

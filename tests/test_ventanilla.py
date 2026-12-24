@@ -46,6 +46,23 @@ def test_la_cabina_trae_a_la_gente_y_los_cargueros_no_tienen_vista():
     assert ventanilla.cabina(dict(PLANO, familia="avioneta"), pax, {})["se_puede"] is False
 
 
+def test_el_animo_de_cada_uno_y_el_miedo_en_emergencia():
+    c = ventanilla.cabina(PLANO, {"asientos": {"1A": 18, "2A": -18}, "humor": 90, "estado_emergencia": "EMERGENCIA_ACTIVA"}, {})
+    assert c["animo"] == {"1A": 100, "2A": 72} and c["emergencia"] is True
+    assert ventanilla.cabina(PLANO, {"asientos": {"1A": 0}}, {})["animo"] == {}
+
+
+def test_el_folleto_va_en_el_idioma_del_avion():
+    i = ventanilla.idioma
+    assert i("avianca", "N567AV") == "es"            # manda la aerolínea, no la matrícula alquilada
+    assert (i("klm", None), i("emirates", None), i("azul", None), i("air_france", None)) == ("nl", "ar", "pt", "fr")
+    assert (i(None, "B-1234"), i(None, "JA801A"), i(None, "HK-5321"), i(None, "D-AIMA"), i(None, None)) == ("zh", "ja", "es", "de", "en")
+    ap = {"icao": "SKSP", "name": "Gustavo Rojas Pinilla", "city": "San Andrés", "pais": "CO", "elev_ft": "19", "lat": 12.58, "lon": -81.71}
+    f = ventanilla.folleto({"aircraft": "A320 B-1234"}, {"destino_icao": "SKSP"}, lambda c: ap)
+    assert f["idioma"] == "zh" and f["matricula"] == "B-1234" and f["destino"]["elev_m"] == 6 and f["origen"] is None
+    assert ventanilla.folleto({}, {"destino_icao": "XXXX"})["destino"] is None
+
+
 def test_del_simulador_a_la_ventanilla(cliente, monkeypatch, reloj):
     sim = simfalso.SimFalso(PLANE_PITCH_DEGREES=-math.radians(3), PLANE_ALTITUDE=7100.0, TRAILING_EDGE_FLAPS_LEFT_PERCENT=.5,
                             AMBIENT_IN_CLOUD=1, SPOILERS_LEFT_POSITION=0.0, G_FORCE=1.1)

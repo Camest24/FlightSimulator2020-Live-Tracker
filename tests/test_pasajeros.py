@@ -594,6 +594,23 @@ def test_el_sexo_cuadra_con_el_nombre():
     assert p.generos[next(a for a, n in p.nombres.items() if n == "José Pérez")] == "M"
 
 
+def test_hay_ninos_al_lado_de_su_familia():
+    """Había familias pero ni un niño: lo notó el usuario (2026-12-23)."""
+    vistos = 0
+    for tipo in ("A20N", "B78X", "B748", "AT76"):
+        p = pasajeros.Pasajeros()
+        p.tipo = tipo
+        p.reiniciar(semilla=5)
+        p._bautizar("es_latam", "SKRG", "SKBO")
+        for nino, adulto in p.con_adulto.items():
+            assert 4 <= p.edades[nino] < pasajeros.NINO and p.edades[adulto] >= 18
+            assert nino[:-1] == adulto[:-1] and nino in p.asientos and p.paises[nino] == p.paises[adulto]
+            vistos += 1
+        # Las frases sueltas son de adultos: hablan del trabajo y de la esposa
+        assert not set(p._adultos()) & set(p.con_adulto) and p._quien("mal", "servicio") not in p.con_adulto
+    assert vistos >= 8
+
+
 def test_edad_y_genero_deterministas_por_asiento():
     p = pasajeros.Pasajeros()
     p.reiniciar(semilla=19)
@@ -604,7 +621,7 @@ def test_edad_y_genero_deterministas_por_asiento():
     assert p.asientos == q.asientos and p.perfiles == q.perfiles
     assert all(-pasajeros.CARACTER <= c <= pasajeros.CARACTER for c in p.asientos.values())
     for a, edad in p.edades.items():
-        elo, ehi = pasajeros.EDAD_RANGO[p.perfiles[a]]
+        elo, ehi = (4, pasajeros.NINO - 1) if a in p.con_adulto else pasajeros.EDAD_RANGO[p.perfiles[a]]
         assert isinstance(edad, int) and elo <= edad <= ehi
     assert all(g in pasajeros.GENEROS for g in p.generos.values())
     r = p.resumen()

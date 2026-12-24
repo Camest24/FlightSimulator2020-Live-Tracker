@@ -1,0 +1,7 @@
+Sonidos grabados de la vista de pasajero. Todos son de freesound.org con licencia CC0 1.0 (dominio público):
+se pueden usar, cortar y compartir sin permiso. Son trozos de estas grabaciones:
+
+vuelo.mp3     https://freesound.org/s/479266/   dentro de un Airbus A320 en vuelo
+murmullo.mp3  https://freesound.org/s/433002/   gente conversando en la cabina
+gritos.mp3    https://freesound.org/s/491405/   multitud en pánico (solo si el avión se está cayendo)
+timbre.mp3    https://freesound.org/s/670297/   señal de cinturones

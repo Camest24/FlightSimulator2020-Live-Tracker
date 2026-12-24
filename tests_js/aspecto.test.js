@@ -23,3 +23,8 @@ test('cada persona se ve siempre igual, y distinta de las demás', () => {
 test('sin sexo ni edad no se inventa nada raro', () => {
   assert.ok(muchos(null, null).every(p => p.canas < .3 && !p.barba && Number.isFinite(p.talla)));
 });
+test('la cara sigue a cómo se siente cada uno', () => {
+  const { gesto } = require('../static/vista/aspecto.js'), ve = a => { const s = new Set(); for (let t = 0; t < 120; t++) s.add(gesto(a, 0, false, t, 1)); return s; };
+  assert.ok(ve(90).has('feliz') && !ve(90).has('triste')); assert.ok(ve(20).has('triste') && !ve(20).has('feliz')); assert.deepEqual([...ve(50)], ['normal']);
+  assert.equal(gesto(90, .8, true, 0, 0), 'susto'); assert.equal(gesto(90, 0, true, 0, 0), 'normal'); assert.ok(ve(null).size);
+});

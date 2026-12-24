@@ -290,6 +290,9 @@
   #aero-reacciones{ position:absolute; top:146px; right:16px; z-index:1650; width:min(60vw,360px);
     display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
   #aero-reacciones.hidden{ display:none; }
+  /* Quién habla: --qh es su tono (aeroTono en despacho.js) */
+  #aero-aviso.quien, .aero-reac-item.quien{ background-image:linear-gradient(hsla(var(--qh),75%,52%,.24),hsla(var(--qh),75%,52%,.24)); }
+  #aero-aviso.quien small, .aero-reac-item.quien small{ color:hsl(var(--qh),88%,80%); opacity:1; }
   .aero-reac-item{ position:relative; padding:10px 14px; border-radius:14px; font-size:13px; line-height:1.35;
     color:var(--text); border-left:3px solid #4ade80; }
   .aero-reac-item.mal{ border-left-color:#f87171; }

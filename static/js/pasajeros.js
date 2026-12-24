@@ -268,8 +268,8 @@ function paxHtmlAsientos(p, elegido) {
     const car = p.asientos[elegido];
     const nom = p.nombres && p.nombres[elegido];
     const perf = p.perfiles && p.perfiles[elegido];
-    const etiq = perf ? (PAX_PERFILES[perf] || perf) : '';
     const edad = p.edades && p.edades[elegido];
+    const etiq = edad < 13 ? 'Va con su familia' : perf ? (PAX_PERFILES[perf] || perf) : '';
     const gen = p.generos && p.generos[elegido];
     const demo = [edad != null ? (edad + ' años') : '', gen ? (PAX_GENEROS[gen] || gen) : ''].filter(Boolean).join(' · ');
     const mem = p.memoria && p.memoria[elegido];

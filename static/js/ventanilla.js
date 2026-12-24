@@ -21,7 +21,7 @@ function venBoton(id) {
 function venViaje() {
   if (!routeTarget || !(lastNmLeft > 0)) return null;
   const min = etaMinutes(lastNmLeft), ll = copLlegada(), n = document.getElementById('pg-to-name');
-  const v = { nm: Math.round(lastNmLeft), destino: (n && typeof n.textContent === 'string' && n.textContent.trim()) || routeTarget.icao };
+  const v = { ruta: routeWaypoints.map(w => [w.lat, w.lon]).concat([[routeTarget.lat, routeTarget.lon]]), nm: Math.round(lastNmLeft), destino: (n && typeof n.textContent === 'string' && n.textContent.trim()) || routeTarget.icao };
   if (min != null && isFinite(min)) v.min = Math.round(min);
   if (ll) v.llega = ll.txt;
   return v;
@@ -29,8 +29,15 @@ function venViaje() {
 function venContar() {
   if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje(), hablan: !!(cabHablando || cabPaxHablando) }, location.origin);
 }
+// El navegador solo deja sonar lo que empieza con un toque, y el toque es este: el marco nace callado y antes había que
+// tocar adentro otra vez. Se despierta aquí y la vista lo usa (window.venAudio)
+function venDespertar() {
+  const A = window.AudioContext || window.webkitAudioContext;
+  try { window.venAudio = A ? new A() : null; if (window.venAudio) window.venAudio.resume().catch(() => {}); } catch (e) { window.venAudio = null; }
+}
 function venAbrir(id) {
   if (ven || !venSePuede(id)) return;
+  venDespertar();
   venMenuCerrar();
   cerrarDespacho();
   const marco = document.createElement('iframe');
@@ -46,6 +53,8 @@ function venCerrar() {
   clearInterval(ven.reloj);
   ven.marco.remove();
   ven = null;
+  try { if (window.venAudio) window.venAudio.close().catch(() => {}); } catch (e) { /* ya estaba cerrado */ }
+  window.venAudio = null;
   document.body.classList.remove('ventanilla-on');
   abrirDespacho();            // de vuelta al avión, para elegir otro asiento
 }

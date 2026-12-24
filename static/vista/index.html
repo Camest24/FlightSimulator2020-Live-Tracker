@@ -38,8 +38,18 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #luces{position:fixed;top:calc(58px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;gap:4px;padding:5px;z-index:3}#luces[hidden]{display:none}
 #luces button{height:40px;min-height:0;padding:0 13px;font-size:14px;flex:none;display:flex;align-items:center;gap:8px;background:transparent}#luces button::before{content:'';width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22)}
 #luces button.on::before{background:var(--c);box-shadow:0 0 9px 1px var(--c)}#luces button.on{background:rgba(255,255,255,.14);color:inherit}#luces button:disabled{opacity:.5}
+#ajus{position:fixed;top:calc(58px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(300px,92vw);padding:12px 14px;z-index:3;display:grid;gap:10px;font-size:14px}#ajus[hidden]{display:none}
+#ajus label{display:flex;align-items:center;gap:12px}#ajus input{flex:1;min-width:0;height:32px;touch-action:auto;accent-color:#f4f7fb}#ajus button{min-height:42px;text-align:left;padding:0 14px;display:flex;justify-content:space-between;align-items:center}#ajus button::after{content:'No'}#ajus button[aria-pressed=true]::after{content:'Sí'}
+#pista{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;padding:10px 18px;font-size:14px;text-align:center;z-index:3;transition:opacity .6s;pointer-events:none}
+#folleto{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:rgba(6,10,16,.42);z-index:5;touch-action:auto}#folleto[hidden]{display:none}
+#folleto article{width:min(94vw,620px);max-height:94vh;overflow:auto;background:#fbf9f4;color:#1f242c;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45);touch-action:pan-y}
+#folleto header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px 20px;border-top:8px solid var(--al,#4a6078);border-radius:14px 14px 0 0}#folleto header img{height:38px;max-width:190px;object-fit:contain}#folleto header b{font-size:20px}
+#folleto button{background:none;color:inherit}#folleto header button{flex:none;width:44px;font-size:17px;opacity:.6}#folleto nav{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid #dcd7cc}#folleto nav button{border-radius:0;font-size:14px;opacity:.62;border-bottom:3px solid transparent}#folleto nav .on{opacity:1;border-color:var(--al,#4a6078)}
+#folleto section{padding:16px 20px 20px}#folleto h2{margin:0 0 8px;font-size:25px;line-height:1.15;text-wrap:balance}#folleto p{margin:0 0 8px;font-size:16px;line-height:1.45;max-width:56ch}#folleto dl{margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 24px}#folleto dl div{padding:8px 0;border-top:1px solid #e4dfd4}#folleto dt{font-size:13px;color:#6b6f76}#folleto dd{margin:0;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.fo-cui{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.fo-cui figure{margin:0;border:1px solid #dcd7cc;border-radius:8px;overflow:hidden;background:#fff}.fo-cui svg{display:block;width:100%;height:92px;padding:8px;background:#eef3f7;fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.fo-cui figcaption{padding:7px 9px 9px;font-size:13px;line-height:1.3}.fo-cui .s{stroke:#8d99a6}.fo-cui .p{stroke:#2b3948}.fo-cui .l{fill:#2b3948}.fo-cui .m{stroke:var(--al,#c02a35)}.fo-cui .f{fill:var(--al,#c02a35);fill-opacity:.25}
+@media(max-width:520px){.fo-cui{grid-template-columns:1fr 1fr}#folleto section{padding:14px}#folleto nav{padding:0 4px}#folleto nav button{font-size:13px}}
 #vson svg{display:block}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
-body.vivo.limpio #luces{display:none}
+body.vivo.limpio #luces,body.vivo.limpio #ajus{display:none}
 body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
 @media(max-width:760px){#hud{gap:12px;padding:0 13px;font-size:13px}#hud .sobra{display:none}}
 body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
@@ -48,8 +58,10 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vson" class="v" aria-pressed="true" aria-label="Sonido del avión"></button></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido y desenfoque"></button></div>
 <div id="luces" class="v" hidden></div>
+<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button></div>
+<div id="folleto" hidden></div>
 <div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
@@ -64,6 +76,8 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="carga"><div><b>Subiendo al avión</b><span id="paso">Trayendo Medellín…</span></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="aspecto.js"></script>
+<script src="ruta.js"></script>
+<script src="folleto.js"></script>
 <script>
 (async () => {
 'use strict';
@@ -111,7 +125,8 @@ const cam = new T.PerspectiveCamera(62, 1, .04, 60), camM = new T.PerspectiveCam
 // La cabina se dibuja primero y marca sus píxeles; el mundo solo se calcula en los que quedan libres:
 // lo que tapa la pared no cuesta nada.
 const marca = m => { m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = T.AlwaysStencilFunc; m.stencilZPass = T.ReplaceStencilOp; return m; };
-const afuera = m => { m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = T.NotEqualStencilFunc; return m; };
+const marcaAla = m => { marca(m); m.stencilRef = 3; return m; };      // también tapa el mundo, pero el desenfoque de la cabina no la toca
+const afuera = m => { m.stencilWrite = true; m.stencilRef = 1; m.stencilFuncMask = 1; m.stencilFunc = T.NotEqualStencilFunc; return m; };
 
 // ---------------------------------------------------------------- Taller de piezas: todo acaba en pocas mallas
 const col = h => new T.Color(h).convertSRGBToLinear();
@@ -265,8 +280,8 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
   const sup = (a, b, n = 44, k = 2.9) => Array.from({ length: n }, (_, i) => { const t = -i / n * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.pow(Math.abs(c), 2 / k), b * Math.sign(s) * Math.pow(Math.abs(s), 2 / k)]; });
   const zs = []; for (let z = Z0 + .45; z < Z1 - .4; z += VPASO) zs.push(z);      // cada tres ventanas, dos filas: así a todas les queda una al lado o un poco adelante
   VENT.push(...zs);
-  // Unas cuantas persianas a medio bajar, nunca donde te sientas
-  const cae = zs.map(z => [-1, 1].map(() => azar() < .2 && MO.persiana && [6, 14, 23, FSILLA].every(f => Math.abs(z - ZF(f)) > 1.3) ? mez(.08, .36, azar()) : 0));
+  // Unas cuantas persianas a medio bajar y otras cerradas del todo (alguien duerme), nunca donde te sientas
+  const cae = zs.map(z => [-1, 1].map(() => azar() < .24 && MO.persiana && [6, 14, 23, FSILLA].every(f => Math.abs(z - ZF(f)) > 1.3) ? (azar() < .4 ? .425 * WH : mez(.08, .36, azar())) : 0));
   const borde = sup(.205 * WX, .272 * WH);
   zs.forEach(z => { const h = new T.Path(); borde.forEach((p, i) => i ? h.lineTo(p[0] - z, p[1] + VY) : h.moveTo(p[0] - z, p[1] + VY)); banda.holes.push(h); });
   for (const L of [-1, 1]) {
@@ -336,7 +351,7 @@ const graf = (() => { const c = document.createElement('canvas'); c.width = 512;
     const cabe = (sx, sw, a, b, w, h) => { const k = Math.min(w / sw, h / im.height); x.drawImage(im, sx, 0, sw, im.height, a + (w - sw * k) / 2, b + (h - im.height * k) / 2, sw * k, im.height * k); };
     if (im) cabe(0, im.width, 134, 6, 116, 52);
     else if (!A.logo && !A.sinLogo) { x.fillStyle = '#efe7dc'; x.fillRect(128, 0, 128, 64); x.fillStyle = '#b3202d'; x.beginPath(); x.moveTo(158, 44); x.quadraticCurveTo(186, 40, 226, 14); x.quadraticCurveTo(212, 44, 184, 50); x.quadraticCurveTo(170, 52, 158, 44); x.fill(); }
-    x.fillStyle = '#f7f5f0'; x.fillRect(0, 64, 64, 64); x.fillStyle = A.marca; x.fillRect(0, 64, 64, 13); x.fillStyle = '#fff'; x.font = 'bold 9px sans-serif'; x.fillText('SEGURIDAD', 4, 74); x.strokeStyle = '#3f6ea5'; x.lineWidth = 2;
+    x.fillStyle = '#f7f5f0'; x.fillRect(0, 64, 64, 64); x.fillStyle = A.marca; x.fillRect(0, 64, 64, 13); x.fillStyle = '#fff'; x.font = 'bold 9px sans-serif'; x.fillText((Folleto.T[(CFG && CFG.folleto || {}).idioma] || Folleto.T.es)[0].toUpperCase(), 4, 74, 56); x.strokeStyle = '#3f6ea5'; x.lineWidth = 2;
     for (const [i, j] of [[4, 82], [35, 82], [4, 105], [35, 105]]) { x.strokeRect(i, j, 25, 19); x.beginPath(); x.arc(i + 8, j + 7, 3, 0, 7); x.moveTo(i + 8, j + 10); x.lineTo(i + 8, j + 16); x.lineTo(i + 19, j + 12); x.stroke(); }
     if (im && E.aero === 'avianca') cabe(im.width * .77, im.width * .23, 132, 68, 56, 56);                        // el ave, en la punta del ala
     if (E.aero === 'jetsmart') { x.save(); x.translate(160, 96); x.rotate(-1.12); x.fillStyle = '#fff'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.fillText('jetsmart', 0, 4); x.restore(); }
@@ -350,7 +365,7 @@ const matSenal = marca(new T.MeshBasicMaterial({ map: graf }));
   const lg = juntar((ANCHO ? [0] : CHICO ? [-.7, .7] : [-1.12, 1.12]).flatMap(x => [Z0 + .03, Z1 - .03].map(z => { const g = recorte(.62, .31, .51, .51, .99, .99); g.applyMatrix4(M(x, 1.42, z, 0, z < Z1 - .1 ? 0 : Math.PI)); return g; }))); const ml = new T.Mesh(lg, marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false }))); ml.renderOrder = 6; cabina.add(ml); }
 const sillas = {}, seVe = (x, z) => { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz); if (d < 1.3) return 1; if (d > 21) return 0; const h = Math.atan(Math.tan(cam.fov / 2 * RAD) * cam.aspect);
   return (dx * -Math.sin(C.y) - dz * Math.cos(C.y)) / d < Math.cos(Math.min(3.1, h + .12 + .45 / d)) ? 0 : d < 2.3 ? 1 : 2; };
-const pant = document.createElement('canvas'); pant.width = 320; pant.height = 192; const px = pant.getContext('2d'), pantTex = new T.CanvasTexture(pant); pantTex.encoding = T.sRGBEncoding;
+const pant = document.createElement('canvas'); pant.width = 640; pant.height = 384; const px = pant.getContext('2d'), pantTex = new T.CanvasTexture(pant); pantTex.encoding = T.sRGBEncoding;
 {
   let ROJO = '#a3202c', OSC = '#6e141d'; const inc = .13, fina = () => aero().fina && !ANCHO; let G = [];
   const esp = (y, z) => [y * Math.cos(inc), .2 + y * Math.sin(inc) + z];   // sobre el respaldo inclinado
@@ -361,7 +376,7 @@ const pant = document.createElement('canvas'); pant.width = 320; pant.height = 1
     P(cojin(.29, .009, .03, .003, .003), A.borde2 || A.borde, 0, .7655, -.03, 0, 0, 1);
     P(cojin(.41, .655, .028, .06, .012), A.espalda, 0, .3875, .05);                                                    // concha de plástico
     P(cojin(.31, .12, .022, .022, .008), A.espalda2, 0, .6, .07); P(cojin(.1, .12, .005, .008, .002), '#f4f1ea', -.08, .635, .0665, 0, .03); P(cojin(.09, .12, .005, .008, .002), A.marca, -.03, .628, .0685, 0, -.03);
-    P(cojin(.35, .22, .018, .024, .007), A.mesa, 0, .395, .07); P(cojin(.045, .02, .02, .008, .005), '#7b7f87', 0, .524, .072); P(cojin(.3, .1, .018, .022, .007), A.espalda2, 0, .15, .064);
+    P(cojin(.35, .22, .004, .024, .001), '#8f9296', 0, .395, .0645); P(cojin(.045, .02, .02, .008, .005), '#7b7f87', 0, .524, .072); P(cojin(.3, .1, .018, .022, .007), A.espalda2, 0, .15, .064);
     G.push(pieza(cojin(.45, .46, .11, .08, .036), A.cuero, M(0, .4, -.03, Math.PI / 2 - .05), undefined, 1));
     for (const l of [-1, 1]) { G.push(pieza(cojin(.05, .36, .04, .02, .012), '#33363d', M(l * .245, .62, -.02, Math.PI / 2))); G.push(pieza(new T.BoxGeometry(.028, .24, .05), A.espalda2, M(l * .245, .5, .1)));
       G.push(pieza(new T.CylinderGeometry(.016, .016, .36, 6), '#9ca1a8', M(l * .17, .18, -.12, .15))); G.push(pieza(new T.CylinderGeometry(.016, .016, .36, 6), '#9ca1a8', M(l * .17, .18, .12, -.15))); }
@@ -374,7 +389,7 @@ const pant = document.createElement('canvas'); pant.width = 320; pant.height = 1
   for (const l of [-1, 1]) P(cojin(.07, .5, .05, .03, .02), OSC, l * .175, .34, -.055);
   P(cojin(.4, .6, .03, .06, .012), '#3a3f49', 0, .4, .056);                // espalda de plástico
   P(cojin(.3, .19, .02, .02, .008), '#14181f', 0, .62, .076);              // marco de la pantalla
-  P(cojin(.36, .23, .022, .025, .008), '#c9c6bf', 0, .38, .08); P(cojin(.05, .022, .02, .008, .005), '#7b7f87', 0, .515, .088);
+  P(cojin(.36, .23, .004, .025, .001), '#262a31', 0, .38, .0725); P(cojin(.05, .022, .02, .008, .005), '#7b7f87', 0, .515, .088);
   P(cojin(.34, .17, .03, .03, .01), OSC, 0, .14, .078); P(cojin(.14, .19, .008, .01, .002), '#f4f1ea', -.07, .175, .072, 0, .04); P(cojin(.12, .19, .008, .01, .002), '#d8323f', .07, .18, .07, 0, -.05);
   G.push(pieza(cojin(.45, .46, .13, .08, .04), ROJO, M(0, .4, -.03, Math.PI / 2 - .05)));
   for (const l of [-1, 1]) { G.push(pieza(cojin(.05, .36, .045, .02, .012), '#4a505b', M(l * .245, .62, -.02, Math.PI / 2))); G.push(pieza(new T.BoxGeometry(.03, .24, .05), '#4a505b', M(l * .245, .5, .1)));
@@ -382,18 +397,38 @@ const pant = document.createElement('canvas'); pant.width = 320; pant.height = 1
   return unir(G); };
   const n = FILAS * SILLAS.length, cerca = new T.InstancedMesh(new T.BufferGeometry(), matSilla, n), lejos = new T.InstancedMesh(new T.BufferGeometry(), matSilla, n); const [sy, sz] = esp(.62, .0885);
   const gp = new T.PlaneGeometry(.262, .156); gp.applyMatrix4(M(0, .42 + sy, sz, inc));
-  const papeles = () => { const f = fina(), [ey, ez] = f ? esp(.395, .0803) : esp(.742, .05), [ty, tz] = f ? esp(.645, .0668) : esp(.185, .086), g1 = f ? recorte(.15, .075, .51, .51, .99, .99) : recorte(.075, .036, .5, .5, 1, 1), g2 = recorte(.105, .15, 0, 0, .25, .5); g1.applyMatrix4(M(0, .42 + ey, ez, inc)); g2.applyMatrix4(M(.07, .42 + ty, tz, inc, 0, -.05)); return juntar([g1, g2]); };
+  // La mesita. Va aparte para poder abrirla: gira sobre su borde de abajo y se corre un poco hacia ti
+  const deMesa = () => fina() ? [.35, .22, .018, aero().mesa, .395, .07] : [.36, .23, .022, '#c9c6bf', .38, .08], BI = .7;
+  const armarMesa = () => { const [w, h, d, c] = deMesa(); return pieza(cojin(w, h, d, .024, .007), c, M(0, BI + h / 2, 0)); };
+  const abierta = u => { const [, h, , , y, z] = deMesa(), [a, b] = esp(y - h / 2, z); return M(0, .42 + a, b, mez(inc, Math.PI / 2, u)).multiply(M(0, -BI + .05 * suave(.6, 1, u), 0)); };
+  const papeles = () => { const f = fina(), [ey, ez] = f ? esp(.395, .0803) : esp(.742, .05), [ty, tz] = f ? esp(.645, .0668) : esp(.185, .086), g1 = f ? recorte(.15, .075, .51, .51, .99, .99) : recorte(.075, .036, .5, .5, 1, 1), g2 = recorte(.105, .15, 0, 0, .25, .5); g1.applyMatrix4(M(0, .42 + ey, ez, inc)); g2.applyMatrix4(M(.07, .42 + ty, tz, inc, 0, -.05)); return [g1, g2]; };
   const ad = new T.InstancedMesh(new T.BufferGeometry(), marca(new T.MeshLambertMaterial({ map: graf, transparent: true, depthWrite: false })), n), so = document.createElement('canvas'); so.width = so.height = 64;
   { const x = so.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(.6, 'rgba(0,0,0,.36)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
   const gb = new T.PlaneGeometry(.72, .95); gb.applyMatrix4(M(0, .009, -.02, -Math.PI / 2)); const pie = new T.InstancedMesh(gb, marca(new T.MeshBasicMaterial({ map: new T.CanvasTexture(so), transparent: true, depthWrite: false })), n); pie.renderOrder = 6;
   const pa = new T.InstancedMesh(gp, marca(new T.MeshBasicMaterial({ map: pantTex })), n);
   // La sombra la hacen dos cajas por silla: nadie nota la diferencia y cuesta cien veces menos
   const bul = new T.InstancedMesh(unir([pieza(new T.BoxGeometry(.43, .8, .08), '#fff', M(0, .82, .25, inc)), pieza(new T.BoxGeometry(.43, .1, .44), '#fff', M(0, .4, -.03))]), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), n); let i = 0;
-  const L = []; for (let f = 1; f <= FILAS; f++) for (const x of SILLAS) { if (!hay(f, SILLAS.indexOf(x))) continue; const m = M(x, 0, ZF(f), 0, 0, 0, [MO.sx || 1, 1, 1]); pie.setMatrixAt(i, m); bul.setMatrixAt(i++, m); L.push({ x, z: ZF(f), m }); }
-  pie.count = bul.count = i; bul.castShadow = true; for (const m of [cerca, lejos, pa, bul, ad, pie]) { m.frustumCulled = false; m.receiveShadow = m === cerca || m === lejos; cabina.add(m); }
-  ad.renderOrder = 6; ponerSillas = () => { cambiar(cerca, armar()); FINO = false; cambiar(lejos, armar()); FINO = true; cambiar(ad, papeles()); const f = !!aero().cuero; pa.visible = !fina(); uC.tela.value = f ? 0 : 1; uC.costura.value.setRGB(...aero().costura); matSilla.specular.setHex(f ? 0x2c2c30 : 0x0c0c0c); matSilla.shininess = f ? 26 : 14; };
-  sillas.elegir = () => { let a = 0, b = 0, c = 0, d = 0; const z = cam.position.z; L.sort((m, n) => Math.abs(m.z - z) - Math.abs(n.z - z)); for (const s of L) { const v = seVe(s.x, s.z); if (!v) continue; v === 1 ? cerca.setMatrixAt(a++, s.m) : lejos.setMatrixAt(b++, s.m); if (C.y > -1.9 && C.y < 1.9) { pa.setMatrixAt(c++, s.m); if (Math.abs(s.z - z) < 4) ad.setMatrixAt(d++, s.m); } }
-    cerca.count = a; lejos.count = b; pa.count = c; ad.count = d; for (const m of [cerca, lejos, pa, ad]) m.instanceMatrix.needsUpdate = true; };
+  const L = []; for (let f = 1; f <= FILAS; f++) for (const x of SILLAS) { if (!hay(f, SILLAS.indexOf(x))) continue; const m = M(x, 0, ZF(f), 0, 0, 0, [MO.sx || 1, 1, 1]); pie.setMatrixAt(i, m); bul.setMatrixAt(i++, m); L.push({ x, z: ZF(f), m, k: f * 100 + SILLAS.indexOf(x) }); }
+  const mesas = new T.InstancedMesh(new T.BufferGeometry(), matSilla, n), cerrada = new T.Matrix4(), tmp = new T.Matrix4();
+  // Lo de tu puesto: tu mesita con el logo y lo que te sirvieron, y la hojita del bolsillo
+  const matMio = marca(new T.MeshPhongMaterial({ vertexColors: true, specular: 0x181818, shininess: 30 })), suelto = m => { const x = new T.Mesh(new T.BufferGeometry(), m); x.matrixAutoUpdate = false; x.frustumCulled = false; x.receiveShadow = true; cabina.add(x); return x; };
+  const miMesa = suelto(matSilla), miLogo = suelto(ad.material), miHoja = suelto(ad.material), miTaza = suelto(matMio); miLogo.renderOrder = miHoja.renderOrder = 6; const MIO = { u: 0, meta: 0, silla: null }; sillas.mio = MIO;
+  const caja = (w, h, d, m) => { const x = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ side: T.DoubleSide })); x.geometry.applyMatrix4(m); return x; }, rayo = new T.Raycaster();
+  sillas.elegirMia = () => { const u = silla(); MIO.silla = L.find(s => s.k === (u.f - 1) * 100 + u.s) || null; MIO.u = MIO.meta = 0; };
+  sillas.todas = L;
+  sillas.mover = dt => { const s = MIO.silla; for (const m of [miMesa, miLogo, miHoja, miTaza]) m.visible = !!s; if (!s) return; MIO.u += (MIO.meta - MIO.u) * (1 - Math.exp(-dt * 7)); if (Math.abs(MIO.meta - MIO.u) < .002) MIO.u = MIO.meta;
+    miMesa.matrix.multiplyMatrices(s.m, abierta(MIO.u)); miHoja.matrix.copy(s.m); miLogo.matrix.copy(s.m); if (fina()) miLogo.matrix.copy(miMesa.matrix).multiply(tmp.copy(cerrada).invert()); miTaza.visible = MIO.u > .97 && MIO.sirven; miTaza.matrix.copy(miMesa.matrix); };
+  // Qué tocaste: 'hoja', 'mesa' o nada
+  sillas.toque = (x, y) => { const s = MIO.silla; if (!s) return null; rayo.setFromCamera(new T.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), cam); const [w, h] = deMesa(), f = fina(), [ty, tz] = f ? esp(.645, .0668) : esp(.185, .086);
+    const me = caja(w, h, .05, M(0, BI + h / 2, 0)), ho = caja(.15, .19, .02, M(.07, .42 + ty, tz, inc)); me.matrixWorld.copy(miMesa.matrix); ho.matrixWorld.copy(s.m); const a = rayo.intersectObject(ho)[0], b = rayo.intersectObject(me)[0]; return a && (!b || a.distance < b.distance) ? 'hoja' : b ? 'mesa' : null; };
+  const taza = () => { const [, h, d] = deMesa(), z = -d / 2, c = aero().marca, y = BI + h * .5, en = (g, k, x, dy, dz, rx = 0, rz = 0) => pieza(g, k, M(x, y + dy, z - dz, rx, 0, rz), false);      // sobre la mesa abierta: +y hacia ti, -z hacia arriba
+    return unir([en(new T.CylinderGeometry(.034, .026, .085, 20), '#f6f4ef', .1, .015, .0425, -Math.PI / 2), en(new T.CylinderGeometry(.0335, .031, .03, 20), c, .1, .015, .05, -Math.PI / 2), en(new T.CylinderGeometry(.031, .031, .004, 20), '#3b2114', .1, .015, .0835, -Math.PI / 2), en(cojin(.11, .11, .003, .006, .001), '#fbfaf6', -.055, 0, .0015, 0, .12), en(cojin(.085, .055, .018, .008, .006), c, -.055, .004, .012, 0, .3), en(cojin(.06, .012, .004, .003, .001), '#fbfaf6', -.055, .004, .0215, 0, .3)]); };
+  // De los demás, unos pocos la llevan abierta cuando no hay que tener el cinturón puesto
+  sillas.abrirOtras = si => { const q = new Set(si ? gente.filter(p => !p.duerme && p.po > .3 && p.po < .48).map(p => (p.f - 1) * 100 + p.s) : []); for (const s of L) s.abre = q.has(s.k); };
+  pie.count = bul.count = i; bul.castShadow = true; for (const m of [cerca, lejos, pa, bul, ad, pie, mesas]) { m.frustumCulled = false; m.receiveShadow = m === cerca || m === lejos || m === mesas; cabina.add(m); }
+  ad.renderOrder = 6; ponerSillas = () => { cambiar(cerca, armar()); FINO = false; cambiar(lejos, armar()); FINO = true; { const [g1, g2] = papeles(); cambiar(ad, juntar([g1, g2])); cambiar(miLogo, g1); cambiar(miHoja, g2); cambiar(mesas, armarMesa()); cambiar(miMesa, armarMesa()); cambiar(miTaza, taza()); cerrada.copy(abierta(0)); sillas.abre = abierta(1); } const f = !!aero().cuero; pa.visible = !fina(); uC.tela.value = f ? 0 : 1; uC.costura.value.setRGB(...aero().costura); matSilla.specular.setHex(f ? 0x2c2c30 : 0x0c0c0c); matSilla.shininess = f ? 26 : 14; };
+  sillas.elegir = () => { let a = 0, b = 0, c = 0, d = 0, e = 0; const z = cam.position.z; L.sort((m, n) => Math.abs(m.z - z) - Math.abs(n.z - z)); for (const s of L) { const v = seVe(s.x, s.z); if (!v) continue; v === 1 ? cerca.setMatrixAt(a++, s.m) : lejos.setMatrixAt(b++, s.m); if (C.y > -1.9 && C.y < 1.9) { pa.setMatrixAt(c++, s.m); if (s === MIO.silla) continue; mesas.setMatrixAt(e++, tmp.multiplyMatrices(s.m, s.abre ? sillas.abre : cerrada)); if (!s.abre && Math.abs(s.z - z) < 4) ad.setMatrixAt(d++, s.m); } }
+    cerca.count = a; lejos.count = b; pa.count = c; ad.count = d; mesas.count = e; for (const m of [cerca, lejos, pa, ad, mesas]) m.instanceMatrix.needsUpdate = true; };
 }
 
 // ---------------------------------------------------------------- Pasajeros: seis piezas repetidas con color propio
@@ -406,7 +441,7 @@ const gente = [];
     ...[-1, 1].flatMap(l => [pieza(new T.CylinderGeometry(.05, .043, .3, D(22)), B, M(l * .2, .3, -.02, .1, 0, l * .13), false, 1), pieza(esf(.0555, 22, 14), B, M(l * .182, .44, -.005), false, 1), pieza(new T.CylinderGeometry(.042, .034, .26, 10), B, M(l * .19, .16, -.13, 1.35, 0, -l * .28), false, 1)])]);
   const piel = unir([pieza(esf(.1, 22, 16), B, M(0, 0, 0, 0, 0, 0, [.86, 1.12, .98]), false), pieza(new T.CylinderGeometry(.045, .052, .12, 12), B, M(0, -.125, .012), false),
     pieza(esf(.017, 8, 6), B, M(0, -.012, -.1, 0, 0, 0, [.8, 1.25, 1]), false), ...[-1, 1].flatMap(l => [pieza(esf(.02, 8, 6), B, M(l * .086, -.005, .008, 0, 0, 0, [.45, 1.1, .8]), false),
-      pieza(esf(.0095, 8, 6), '#20160f', M(l * .033, .014, -.0852, 0, 0, 0, [1.15, .8, .5]), false), pieza(new T.BoxGeometry(.028, .005, .006), '#5a4232', M(l * .034, .034, -.0835, -.25, l * .35, l * -.06), false)]), pieza(new T.SphereGeometry(1, 10, 6), '#b0635a', M(0, -.05, -.082, 0, 0, 0, [.02, .0055, .006]), false)]);
+      pieza(esf(.0095, 8, 6), '#20160f', M(l * .033, .014, -.0852, 0, 0, 0, [1.15, .8, .5]), false)])]);
   const manos = unir([-1, 1].map(l => pieza(esf(.036, 10, 8), B, M(l * .15, .13, -.27, 0, 0, 0, [1, .7, 1.25]), false)));
   const piernas = unir([-1, 1].flatMap(l => [pieza(new T.CylinderGeometry(.07, .058, .42, 10), B, M(l * .09, .04, -.2, Math.PI / 2 - .06), false, 1), pieza(new T.CylinderGeometry(.052, .04, .42, 10), B, M(l * .09, -.19, -.42), false, 1)]));
   // El pelo nace en la frente, baja por las sienes y termina en la nuca; con mechones, no como casco
@@ -424,6 +459,10 @@ const gente = [];
     parp = unir([-1, 1].map(l => pieza(esf(.0128, 8, 6), B, M(l * .033, .014, -.0845, 0, 0, 0, [1.2, .85, .55]), false))),
     libro = unir([pieza(cojin(.12, .17, .012, .006, .003), '#f3eee2', M(-.058, .2, -.3, -.75, .22), false), pieza(cojin(.12, .17, .012, .006, .003), '#f3eee2', M(.058, .2, -.3, -.75, -.22), false), pieza(new T.BoxGeometry(.25, .18, .004), '#2f5d73', M(0, .188, -.312, -.75), false)]),
     celu = unir([pieza(cojin(.078, .15, .009, .012, .003), '#15171c', M(.02, .2, -.31, -.7), false), pieza(new T.PlaneGeometry(.068, .136), '#cfe6ff', M(.02, .2045, -.3055, -.7), false)]);
+  // Las caras: boca y cejas van aparte, una pieza por gesto. Quién pone cuál lo decide aspecto.js (`gesto`)
+  const cejas = (y, gi, z = -.0835) => [-1, 1].map(l => pieza(new T.BoxGeometry(.028, .005, .006), '#5a4232', M(l * .034, y, z, -.25, l * .35, l * gi), false)), LAB = '#b0635a', arco = (r, y, gi) => pieza(new T.TorusGeometry(r, .0036, 5, 12, Math.PI * .8), LAB, M(0, y, -.0855, 0, 0, gi), false);
+  const caras = { normal: unir([...cejas(.034, -.06), pieza(new T.SphereGeometry(1, 10, 6), LAB, M(0, -.05, -.082, 0, 0, 0, [.02, .0055, .006]), false)]), feliz: unir([...cejas(.0365, -.12), arco(.023, -.033, Math.PI * 1.1)]), triste: unir([...cejas(.031, .3), arco(.019, -.069, Math.PI * .1)]),
+    susto: unir([...cejas(.044, -.34, -.081), pieza(new T.SphereGeometry(1, 12, 8), '#3a1512', M(0, -.055, -.0805, 0, 0, 0, [.0145, .02, .007]), false), ...[-1, 1].map(l => pieza(new T.SphereGeometry(.0135, 10, 8), '#fffdf6', M(l * .033, .0145, -.0822, 0, 0, 0, [1.1, 1, .5]), false))]) };
   const G1 = armar(); FINO = false; const G2 = armar(); FINO = true;
   const CAM = ['#31507c', '#d9d3c7', '#7d8f69', '#b4552d', '#26303f', '#c9a24b', '#6e4a6b', '#8fb0c4', '#9c2f38', '#4b6b66', '#e6e2da', '#55565c'], PIE = ['#f0c9a8', '#e2ae85', '#c98e63', '#a56a43', '#7a4a2e'], PEL = ['#17120f', '#2a1a12', '#4a2e1c', '#8a5a30', '#1d1815'], CANA = new T.Color('#b9b4ad').convertSRGBToLinear(), PAN = ['#273042', '#3f4651', '#6b5d4a', '#1d222b'];
   const nuevo = (f, s, x) => ({ f, s, x, z: ZF(f), po: azar(), gi: (azar() < .3 ? (x < 0 ? .75 : -.75) : (azar() - .5) * .5), ca: azar() < .22 ? -.42 : -.04, la: azar() < .15 ? .32 * (azar() < .5 ? 1 : -1) : 0, fase: azar() * 6.28, c: [CAM, PIE, PEL, PAN].map(l => new T.Color(l[azar() * l.length | 0]).convertSRGBToLinear()) });
@@ -431,23 +470,27 @@ const gente = [];
   const vestir = (p, sexo, edad, sem) => { const a = Aspecto.aspecto(sexo, edad, sem), de = (l, x) => new T.Color(l[x * l.length | 0]).convertSRGBToLinear();
     Object.assign(p, { t: a.talla, an: a.ancho, tc: a.talla * a.cabeza, pelo: a.pelo, gorra: a.gorra, audi: a.audi, gafas: a.gafas, barba: a.barba }); p.c[0] = de(CAM, a.ropa); p.c[1] = de(PIE, a.piel); p.c[2] = de(PEL, a.tinte).lerp(CANA, a.canas); return p; };
   if (!CAB) for (let f = 1; f <= FILAS; f++) SILLAS.forEach((x, s) => { if (azar() < .84) gente.push(vestir(nuevo(f, s, x), azar() < .5 ? 'F' : 'M', 16 + azar() * azar() * 66, azar() * 4e9)); });
-  else for (const [id, sexo, edad, sem] of CAB.gente) { const u = LUGAR.get(id); if (!u) continue; const p = vestir(nuevo(u.f, u.s, SILLAS[u.s]), sexo, edad, sem == null ? Aspecto.semilla(id + '/' + CAB.vuelo_n) : sem); p.id = id; gente.push(p); }
+  else for (const [id, sexo, edad, sem] of CAB.gente) { const u = LUGAR.get(id); if (!u) continue; const p = vestir(nuevo(u.f, u.s, SILLAS[u.s]), sexo, edad, sem == null ? Aspecto.semilla(id + '/' + CAB.vuelo_n) : sem); p.id = id; p.nino = edad != null && edad < 13; gente.push(p); }
+  gente.animar = a => gente.forEach(p => { p.animo = a ? a[p.id] : 30 + p.po * 65; }); gente.animar(CAB && CAB.animo); gente.susto = +(Q0.get('susto') || 0);
   const fueron = new Set(); gente.bajar = l => { fueron.clear(); l.forEach(a => fueron.add(a)); gente.forEach(p => { p.fuera = fueron.has(p.id); }); }; if (CAB) gente.bajar(CAB.fuera);
-  gente.forEach(p => { p.duerme = p.po < .17; p.libro = p.po > .88; p.celu = p.po > .74 && !p.libro; if (p.duerme) { p.ca = -.4; p.la = (azar() < .5 ? 1 : -1) * mez(.12, .34, azar()); p.gi *= .4; } else if (p.libro || p.celu) { p.ca = -.44; p.la = 0; p.gi *= .15; } else p.ca = Math.max(p.ca, -.08); p.go = new T.Color(CAM[azar() * CAM.length | 0]).convertSRGBToLinear(); });
+  gente.forEach(p => { p.duerme = p.po < .17; p.libro = p.po > .88; p.celu = p.po > (p.nino ? .45 : .74) && !p.libro; if (p.duerme) { p.ca = -.4; p.la = (azar() < .5 ? 1 : -1) * mez(.12, .34, azar()); p.gi *= .4; } else if (p.libro || p.celu) { p.ca = -.44; p.la = 0; p.gi *= .15; } else p.ca = Math.max(p.ca, -.08); p.go = new T.Color(CAM[azar() * CAM.length | 0]).convertSRGBToLinear(); });
   const uno = new T.Color(1, 1, 1), mat = mate({ side: T.DoubleSide }, 'gente'), nueva = g => { const m = new T.InstancedMesh(g, mat, Math.max(1, gente.length)); m.frustumCulled = false; m.receiveShadow = true; m.setColorAt(0, uno); cabina.add(m); return m; };
-  const ju = [G1, G2].map(g => ({ cu: nueva(g.cuerpo), ma: nueva(g.manos), pi: nueva(g.piernas), ca: nueva(g.piel), pe: g.pelos.map(nueva) })), acc = { gafas, barba, gorra, audi, parp, libro, celu }; for (const k in acc) acc[k] = nueva(acc[k]);
+  const ju = [G1, G2].map(g => ({ cu: nueva(g.cuerpo), ma: nueva(g.manos), pi: nueva(g.piernas), ca: nueva(g.piel), pe: g.pelos.map(nueva) })), acc = { gafas, barba, gorra, audi, parp, libro, celu, ...caras }; for (const k in acc) acc[k] = nueva(acc[k]);
   const todas = Object.values(acc).concat(ju.flatMap(j => [j.cu, j.ma, j.pi, j.ca, ...j.pe])), q = new T.Quaternion(), e = new T.Euler(), a = new T.Matrix4(), va = new T.Vector3(), ve = new T.Vector3();
   const pon = (m, x, c) => { m.setMatrixAt(m.count, x); m.setColorAt(m.count++, c); };
-  gente.poner = () => { const u = silla(); gente.forEach(p => { p.yo = p.f === u.f && p.s === u.s; p.m = M(p.x, .5, p.z + .02, .1, 0, 0, [p.t * p.an, p.t, p.t * p.an]); }); };
-  gente.mover = t => { todas.forEach(m => m.count = 0); const oz = cam.position.z; gente.sort((m, n) => Math.abs(m.z - oz) - Math.abs(n.z - oz)); for (const p of gente) { const v = p.yo || p.fuera ? 0 : seVe(p.x, p.z); if (!v) continue; const j = ju[v - 1];
+  gente.poner = () => { const u = silla(); gente.forEach(p => { p.yo = p.f === u.f && p.s === u.s; p.m = M(p.x, .5, p.z + .02, .1, 0, 0, [p.t * p.an, p.t, p.t * p.an]); });
+    let y = gente.find(p => p.yo); if (!y) { y = vestir(nuevo(u.f, u.s, u.x), 'M', 34, 77); y.yo = true; gente.push(y); y.m = M(y.x, .5, y.z + .02, .1, 0, 0, [y.t * y.an, y.t, y.t * y.an]); } gente.yo = y; sillas.elegirMia(); };
+  gente.mover = t => { todas.forEach(m => m.count = 0); const oz = cam.position.z; gente.sort((m, n) => Math.abs(m.z - oz) - Math.abs(n.z - oz)); for (const p of gente) { const v = p.yo ? 1 : p.fuera ? 0 : seVe(p.x, p.z); if (!v) continue; const j = ju[v - 1], S = gente.susto, du = p.duerme && S < .4;
+    // Tu propio cuerpo: sin cabeza, que la llevas puesta. Al asomarte te echas hacia adelante y ya no se ve
+    if (p.yo) { if (asoma.u < .4 && !p.fuera) { pon(j.cu, p.m, p.c[0]); pon(j.ma, p.m, p.c[1]); pon(j.pi, p.m, p.c[3]); } continue; }
     pon(j.cu, p.m, p.c[0]); if (v === 1) { pon(j.ma, p.m, p.c[1]); pon(j.pi, p.m, p.c[3]); }
-    e.set(p.ca, p.gi + (p.duerme || p.libro || p.celu ? Math.sin(t * .2 + p.fase) * .03 : Math.sin(t * .37 + p.fase) * .16 + Math.sin(t * .11 + p.fase * 3) * .22), p.la, 'YXZ'); q.setFromEuler(e); a.compose(va.set(p.x + p.la * -.1, .5 + .655 * p.t, p.z + .075), q, ve.set(p.tc, p.tc, p.tc)); pon(j.ca, a, p.c[1]); pon(j.pe[p.pelo], a, p.c[2]);
-    if (p.gorra) pon(acc.gorra, a, p.go); if (p.audi) pon(acc.audi, a, uno); if (v === 1 || Math.abs(p.z - oz) < 5) { if (p.gafas) pon(acc.gafas, a, uno); if (p.barba) pon(acc.barba, a, p.c[2]); if (p.duerme || (t * .27 + p.fase) % 1 < .045) pon(acc.parp, a, p.c[1]); if (p.libro) pon(acc.libro, p.m, uno); if (p.celu) pon(acc.celu, p.m, uno); } }
+    const tie = S > .4 ? Math.sin(t * 23 + p.fase * 9) * .05 : 0, cg = Aspecto.gesto(p.animo, S, p.duerme, t, p.fase); e.set(S > .4 ? -.05 + tie : p.ca, (S > .4 ? p.gi * .5 + tie : p.gi) + (du || p.libro || p.celu ? Math.sin(t * .2 + p.fase) * .03 : Math.sin(t * .37 + p.fase) * .16 + Math.sin(t * .11 + p.fase * 3) * .22), p.la, 'YXZ'); q.setFromEuler(e); a.compose(va.set(p.x + p.la * -.1, .5 + .655 * p.t, p.z + .075), q, ve.set(p.tc, p.tc, p.tc)); pon(j.ca, a, p.c[1]); pon(j.pe[p.pelo], a, p.c[2]); if (v === 1 || Math.abs(p.z - oz) < 9) pon(acc[cg], a, p.c[1]);
+    if (p.gorra) pon(acc.gorra, a, p.go); if (p.audi) pon(acc.audi, a, uno); if (v === 1 || Math.abs(p.z - oz) < 5) { if (p.gafas) pon(acc.gafas, a, uno); if (p.barba) pon(acc.barba, a, p.c[2]); if (du || S < .4 && (t * .27 + p.fase) % 1 < .045) pon(acc.parp, a, p.c[1]); if (p.libro && S < .4) pon(acc.libro, p.m, uno); if (p.celu && S < .4) pon(acc.celu, p.m, uno); } }
     todas.forEach(m => { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }); };
 }
 
 // ---------------------------------------------------------------- Ala y motor
-const matAla = marca(new T.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .25, side: T.DoubleSide }));
+const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .25, side: T.DoubleSide }));
 matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte;uniform vec3 luzAla;uniform vec2 golpes;varying vec3 pA,nA;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));}').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.48;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax-tipo*flaps;transformed.z+=tipo*flaps*.35;'); };
 const alas = new T.Group(); cabina.add(alas); const HUB = [4.05, 1.98, -3.35];
 let destello; const fan = [], discos = [];
@@ -492,8 +535,8 @@ let destello; const fan = [], discos = [];
     return g;
   };
   const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala); ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); punta.forEach(p => p.visible = MO === AVIONES.a320 && (E.aero === 'avianca' || E.aero === 'jetsmart')); };
-  const punta = [-1, 1].map(L => { const m = new T.Mesh(recorte(1.15, 1.15, .5, 0, .75, .5), marca(new T.MeshLambertMaterial({ map: graf, alphaTest: .4, side: T.DoubleSide }))); m.position.set(L * 17.5, 2.1, 5.62); m.rotation.set(0, -L * Math.PI / 2, 0); m.rotateX(-.17); m.renderOrder = 6; alas.add(m); return m; });
-  const luz = (c, x, y, z, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), marca(new T.MeshBasicMaterial({ color: c }))); m.position.set(x, y, z); alas.add(m); return m; };
+  const punta = [-1, 1].map(L => { const m = new T.Mesh(recorte(1.15, 1.15, .5, 0, .75, .5), marcaAla(new T.MeshLambertMaterial({ map: graf, alphaTest: .4, side: T.DoubleSide }))); m.position.set(L * 17.5, 2.1, 5.62); m.rotation.set(0, -L * Math.PI / 2, 0); m.rotateX(-.17); m.renderOrder = 6; alas.add(m); return m; });
+  const luz = (c, x, y, z, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), marcaAla(new T.MeshBasicMaterial({ color: c }))); m.position.set(x, y, z); alas.add(m); return m; };
   const PL = MO.nav, PD = MO.des; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav, ...punta]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { f *= MO.flex; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
   // Hélices. Quietas o arrancando se ven las palas; a sus vueltas queda el disco que ve el ojo. El disco se pinta
   // con el vidrio, encima del paisaje, y solo donde no tapa el avión
@@ -652,7 +695,7 @@ const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Obj
 // Vías reales: se bajan solo la primera vez que se hace de noche
 let pideVias = false; { const t = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; U.vias.value = t; }
 function ponerVias() { if (pideVias) return; pideVias = true; const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.format = T.LuminanceFormat; t.anisotropy = 4; t.needsUpdate = true; U.vias.value = t; }; i.onerror = () => { pideVias = false; }; i.src = 'vias.jpg'; }
-const persi = new T.Mesh(unir([(() => { const g = cojin(.3, .47, .008, .02, .003); g.rotateY(Math.PI / 2); return pieza(g, '#dedbd4', M(0, .235, 0), false); })(), pieza(cojin(.09, .012, .012, .005, .003).rotateY(Math.PI / 2), '#c2bfb8', M(.008, .018, 0), false)]), matCab); persi.baja = 0; cabina.add(persi);
+const persi = new T.Mesh(unir([(() => { const g = cojin(.3, .47, .008, .02, .003); g.rotateY(Math.PI / 2); return pieza(g, '#dedbd4', M(0, .235, 0), false); })(), pieza(cojin(.09, .012, .012, .005, .003).rotateY(Math.PI / 2), '#c2bfb8', M(.008, .018, 0), false)]), matCab); persi.baja = 0; persi.castShadow = true; cabina.add(persi);      // cerrada, también tapa el sol
 // Cambiar de aerolínea: sillas, piso, ala, logo y luces; las paredes son las mismas del avión
 const logos = {}; function ponerAero() { const A = aero(), q = E.aero; ponerSillas(); ponerPiso(); ponerAla(); uV.asi.value.copy(col(A.asi || A.cuero)); graf.pintar(logos[q]); ponerHora();
   if (A.logo && !logos[q]) { const i = new Image(); i.onload = () => { logos[q] = i; if (E.aero === q) graf.pintar(i); }; i.src = LOGOS + A.logo; } }
@@ -664,7 +707,9 @@ const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1,
 const silla = () => { if (VIVO) { const u = LUGAR.get(E.silla); return { f: u.f, s: u.s, x: SILLAS[u.s], lado: u.s === 0 ? -1 : u.s === SILLAS.length - 1 ? 1 : 0 }; } const f = Math.min(FILAS - 2, parseInt(E.silla, 10)), s = Math.min(SILLAS.length - 1, 'ABCDEFGHJK'.indexOf(E.silla.slice(-1))); return { f, s, x: SILLAS[s], lado: s === 0 ? -1 : 0 }; };
 const MODOS = { giro: { alt: 4.35, v: .16, r: 6.6, ban: 23 }, bajo: { alt: 3.6, v: .11, r: 5.0, ban: 15 }, crucero: { alt: 11.4, v: .23, r: 0, ban: 0 } };
 const V = { a: +(Q0.get('a') || 40) * RAD, s: +(Q0.get('s') || 0), pos: new T.Vector3(), rum: 0, ban: 0, cab: 0, alt: 4.35, r: 6.6 };
-const C = { y: 0, p: 0, ty: 0, tp: 0 }; let zoom = 1;
+const C = { y: 0, p: 0, ty: 0, tp: 0 }; let zoom = +(Q0.get('zoom') || 1);
+const asoma = { u: 0, meta: 0 };      // asomarse a la ventana: 0 sentado, 1 con la nariz contra el vidrio
+const asomar = si => { const s = silla(); if (!s.lado) return; asoma.meta = si === undefined ? 1 - asoma.meta : si; if (asoma.meta) { C.ty = -s.lado * 80 * RAD; C.tp = -14 * RAD; } else mirada(); };
 function mirada() { const s = silla(); // De una vez hacia tu ventana, esté al lado o un poco adelante
   const alFrente = lim(Math.atan2(.4, ZF(s.f) - .05 - ventana()) / RAD, 54, 82); C.ty = +(Q0.get('yaw') || (s.lado ? -s.lado * alFrente : s.x > 0 ? -24 : 24)) * RAD; C.tp = +(Q0.get('look') || (s.lado ? -7 : -3)) * RAD; }
 const qA = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(), solAv = new T.Vector3();
@@ -709,26 +754,33 @@ function pintarHud() {
 }
 if (VIVO) {
   addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; } });
-  let toca = null, nv = 0; R.domElement.addEventListener('pointerdown', e => { toca = [e.clientX, e.clientY, performance.now()]; });
-  R.domElement.addEventListener('pointerup', e => { if (toca && Math.hypot(e.clientX - toca[0], e.clientY - toca[1]) < 8 && performance.now() - toca[2] < 350) document.body.classList.toggle('limpio'); toca = null; });
+  let nv = 0;
   // Un pedido a la vez: con mala red no se apilan. La gente se revisa cada 5 s (se van bajando al llegar)
   // Las cinco luces del menú de la app, con los mismos eventos. Se marca prendida solo cuando el avión lo confirma
   const LUCES = [['landing', 'Aterrizaje', 'LANDING_LIGHTS_TOGGLE', '#fff3cf'], ['taxi', 'Taxi', 'TOGGLE_TAXI_LIGHTS', '#ffe2a0'], ['beacon', 'Beacon', 'TOGGLE_BEACON_LIGHTS', '#ff4a3d'], ['strobe', 'Strobe', 'STROBES_TOGGLE', '#dff0ff'], ['nav', 'Navegación', 'TOGGLE_NAV_LIGHTS', '#58e08a']];
   $('luces').innerHTML = LUCES.map(l => '<button data-l="' + l[0] + '" data-ev="' + l[2] + '" style="--c:' + l[3] + '">' + l[1] + '</button>').join('');
   TU.luces = () => { const e = TU.d.luces || {}; $('luces').querySelectorAll('button').forEach(b => { const s = !!e[b.dataset.l]; b.classList.toggle('on', s); b.setAttribute('aria-pressed', s); }); };
-  $('vluces').onclick = () => { const p = $('luces'); p.hidden = !p.hidden; $('vluces').setAttribute('aria-expanded', !p.hidden); TU.luces(); };
+  $('vluces').onclick = () => { const p = $('luces'); $('ajus').hidden = true; p.hidden = !p.hidden; $('vluces').setAttribute('aria-expanded', !p.hidden); TU.luces(); };
   $('luces').onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; b.disabled = true; const r = await fetch('/api/cmd?ev=' + b.dataset.ev, { method: 'POST' }).then(r => (r.ok ? r.json() : null)).catch(() => null); setTimeout(() => { b.disabled = false; TU.luces(); }, r && r.ok ? 1100 : 0); if (!r || !r.ok) { const n = b.textContent; b.textContent = 'No respondió'; setTimeout(() => { b.textContent = n; }, 1800); } };
-  // Sonido: el navegador solo lo deja empezar después de un toque dentro de esta página
-  let au = null, son = null, oye = true; try { oye = localStorage.getItem('vista-sonido') !== '0'; } catch (e) { /* sin memoria */ }
-  const icono = () => { $('vson').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' + (oye ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="m16 9 5 6m0-6-5 6"/>') + '</svg>'; $('vson').setAttribute('aria-pressed', oye); }; icono();
-  const despertar = () => { if (!oye) return; try { if (!au) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; au = new A(); son = Sonido.crear(au, au.destination); } if (au.state !== 'running') au.resume().catch(() => {}); } catch (e) { au = son = null; } };
+  // Sonido. El navegador solo lo deja empezar con un toque: el de «Ver vista» en la app lo deja despierto (ventanilla.js,
+  // `venAudio`). Antes el primer toque en el botón lo prendía y lo apagaba a la vez, y quedaba apagado para siempre
+  const recuerda = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* sin memoria */ } return null; };
+  let au = null, son = null, vol = +(recuerda('vista-volumen') || 50), prest = false; try { au = parent !== window && parent.venAudio || null; prest = !!au; } catch (e) { au = null; }
+  const icono = () => { $('vson').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' + (vol ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="m16 9 5 6m0-6-5 6"/>') + '</svg>'; }; icono();
+  const despertar = () => { try { if (!au) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; au = new A(); } if (!son) son = Sonido.crear(au, au.destination, 'audio/'); if (au.state !== 'running') au.resume().catch(() => {}); } catch (e) { au = son = null; } };
   for (const n of ['pointerup', 'touchend', 'click']) document.addEventListener(n, despertar); despertar();
-  $('vson').onclick = () => { oye = !oye; try { localStorage.setItem('vista-sonido', oye ? '1' : '0'); } catch (e) { /* sin memoria */ } icono(); despertar(); };
-  document.addEventListener('visibilitychange', () => { if (au) document.hidden ? au.suspend() : oye && au.resume().catch(() => {}); });
-  setInterval(() => { if (son && au.state === 'running') son.paso(ATR ? Object.assign({ helice: 1 }, TU.d) : TU.d, performance.now() / 1000, lim((silla().f - F0) / 8 + .5, 0, 1), !oye || performance.now() / 1000 - TU.viejo > 6 ? 0 : TU.hablan ? .3 : 1); if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
-  window.addEventListener('pagehide', () => { if (au) au.close(); });
+  $('vol').value = vol; $('vol').oninput = () => { vol = +$('vol').value; recuerda('vista-volumen', vol); icono(); };
+  $('vson').onclick = () => { const p = $('ajus'); p.hidden = !p.hidden; $('vson').setAttribute('aria-expanded', !p.hidden); $('luces').hidden = true; };
+  document.addEventListener('visibilitychange', () => { if (au && !prest) document.hidden ? au.suspend() : au.resume().catch(() => {}); });
+  const asustar = Sonido.nervios(); let sirven = null;
+  setInterval(() => { const ya = performance.now() / 1000, d = TU.d, a = gente.filter(p => !p.fuera && !p.yo).length / Math.max(1, LUGAR.size); gente.susto = Math.max(asustar(d, ya), TU.emergencia ? .45 : 0);
+    if (son && au.state === 'running') son.paso(ATR ? Object.assign({ helice: 1 }, d) : d, ya, lim((silla().f - F0) / 8 + .5, 0, 1), ya - TU.viejo > 6 ? 0 : Math.pow(vol / 100, 2) * (TU.hablan ? .3 : 1), a, gente.susto);
+    const si = !d.suelo && !d.cinturones; if (si !== sirven) { sirven = si; sillas.mio.sirven = si; sillas.abrirOtras(si); }
+    if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
+  window.addEventListener('pagehide', () => { if (au && !prest) au.close(); });
+  if (!recuerda('vista-pista')) { recuerda('vista-pista', 1); const p = document.createElement('div'); p.id = 'pista'; p.className = 'v'; p.textContent = silla().lado ? 'Toca dos veces la ventana para asomarte. Arrastra la persiana. La mesita y la hojita también se tocan.' : 'Toca la mesita para abrirla y la hojita para leerla.'; document.body.append(p); setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 700); }, 9000); }
   R.sonido = () => (au ? au.state : 'sin audio');
-  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo || d.cabina.slug !== CAB.slug) return location.reload(); gente.bajar(d.cabina.fuera); } setTimeout(vuelta, 200); };
+  const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { if (d.cabina.vuelo_n !== CAB.vuelo_n || d.cabina.tipo !== CAB.tipo || d.cabina.slug !== CAB.slug) return location.reload(); gente.bajar(d.cabina.fuera); gente.animar(d.cabina.animo); TU.emergencia = !!d.cabina.emergencia; FOL = d.folleto || FOL; } setTimeout(vuelta, 200); };
   TU.empezar = () => { llego(CFG); vuelta(); };
 }
 function volar(dt, t) {
@@ -773,19 +825,36 @@ function leer(t, dt) {
   const y = suav.en(t, dt); if (dato === 0 && y) v = y; else if (dato === 1 && crudo) v = crudo;
   W.pos.set(v[0], v[1], v[2]); qA.setFromEuler(eu.set(v[5] * RAD, -v[3] * RAD, v[4] * RAD, 'YXZ'));
 }
+// La pantalla del asiento: un rato el mapa de cerca y otro la ruta entera, las dos con la línea hasta el destino (ruta.js)
+const PAN = { clave: '', m: null, ini: null, fotos: null, cual: '' };
+function rutaPantalla() {
+  if (!VIVO) return null; const d = TU.d, j = Object.assign({}, d.viaje, TU.viaje), yo = [d.lat, d.lon]; PAN.ini = PAN.ini || yo; const o = j.origen_pos || PAN.ini, r = j.ruta && j.ruta.length ? [o].concat(j.ruta) : null, k = JSON.stringify([r, o, j.destino_pos]);
+  if (k !== PAN.clave) { PAN.clave = k; PAN.m = Ruta.linea(r, o, j.destino_pos, yo); } return PAN.m && Ruta.partir(PAN.m, yo);
+}
+function trazo(l, x, y, e, color, ancho, punteada) { px.beginPath(); l.forEach((p, i) => px[i ? 'lineTo' : 'moveTo'](160 + (p[0] - x) * e, 75 + (p[1] - y) * e)); px.setLineDash(punteada || []); px.lineWidth = ancho; px.strokeStyle = color; px.stroke(); px.setLineDash([]); }
 function pantalla() {
-  const g = px.createLinearGradient(0, 0, 0, 192); g.addColorStop(0, '#10233c'); g.addColorStop(1, '#0a1728'); px.fillStyle = g; px.fillRect(0, 0, 320, 192);
-  if (VIVO && TU.real) { px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); paisaje.mapa(px, 320, 150); px.restore(); }
-  if (pantalla.foto && !VIVO) { const l = 700, sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096; px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip(); px.globalAlpha = .95; const e = E.modo === 'crucero' ? 1500 : 1000; px.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - e * .47 / 8, e / 4, e * .47 / 4, 0, 0, 320, 150); px.restore(); }
-  if (VIVO && !TU.real) { px.strokeStyle = 'rgba(255,255,255,.10)'; px.lineWidth = 1; for (let i = -1; i < 9; i++) { const o = (V.pos.z * 6 % 40 + 40) % 40; px.beginPath(); px.moveTo(0, i * 40 + o); px.lineTo(320, i * 40 + o); px.moveTo(i * 40, 0); px.lineTo(i * 40, 150); px.stroke(); } }
-  px.save(); px.translate(160, 75); px.rotate(V.rum); px.fillStyle = '#fff'; px.beginPath(); px.moveTo(0, -15); px.lineTo(3, -4); px.lineTo(14, 5); px.lineTo(3, 3); px.lineTo(2, 11); px.lineTo(6, 15); px.lineTo(-6, 15); px.lineTo(-2, 11); px.lineTo(-3, 3); px.lineTo(-14, 5); px.lineTo(-3, -4); px.fill(); px.restore();
-  px.fillStyle = '#fff'; px.font = '600 19px system-ui,sans-serif'; px.fillText(VIVO ? String((TU.d.viaje || {}).destino || CAB.nombre || '').slice(0, 17) : 'Medellín', 14, 177); px.textAlign = 'right'; px.fillText(miles(VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84) + ' ft', 306, 177); px.textAlign = 'left'; pantTex.needsUpdate = true;
+  px.setTransform(2, 0, 0, 2, 0, 0); px.lineJoin = px.lineCap = 'round'; const g = px.createLinearGradient(0, 0, 0, 192); g.addColorStop(0, '#10233c'); g.addColorStop(1, '#0a1728'); px.fillStyle = g; px.fillRect(0, 0, 320, 192); px.save(); px.beginPath(); px.rect(0, 0, 320, 150); px.clip();
+  const r = rutaPantalla(), entera = r && Math.floor(performance.now() / 9000) % 2 === 1, oro = '#ffcf5a'; let ax = 160, ay = 75;
+  if (entera) {
+    const q = Ruta.encuadre(PAN.m.concat([r.avion]), 320, 150, 30), l = Ruta.cuadros(q, 320, 150), k = JSON.stringify(l[0]) + l.length; if (k !== PAN.cual) { PAN.cual = k; PAN.fotos = l.map(c => { const i = new Image(); i.crossOrigin = 'anonymous'; i.src = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + c.z + '/' + c.y + '/' + c.x; return Object.assign(c, { i }); }); }
+    for (const c of PAN.fotos) if (c.i.complete && c.i.naturalWidth) px.drawImage(c.i, 160 + (c.u - q.x) * q.e, 75 + (c.v - q.y) * q.e, c.l * q.e + .5, c.l * q.e + .5); px.fillStyle = 'rgba(6,16,30,.28)'; px.fillRect(0, 0, 320, 150);
+    trazo(r.volado, q.x, q.y, q.e, 'rgba(255,255,255,.75)', 2); trazo(r.falta, q.x, q.y, q.e, oro, 2.6, [6, 5]); ax += (r.avion[0] - q.x) * q.e; ay += (r.avion[1] - q.y) * q.e;
+    const f = FOL || {}, j = Object.assign({}, TU.d.viaje, TU.viaje); px.font = '600 13px system-ui,sans-serif'; for (const [p, n, c] of [[PAN.m[0], (f.origen || {}).icao || j.origen, '#fff'], [PAN.m[PAN.m.length - 1], (f.destino || {}).icao || j.destino, oro]]) { const x = 160 + (p[0] - q.x) * q.e, y = 75 + (p[1] - q.y) * q.e; px.fillStyle = c; px.beginPath(); px.arc(x, y, 4, 0, 7); px.fill(); if (n) { const w = px.measureText(n).width, tx = lim(x - w / 2, 4, 316 - w), ty = y > 34 ? y - 10 : y + 20; px.lineWidth = 3; px.strokeStyle = 'rgba(0,0,0,.65)'; px.strokeText(n, tx, ty); px.fillText(n, tx, ty); } }
+  } else {
+    if (VIVO && TU.real) paisaje.mapa(px, 320, 150);
+    if (pantalla.foto && !VIVO) { const sx = V.pos.x / CERCA * 4096, sy = V.pos.z / CERCA * 4096, e = E.modo === 'crucero' ? 1500 : 1000; px.globalAlpha = .95; px.drawImage(pantalla.foto, sx / 4 - e / 8, sy / 4 - e * .47 / 8, e / 4, e * .47 / 4, 0, 0, 320, 150); px.globalAlpha = 1; }
+    if (VIVO && !TU.real) { px.strokeStyle = 'rgba(255,255,255,.10)'; px.lineWidth = 1; for (let i = -1; i < 9; i++) { const o = (V.pos.z * 6 % 40 + 40) % 40; px.beginPath(); px.moveTo(0, i * 40 + o); px.lineTo(320, i * 40 + o); px.moveTo(i * 40, 0); px.lineTo(i * 40, 150); px.stroke(); } }
+    if (r) { const e = 320 / 70 * 40075 * Math.cos(TU.d.lat * RAD), [x, y] = r.avion; trazo(r.falta, x, y, e, 'rgba(0,0,0,.5)', 5.5); trazo(r.falta, x, y, e, oro, 3); trazo(r.volado.slice(-2), x, y, e, 'rgba(255,255,255,.6)', 2); const p = r.falta[r.falta.length - 1]; px.fillStyle = oro; px.beginPath(); px.arc(160 + (p[0] - x) * e, 75 + (p[1] - y) * e, 5, 0, 7); px.fill(); }
+  }
+  px.translate(ax, ay); px.rotate(V.rum); if (entera) px.scale(.72, .72); px.fillStyle = '#fff'; px.strokeStyle = 'rgba(0,0,0,.45)'; px.lineWidth = 2; px.beginPath(); px.moveTo(0, -15); px.lineTo(3, -4); px.lineTo(14, 5); px.lineTo(3, 3); px.lineTo(2, 11); px.lineTo(6, 15); px.lineTo(-6, 15); px.lineTo(-2, 11); px.lineTo(-3, 3); px.lineTo(-14, 5); px.lineTo(-3, -4); px.closePath(); px.stroke(); px.fill(); px.restore();
+  const j = VIVO ? Object.assign({}, TU.d.viaje, TU.viaje) : { destino: 'Medellín' }, der = entera && j.nm ? Math.round(j.nm * 1.852).toLocaleString('es-CO') + ' km' : miles(VIVO ? TU.d.alt_cabina || 0 : V.alt * 3280.84) + ' ft';
+  px.fillStyle = '#fff'; px.font = '600 19px system-ui,sans-serif'; px.fillText(String((j.destino ? '→ ' + j.destino : '') || CAB && CAB.nombre || '').slice(0, 40), 14, 177, 196); px.textAlign = 'right'; px.fillText(der, 306, 177); px.textAlign = 'left'; pantTex.needsUpdate = true;
 }
 const miles = n => String(Math.round(n / 100) * 100).replace(/\B(?=(\d{3})+$)/g, '.');
 function tamano() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); for (const c of [cam, camM]) c.aspect = w / h; }
 addEventListener('resize', tamano); tamano();
 document.querySelectorAll('.f').forEach(f => { const g = f.dataset.g, pinta = () => f.querySelectorAll('button').forEach(b => { const s = b.dataset.v === E[g]; b.classList.toggle('on', s); b.setAttribute('aria-pressed', s); }); pinta();
-  f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return; E[g] = b.dataset.v; pinta(); if (g === 'avion') { if (E.aero === 'jetsmart') E.aero = 'avianca'; location.search = new URLSearchParams(E); return; } if (g === 'hora') ponerHora(); if (g === 'aero') ponerAero(); if (g === 'silla') { persi.baja = 0; ponerPersi(); gente.poner(); mirada(); } }); });
+  f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return; E[g] = b.dataset.v; pinta(); if (g === 'avion') { if (E.aero === 'jetsmart') E.aero = 'avianca'; location.search = new URLSearchParams(E); return; } if (g === 'hora') ponerHora(); if (g === 'aero') ponerAero(); if (g === 'silla') { persi.baja = asoma.meta = asoma.u = 0; ponerPersi(); gente.poner(); mirada(); } }); });
 // El 787 no tiene persianas: el vidrio se oscurece con un botón, poco a poco
 let tinte = +(Q0.get('tinte') || 0); uV.tinte.value = [0, .62, .97][tinte]; const TINTES = ['Ventana clara', 'Ventana a media luz', 'Ventana oscura'];
 if (ANCHO) document.querySelector('[data-v=jetsmart]').hidden = true;
@@ -793,11 +862,26 @@ if (E.avion === '787') { for (const b of [$('tinte'), $('vtinte')]) { b.hidden =
 $('ver').addEventListener('click', () => document.body.classList.toggle('limpio'));
 if (Q0.has('foto')) { document.body.classList.add('limpio'); $('ver').style.display = 'none'; }
 const dedos = new Map(); let sep = 0; const li = R.domElement;
-let jala = null; li.addEventListener('pointerdown', e => { const p = persi.visible && !dedos.size && enVentana(e); jala = p && Math.abs(p.z - persi.position.z) < .17 && Math.abs(p.y - persi.position.y - .02) < .06 ? { id: e.pointerId, y: p.y, b: persi.baja } : null; dedos.set(e.pointerId, [e.clientX, e.clientY]); li.setPointerCapture(e.pointerId); sep = 0; });
+let jala = null; li.addEventListener('pointerdown', e => { const p = persi.visible && !dedos.size && enVentana(e); jala = p && Math.abs(p.z - persi.position.z) < .2 && p.y - persi.position.y > -.11 && p.y - persi.position.y < .26 ? { id: e.pointerId, y: p.y, b: persi.baja } : null; dedos.set(e.pointerId, [e.clientX, e.clientY]); li.setPointerCapture(e.pointerId); sep = 0; });
 li.addEventListener('pointermove', e => { const d = dedos.get(e.pointerId); if (!d) return; const dx = e.clientX - d[0], dy = e.clientY - d[1]; dedos.set(e.pointerId, [e.clientX, e.clientY]);
-  if (jala && dedos.size === 1) { const p = enVentana(e); if (p) { persi.baja = lim(jala.b + jala.y - p.y, 0, .375); ponerPersi(); } } else if (dedos.size === 1) { const k = cam.fov * RAD / innerHeight * 1.15; C.ty = lim(C.ty + dx * k, -2.6, 2.6); C.tp = lim(C.tp + dy * k, -1.1, 1.1); }
+  if (jala && dedos.size === 1) { const p = enVentana(e); if (p) { persi.baja = lim(jala.b + jala.y - p.y, 0, .4 * WH); ponerPersi(); } } else if (dedos.size === 1) { const k = cam.fov * RAD / innerHeight * 1.15; C.ty = lim(C.ty + dx * k, -2.6, 2.6); C.tp = lim(C.tp + dy * k, -1.1, 1.1); }
   else { const [a, b] = [...dedos.values()], s = Math.hypot(a[0] - b[0], a[1] - b[1]); if (sep) zoom = lim(zoom * s / sep, .8, 3); sep = s; } });
 for (const n of ['pointerup', 'pointercancel']) li.addEventListener(n, e => { dedos.delete(e.pointerId); sep = 0; jala = null; });
+// Toques: la hojita se lee, la mesita se abre y se cierra, y con dos toques (o uno largo) en la ventana te asomas.
+// Un toque en cualquier otra parte esconde o muestra los botones
+let tq = null, ultimo = 0, espera = 0; const enMiVentana = e => { const p = silla().lado && enVentana(e); return !!p && Math.abs(p.z - ventana()) < .2 * WX + .04 && Math.abs(p.y - VY) < .3 * WH; };
+li.addEventListener('pointerdown', e => { if (tq) clearTimeout(tq.largo); tq = dedos.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; const yo = tq; if (yo && enMiVentana(e)) yo.largo = setTimeout(() => { if (tq === yo) { tq = null; asomar(); } }, 480); });
+li.addEventListener('pointermove', e => { if (tq && Math.hypot(e.clientX - tq.x, e.clientY - tq.y) > 8) { clearTimeout(tq.largo); tq = null; } });
+li.addEventListener('pointercancel', () => { if (tq) clearTimeout(tq.largo); tq = null; });
+li.addEventListener('pointerup', e => { const q = tq; tq = null; if (!q) return; clearTimeout(q.largo); if (performance.now() - q.t > 400) return;
+  const que = asoma.u < .3 ? sillas.toque(e.clientX, e.clientY) : null; if (que === 'hoja') return leer_(0); if (que === 'mesa') { sillas.mio.meta = 1 - sillas.mio.meta; return; }
+  const v = enMiVentana(e), ya = performance.now(); if (v && ya - ultimo < 340) { clearTimeout(espera); ultimo = 0; return asomar(); } ultimo = v ? ya : 0; clearTimeout(espera); if (VIVO) espera = setTimeout(() => document.body.classList.toggle('limpio'), v ? 350 : 0); });
+// ---- La hojita del bolsillo (folleto.js), en el idioma del avión
+let FOL = CFG && CFG.folleto; const LOGO = () => aero().logo ? LOGOS + aero().logo : null;
+function leer_(cual) { const j = VIVO ? Object.assign({}, TU.d.viaje, TU.viaje) : {}, d = TU.d || {}, caja = $('folleto'), f = FOL || { idioma: Q0.get('idioma') || 'es', slug: E.aero, aerolinea: { avianca: 'Avianca', latam: 'LATAM', jetsmart: 'JetSMART' }[E.aero] || null, matricula: null, destino: { icao: 'SKRG', nombre: 'José María Córdova', ciudad: 'Rionegro', pais: 'CO', elev_m: 2142 } };
+  caja.innerHTML = Folleto.html(f, { tipo: TIPO_AV || 'A20N', modelo: CAB ? CAB.nombre : 'Airbus A320neo', sillas: CAB ? CAB.zonas.reduce((a, z) => a + z.filas * z.letras.replace(/_/g, '').length, 0) : null, km: j.nm ? Math.round(j.nm * 1.852) : null, llega: j.llega || (j.min != null && d.hora != null && !d.suelo ? reloj(d.hora + j.min * 60) : null), logo: LOGO() }, cual);
+  caja.style.setProperty('--al', aero().marca); caja.hidden = false; }
+$('folleto').addEventListener('click', e => { const b = e.target.closest('[data-fo]'); if (b && b.dataset.fo !== 'x') leer_(+b.dataset.fo); else if (b || e.target === $('folleto')) $('folleto').hidden = true; });
 li.addEventListener('wheel', e => { zoom = lim(zoom * Math.exp(-e.deltaY * .001), .8, 3); }, { passive: true });
 
 // Medidor: primero las vistas, a nitidez fija; después la ventana quitando una cosa a la vez. Lo que
@@ -828,6 +912,27 @@ const avisarFalla = que => { if (EN_APP) fetch('/api/vista/falla', { method: 'PO
 // Volver a empezar sola, pero no en bucle: como mucho una vez por minuto
 const recargar = () => { let u = 0; try { u = +sessionStorage.getItem('vista-r') || 0; sessionStorage.setItem('vista-r', Date.now()); } catch (e) { return; } if (Date.now() - u > 60000) location.reload(); };
 R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); avisarFalla('la tarjeta gráfica soltó la vista'); setTimeout(recargar, 800); });      // el iPad se queda sin memoria
+const aCa = new T.Vector3(); // ---- Desenfoque según lo que miras: hacia afuera se ablanda la cabina, hacia adentro el paisaje. Se copia el cuadro ya
+// pintado y se vuelve a leer con diez toques, solo en los píxeles que tocan (la plantilla sabe cuáles son)
+const FOCO = { on: Q0.get('foco') !== '0', lento: false, v: 1, tex: null }; try { if (localStorage.getItem('vista-foco') === '0') FOCO.on = false; } catch (e) { /* sin memoria */ }
+{ const pinta = () => $('vfoco').setAttribute('aria-pressed', FOCO.on && !FOCO.lento); pinta(); FOCO.pinta = pinta; $('vfoco').onclick = () => { FOCO.on = !(FOCO.on && !FOCO.lento); FOCO.lento = false; try { localStorage.setItem('vista-foco', FOCO.on ? '1' : '0'); } catch (e) { /* sin memoria */ } pinta(); }; }
+const matFoco = new T.ShaderMaterial({ uniforms: { f: { value: null }, r: { value: new T.Vector2() }, b: { value: 0 } }, depthTest: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFuncMask: 3, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: 'uniform sampler2D f;uniform vec2 r;uniform float b;varying vec2 u;void main(){vec3 c=vec3(0.);' + Array.from({ length: 10 }, (_, i) => { const a = i * 2.39996, q = Math.sqrt((i + .5) / 10); return 'c+=texture2D(f,u+vec2(' + (Math.cos(a) * q).toFixed(4) + ',' + (Math.sin(a) * q).toFixed(4) + ')*r,b).rgb;'; }).join('') + 'gl_FragColor=vec4(c*.1,1.);}' });
+const esFoco = new T.Scene(), camFoco = new T.Camera(); { const m = new T.Mesh(new T.PlaneGeometry(2, 2), matFoco); m.frustumCulled = false; esFoco.add(m); }
+const miraFuera = () => { const d = aCa.set(0, 0, -1).applyQuaternion(cam.quaternion), p = cam.position; if (Math.abs(d.x) < .12 || tinte === 2) return 0; const k = (Math.sign(d.x) * (PARED + .07) - p.x) / d.x, y = p.y + d.y * k, z = p.z + d.z * k; if (k > 3.2) return 0;
+  // Si hay alguien o un espaldar por delante, estás mirando eso
+  const topa = (x, yy, zz, ra) => { const a = x - p.x, b = yy - p.y, c = zz - p.z, q = a * d.x + b * d.y + c * d.z; return q > .15 && q < k && a * a + b * b + c * c - q * q < ra * ra; };
+  for (const g of gente) if (!g.yo && !g.fuera && Math.abs(g.z - p.z) < 3 && (topa(g.x, .5 + .655 * g.t, g.z + .05, .14) || topa(g.x, .85, g.z, .2))) return 0;
+  for (const g of sillas.todas) if (Math.abs(g.z - p.z) < 3 && (topa(g.x, 1.05, g.z + .3, .2) || topa(g.x, .75, g.z + .26, .22))) return 0;
+  const v = VENT.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); return Math.abs(z - v) < .2 * WX + .1 * asoma.u + .04 && Math.abs(y - VY) < .27 * WH + .1 * asoma.u && !(persi.visible && Math.abs(v - persi.position.z) < .05 && y > persi.position.y) ? 1 : 0; };
+function enfocar(dt) {
+  FOCO.v += (miraFuera() - FOCO.v) * (1 - Math.exp(-dt * 4.5)); if (!FOCO.on || FOCO.lento || !R.capabilities.isWebGL2) return;
+  const c = suave(.35, 1, FOCO.v), m = 1 - suave(0, .65, FOCO.v), fu = c || m; if (fu < .06) return; const w = R.domElement.width, h = R.domElement.height, gl = R.getContext();
+  if (!FOCO.tex || FOCO.tex.image.width !== w || FOCO.tex.image.height !== h) { if (FOCO.tex) FOCO.tex.dispose(); const t = FOCO.tex = new T.DataTexture(null, w, h, T.RGBFormat); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
+  R.copyFramebufferToTexture(new T.Vector2(), FOCO.tex); R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(FOCO.tex).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D);
+  const ra = fu * h * (c ? .0062 : .005) * (vertical() ? .7 : 1); matFoco.uniforms.f.value = FOCO.tex; matFoco.uniforms.r.value.set(ra / w, ra / h); matFoco.uniforms.b.value = Math.log2(Math.max(1, ra / 3)); matFoco.stencilFunc = c ? T.EqualStencilFunc : T.NotEqualStencilFunc; R.render(esFoco, camFoco);
+}
+const vertical = () => innerWidth < innerHeight;
 let ant = 0, nc = 0, tc = 0, cu = 0, uO = -9, uP = -9;
 // Las cinco luces del avión. Las de adelante tardan un poquito en llegar a su brillo, como las de verdad
 function lucesDe(t, dt, estrobo) {
@@ -842,6 +947,8 @@ function pintar(ms) {
   // Al girar la cabeza el ojo también se corre, y hacia la ventana uno se asoma un poco
   const as = s.lado ? suave(.5, 1.3, -s.lado * C.y) : 0, z = ZF(s.f), te = (Math.sin(t * 5.1) * .0012 + Math.sin(t * 8.7) * .0007) * (1 + V.mueve * 5); alas.flexar(.16 + Math.sin(t * 1.9) * .035 + Math.sin(t * 6.1) * .05 * (.25 + V.mueve * 2.2));
   cam.position.set(s.x - Math.sin(C.y) * .1 + (s.lado > 0 ? 1 : -1) * as * .01 + (s.lado ? s.lado * -.05 : .13), 1.2 + te, z + .02 - Math.cos(C.y) * .1);
+  if (gente.yo && gente.yo.nino) cam.position.y -= .655 * Math.max(0, .95 - gente.yo.t);      // un niño ve todo desde más abajo
+  asoma.u += (asoma.meta - asoma.u) * (1 - Math.exp(-dt * 5)); if (asoma.meta && s.lado * C.ty > .15) asoma.meta = 0; if (asoma.u > .002) cam.position.lerp(aCa.set(s.lado * (PARED - .15), VY + .035 + te, ventana() + .07), suave(0, 1, asoma.u)); sillas.mover(dt);
   const vert = innerWidth < innerHeight ? 74 : 62; cam.fov = camM.fov = 2 * Math.atan(Math.tan(vert / 2 * RAD) / zoom) / RAD; cam.updateProjectionMatrix(); camM.updateProjectionMatrix();
   qC.setFromEuler(eu.set(C.p, C.y, 0, 'YXZ')); cam.quaternion.copy(qC); camM.quaternion.copy(qA).multiply(qC); camM.position.copy(W.pos);
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
@@ -849,9 +956,10 @@ function pintar(ms) {
   if (t - uO > .5) { uO = t; nubes.ordenar(V.pos); } if (t - uP > .5) { uP = t; pantalla(); $('i-alt').textContent = miles(V.alt * 3280.84) + ' ft'; $('i-ban').textContent = Math.abs(V.ban) < 2 ? 'Recto' : 'Giro ' + Math.round(V.ban) + '°'; }
   const c1 = t % 1.3, fl = c1 < .06 || (c1 > .16 && c1 < .22); const est = !VIVO || !TU.d.luces || TU.d.luces.strobe; destello.forEach(d => d.visible = fl && !!est); lucesDe(t, dt, fl && !!est); alas.helices(dt, !VIVO || !TU.d.suelo || (TU.d.gs || 0) > 2 || !!(TU.d.luces || {}).beacon); uC.flash.value = fl && est || Q0.has('flash') ? (U.noche.value ? 1 : .15) + V.nube : 0; uV.solA.value.copy(solAv); uV.cab.value = mez(.75, .5, HOY.noche);
   matSenal.color.setScalar((VIVO ? TU.d.cinturones : E.modo !== 'crucero' || V.mueve > .1) ? 1 : .16);
-  R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); }
+  R.clear(); if (quita !== 'nada') { if (quita !== 'cabina') R.render(cabina, cam); R.clearDepth(); if (quita !== 'mundo') R.render(mundo, camM); if (quita !== 'vidrio') R.render(vidrio, cam); enfocar(dt); }
   if (mide) mide.cuadro(ms, performance.now() - ini);
   nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = f < 48 ? lentos + 1 : 0;
+    if (lentos > 1 && FOCO.on && !FOCO.lento && !mide) { FOCO.lento = true; FOCO.pinta(); lentos = 0; }      // lo primero que se sacrifica es el desenfoque
     if (lentos > 1 && nit > .9 && !dedos.size && !mide) { nit = Math.max(.9, nit * (f < 28 ? .76 : .87)); lentos = 0; R.setPixelRatio(nit); tamano(); } nc = 0; tc = t; }
 }
 const traer = n => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); let v = 0; i.onerror = () => v++ < 2 ? setTimeout(() => { i.src = n + '?' + v; }, 700) : no(new Error(n)); i.src = n; });
@@ -860,7 +968,7 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
   const c = CERCA, dentro = (x, z, g) => g ? x > .8 && z > .8 && x < c - 2.2 && z < c - 2.2 : x > 0 && z > 0 && x < c && z < c;
   alturaLejos = relieve(F, A, LEJOS, LX, LZ, 200, dentro, 1); alturaDe = relieve(f, a, CERCA, 0, 0, 300, null, 3);
   const p = document.createElement('canvas'); p.width = p.height = 1024; p.getContext('2d').drawImage(f, 0, 0, 1024, 1024); pantalla.foto = p; }
-  V.alt = MODOS[E.modo].alt; V.ban = MODOS[E.modo].ban; V.r = MODOS[E.modo].r || 6.6; ponerAero(); gente.poner(); mirada(); persi.baja = +(Q0.get('persiana') || 0); ponerPersi(); C.y = C.ty; C.p = C.tp;
+  V.alt = MODOS[E.modo].alt; V.ban = MODOS[E.modo].ban; V.r = MODOS[E.modo].r || 6.6; ponerAero(); gente.poner(); mirada(); persi.baja = +(Q0.get('persiana') || 0); ponerPersi(); if (Q0.has('asoma')) { asomar(1); asoma.u = 1; } sillas.mio.sirven = true; if (Q0.has('mesa')) sillas.mio.u = sillas.mio.meta = 1; if (!VIVO) sillas.abrirOtras(true); C.y = C.ty; C.p = C.tp; if (Q0.has('hoja')) leer_(+Q0.get('hoja'));
   if (VIVO) { V.nube = V.mueve = 0; TU.empezar(); leerVivo(performance.now() / 1000, .02); decir({ que: 'listo' }); }
   requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });

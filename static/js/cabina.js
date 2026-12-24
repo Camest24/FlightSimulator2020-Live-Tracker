@@ -708,13 +708,13 @@ function cabPanicMute(forzar) {
 
 function cabHtmlReacciones(lista) {
   if (!lista || !lista.length) return '';
-  return lista.map(r => (
+  return lista.map(r => { const q = aeroTono(r.titulo, r.asiento); return (
     '<div class="aero-reac-item glass' + (r.tono === 'mal' ? ' mal' : ' bien')
     + (r.hablando ? ' hablando' : '')
-    + '" data-reac-id="' + r.id + '">'
+    + (q === null ? '' : ' quien" style="--qh:' + q) + '" data-reac-id="' + r.id + '">'
     + (r.titulo ? '<small>' + (r.hablando ? '🔊 ' : '') + dspEsc(r.titulo) + '</small>' : '')
     + '<div>' + dspEsc(r.texto) + '</div></div>'
-  )).join('');
+  ); }).join('');
 }
 
 function cabPintarReacciones() {

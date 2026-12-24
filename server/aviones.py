@@ -15,7 +15,7 @@ SUAVES_PARA_CERRAR = 2
 # El sim da toques imposibles al aparecer en pista o teletransportarse (0, -14390 con 0 minutos)
 TOQUE_MIN, TOQUE_MAX = 5, 10000
 
-RE_MATRICULA = re.compile(r"(?<![A-Z0-9])(?!(?:CFM|IAE|PW|GE|RB|LEAP|NEO|CEO|MAX)-)([A-Z]{1,3}-[A-Z0-9]{3,8}|N[1-9]\d{0,4}[A-Z]{0,2})(?![A-Z0-9])")
+RE_MATRICULA = re.compile(r"(?<![A-Z0-9])(?!(?:CFM|IAE|PW|GE|RB|LEAP|NEO|CEO|MAX)-)([A-Z]{1,3}-[A-Z0-9]{3,8}|N[1-9]\d{0,4}[A-Z]{0,2}|JA\d{2,4}[A-Z]{0,2}|HL\d{4})(?![A-Z0-9])")
 TEXTOS = {
     "revision": "Revisión visual del tren de aterrizaje y las llantas.",
     "inspeccion": "Inspección completa por aterrizaje duro: tren, alas y soportes de los motores.",
