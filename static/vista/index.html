@@ -724,8 +724,8 @@ const suelo = VIVO && (() => {
      float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
   const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return Object.assign(m.uniforms, { malla: { value: q } }); })();
 // El paisaje real de cualquier ruta vive aparte (paisaje.js); la muestra de Medellín no lo necesita
-if (VIVO) for (const f of ['paisaje.js', 'aeropuerto.js', 'sonido.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
-const paisaje = VIVO && Paisaje.crear({ T, U, CIELO, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }), aerop = VIVO && Aeropuerto.crear({ T, U, CIELO, afuera, mundo }); let vecinos = [], vecT = 0; if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
+if (VIVO) for (const f of ['paisaje.js', 'aeropuerto.js', 'sonido.js', 'detalles.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
+const paisaje = VIVO && Paisaje.crear({ T, U, CIELO, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }), aerop = VIVO && Aeropuerto.crear({ T, U, CIELO, afuera, mundo }); let vecinos = [], vecT = 0, DET = null; if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
 
 // Nubes: racimos de copos que miran a la cámara, con luz arriba y sombra abajo
 let nubes; const NB = [], VUELTA = 96;
@@ -741,7 +741,9 @@ let nubes; const NB = [], VUELTA = 96;
     vertexShader: 'attribute vec4 a;attribute vec2 b;varying vec2 u;varying vec3 w;varying float h;varying vec2 g,sv;uniform vec3 sol;void main(){u=uv;h=b.y;vec3 lz=(viewMatrix*vec4(normalize(sol+vec3(0.,.55,0.)),0.)).xyz;sv=lz.xy;float c=cos(b.x),s=sin(b.x);vec2 p=position.xy;g=vec2(c,s);vec4 v=viewMatrix*vec4(a.xyz,1.);w=a.xyz;p=vec2(p.x*c-p.y*s,p.x*s+p.y*c);v.xy+=p*a.w*vec2(1.25,.95);gl_Position=projectionMatrix*v;}',
     fragmentShader: CIELO + `uniform sampler2D copo;varying vec2 u,g,sv;varying vec3 w;varying float h;void main(){float a=texture2D(copo,u).a;if(a<.01)discard;vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
      vec2 q=u-.5;q=vec2(q.x*g.x-q.y*g.y,q.x*g.y+q.y*g.x);float luz=clamp(.44+dot(q,sv)*1.25+h*.42,0.,1.);float bor=pow(max(dot(d,sol),0.),8.)*(1.-a)*.9;
-     vec3 c=mix(mix(cAlto,cOp,.6)*.86+cAmb*.12,cSol*.98+cAmb*.12,luz)+cHalo*bor;c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
+     vec3 c=mix(mix(cAlto,cOp,.6)*.86+cAmb*.12,cSol*.98+cAmb*.12,luz)+cHalo*bor;
+     // La gloria: justo al otro lado del sol, la nube devuelve un anillo de colores alrededor de la sombra del avión
+     float co=dot(d,-sol);if(co>.985){float an=acos(min(co,1.))*57.3;vec3 r1=(an-vec3(2.9,2.45,2.05))/.42,r2=(an-vec3(5.4,4.75,4.1))/.7;c=mix(c,c*.84,(1.-noche)*smoothstep(8.,5.,an));c+=cSol*(exp(-an*an*.7)*.2+exp(-r1*r1)*.27+exp(-r2*r2)*.12)*(1.-noche);c*=1.-.4*exp(-pow(an/max(.12,1.1/L),2.))*(1.-noche);}c=mix(c,vec3(.075,.085,.125)+luz*.05,noche);
      float k=1.-exp(-pow(L/(bruma*1.25),1.5));c=mix(c,cielo(d),k);gl_FragColor=vec4(min(c,1.),a*.92*smoothstep(.15,.9,L)*(1.-k*.75));}` }));
   nubes = new T.Mesh(ge, m); nubes.frustumCulled = false; nubes.renderOrder = 5; mundo.add(nubes);
   nubes.sube = 0; nubes.correr = (dx, dz) => { for (const n of NB) { n.c[0] += dx; n.c[1] += dz; n.p[0] += dx; n.p[2] += dz; } };
@@ -832,11 +834,11 @@ function vivo(dt, t) {
   uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += (lim(d.flaps || 0, 0, 1) - uC.flaps.value) * k * .6;
   U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, V.alt); U.baja.value = Math.sqrt(Math.max(0, V.alt - (suelo.nivel.value || 0)) / 3185);
   let br = HOY.bruma * (1 + U.altu.value * .45); if (a.vis_m != null && a.vis_m < 60000) br = Math.min(br, Math.max(.35, a.vis_m / 1000 * .8)); U.bruma.value += (br - U.bruma.value) * k;
-  if (t > TU.reloj) { TU.reloj = t + 1; const pr = d.suelo ? 1 : 0; prendidas += lim(pr - prendidas, -.25, .25); if (d.sol) HOY = luzSol(d.sol); ponerHora(); pintarHud(); }
+  if (t > TU.reloj) { TU.reloj = t + 1; const pr = d.suelo || DET && DET.mascaras ? 1 : 0; prendidas += lim(pr - prendidas, -.25, .25); if (d.sol) HOY = luzSol(d.sol); ponerHora(); pintarHud(); }
 }
 function leerVivo(t, dt) {
   const v = TU.off === null ? null : suav.en(t - TU.off, dt); if (!v) return; let [x, y, z, rum, ban, cab, agl] = v;
-  const q = paisaje.poner(x / TES + 4744, z / TES + 7900); x = q.x; z = q.z; if (q.salto) nubes.correr(...q.salto);
+  const q = paisaje.poner(x / TES + 4744, z / TES + 7900); x = q.x; z = q.z; if (q.salto) { nubes.correr(...q.salto); if (DET) DET.correr(...q.salto); }
   paisaje.paso(agl >= 0 ? agl : y, performance.now(), [Math.sin(rum * RAD - C.y), -Math.cos(rum * RAD - C.y)]); const real = paisaje.listo, piso = real ? paisaje.altura() : null; suelo.malla.value.visible = !real;
   if (agl >= 0) { const n = y - agl; suelo.nivel.value = TU.listo ? suelo.nivel.value + (n - suelo.nivel.value) * (1 - Math.exp(-dt * 2)) : n; TU.listo = true; suelo.mar.value += ((n < .004 && !TU.d.suelo ? 1 : 0) - suelo.mar.value) * (1 - Math.exp(-dt)); 
     nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
@@ -875,8 +877,10 @@ if (VIVO) {
   $('vol').value = vol; $('vol').oninput = () => { vol = +$('vol').value; recuerda('vista-volumen', vol); icono(); };
   $('vson').onclick = () => { const p = $('ajus'); p.hidden = !p.hidden; $('vson').setAttribute('aria-expanded', !p.hidden); $('luces').hidden = true; };
   document.addEventListener('visibilitychange', () => { if (au && !prest) document.hidden ? au.suspend() : au.resume().catch(() => {}); });
-  const asustar = Sonido.nervios();
+  const asustar = Sonido.nervios(), caen = Detalles.mascaras(), llegando = Detalles.llegada();
+  DET = Detalles.crear({ T, U, CIELO, afuera, mundo, cabina, marca, avion: aerop.avion, sillas: [...LUGAR.values()].map(u => ({ x: SILLAS[u.s], z: ZF(u.f) - .3 })), techo: PANEL[0][1], lado: () => silla().lado });
   setInterval(() => { const ya = performance.now() / 1000, d = TU.d, a = gente.filter(p => !p.fuera && !p.yo).length / Math.max(1, LUGAR.size); gente.susto = Math.max(asustar(d, ya), TU.emergencia ? .45 : 0);
+    { const antes = DET.mascaras, si = caen(d, ya, gente.susto, TU.emergencia); if (si !== !!antes) { DET.soltar(si); if (si && son) son.suena('mascaras'); } if (si) gente.susto = Math.max(gente.susto, .55); for (const q of llegando(d, ya)) if (son) son.suena(q, a); }
     if (son && au.state === 'running') son.paso(Object.assign({ helice: ATR, tam: ANCHO ? 2 : CHICO ? 0 : 1 }, d), ya, lim((silla().f - F0) / 8 + .5, 0, 1), ya - TU.viejo > 6 ? 0 : Math.pow(vol / 100, 2) * (TU.hablan ? .3 : 1), a, gente.susto);
     servicio(d.comida || null);
     if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
@@ -1102,7 +1106,7 @@ function pintar(ms) {
   const as = s.lado ? suave(.5, 1.3, -s.lado * C.y) : 0, z = ZF(s.f), te = (Math.sin(t * 5.1) * .0012 + Math.sin(t * 8.7) * .0007) * (1 + V.mueve * 5); alas.flexar(.16 + Math.sin(t * 1.9) * .035 + Math.sin(t * 6.1) * .05 * (.25 + V.mueve * 2.2));
   cam.position.set(s.x - Math.sin(C.y) * .1 + (s.lado > 0 ? 1 : -1) * as * .01 + (s.lado ? s.lado * -.05 : .13), 1.2 + te, z + .02 - Math.cos(C.y) * .1);
   if (gente.yo && gente.yo.nino) cam.position.y -= .655 * Math.max(0, .95 - gente.yo.t);      // un niño ve todo desde más abajo
-  asoma.u += (asoma.meta - asoma.u) * (1 - Math.exp(-dt * 5)); if (asoma.meta && s.lado * C.ty > .15) asoma.meta = 0; if (asoma.u > .002) cam.position.lerp(aCa.set(s.lado * (PARED - .15), VY + .035 + te, ventana() + .07), suave(0, 1, asoma.u)); acercado(dt); mano.mover(dt); sillas.mover(dt); gente.tripu.mover(dt, t);
+  asoma.u += (asoma.meta - asoma.u) * (1 - Math.exp(-dt * 5)); if (asoma.meta && s.lado * C.ty > .15) asoma.meta = 0; if (asoma.u > .002) cam.position.lerp(aCa.set(s.lado * (PARED - .15), VY + .035 + te, ventana() + .07), suave(0, 1, asoma.u)); acercado(dt); mano.mover(dt); sillas.mover(dt); gente.tripu.mover(dt, t); if (DET) DET.paso(dt, t, V, TU.d, V.mueve);
   const vert = innerWidth < innerHeight ? 74 : 62; cam.fov = camM.fov = 2 * Math.atan(Math.tan(vert / 2 * RAD) / zoom) / RAD; cam.updateProjectionMatrix(); camM.updateProjectionMatrix();
   qC.setFromEuler(eu.set(C.p, C.y, 0, 'YXZ')); cam.quaternion.copy(qC); camM.quaternion.copy(qA).multiply(qC); camM.position.copy(W.pos);
   solAv.copy(sol).applyQuaternion(qA.clone().invert()); dir.target.position.set(0, 1, z - 1); dir.position.copy(dir.target.position).addScaledVector(solAv, 18); ajusteSombra();
@@ -1126,7 +1130,7 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
   if (VIVO) { V.nube = V.mueve = 0; TU.empezar(); leerVivo(performance.now() / 1000, .02); decir({ que: 'listo' }); }
   requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
-window.PRUEBA = R; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
+window.PRUEBA = R; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
 })();
 </script>
 </body>

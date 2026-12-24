@@ -104,6 +104,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
       pon(new T.PlaneGeometry(25, .34).rotateY(s * Math.PI / 2), os, tr(s * 1.975, 4.2, -1.5)); }
     placa([[0, 5.3, 11.6], [0, 11.4, 16.7], [0, 11.4, 18.9], [0, 5, 17.8]], cola); pon(new T.BoxGeometry(.3, 1.8, .7), os, tr(0, .9, -13)); pon(new T.BoxGeometry(1.9, .55, .7), os, tr(0, 4.35, -17));
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('cl', new T.Float32BufferAttribute(C, 3)); return g; })();
+  yo.avion = { geometria: avion, material: AVION };
   const COLAS = ['#c4182a', '#1b0088', '#12305c', '#d2323c', '#0a5fa8', '#e8b10e', '#17406b', '#1f7a4d', '#e9edf0', '#5a2a82'].map(c => new T.Color(c).convertSRGBToLinear());
 
   const numeros = d => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';

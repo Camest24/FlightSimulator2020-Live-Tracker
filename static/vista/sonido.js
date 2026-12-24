@@ -44,8 +44,19 @@ function crear(ctx, salida, carpeta) {
   const G = {}; if (carpeta) GRABADOS.forEach(q => fetch(carpeta + q + '.mp3').then(r => { if (!r.ok) throw r; return r.arrayBuffer(); }).then(b => new Promise((si, no) => ctx.decodeAudioData(b, si, no)))
     .then(b => { G[q] = q === 'timbre' ? { b } : capa(coser(b, q === 'gritos' ? .6 : 2.5), 'lowpass', 16000); }).catch(() => {}));
   const timbre = () => { if (!G.timbre) { nota(587, 0, 1.5, .11); nota(494, .32, 1.8, .11); return; } const f = ctx.createBufferSource(), g = ctx.createGain(); f.buffer = G.timbre.b; g.gain.value = .5; f.connect(g); g.connect(total); f.start(); };
+  // Lo que suena una sola vez. Un chasquido es un pedacito de ruido; `lado`, por qué oído entra
+  const chasquido = (t, hz, q, v, dura, lado) => { const f = ctx.createBufferSource(), fi = ctx.createBiquadFilter(), g = ctx.createGain(); f.buffer = blanco; fi.type = 'bandpass'; fi.frequency.value = hz; fi.Q.value = q; g.gain.setValueAtTime(v * 3, t); g.gain.exponentialRampToValueAtTime(.0005, t + dura); f.connect(fi); fi.connect(g); if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = lado; g.connect(p); p.connect(total); } else g.connect(total); f.start(t, Math.random() * 3, dura + .02); };
+  // Un aplauso de cabina: cada quien a su ritmo, empiezan unos pocos y se apaga solo. Se arma entero una vez, en estéreo
+  const aplaudir = cuantos => { const s = 6.5, b = ctx.createBuffer(2, S * s | 0, S), L = b.getChannelData(0), D = b.getChannelData(1); for (let p = 0; p < cuantos; p++) { const ini = Math.pow(Math.random(), 1.5) * 1.3, fin = 3.2 + Math.random() * 2.8, paso = .2 + Math.random() * .1, pan = Math.random(), lejos = .25 + Math.random() * .75, tono = .25 + Math.random() * .4;
+      for (let t = ini; t < fin; t += paso * (.92 + Math.random() * .16)) { const o = t * S | 0, n_ = S * .022 | 0, v = lejos * (.6 + Math.random() * .4) * Math.min(1, (fin - t) / 1.2) * .16; let y = 0, z = 0; for (let i = 0; i < n_ && o + i < L.length; i++) { const w = Math.random() * 2 - 1; y += (w - y) * tono; z += (y - z) * .12; const q = (y - z) * v * Math.exp(-i / n_ * 5.5); L[o + i] += q * (1 - pan * .7); D[o + i] += q * (.3 + pan * .7); } } }
+    const f = ctx.createBufferSource(), g = ctx.createGain(); f.buffer = b; g.gain.value = 4; f.connect(g); g.connect(total); f.start(); };
+  const suena = (que, llena = .8) => { const t = ctx.currentTime + .05, r = Math.random;
+    if (que === 'aplauso') aplaudir(Math.round(10 + 34 * llena));
+    if (que === 'hebillas') for (let i = 0, n_ = 8 + 34 * llena; i < n_; i++) { const c = t + .15 + Math.pow(r(), 1.7) * 4.5, v = .03 + r() * r() * .13, l = r() * 1.6 - .8; chasquido(c, 2600 + r() * 1400, 3, v, .035, l); chasquido(c + .045 + r() * .03, 1500 + r() * 700, 4, v * .8, .05, l); }
+    if (que === 'mensajes') for (let i = 0, n_ = Math.round(4 + 9 * llena); i < n_; i++) { const c = i ? 2 + r() * 38 : .2, v = .02 + r() * r() * .08, h = [880, 988, 1175, 1319, 1568][r() * 5 | 0], q = r(); if (q < .35) { nota(h, c, .5, v); nota(h * 1.335, c + .11, .7, v); } else if (q < .6) nota(h * 1.5, c, .9, v); else if (q < .8) { nota(h, c, .25, v); nota(h * .75, c + .14, .25, v); nota(h * 1.5, c + .28, .6, v); } else for (const k of [0, .3]) for (let j = 0; j < 9; j++) chasquido(t + c + k + j * .018, 190, 6, v * 2.2, .02, r() * 1.4 - .7); }
+    if (que === 'mascaras') { golpe(.9); for (let i = 0; i < 26; i++) chasquido(t + r() * .7, 900 + r() * 1600, 2, .08 + r() * .16, .07, r() * 1.6 - .8); for (const k of [.9, 2.3, 3.7]) setTimeout(timbre, k * 1000); } };
   let ant = null, tAnt = 0, acel = 0, mueveFlap = 0;
-  return {
+  return { suena,
     // `atras`: 0 adelante del ala, 1 detrás; `calla`: el volumen, menos si alguien habla, 0 en silencio;
     // `gente`: qué tan llena va la cabina, de 0 a 1; `susto`: lo que da `nervios`
     paso(d, ahora, atras, calla, gente = .8, susto = 0) {
