@@ -127,6 +127,7 @@ class Guia:
     def poner_ruta(self, puntos, crucero, h):
         """Ruta nueva o cambiada en pleno vuelo: si el punto al que voy sigue, no se nota."""
         yo, iba = (h["lat"], h["lon"]), self.p[self.i] if self.i < len(self.p) else None
+        siguen = [clave(q) for q in self.p[self.i + 1:]]
         self.p = [q for q in puntos if clave(q) not in self.hechos] or puntos[-1:]
         if crucero:
             self.crucero = crucero
@@ -134,10 +135,21 @@ class Guia:
             if iba and clave(q) == clave(iba):
                 self.i = i
                 return
-        self.i, self.desde, mejor = 0, yo, 8.0
+        # El mapa quita un punto al acercarse, a veces antes de que empiece el giro: se sigue con el que venía. Buscar
+        # la línea más cercana saltaba al final de una llegada que da la vuelta (Pereira, 2026-12-24)
+        if iba and clave(self.p[0]) in siguen:
+            cerca = _nm(yo, (iba["lat"], iba["lon"])) < 6
+            self.i, self.desde = 0, (iba["lat"], iba["lon"]) if cerca and clave(self.p[0]) == siguen[0] else yo
+            self.hechos.add(clave(iba))
+            return
+        # A mitad de un tramo solo si está más cerca que el primer punto y si se vuela hacia allá
+        self.i, self.desde, mejor = 0, yo, min(8.0, _nm(yo, self._pt(0)))
+        nariz = h.get("heading")
         for i in range(len(self.p) - 1):          # ¿ya voy por la mitad de la ruta?
             a, b = ((q["lat"], q["lon"]) for q in self.p[i:i + 2])
-            falta, lado, _ = _tramo(a, b, yo)
+            falta, lado, curso = _tramo(a, b, yo)
+            if nariz is not None and abs(_giro(nariz, curso)) > 75:
+                continue
             if 0 < falta < _nm(a, b) and abs(lado) < mejor:
                 self.i, self.desde, mejor = i + 1, a, abs(lado)
         # Los de atrás ya no cuentan: si no, al volver a la ruta desde lejos se devolvía al primero
@@ -255,6 +267,12 @@ class Guia:
         falta = self._faltan((h["lat"], h["lon"]))[-1]
         return falta < NM_SUELTA or (falta < 9 and (h.get("agl") or 9999) < AGL_SUELTA)
 
+    def sobran(self, h):
+        """Pies de más para la pista al entregarla: por encima de unos 500 por milla ya no se baja bien."""
+        elev, falta = self.p[-1].get("elev"), self._faltan((h["lat"], h["lon"]))[-1]
+        sobre = None if elev is None else h["alt"] - elev
+        return sobre - 320 * falta if sobre is not None and sobre > 500 * falta + 500 else 0
+
     def terreno(self, h):
         return self.bajando and (h.get("agl") or 9999) < AGL_TERRENO and self._faltan((h["lat"], h["lon"]))[-1] > NM_TERRENO
 
@@ -330,6 +348,10 @@ class Seguidor:
         if h.get("on_ground"):
             return self._acabar("Ya estás en tierra: piloto automático fuera.")
         if self.g.llegando(h):
+            sobran = self.g.sobran(h)
+            if sobran:
+                return self._acabar("Vas muy alto para la pista: te sobran unos %s. No te tires: pasa de largo, da una vuelta y vuelve a entrar. El avión es tuyo."
+                                    % control.copiloto._alt(round(sobran / 100.0) * 100))
             return self._acabar("La pista está al frente. El avión es tuyo: quita el piloto automático y aterriza.")
         self.quiere, self.v, self.mirado = None, None, set()
         if self.t_ap is None:
@@ -593,7 +615,8 @@ class Seguidor:
         return aviso
 
     def cambiar_ruta(self, puntos, crucero, h):
-        self.con_alturas = bool(crucero) and any(q["ft"] is not None for q in puntos)
+        # Sin el último punto solo queda la pista, que no trae altura: si ya veníamos bajando, se sigue bajando
+        self.con_alturas = bool(crucero) and (any(q["ft"] is not None for q in puntos) or (self.con_alturas and self.g.bajando))
         self.g.alturas = self.con_alturas and not self.tuyo       # una ruta nueva no quita lo que movió el piloto
         self.g.poner_ruta(puntos, crucero, h)
 

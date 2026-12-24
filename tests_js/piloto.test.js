@@ -51,6 +51,19 @@ test('quita del mapa los puntos volados y pasa los cambios una sola vez', async 
   assert.equal(app.ctx.__env.length, n, 'otra pantalla no le cambia la ruta');
 });
 
+test('el mapa no le quita puntos al piloto, y en una vuelta no quita los que faltan', () => {
+  const app = montar(PLAN);
+  const quedan = () => app.js("routeWaypoints.map(w => w.name).join()");
+  app.js("showToast = () => {}; cur = { lat: 1.5, lng: .02 }; lastState.heading = 180; lastState.piloto = { estado: 'sigue', a: 'SALIDA 09', hechos: [] }");
+  assert.equal(app.js('limpiarPuntosPasados()'), false); assert.match(quedan(), /MED/);
+  app.js('lastState.piloto = null');
+  assert.equal(app.js('limpiarPuntosPasados()'), false, 'al revés de la ruta: todavía falta');
+  app.js('lastState.heading = 5');
+  assert.equal(app.js('limpiarPuntosPasados()'), true); assert.doesNotMatch(quedan(), /MED/);
+  app.js("cur = { lat: .1, lng: 0 }; lastState.heading = 180");
+  assert.equal(app.js('limpiarPuntosPasados()'), true, 'el que sigue sale siempre');
+});
+
 test('lo que mueves en el avión sale como tuyo, con el botón para volver a la ruta', async () => {
   const app = montar(PLAN);
   await app.js('pilPrender(true)');

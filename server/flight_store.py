@@ -296,10 +296,14 @@ def _simplificar_traza(snapshot):
       1.000 ft de cambio de altura (los colores del trazo van por bandas de 1.500 ft).
     - Si con la tolerancia inicial (~10 m, para que el rodaje no salga a los saltos) quedan demasiados puntos, se duplica hasta
       entrar en TRAZA_MAX_PUNTOS."""
-    tramos, actual = [], []
+    tramos, actual, alt = [], [], 0
     for p in snapshot:
         if len(p) < 2 or p[0] is None or p[1] is None:
             continue
+        # Una lectura vacía de la altura no es el nivel del mar: vale la anterior
+        if len(p) > 2 and p[2] is None:
+            p = [p[0], p[1], alt] + list(p[3:])
+        alt = p[2] if len(p) > 2 else alt
         if actual and _haversine_nm(actual[-1][0], actual[-1][1], p[0], p[1]) > SALTO_NM:
             tramos.append(actual)
             actual = []

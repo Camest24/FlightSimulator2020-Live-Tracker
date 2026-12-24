@@ -1134,10 +1134,20 @@ let legRefId=null, legRefNm=0;
 const PASO_NM=2.5;
 function limpiarPuntosPasados(){
   if(!cur || !routeWaypoints.length) return false;
+  // Con el piloto automático en la ruta, él dice cuáles pasó (pilVigilar): quitarle el punto al que iba lo dejaba perdido
+  const p=pilEstado();
+  if(p && p.estado!=='armado' && (p.tuyo||[]).indexOf('rumbo')<0) return false;
+  const nariz=lastState && lastState.heading;
+  // Una llegada que da la vuelta pasa cerca de puntos que todavía faltan: uno de más adelante solo cuenta si se vuela en su sentido
+  const vaHacia=i=>{
+    if(!i || nariz==null) return true;
+    const a=routeWaypoints[i-1], b=routeWaypoints[i];
+    return Math.abs((bearingTo(a.lat,a.lon,b.lat,b.lon)-nariz+540)%360-180)<75;
+  };
   let saco=false;
   for(let i=routeWaypoints.length-1;i>=0;i--){
     const w=routeWaypoints[i];
-    if(haversineNM(cur.lat,cur.lng,w.lat,w.lon)<=PASO_NM){
+    if(haversineNM(cur.lat,cur.lng,w.lat,w.lon)<=PASO_NM && vaHacia(i)){
       w.marker.remove(); routeWaypoints.splice(i,1); saco=true;
       showToast('Pasaste '+(w.name||'el punto')+' · lo saqué de la ruta');
     }

@@ -522,6 +522,56 @@ def test_empezar_a_mitad_de_la_ruta():
     assert piloto.Guia(pts, 16000, {"lat": lat, "lon": lon}, g.hechos).meta["id"] == "B"
 
 
+# La llegada de Pereira por la 08: pasa de largo, da la vuelta y vuelve. Vuelo real del 2026-12-24
+_PEREIRA = [("MATRO", 5.14111, -75.71056, 14000, 14000, 12000), ("URANO", 4.94272, -75.79897, 13900, None, 12000),
+            ("PE800", 4.86361, -75.85413, 12100, 13000, 11000), ("PE801", 4.84304, -75.91767, 11000, None, 11000),
+            ("PE802", 4.81731, -75.9971, 10000, None, 9000), ("DONBI", 4.73761, -75.97147, 8500, None, 8000),
+            ("SURVA", 4.76334, -75.89204, 7000, 7000, 7000), ("PULBO", 4.78391, -75.82849, 6000, 6000, 6000)]
+
+
+def _pereira():
+    pts = [{"id": i, "lat": la, "lon": lo, "ft": ft, "max": hi, "min": lo_, "baja": True} for i, la, lo, ft, hi, lo_ in _PEREIRA]
+    pts = piloto.limpiar(pts + [{"id": "la pista 08", "lat": 4.81267, "lon": -75.7395, "ft": None}])
+    pts[-1]["elev"] = 4416.0
+    return pts
+
+
+@pytest.mark.parametrize("radio", [2.5, 4.5])
+def test_si_el_mapa_quita_el_punto_al_que_iba_sigue_con_el_que_viene(radio):
+    """Quitaba PE800 a 2,5 millas y el piloto saltaba al final de la ruta: giro brusco y altísimo a la pista."""
+    pts, lat, lon = _pereira(), 5.4, -75.62
+    av = Avion(lat, lon, alt=19000.0, hdg=200.0, gs=270.0, suelo=4416.0)
+    av.ap["on"] = 1
+    s, queda, metas = piloto.Seguidor(pts, 20000.0, av.h(heading=av.hdg), av), list(pts), []
+    for t in range(3000):
+        s.paso(av.h(heading=av.hdg), float(t))
+        if s.fin:
+            break
+        if s.g.meta["id"] not in metas:
+            metas.append(s.g.meta["id"])
+        av.volar()
+        av.tas = max(170.0, av.tas - (.25 if av.alt < 14500 else 0))
+        if len(queda) > 1 and piloto._nm((av.lat, av.lon), (queda[0]["lat"], queda[0]["lon"])) <= radio:
+            queda = queda[1:]
+            s.cambiar_ruta(queda, 20000.0, av.h(heading=av.hdg))
+    assert metas == [q["id"] for q in pts]
+    assert s.fin and av.alt - 4416 < 1100, av.alt
+
+
+def test_activarlo_antes_de_una_vuelta_no_se_salta_la_vuelta():
+    h = {"lat": 4.927, "lon": -75.813, "alt": 13252.0, "gs": 250, "heading": 212.0}
+    assert piloto.Guia(_pereira()[2:], 20000, h).meta["id"] == "PE800"
+
+
+def test_si_te_entrega_la_pista_muy_alto_lo_dice():
+    pts = _pereira()[-2:]
+    av = Avion(4.79, -75.80, alt=11000.0, hdg=72.0, gs=220.0, suelo=4416.0)
+    av.ap["on"] = 1
+    s = piloto.Seguidor(pts, 20000.0, av.h(), av)
+    dichos, _ = _volar(av, s, 600)
+    assert s.fin and "Vas muy alto" in dichos[-1] and "da una vuelta" in dichos[-1]
+
+
 def test_limpiar_y_ordenes_por_voz():
     assert piloto.limpiar([{"lat": 1, "lon": "x"}, None, {"lat": 99, "lon": 1}, {"lat": 1, "lon": 2, "ft": -5}, "a"]) == [] == piloto.limpiar({})
     for t in ("sigue la ruta", "Sigue el plan de vuelo, por favor", "oye vuela el plan"):
@@ -555,3 +605,9 @@ def test_rutas_de_la_app(monkeypatch):
     assert d["piloto"]["estado"] == "fin" and "Dejé de seguir" in d["piloto"]["texto"] and appmod._piloto["s"] is None
     r = c.post("/api/copiloto", json={"texto": "sigue la ruta"}).get_json()
     assert r["accion"] == "piloto_on"
+
+
+def test_una_altura_vacia_no_sale_como_nivel_del_mar():
+    from server import flight_store
+    t = flight_store._simplificar_traza([[5.0, -75.0, 9000.0], [5.01, -75.01, None], [5.02, -75.0, 9010.0]])
+    assert min(p[2] for x in t for p in x) >= 9000
