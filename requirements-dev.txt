@@ -1,3 +1,4 @@
 # Solo para correr las pruebas (no hace falta para usar la app)
 -r requirements.txt
 pytest>=7
+cryptography    # la prueba de HTTPS fabrica un certificado al vuelo
