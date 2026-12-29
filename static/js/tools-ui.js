@@ -791,10 +791,11 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
   // Lo saca de su lugar y lo deja en x,y de pantalla
   function soltar(c, el){ el.classList.add('movido'); }
   function ubicar(c, el, x, y){
-    const r=el.getBoundingClientRect();
+    const r=el.getBoundingClientRect(), p=panelCaja();
+    x-=p.left; y-=p.top;                           // de la pantalla a su panel
     if(r.width){                                   // oculto no se puede medir: se deja tal cual
-      x=Math.max(4, Math.min(window.innerWidth-r.width-4, x));
-      y=Math.max(4, Math.min(window.innerHeight-Math.min(r.height,120)-4, y));
+      x=Math.max(4, Math.min(p.width-r.width-4, x));
+      y=Math.max(4, Math.min(p.height-Math.min(r.height,120)-4, y));
     }
     el.style.left=Math.round(x)+'px'; el.style.top=Math.round(y)+'px';
   }
@@ -803,13 +804,13 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
   // Y se guarda como parte del ancho (`fx`), no en píxeles: en una ventana más grande quedaba a un lado (2026-12-24)
   const IMAN=40;
   function ubicarCentro(c, el, cx, y){
-    const medio=window.innerWidth/2;
+    const p=panelCaja(), medio=p.left+p.width/2;
     if(el.dataset.orient==='h' && Math.abs(cx-medio)<IMAN) cx=medio;
     ubicar(c, el, cx-el.getBoundingClientRect().width/2, y);
   }
   function recordar(c, el, d){
-    const r=el.getBoundingClientRect();
-    delete d.x; delete d.cx; d.fx=(r.left+r.width/2)/window.innerWidth; d.y=r.top; escribir(c,d);
+    const r=el.getBoundingClientRect(), p=panelCaja();
+    delete d.x; delete d.cx; d.fx=(r.left+r.width/2-p.left)/p.width; d.y=r.top-p.top; escribir(c,d);
   }
   // Vuelve a su lugar de siempre
   function limpiar(c, el){
@@ -826,7 +827,7 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
     if(d.fx==null && (d.cx!=null || d.x!=null)){ delete d.cx; delete d.x; delete d.y; escribir(c,d); }
     if(d.fx!=null && d.y!=null){
       soltar(c,el);
-      requestAnimationFrame(()=>ubicarCentro(c,el,d.fx*window.innerWidth,d.y));
+      requestAnimationFrame(()=>{ const p=panelCaja(); ubicarCentro(c,el,p.left+d.fx*p.width,p.top+d.y); });
     }
     else limpiar(c,el);
   }

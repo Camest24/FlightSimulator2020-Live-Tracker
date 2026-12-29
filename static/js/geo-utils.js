@@ -97,7 +97,9 @@ let aptRadius=60, lastAptCenter=null;   // radio de aeropuertos (NM)
 // Celular (vertical u horizontal): mismo corte que las @media del final de main.css.
 // Ahí los paneles se acomodan distinto (arriba/abajo o fijos a los costados).
 const MQ_CHICA=window.matchMedia('(max-width:700px), (max-height:500px)');
-function pantallaChica(){ return MQ_CHICA.matches; }
+// Con la pantalla partida (partir.js) lo que cuenta es el panel del mapa, que es el body
+function panelCaja(){ const r=document.body.getBoundingClientRect && document.body.getBoundingClientRect(); return r && r.width ? r : { left:0, top:0, width:window.innerWidth, height:window.innerHeight }; }
+function pantallaChica(){ const c=panelCaja(); return MQ_CHICA.matches || c.width<=700 || c.height<=500; }
 let routeTarget=null;                    // {lat,lon,icao} destino de la ruta
 let routeWaypoints=[], wpId=0;           // puntos de ruta intermedios {id,lat,lon,marker}
 let lastGs=0;                            // última ground speed (kt), para el ETA de la ruta

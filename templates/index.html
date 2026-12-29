@@ -18,6 +18,8 @@
 </head>
 <body>
 <div id="map"></div>
+<!-- Divisor de la pantalla partida: partir.js lo cuelga de <html> -->
+<div id="divisor" role="separator" aria-label="Mover la división. Dos toques la devuelven a su lugar"><i></i><button type="button" id="btn-lados" aria-label="Cambiar de lado la cabina y el mapa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h13M16 4l4 4-4 4M17 16H4M8 12l-4 4 4 4"/></svg></button></div>
 
 <script>
   // Token público de Mapbox (data/mapbox_token.txt en el servidor, fuera de git: ver app.py)
@@ -155,6 +157,8 @@
          después del estante del dock; se pasaron acá el 2026-11-21 para dejar el dock limpio),
          sim rate, centrado y zoom automáticos, noche real, y
          añadir puntos / eliminar la ruta (antes un ícono de punto en el dock). -->
+    <!-- Pantalla partida: cabina y mapa a la vez (partir.js) -->
+    <button type="button" class="tool-btn" id="btn-partir" title="Partir la pantalla: cabina y mapa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg></button>
     <button type="button" class="tool-btn" id="btn-ajustes" title="Sim rate, luces, hora, mapa y la ruta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <button type="button" class="tool-btn" id="btn-msfsplan" title="Traer el plan de vuelo del mapa de MSFS"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></button>
   </div>
@@ -466,5 +470,6 @@
 <script src="/static/js/asiento.js"></script>
 <script src="/static/js/vistas.js"></script>
 <script src="/static/js/ventanilla.js"></script>
+<script src="/static/js/partir.js"></script>
 </body>
 </html>

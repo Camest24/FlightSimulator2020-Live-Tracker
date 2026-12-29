@@ -197,7 +197,7 @@ test('Paso 5 Aceptación (27–29, 32–36, 40–41): sin overlay bloqueante, pi
   assert.ok(htmlIdx.includes('id="bento-hub"') && htmlIdx.includes('id="sim-estado-pill"'));
   assert.ok(htmlIdx.includes('id="aero-btn"') && htmlIdx.includes('id="aero-modal"') && htmlIdx.includes('id="aero-aviso"'));
   // 35: CSS responsivo horizontal/vertical en iPad + barra flotante, 1.jpeg/2.jpeg y ocultación de telemetría
-  assert.ok(cssMain.includes('.bento-hub') && cssMain.includes('.bento-grid-2') && cssMain.includes('.bento-topbar') && cssMain.includes('@media (max-width: 720px)'));
+  assert.ok(cssMain.includes('.bento-hub') && cssMain.includes('.bento-grid-2') && cssMain.includes('.bento-topbar') && cssMain.includes('@container (max-width: 720px)'));
   assert.ok(cssMain.includes("url('/static/img/1.jpeg')") && cssMain.includes("url('/static/img/2.jpeg')"));
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'static', 'img', '1.jpeg')));
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'static', 'img', '2.jpeg')));

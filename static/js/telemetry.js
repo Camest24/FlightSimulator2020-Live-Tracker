@@ -157,6 +157,7 @@ let lastCenterAt=0;
 // real tampoco cambia más rápido que el propio telemetry_loop (10 lecturas/seg), así que no
 // hace falta re-centrar más seguido que eso para que se vea igual de fluido.
 const CENTER_MIN_MS=120;
+const PAR_MAPA_MS=48; let parMapaT=0;      // con la pantalla partida (partir.js)
 const SEGUIR_MIN_MS=33;      // siguiendo al avión (ver planeFramePaso)
 // El próximo cuadro se pide ANTES de hacer nada, y lo de este cuadro va con try: si algo
 // tira un error una sola vez (un centro NaN, Mapbox a mitad de un salto lejos...), antes se
@@ -184,7 +185,12 @@ function planeFramePaso(now){
       p={lng:a.lng+(b.lng-a.lng)*k, lat:a.lat+(b.lat-a.lat)*k, hdg:lerpAngle(a.hdg,b.hdg,k)};
     }
     cur={lng:p.lng,lat:p.lat,hdg:p.hdg};
-    if(typeof ven!=='undefined' && ven) return;   // tapado por la vista de pasajero: mover el mapa sería gastar por nada
+    if(typeof ven!=='undefined' && ven){
+      if(parTapaMapa()) return;                 // tapado por la vista de pasajero: mover el mapa sería gastar por nada
+      // Al lado de la cabina va a 20 por segundo, el avión y el mapa a la vez: por separado el avión temblaría
+      if(par.modo==='partida' && now-parMapaT<PAR_MAPA_MS) return;
+      parMapaT=now;
+    }
     meMarker.setLngLat([cur.lng,cur.lat]);
     meMarker.setRotation(cur.hdg);
     if(towerMode2D && towerPoint2D && now-lastCenterAt>=CENTER_MIN_MS && !map.isZooming() && !map.isRotating()){

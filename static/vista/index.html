@@ -52,12 +52,13 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #pasos{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:min(92vw,calc(100vw - 330px));z-index:3}#pasos button{flex:none;min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;background:rgba(16,26,40,.62);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
 #dice{position:fixed;left:0;top:0;max-width:240px;padding:8px 14px;border-radius:18px;background:rgba(250,251,253,.93);color:#17212e;font-size:15px;line-height:1.25;z-index:2;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.28);width:max-content}
 #negro{position:fixed;inset:0;background:#0b1017;z-index:6;opacity:0;pointer-events:none;transition:opacity .55s;display:grid;place-items:center;font-size:18px;text-align:center;padding:30px}#negro.on{opacity:1}body.apie #vtinte{display:none}@media(max-width:760px){#pasos{max-width:calc(100vw - 180px);left:auto;right:12px;transform:none;justify-content:flex-end}}
-#vson svg,#vfoto svg{display:block}#vuelo #vfoto,#vuelo #vson{padding:0 12px}
+#vson svg,#vfoto svg,#vpartir svg{display:block}#vuelo #vfoto,#vuelo #vson,#vuelo #vpartir{padding:0 12px}#vpartir[hidden]{display:none}#perf{position:fixed;left:8px;bottom:8px;z-index:9;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.72);font:600 13px ui-monospace,monospace;white-space:pre;pointer-events:none}
 #ajus #vfiltros{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#ajus #vfiltros button{min-height:0;height:54px;padding:0 0 5px;display:flex;align-items:flex-end;justify-content:center;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);border-radius:12px;background:var(--f);border:2px solid transparent}#ajus #vfiltros button::after{content:none}#ajus #vfiltros button[aria-pressed=true]{border-color:#f4f7fb}
 #destello{position:fixed;inset:0;background:#fff;z-index:8;pointer-events:none;animation:destello .45s ease-out forwards}@keyframes destello{from{opacity:.85}to{opacity:0}}
 #tomada{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));width:172px;padding:6px 6px 8px;z-index:4;font-size:12.5px;text-align:center;transition:opacity .5s}#tomada img{display:block;width:100%;border-radius:9px;margin-bottom:6px}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
 body.vivo.limpio #luces,body.vivo.limpio #ajus{display:none}
 body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
+@media(max-width:600px){#vuelo{flex-wrap:wrap}#hud{order:9;flex:1 1 100%}#tomada{top:calc(108px + env(safe-area-inset-top))}}
 @media(max-width:760px){#hud{gap:12px;padding:0 13px;font-size:13px}#hud .sobra{display:none}}
 body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 @media(min-width:760px){#abajo{flex-flow:row wrap}#abajo .f{flex:1 1 48%}}
@@ -65,7 +66,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v">Levantarme</button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v">Levantarme</button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces">Luces</button><button id="vpartir" class="v" aria-label="Partir la pantalla: cabina y mapa" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg></button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
 <div id="luces" class="v" hidden></div>
 <div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button><div id="vfiltros" role="group" aria-label="Filtro de la imagen"></div></div>
 <div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
@@ -129,6 +130,7 @@ const AERO = {
 const VIVO = Q0.has('vivo'), pedir = (cab = '') => fetch('/api/ventanilla' + cab, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
 const CFG = VIVO ? await pedir('?cabina=1') : null, CAB = CFG && CFG.cabina;
 const decir = o => { if (parent !== window) parent.postMessage(Object.assign({ de: 'ventanilla' }, o), location.origin); };
+{ const b = $('vpartir'); if (b && VIVO && parent !== window) { b.hidden = false; b.onclick = () => decir({ que: 'partir' }); } }
 const salir = () => (parent !== window ? decir({ que: 'cerrar' }) : location.replace('/vista'));
 if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('salir').onclick = salir; $('paso').textContent = 'Preparando tu ventana…';
   if (!CAB || !CFG.hay || !CAB.se_puede) { $('paso').textContent = !CFG ? 'No hay conexión con la app.' : !CFG.hay ? 'Todavía no hay un vuelo en el simulador.' : 'Este avión todavía no tiene vista de pasajero.'; $('carga').style.pointerEvents = 'none'; return; } }
@@ -1317,7 +1319,7 @@ function pintarHud() {
   n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real ? '' : ' · bajando el paisaje') + '</span></div>'); $('hud').innerHTML = n.join('');
 }
 if (VIVO) {
-  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; TU.anuncia = !!e.data.anuncio; if (IFE) { IFE.hablan(!!e.data.anuncio); TUBO.callar(!!e.data.anuncio); } } });      // la pantalla se detiene solo con un anuncio de la tripulación, no cuando habla un pasajero
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { AHORRO.guardada = e.data.modo === 'mapa'; TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; TU.anuncia = !!e.data.anuncio; if (IFE) { IFE.hablan(!!e.data.anuncio); TUBO.callar(!!e.data.anuncio); } } });      // la pantalla se detiene solo con un anuncio de la tripulación, no cuando habla un pasajero
   let nv = 0;
   // Un pedido a la vez: con mala red no se apilan. La gente se revisa cada 5 s (se van bajando al llegar)
   // Las cinco luces del menú de la app, con los mismos eventos. Se marca prendida solo cuando el avión lo confirma
@@ -1597,11 +1599,20 @@ const AHORRO = { on: Q0.get('ahorro') !== '0', toco: 0, tope: 60, deuda: 0, pant
 for (const n of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(n, () => { AHORRO.toco = performance.now(); }, { passive: true, capture: true });
 { const pinta = () => $('vahorro').setAttribute('aria-pressed', AHORRO.on); pinta(); $('vahorro').onclick = () => { AHORRO.on = !AHORRO.on; try { localStorage.setItem('vista-ahorro', AHORRO.on ? '1' : '0'); } catch (e) { /* sin memoria */ } pinta(); }; }
 const quietud = ms => ({ ahorro: AHORRO.on, quieto: (ms - AHORRO.toco) / 1000, crucero: VIVO && !TU.d.suelo && TU.d.agl > 10000, puerta: VIVO && !!TU.d.suelo && !(TU.d.gs > .5), andan: !!(gente.fila.l.length || gente.fila.cola.length || gente.viene || gente.carros().length), mueve: V.mueve, ocupado: AND.on || !!mano.fuera || lee.u > .01 || lee.meta || Math.abs(asoma.meta - asoma.u) > .01 || Math.abs(C.ty - C.y) + Math.abs(C.tp - C.p) > .002 || gente.susto > .1 || !!(DET && (DET.mascaras || DET.fugaz)) });
+// Medidor (?perf=1): lo que cuesta cada cuadro, esperando a que la tarjeta termine de verdad. Los cuadros por segundo no
+// sirven para eso: topados en 60 dicen lo mismo con la mitad del margen gastado
+const PERF = Q0.has('perf') && (() => {
+  const q = document.createElement('div'), px = new Uint8Array(4); q.id = 'perf'; document.body.append(q); let n = 0, suma = 0, peor = 0, ini = 0;
+  return { cuenta(ms, t0) { const gl = R.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = performance.now() - t0; n++; suma += c; peor = Math.max(peor, c); if (!ini) ini = ms; if (ms - ini < 2000) return;
+    q.textContent = (suma / n).toFixed(1) + ' ms por cuadro · peor ' + peor.toFixed(1) + '\n' + Math.round(n * 1000 / (ms - ini)) + ' cuadros/s · ' + R.domElement.width + '×' + R.domElement.height; n = suma = peor = 0; ini = ms; } };
+})();
 function cuadro(ms) {
   requestAnimationFrame(cuadro);
   // Se lleva la cuenta de lo que sobra: en una pantalla de 144 no salen 48, salen 60 en promedio
   if (!mide && !Q0.has('libre')) { const meta = 1000 / (AHORRO.tope = Fisica.ritmoCuadros(quietud(ms))), paso = ms - (AHORRO.ult || ms); AHORRO.ult = ms; if (paso > 0 && paso < 60) AHORRO.pantalla += (paso - AHORRO.pantalla) * .05; AHORRO.deuda = Math.min(AHORRO.deuda + paso, meta * 2); if (AHORRO.deuda < meta - 1.5) return; AHORRO.deuda = Math.max(0, AHORRO.deuda - meta); }
-  try { pintar(ms); fallas = Math.max(0, fallas - .02); } catch (e) { console.error(e); if (++fallas < 3) avisarFalla(String(e && e.stack || e)); if (fallas > 90) recargar(); }
+  if (AHORRO.guardada) { if (ms - (AHORRO.vez || 0) < 1000) return; AHORRO.vez = ms; }      // solo se ve el mapa (static/js/partir.js): sigue viva y sonando, a un cuadro por segundo
+  const t0 = PERF && performance.now();
+  try { pintar(ms); if (PERF) PERF.cuenta(ms, t0); fallas = Math.max(0, fallas - .02); } catch (e) { console.error(e); if (++fallas < 3) avisarFalla(String(e && e.stack || e)); if (fallas > 90) recargar(); }
 }
 const avisarFalla = que => { if (EN_APP) fetch('/api/vista/falla', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ que: que.slice(0, 900), silla: E.silla, equipo: navigator.userAgent }) }).catch(() => {}); };
 // Volver a empezar sola, pero no en bucle: como mucho una vez por minuto
