@@ -36,7 +36,7 @@
   .odo{ display:inline-flex; align-items:flex-end; }
   /* 1ch = el ancho de un dígito; como la fuente de números es monoespaciada, calza exacto */
   .odo .od{ display:inline-block; width:1ch; height:1em; overflow:hidden; position:relative; }
-  .odo .od-r{ display:block; transition:transform .5s cubic-bezier(.22,1,.3,1); }
+  .odo .od-r{ display:block; transition:transform .16s ease-out; }   /* corta: con medio segundo las cifras vivían partidas por la mitad */
   .odo .od-r span{ display:block; height:1em; line-height:1; }
   .odo .od-f{ display:inline-block; line-height:1; }
   @media (prefers-reduced-motion: reduce){ .odo .od-r{ transition:none; } }
@@ -181,16 +181,16 @@
     color:var(--text); display:flex; flex-direction:column; }
   #graph-panel.hidden{ display:none; }
   .gp-head{ display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:600; color:var(--text-dim); margin-bottom:10px; }
-  #gp-close{ cursor:pointer; font-size:14px; opacity:.6; }
+  #gp-close{ cursor:pointer; font-size:14px; opacity:.6; width:40px; height:36px; margin:-10px -10px -10px 0; display:grid; place-items:center; }
   #gp-close:hover{ opacity:1; }
   .gp-body{ flex:1; position:relative; min-height:0; cursor:grab; }
   .gp-body.arrastrando{ cursor:grabbing; }
 
   /* Barra para recorrer el vuelo cuando dura más de lo que entra en pantalla */
-  .gp-nav{ display:flex; align-items:center; gap:8px; margin-top:8px; height:20px; }
+  .gp-nav{ display:flex; align-items:center; gap:8px; margin-top:8px; height:30px; }
   .gp-spans{ display:flex; gap:3px; }
-  .gp-span{ font:600 9.5px/1 var(--mono); color:var(--text-dim); background:rgba(255,255,255,0.06);
-    border:1px solid rgba(255,255,255,0.09); border-radius:6px; padding:4px 6px; cursor:pointer;
+  .gp-span{ font:600 11px/1 var(--mono); color:var(--text-dim); background:rgba(255,255,255,0.06);
+    border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:0 9px; min-width:38px; height:30px; cursor:pointer;
     transition:background .15s, color .15s, border-color .15s; }
   .gp-span:hover{ background:rgba(255,255,255,0.12); color:var(--text); }
   .gp-span.on{ background:rgba(56,189,248,0.18); border-color:rgba(56,189,248,0.45); color:#7dd3fc; }
@@ -451,7 +451,7 @@
   #wp-barra #wp-listo{ background:#a855f7; color:#fff; }
   @container (max-width:700px) or (max-height:500px){ #wp-barra{ top:auto; bottom:calc(var(--pila-alto,120px) + 12px); } }
   .cr-fila{ display:flex; align-items:center; gap:8px; margin:14px 0 4px; }
-  .cr-paso{ min-width:64px; min-height:44px; }
+  .cr-paso{ min-width:64px; min-height:44px; } #crucero-modal .gw-card{ max-width:96cqw; box-sizing:border-box; }
   .cr-valor{ min-width:120px; display:flex; flex-direction:column; align-items:center; }
   .cr-valor b{ font-size:30px; letter-spacing:0.5px; }
   .cr-valor span{ font-size:12px; opacity:0.7; }
@@ -495,9 +495,9 @@
   #search-panel{ position:absolute; top:20px; left:50%; transform:translateX(-50%); z-index:1600; width:min(92cqw,440px); }
   #search-panel.hidden{ display:none; }
   .sp-box{ border-radius:16px; padding:6px; }
-  .sp-top{ display:flex; align-items:center; gap:9px; padding:8px 10px; color:var(--text-dim); }
-  #sp-input{ flex:1; background:transparent; border:none; color:var(--text); font-size:15px; font-family:'Roboto',sans-serif; outline:none; }
-  #sp-close{ cursor:pointer; }
+  .sp-top{ display:flex; align-items:center; gap:9px; padding:4px 6px 4px 10px; color:var(--text-dim); }
+  #sp-input{ flex:1; min-width:0; height:40px; background:transparent; border:none; color:var(--text); font-size:15px; font-family:'Roboto',sans-serif; outline:none; }
+  #sp-close{ cursor:pointer; width:40px; height:40px; margin:-4px -4px -4px 0; display:grid; place-items:center; flex:none; }
   #sp-results{ max-height:52cqh; overflow-y:auto; }
   .sp-item{ display:flex; align-items:center; gap:12px; padding:9px 11px; border-radius:10px; cursor:pointer; }
   .sp-item:hover{ background:rgba(255,255,255,0.08); }
@@ -540,7 +540,7 @@
   .tile-pulsable::after{ content:''; position:absolute; right:8px; top:8px; width:4px; height:4px; border-radius:50%;
     background:rgba(125,211,252,0.6); }
   .tile-pulsable.apretando{ transform:scale(.95); background:rgba(125,211,252,0.12); }
-  .pg-tabla-btn{ display:flex; align-items:center; justify-content:center; width:20px; height:20px;
+  .pg-tabla-btn{ position:relative; display:flex; flex:none; align-items:center; justify-content:center; width:30px; height:26px;
     border-radius:5px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.06);
     color:var(--text-dim); font-size:12px; line-height:1; cursor:pointer; padding:0; flex:none; }
   .pg-tabla-btn:hover{ background:rgba(255,255,255,0.12); color:var(--text); }
@@ -708,8 +708,7 @@
   .dk-guia .pg-brg{ display:contents; }
   .dk-guia .pg-k{ font-size:11px; color:var(--text-dim); white-space:nowrap; align-self:center; }
   .dk-guia .pg-vwrap{ min-width:0; display:flex; align-items:center; gap:6px; }
-  .dk-guia .pg-v{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left;
-    font-size:12.5px; line-height:20px; }
+  .dk-guia .pg-v{ min-width:0; text-align:left; font-size:12.5px; line-height:16px; padding:2px 0; }   /* el consejo entero, en dos líneas si hace falta */
 
   .dk-rumbo{ flex:0 0 auto; width:116px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; }
   .dk-rosa{ position:relative; width:62px; height:62px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.3);
@@ -790,8 +789,10 @@
 
   /* iPad vertical y pantallas medianas: la guía baja a una segunda línea a lo ancho */
   @container (max-width:1060px){
-    .dk-main{ flex-wrap:wrap; row-gap:10px; }
-    .dk-guia{ order:9; flex:1 1 100%; }
+    .dk-main{ gap:14px; }
+    .dk-hero, .dk-hero-vel{ min-width:0; }
+    .hero-v .n{ font-size:32px; }
+    .dk-rumbo{ width:auto; }
   }
 
   #legend{ position:absolute; bottom:20px; left:20px; z-index:1000; border-radius:18px; color:var(--text); }
@@ -908,8 +909,10 @@
     .dk-rumbo{ width:auto; } .dk-rosa{ width:46px; height:46px; } .dk-rumbo-txt{ display:none; }
 
     #graph-panel{ height:180px; border-radius:20px; }
-    #eta-toast{ top:66px; white-space:normal; max-width:calc(100cqw - 16px); width:max-content;
+    /* Encima del dock y no arriba: ahí tapaba el micrófono, el copiloto y el menú de aerolínea */
+    #eta-toast{ top:auto; bottom:calc(var(--pila-alto,120px) + 18px); white-space:normal; max-width:calc(100cqw - 16px); width:max-content; box-sizing:border-box;
       text-align:center; font-size:13.5px; }
+    body:has(#wp-barra:not(.hidden)) #eta-toast{ bottom:calc(var(--pila-alto,120px) + 78px); }
   }
 
   /* --- Celular horizontal: poco alto. La barra no entra al centro: va arriba a la
@@ -943,6 +946,7 @@
   /* Logo y crédito de Mapbox (obligatorios): arriba, que abajo está el dock. Un poco
      corridos hacia adentro para no pegarse al borde redondeado del iPad. */
   .mapboxgl-ctrl-top-left, .mapboxgl-ctrl-top-right{ margin:8px; }
+  .mapboxgl-ctrl-top-left{ top:42px; } .mapboxgl-ctrl-top-right{ top:78px; }   /* debajo de «En vuelo» y del botón de aerolínea, que los tapaban */
 
   /* Selector de perfiles a la entrada (perfiles.js), estilo login de macOS */
   #perfil-picker{ position:fixed; inset:0; z-index:5000; display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -1200,8 +1204,8 @@
 .dsp-antes-cab{ display:flex; align-items:center; gap:12px; margin-bottom:12px; }
 .dsp-antes-cab span{ display:flex; flex-direction:column; }
 .dsp-antes-cab small{ color:var(--text-dim); font-size:12.5px; }
-.dsp-antes-ruta{ display:grid; grid-template-columns:1fr 1.3fr 1fr; align-items:center; gap:10px; margin:6px 0 12px; }
-.dsp-antes-ruta > div{ display:flex; flex-direction:column; }
+.dsp-antes-ruta{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr); align-items:center; gap:10px; margin:6px 0 12px; }
+.dsp-antes-ruta > div{ display:flex; flex-direction:column; min-width:0; }
 .dsp-antes-ruta > div:last-child{ text-align:right; }
 .dsp-antes-ruta b{ font:700 26px/1.1 var(--mono); letter-spacing:-0.5px; }
 .dsp-antes-ruta small{ color:var(--text-dim); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1410,7 +1414,7 @@
 .aj-fila2{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .aj-sr2{ display:flex; align-items:center; justify-content:space-between; gap:4px; padding:4px; border-radius:10px;
   border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.08); }
-.aj-sr2 button{ width:34px; height:30px; border:none; border-radius:8px; background:rgba(255,255,255,0.12); color:var(--text);
+.aj-sr2 button{ width:40px; height:36px; border:none; border-radius:8px; background:rgba(255,255,255,0.12); color:var(--text);
   font:500 18px 'Roboto',sans-serif; cursor:pointer; touch-action:manipulation; }
 .aj-sr2 b, .aj-sr2 #v-simrate{ font:700 16px var(--mono); color:var(--text); }
 #ajustes .aj-btn{ width:auto; height:auto; min-height:38px; display:flex; align-items:center; justify-content:center; gap:8px;
@@ -1438,7 +1442,7 @@
 .hist-item.armado .hist-nums{ display:none; }
 .hist-item{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .hist-route{ font-family:'Archivo',sans-serif; font-size:16px; }
-.hist-sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hist-sub{ line-height:1.35; }   /* entero, en dos líneas si no cabe */
 .hist-toque{ flex:none; font:600 12px 'Roboto',sans-serif; padding:4px 9px; border-radius:999px; background:rgba(255,255,255,0.08); white-space:nowrap; }
 .hist-nums{ font-family:var(--mono); }
 
@@ -1477,7 +1481,7 @@
 #status-modal .st-card{ width:min(92cqw,380px); }
 
 /* Hora */
-#time-modal .gw-card{ width:min(92cqw,360px); padding:20px 22px; }
+#time-modal .gw-card{ width:min(92cqw,360px); padding:20px 22px; box-sizing:border-box; }
 .tm-reloj{ display:flex; align-items:center; justify-content:center; gap:10px; margin:10px 0 4px; }
 .tm-col{ display:flex; flex-direction:column; align-items:center; gap:6px; }
 .tm-col .vb{ width:64px; min-height:36px; font-size:18px; padding:0; }
@@ -1793,12 +1797,14 @@ html.partida body{ position:fixed; top:0; bottom:0; right:0; height:auto; width:
 html.partida.cabina-der #ven-marco{ left:auto; right:0; }
 html.partida.cabina-der body{ right:auto; left:0; }
 /* La raya se ve delgada, pero se agarra en 44 px */
-html.partida #divisor{ display:grid; place-items:center; position:fixed; z-index:1800; top:0; bottom:0; width:44px; margin-left:calc(var(--raya) / 2 - 22px);
+/* y solo a media altura y del lado de la cabina: a lo largo de toda la raya se comía los toques del borde del mapa */
+html.partida #divisor{ display:block; position:fixed; z-index:1800; top:calc(50% - 74px); height:148px; width:44px; margin-left:calc(var(--raya) - 44px);
   left:calc((100% - var(--raya)) * var(--par)); touch-action:none; cursor:col-resize; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-html.partida.cabina-der #divisor{ left:calc((100% - var(--raya)) * (1 - var(--par))); }
-#divisor i{ grid-area:1/1; width:5px; height:56px; border-radius:3px; background:rgba(255,255,255,.55); transition:background .15s, transform .15s; }
+html.partida.cabina-der #divisor{ left:calc((100% - var(--raya)) * (1 - var(--par))); margin-left:0; }
+html.cabina-der #divisor i{ right:auto; left:3.5px; }
+#divisor i{ position:absolute; right:3.5px; top:18px; width:5px; height:56px; border-radius:3px; background:rgba(255,255,255,.55); transition:background .15s, transform .15s; }
 html.arrastrando #divisor i{ background:var(--amber,#fbbf24); transform:scale(1.25); }
-#divisor button{ position:absolute; top:calc(50% + 44px); left:0; width:44px; height:44px; padding:0; border:0; border-radius:50%; color:#f6f8fb; background:rgba(18,22,30,.82); display:grid; place-items:center; cursor:pointer; touch-action:manipulation; }
+#divisor button{ position:absolute; top:auto; bottom:0; left:0; width:44px; height:44px; padding:0; border:0; border-radius:50%; color:#f6f8fb; background:rgba(18,22,30,.82); display:grid; place-items:center; cursor:pointer; touch-action:manipulation; }
 html.arrastrando #divisor button{ opacity:0; }
 html.arrastrando #ven-marco{ pointer-events:none; }
 @media (orientation:portrait){
@@ -1806,10 +1812,12 @@ html.arrastrando #ven-marco{ pointer-events:none; }
   html.partida body{ top:auto; left:0; right:0; width:auto; height:calc((100% - var(--raya)) * (1 - var(--par))); }
   html.partida.cabina-der #ven-marco{ top:auto; bottom:0; }
   html.partida.cabina-der body{ top:0; bottom:auto; }
-  html.partida #divisor, html.partida.cabina-der #divisor{ left:0; right:0; bottom:auto; width:auto; height:44px; margin:calc(var(--raya) / 2 - 22px) 0 0; top:calc((100% - var(--raya)) * var(--par)); cursor:row-resize; }
-  html.partida.cabina-der #divisor{ top:calc((100% - var(--raya)) * (1 - var(--par))); }
-  #divisor i{ width:56px; height:5px; }
-  #divisor button{ top:0; left:calc(50% + 44px); }
+  /* En vertical, igual que en horizontal: la zona táctil queda del lado de la cabina para no tapar la barra del mapa */
+  html.partida #divisor{ display:block; left:calc(50% - 74px); right:auto; bottom:auto; width:148px; height:44px; margin:calc(var(--raya) - 44px) 0 0; top:calc((100% - var(--raya)) * var(--par)); cursor:row-resize; }
+  html.partida.cabina-der #divisor{ top:calc((100% - var(--raya)) * (1 - var(--par))); margin-top:0; }
+  #divisor i{ position:absolute; top:auto; bottom:3.5px; left:18px; right:auto; width:56px; height:5px; }
+  html.cabina-der #divisor i{ top:3.5px; bottom:auto; left:18px; right:auto; }
+  #divisor button{ top:0; bottom:auto; left:auto; right:0; }
 }
 /* Panel mediano: la barra se corre para no chocar con esos botones; panel bajito: los botones van debajo de ella */
 @container (min-width:701px) and (max-width:900px) and (min-height:501px){ #toolbar:not(.movido):not([data-orient="v"]){ left:calc(50% - 90px); } }
@@ -1818,7 +1826,8 @@ html.arrastrando #ven-marco{ pointer-events:none; }
 @container (max-width:700px){
   #aero-btn, #aero-cop-btn, #aero-mic-btn{ top:66px; width:46px; height:46px; }
   #aero-btn{ right:8px; } #aero-cop-btn{ right:60px; } #aero-mic-btn{ right:112px; }
-  #aero-globos{ top:120px; right:8px; } body #aero-cop{ top:120px; right:8px; max-height:calc(100cqh - 120px - var(--pila-alto,120px) - 20px); }
+  #aero-globos{ top:120px; right:8px; } #aero-aviso{ max-width:min(78cqw,380px); }
+  body #aero-cop{ top:120px; right:8px; max-height:calc(100cqh - 120px - var(--pila-alto,120px) - 20px); }
 }
 
 body.ventanilla-on #map{ visibility:hidden; }
@@ -1828,3 +1837,87 @@ body.ventanilla-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn
 #ven-menu small:empty{ display:none; }
 .ven-ver{ min-height:36px; padding:0 16px; border:1px solid rgba(255,255,255,.16); border-radius:18px; background:rgba(255,255,255,.1); color:var(--text); font:600 13px inherit; font-family:inherit; cursor:pointer; touch-action:manipulation; }
 .pax-asiento-info .ven-ver{ display:block; margin-top:9px; }
+
+/* ---- Todo en su sitio en pantalla partida (2026-12-28, revisado menú por menú) ---- */
+/* Un menú abierto va por encima de los avisos: antes le caían encima y tapaban sus botones */
+body:has(#ajustes:not(.hidden)) #toolbar, body #search-panel, body #aero-cop, body #wp-barra{ z-index:1760; }
+#ajustes .aj-sb input{ color:var(--text); }
+.metar-tok{ min-width:40px; min-height:36px; }
+.dsp-fila span{ white-space:normal; }
+#ajustes .rad-opts + .aj-ruta-g .aj-gt:first-child{ margin-top:12px; }
+#gp-scroll{ min-width:0; }
+@container (min-width:701px){ body:has(#wp-barra:not(.hidden)) #eta-toast{ top:158px; } }
+@container (min-width:701px) and (max-width:900px){ .mapboxgl-ctrl-top-left{ top:72px; } }
+@container (max-width:900px){ #sim-estado-pill{ display:none; } }
+@container (min-width:701px) and (max-width:780px){ .dk-main{ gap:10px; } .hero-v .n{ font-size:28px; } .dk-rumbo-txt{ display:none; } .dk-guia{ column-gap:8px; } }
+@container (min-width:701px) and (max-width:900px){ #dock-estante{ max-width:100%; flex-wrap:nowrap; } }
+@container (max-width:700px){
+  .mapboxgl-ctrl-top-left{ top:54px; } .mapboxgl-ctrl-top-right{ top:110px; }
+  /* Tablero: cifras y ··· arriba; la guía con la rosa a su derecha, donde sobraba el espacio */
+  .hero-v .n{ font-size:28px; }
+  .dk-hero{ flex:1 1 0; } .dk-sep{ display:none; }
+  #dock{ width:100%; box-sizing:border-box; }
+  .dk-mas{ margin-right:0; }
+  .con-ruta .dk-main{ flex-wrap:wrap; gap:10px 12px; }
+  .con-ruta .dk-guia{ order:9; flex:1 1 0; max-width:none; }
+  .con-ruta .dk-guia::before{ display:none; }
+  .con-ruta .dk-main::after{ content:''; order:8; flex:0 0 100%; height:0; margin-top:-10px; }
+  .con-ruta .dk-rumbo{ order:10; margin-right:3px; }
+  /* Fichas en fila y a lo ancho, no una encima de otra */
+  #dock-estante{ width:100%; box-sizing:border-box; max-width:none; flex-wrap:nowrap; padding:8px; border-radius:22px; }
+  #dock-estante > .dk-ficha{ flex:1 1 auto; min-width:0; max-width:none; padding:8px 12px; }
+  #ajustes{ min-width:0; }
+  /* El chat del copiloto necesita el alto: las fichas vuelven al cerrarlo */
+  body:has(#aero-cop:not(.hidden)) :is(#dock-estante, #graph-panel){ display:none; }
+  .gp-nav{ gap:6px; } #gp-rango{ min-width:0; }
+  /* Tabla de descenso: el título y la ✕ arriba, el avión debajo */
+  .td-head{ gap:8px; } .td-tit{ flex:1 1 0; } #tabla-close{ order:1; } .td-avion{ order:2; flex:1 1 100%; grid-template-columns:auto 1fr; }
+  #crucero-modal .gw-card{ padding:20px 14px; } .cr-fila{ gap:6px; } .cr-paso{ min-width:0; flex:1 1 0; padding:0 8px; } .cr-valor{ min-width:92px; } .cr-valor b{ font-size:24px; }
+  #search-panel{ top:8px; left:8px; right:8px; width:auto; transform:none; }
+  /* Panel de aerolínea: a pantalla completa del panel, y su cabecera en dos pisos. En uno solo la ✕ quedaba fuera */
+  #aero-modal{ padding:8px; }
+  #aero-modal .aero-card, #aero-modal.plan-ancho .aero-card{ width:100%; }
+  #aero-modal .aero-head{ flex-wrap:wrap; gap:6px 10px; padding:8px 10px 6px 16px; }
+  .aero-titulo{ white-space:nowrap; } #aero-volver{ margin-left:-6px; }
+  #aero-piloto{ flex:1 1 0; justify-content:flex-end; }
+  #aero-close{ order:1; }
+  #aero-iconos{ order:2; flex:1 1 100%; justify-content:space-between; }
+  .aero-ico{ flex:1 1 0; max-width:84px; height:44px; }
+  #aero-modal .aero-panel{ padding:12px 12px 16px; }
+  .dsp-tipos-viaje{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #aero-modal .dsp-form{ flex-wrap:wrap; } #aero-modal .dsp-form .dsp-campo{ flex:1 1 calc(50% - 5px); }
+  .dsp-hub-bar .dsp-btn{ flex:1 1 auto; }
+  /* En vuelo: ánimo y puntaje lado a lado, los botones a lo ancho y la cabina debajo */
+  .pax-vuelo-grid{ grid-template-columns:minmax(0,1fr); }
+  .pax-vuelo-datos{ order:-1; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .pax-vuelo-datos > *{ grid-column:1 / -1; margin:0 !important; }
+  .pax-vuelo-datos > .pax-humor, .pax-vuelo-datos > .pax-puntaje{ grid-column:auto; }
+  .pax-vuelo-datos .pax-cifra b{ font-size:22px; white-space:nowrap; }
+  .pax-vuelo-grid .pax-visor{ max-height:52cqh; }
+}
+@container (max-width:560px){
+  .hist-item{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:4px 12px; } .hist-route{ white-space:nowrap; } .hist-toque{ grid-column:2; grid-row:2; justify-self:start; }
+  /* El código entero del aeropuerto en vez del nombre a medias */
+  .pf-lugar b{ display:none; } .pf-lugar small{ font-size:16px; color:var(--text); letter-spacing:0; }
+  .dk-perfil{ grid-template-columns:max-content minmax(70px,1fr) max-content; column-gap:12px; }
+  #dock-estante{ display:grid; grid-template-columns:1fr 1fr; } #dock-estante.hidden{ display:none; }
+  #dock-estante > .dk-fuel{ grid-column:1 / -1; min-height:0; }
+  .cab-tr-contadores{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+}
+@container (max-width:420px){
+  #dock{ padding:10px 10px 10px 12px; }
+  .aero-quien small{ display:none; }
+  .aero-2col, .aero-3col{ grid-template-columns:minmax(0,1fr); }
+  .aero-2col{ gap:0; }
+}
+@container (max-width:380px){
+  .hero-v .n{ font-size:25px; letter-spacing:-1.2px; } .dk-main{ gap:8px; } .hero-sub{ font-size:11px; }
+  #aero-piloto .aero-cara{ display:none; } #aero-piloto .aero-quien{ padding:9px 13px; }
+  .cr-fila{ flex-wrap:wrap; justify-content:center; } .cr-valor{ order:-1; flex:1 1 100%; }
+  .dk-mas{ flex-basis:46px; width:46px; height:46px; }
+  .pf-lugar small{ font-size:14px; } .dk-perfil .dk-s{ font-size:10.5px; }
+  #ajustes .aj-btn.aj-sw{ flex-direction:column; }
+  .dk-ficha .dk-s{ font-size:10.5px; } #dock-estante > .dk-ficha{ padding:7px 10px; }
+  .dsp-antes-ruta{ gap:6px; } .dsp-antes-ruta b{ font-size:21px; } .dsp-antes-linea span{ font-size:11px; }
+  #time-modal .gw-card{ padding:16px 12px; } .tm-num{ width:72px; font-size:32px; } .tm-presets{ grid-template-columns:repeat(2,1fr); }
+}

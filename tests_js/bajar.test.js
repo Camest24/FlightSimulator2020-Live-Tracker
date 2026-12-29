@@ -12,3 +12,11 @@ test('recomienda llegar a la senda, más suave cerca del suelo', () => {
   const alto = r(2900, 0, 5, 200);
   assert.equal(alto.fpm, 1200); assert.equal(alto.tarde, true);
 });
+
+test('a la altura de llegada pero todavía bajando lejos de la pista: pide dejar de bajar', () => {
+  const app = cargarApp();
+  app.js("routeTarget = { icao: 'SKMD' }; destInfo = { icao: 'SKMD', elev_ft: 4900 }; __vnav = ''; pgFila = (r, id, k, v) => { if (id === 'pg-vnav') __vnav = v; }; lastState = { alt: 5470, max_alt: 18000, vs: -2455, ias: 258, gs: 288, on_ground: false }; updateVnav(31);");
+  assert.match(app.js("__vnav"), /deja de bajar/);
+  app.js("updateVnav(5);");
+  assert.match(app.js("__vnav"), /altura de llegada/);
+});

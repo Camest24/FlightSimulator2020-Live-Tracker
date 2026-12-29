@@ -323,6 +323,8 @@ function updateVnav(nmLeft){
   const elev=destElevFt();
   const floor=elev+1500;                       // apuntamos a 1500 ft sobre el aeropuerto
   if(s.alt-floor<300){
+    // A esa altura y todavía bajando, lejos de la pista: antes decía «no hace falta bajar» mientras el avión seguía hundiéndose
+    if(s.vs<-300 && nmLeft>6){ pgFila('pg-vnav-row','pg-vnav','Altura','deja de bajar: ya estás a la altura','#fb923c'); return; }
     pgFila('pg-vnav-row','pg-vnav','Altura','ya venís a la altura de llegada',PG_GRIS); return; }
 
   // Misma cuenta que la tabla de descenso (300 ft por milla + elevación del aeropuerto),
@@ -433,7 +435,7 @@ function updateSpd(nmLeft){
       pgFila('pg-spd-row','pg-spd','Vel. subiendo', fmtMach(machSube)+(s.mach!=null&&!ok?' · vas '+fmtMach(s.mach):''), ok?verde:'#fbbf24');
     } else {
       const ok=Math.abs(s.ias-ktSube)<=15;
-      pgFila('pg-spd-row','pg-spd','Vel. subiendo', ktSube+' kt'+(machSube?' → '+fmtMach(machSube):'')+(ok?'':' · vas '+Math.round(s.ias)),
+      pgFila('pg-spd-row','pg-spd','Vel. subiendo', ktSube+' kt'+(machSube?' → '+fmtMach(machSube):'')+(ok?'':' · vas '+Math.round(s.ias)+' indicados'),
         ok?verde:'#fbbf24');
     }
     return;
@@ -446,7 +448,7 @@ function updateSpd(nmLeft){
   } else {
     const ias=p.iasCrucero||ktSube;
     const ok=Math.abs(s.ias-ias)<=20;
-    pgFila('pg-spd-row','pg-spd','Velocidad', '~'+ias+' kt'+(ok?' · bien':' · vas '+Math.round(s.ias)), ok?verde:PG_GRIS);
+    pgFila('pg-spd-row','pg-spd','Velocidad', '~'+ias+' kt'+(ok?' · bien':' · vas '+Math.round(s.ias)+' indicados'), ok?verde:PG_GRIS);
   }
 }
 

@@ -76,7 +76,7 @@ Al 2026-12-28, rama `cabina-carrera` (en GitHub; `main` sigue en lo viejo, no pa
 
 - **Falta con el juego**: golpe de pista, turbulencia por fuerza G, reconocer la puerta, el control del copiloto y el piloto automático en cada familia de avión (repetir SKRG-SKPE, y las vueltas cuando va muy alto), la carga del avión y los umbrales de `fases.py`, `crucero.py` y `pasajeros.py`.
 - **Falta en el iPad**: «Medir fps» y ver si la nitidez de 1,5 le gusta.
-- **En curso**: las fases de `VistaPasajeros/PROMPT-live-tracker.md`, una a la vez y parando para que pruebe en el iPad. Fase 1 (pantalla partida): lista la primera entrega; sigue el responsive.
+- **En curso**: las fases de `VistaPasajeros/PROMPT-live-tracker.md`, una a la vez y parando para que pruebe en el iPad. Fase 1 (pantalla partida + responsive + ojos del ATR): lista para probar en el iPad; sigue Fase 2 (bug de la silla ocupada).
 - **Al final de todo**: GSX Pro. La cámara de torre quedó a medias (`historia.md`).
 - `exe.xml` apunta al repo en Descargas: si el repo se mueve, actualizar la ruta.
 
