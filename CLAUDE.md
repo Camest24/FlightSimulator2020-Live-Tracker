@@ -45,7 +45,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 | `templates/`, `main.css`, mapa, dock, historial, guardado, `server/entrega.py`, `flight_store.py`, `en_vuelo.py`, `archivos.py` | `docs/arquitectura/mapa-y-datos.md` |
 | despacho, carrera, perfiles, cabina, fases, crucero, pasajeros, charla, pasaporte, avión, METAR, imprevistos, especiales | `docs/arquitectura/aerolinea.md` |
 | `copiloto.py`, `control.py`, `pmdg.py`, `voz.py`, `vista.py`, `lecciones.py`, `cabina.js` (voz y micrófono) | `docs/arquitectura/copiloto.md` |
-| `plan_vuelo.py`, `piloto.py`, `lnm.py`, `tierra.py`, `relieve.py`, `simbrief.py`, `cargar_*.py`, `plan.js`, `tierra.js` | `docs/arquitectura/plan-y-piloto.md` |
+| `plan_vuelo.py`, `piloto.py`, `vueltas.py`, `lnm.py`, `tierra.py`, `relieve.py`, `simbrief.py`, `cargar_*.py`, `plan.js`, `tierra.js` | `docs/arquitectura/plan-y-piloto.md` |
 | `static/vista/`, `ventanilla`, `cielo`, `ondas`, `cine`, `youtube`, `spotify`, `destinos`, `fotos`, `planos` | `docs/arquitectura/vista.md` |
 | ramas viejas, etapas, la otra PC, cámara de torre | `docs/arquitectura/historia.md` |
 
@@ -74,7 +74,7 @@ Al agregar o cambiar algo, el detalle se escribe en ese archivo. Aquí solo entr
 
 Al 2026-12-28, rama `cabina-carrera` (en GitHub; `main` sigue en lo viejo, no pasarla sin preguntar).
 
-- **Falta con el juego**: golpe de pista, turbulencia por fuerza G, reconocer la puerta, el control del copiloto y el piloto automático en cada familia de avión (repetir SKRG-SKPE), la carga del avión y los umbrales de `fases.py`, `crucero.py` y `pasajeros.py`.
+- **Falta con el juego**: golpe de pista, turbulencia por fuerza G, reconocer la puerta, el control del copiloto y el piloto automático en cada familia de avión (repetir SKRG-SKPE, y las vueltas cuando va muy alto), la carga del avión y los umbrales de `fases.py`, `crucero.py` y `pasajeros.py`.
 - **Falta en el iPad**: «Medir fps» y ver si la nitidez de 1,5 le gusta.
 - **Al final de todo**: GSX Pro. La cámara de torre quedó a medias (`historia.md`).
 - `exe.xml` apunta al repo en Descargas: si el repo se mueve, actualizar la ruta.

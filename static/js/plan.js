@@ -1574,8 +1574,10 @@ function pilHtmlDentro() {
   else if (p) {
     const alt = lastState.alt, mov = p.alt == null || alt == null ? '' : Math.abs(p.alt - alt) < 250 ? ' · ' + n(p.alt) + ' ft' : (p.alt > alt ? ' · subiendo a ' : ' · bajando a ') + n(p.alt) + ' ft';
     txt = 'Voy a ' + p.a + (p.nm != null ? ', a ' + n(Math.round(km(p.nm))) + ' km' : '') + (p.rumbo ? ' · rumbo ' + String(p.rumbo).padStart(3, '0') : '') + (p.alturas ? mov : ' · la altura es tuya');
+    if (p.vuelta) txt = (p.vuelta.dando ? 'Dando vueltas en ' : 'Vamos altos: voy a dar vueltas en ') + p.vuelta.en + ' hasta bajar a ' + n(p.vuelta.ft) + ' ft';
   }
   return '<span><b>Piloto automático</b><small>' + dspEsc(txt) + '</small></span>' + (tuyo.length ? '<button type="button" class="dsp-btn dsp-prim" data-plan="seguir"' + (pilOcupado ? ' disabled' : '') + '>Volver a la ruta</button>' : '')
+    + (p && p.vuelta ? '<button type="button" class="dsp-btn dsp-sec" data-plan="sinvueltas">No des vueltas</button>' : '')
     + '<button type="button" class="dsp-btn ' + (p ? 'dsp-sec' : 'dsp-prim') + '" data-plan="' + (p ? 'soltar' : 'seguir') + '"'
     + (pilOcupado ? ' disabled' : '') + '>' + (p ? 'Soltar' : 'Activar') + '</button>';
 }
@@ -1658,6 +1660,7 @@ function planAccion(acc) {
     });
   }
   if (acc === 'seguir' || acc === 'soltar') return pilPrender(acc === 'seguir');
+  if (acc === 'sinvueltas') return pilPedir({ vueltas: false }).then(d => { if (!d.ok) aeroAviso('Piloto automático', d.motivo, 6000); return !!d.ok; });
   if (acc.indexOf('pista-') === 0) {
     if (routeTarget && acc.slice(6) === routeTarget.pista) return Promise.resolve(false);
     const p = pistaCambiar(acc.slice(6)); pistaPintar();

@@ -76,6 +76,17 @@ test('lo que mueves en el avión sale como tuyo, con el botón para volver a la 
   assert.doesNotMatch(app.js('pilHtmlDentro()'), /Volver a la ruta/);
 });
 
+test('dando vueltas lo dice y deja quitarlas', async () => {
+  const app = montar(PLAN);
+  await app.js('pilPrender(true)');
+  app.js("lastState.piloto = { estado: 'sigue', a: 'MED', n: 5, alturas: true, hechos: [], vuelta: { en: 'MED', ft: 12000, dando: true } }");
+  assert.match(app.js('pilHtmlDentro()'), /Dando vueltas en MED hasta bajar a 12\.000 ft.*data-plan="sinvueltas"/);
+  assert.equal(await app.js("planAccion('sinvueltas')"), true);
+  assert.deepEqual(app.ctx.__env[app.ctx.__env.length - 1][1], { vueltas: false });
+  app.js('lastState.piloto.vuelta = null');
+  assert.doesNotMatch(app.js('pilHtmlDentro()'), /sinvueltas/);
+});
+
 test('si falla no se da por activado, y si la app se reinicia lo dice', async () => {
   const app = montar(PLAN);
   app.ctx.__resp = { ok: false, motivo: 'Primero abre el vuelo en MSFS.' };

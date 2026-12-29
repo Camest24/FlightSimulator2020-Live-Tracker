@@ -7,6 +7,7 @@ ninguna carta se calcula una con la regla de siempre (el cerro más alto a 25 mi
 
 Relieve: mosaicos «terrarium» de AWS, los mismos de la pantalla Alturas, sin clave. No trae torres ni
 edificios. ARCHIVO queda en None salvo en la app de verdad: ni las pruebas ni la demo salen a internet."""
+import functools
 import io
 import json
 import math
@@ -28,6 +29,7 @@ _hechos = None               # {clave: [{cerro, ft}] por sector}
 _en_curso = {}               # {clave: hora en que se pidió}
 
 
+@functools.lru_cache(maxsize=32)          # los puntos de una llegada caen en los mismos mosaicos
 def _mosaico(x, y):
     req = urllib.request.Request(URL % (ZOOM, x, y), headers={"User-Agent": "msfs-tracker/1.0"})
     with urllib.request.urlopen(req, timeout=15) as r:
@@ -74,6 +76,20 @@ def por_sector(pies, dist, rumbo, nm, des):
         alto = max(0.0, float(pies[(dentro | lado) & (dist <= nm + COLCHON_NM)].max()))
         out.append({"cerro": int(round(cerro)), "ft": int(math.ceil((alto + (2000 if alto > 3000 else 1000)) / 100) * 100)})
     return out
+
+
+def cerro_en_caja(lat, lon, rumbo, lado, adelante, atras, al_lado, al_otro):
+    """Lo más alto (pies) en la caja donde se dan vueltas (server/vueltas.py), o None si no se pudo leer. Espera por internet."""
+    if not ARCHIVO:
+        return None
+    try:
+        pies, dist, r = _zona(lat, lon, math.hypot(max(adelante, atras), max(al_lado, al_otro)))
+    except Exception as e:
+        print("[relieve] no se pudo leer el relieve: %s" % e)
+        return None
+    a = np.radians(r - rumbo)
+    x, y = dist * np.cos(a), dist * np.sin(a) * lado
+    return int(max(0.0, float(pies[(x <= adelante) & (x >= -atras) & (y <= al_lado) & (y >= -al_otro)].max())))
 
 
 def _clave(c):

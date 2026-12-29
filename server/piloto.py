@@ -4,8 +4,8 @@ El A320 de Asobo no deja meterle una ruta de verdad, así que se vuela como lo h
 girando la perilla del rumbo, la de la altura y la de subir o bajar. Sirve con cualquier avión que
 `control.py` sepa manejar.
 
-Lo que NO hace: velocidad, flaps, tren ni aterrizar. No ve montañas; por eso para el descenso si el
-suelo se acerca lejos de la pista.
+Lo que NO hace: velocidad, flaps, tren ni aterrizar. Por la ruta no ve montañas; por eso para el descenso si el
+suelo se acerca lejos de la pista. Si va muy alto da vueltas (`vueltas.py`), solo donde sí se miró el relieve.
 
 Si el piloto mueve algo en el panel, eso queda suyo y no se le pisa: la altura, el ritmo de bajada o el
 rumbo (con el rumbo suyo tampoco se toca la altura: fuera de la ruta no se sabe qué hay debajo). El piloto
@@ -16,7 +16,7 @@ automático sigue puesto, y «Volver a la ruta» le devuelve todo. Solo se suelt
 import math
 import re
 
-from . import control
+from . import control, vueltas
 from .geo import _haversine_nm
 
 AGL_ENGANCHE = 1000          # ft: activado en tierra queda armado hasta aquí
@@ -34,6 +34,10 @@ AGL_TERRENO, NM_TERRENO = 1500, 15.0
 FT_NM_INICIO = 280.0         # empieza un poco antes del 3 por 1: hay que ir frenando
 # Lo más rápido que se baja según la altura sobre la pista, aunque llegue alto
 VS_POR_ALTURA = ((3000, 1200), (5000, 1400), (10000, 1800), (15000, 2200))
+# Vueltas para perder altura: se dan si ni bajando lo más rápido permitido se llega a menos de esto por encima de la senda
+SOBRA_VUELTA, SOBRA_ENTRAR = 500, -500     # pasarse del punto no tiene vuelta atrás: ante la duda se entra
+FT_NM_NORMAL = 320.0         # se sale de la vuelta cuando ya alcanza con esta bajada
+VS_VUELTA, VUELTAS_MAX = 1800, 6
 AFT_ENTREGA = 950            # ft sobre la pista a 3 NM, en una senda de 3 grados
 
 
@@ -88,6 +92,16 @@ def vs_tope(sobre_pista, gs):
     return max(next((vs for ft, vs in VS_POR_ALTURA if sobre_pista < ft), VS_MAX), min(VS_MAX, 320 * gs / 60.0))
 
 
+def bajable(alt, elev, nm, gs):
+    """A qué altura se queda bajando `nm` millas lo más rápido que se permite, frenando como se frena al llegar."""
+    while nm > 0:
+        sobre = alt - elev
+        v = max(120.0, min(gs, 210 if sobre < 5000 else 250 if sobre < 10000 else gs))
+        alt -= vs_tope(sobre, v) * 60 / v * min(1.0, nm)
+        nm -= 1
+    return alt
+
+
 def clave(p):
     return "%.3f,%.3f" % (p["lat"], p["lon"])
 
@@ -121,6 +135,8 @@ class Guia:
         self.p, self.i, self.desde = [], 0, (h["lat"], h["lon"])
         self.bajando, self.vs_ult = False, 0
         self.banqueo = self.prox = BANQUEO_SUAVE     # el del giro que se está haciendo, y el del que viene
+        self.zonas, self.vuelta, self.aviso = {}, None, None     # dónde se puede dar vueltas, la que se va a dar o se está dando, y qué contar
+        self.con_vueltas, self.n_sobra = True, 0
         self.alturas = True          # False cuando el piloto toca la altura: queda suya
         self.poner_ruta(puntos, crucero, h)
 
@@ -131,6 +147,8 @@ class Guia:
         self.p = [q for q in puntos if clave(q) not in self.hechos] or puntos[-1:]
         if crucero:
             self.crucero = crucero
+        if self.vuelta and not any((q["lat"], q["lon"]) == (self.vuelta["lat"], self.vuelta["lon"]) for q in self.p):
+            self.vuelta = None
         for i, q in enumerate(self.p):
             if iba and clave(q) == clave(iba):
                 self.i = i
@@ -188,6 +206,17 @@ class Guia:
     def lateral(self, h):
         """Rumbo magnético para seguir la línea, con el giro anticipado y el viento descontado."""
         yo, gs = (h["lat"], h["lon"]), max(80.0, h.get("gs") or 0)
+        v = self.vuelta
+        if v and v["fase"]:
+            rumbo = self._girar(h, gs)
+            if rumbo is not None:
+                return rumbo
+        elif v and self._en_el_punto(v):          # el punto de la vuelta se cruza por encima, sin adelantar el giro
+            falta, lado, curso = _tramo(self.desde, self._pt(self.i), yo)
+            if falta > max(.3, gs / 3600.0 * 1.5 * max(1, h.get("sim_rate") or 1)):
+                return self._magnetico(h, self._a_la_linea(h, gs, curso, lado))
+            if self._empezar_vuelta(h, gs):
+                return self._girar(h, gs)
         while True:
             falta, lado, curso = _tramo(self.desde, self._pt(self.i), yo)
             if self.i >= len(self.p) - 1:
@@ -199,6 +228,14 @@ class Guia:
                 break
             self.hechos.add(clave(self.p[self.i]))
             self.desde, self.i, self.banqueo = b, self.i + 1, self.prox
+        return self._magnetico(h, self._a_la_linea(h, gs, curso, lado))
+
+    @staticmethod
+    def _magnetico(h, rumbo):
+        return int(round(rumbo - (h.get("magvar") or 0))) % 360 or 360
+
+    @staticmethod
+    def _a_la_linea(h, gs, curso, lado):
         # Se apunta a la línea medio minuto más adelante: vuelve suave y sin pasarse
         adelante = max(1.0, gs / 3600.0 * 30)
         rumbo = curso - max(-45.0, min(45.0, math.degrees(math.atan2(lado, adelante))))
@@ -207,13 +244,121 @@ class Guia:
             de_lado = w * math.sin(math.radians(wd - rumbo))
             aire = math.hypot(gs + w * math.cos(math.radians(wd - rumbo)), de_lado)
             rumbo += math.degrees(math.asin(max(-.5, min(.5, de_lado / max(80.0, aire)))))
-        return int(round(rumbo - (h.get("magvar") or 0))) % 360 or 360
+        return rumbo
+
+    # ---- Vueltas para perder altura (la geometría y el relieve, en vueltas.py) ----
+    def _en_el_punto(self, z):
+        return self._pt(self.i) == (z["lat"], z["lon"])
+
+    def _altura_normal(self, k, dist):
+        """Lo más alto que se puede salir del punto `k` de los que quedan y llegar con una bajada normal."""
+        topes = [self.p[-1]["elev"] + AFT_ENTREGA + FT_NM_NORMAL * (dist[-1] - dist[k] - NM_SUELTA)]
+        for d, q in list(zip(dist, self.p[self.i:]))[k + 1:]:
+            hi = q["ft"] + 100 if q["tuyo"] and q["ft"] is not None else q.get("max")
+            if hi:
+                topes.append(hi + FT_NM_NORMAL * (d - dist[k]))
+        return min(topes)
+
+    def revisar_vuelta(self, h):
+        """¿Hace falta dar vueltas, y dónde? Se confirma varias veces antes de decidirlo."""
+        elev, alt, gs = self.p[-1].get("elev"), h["alt"], max(80.0, h.get("gs") or 0)
+        if self.vuelta or not (self.con_vueltas and self.alturas and self.bajando) or elev is None or h.get("heading") is None:
+            return
+        dist = self._faltan((h["lat"], h["lon"]))
+        sobra = bajable(alt, elev, dist[-1] - NM_SUELTA, gs) - elev - AFT_ENTREGA
+        self.n_sobra = self.n_sobra + 1 if sobra > SOBRA_VUELTA else 0
+        if self.n_sobra < 5:
+            return
+        mejores = []
+        for k, q in enumerate(self.p[self.i:-1]):
+            llego = _tramo(self.desde, self._pt(self.i), (h["lat"], h["lon"]))[2] if k == 0 else _rumbo(self._pt(self.i + k - 1), self._pt(self.i + k))
+            if dist[k] < 2 or dist[-1] - dist[k] < 8:
+                continue
+            for z in self.zonas.get((q["lat"], q["lon"]), ()):
+                sale = max(z["piso"], self._altura_normal(k, dist))
+                # Que se llegue casi en el sentido de la vuelta, que haya qué bajar, y que desde ahí sí alcance
+                if (abs(_giro(llego, z["rumbo"])) <= 45 and bajable(alt, elev, dist[k], gs) > sale + 300
+                        and bajable(sale, elev, dist[-1] - dist[k] - NM_SUELTA, 250.0) <= elev + AFT_ENTREGA + 100):
+                    mejores.append((not z["publicada"], z["cerro"], k, dict(z, sale=int(math.ceil(sale / 100.0) * 100))))
+                    break
+        if mejores:
+            z = min(mejores, key=lambda m: m[:3])[3]
+            self.vuelta = dict(z, fase=None, n=0, basta=False, perilla=None)
+            self.aviso = ("Vamos muy altos para la pista. Voy a dar vueltas en %s hasta bajar a %s. Ve frenando a unos 230 nudos."
+                          % (z["id"], control.copiloto._alt(z["sale"])))
+
+    def _empezar_vuelta(self, h, gs):
+        v, yo = self.vuelta, (h["lat"], h["lon"])
+        elev, falta = self.p[-1].get("elev"), self._faltan(yo)[-1]
+        if (not self.alturas or elev is None or h["alt"] < v["sale"] + 200
+                or bajable(h["alt"], elev, falta - NM_SUELTA, gs) - elev - AFT_ENTREGA < SOBRA_ENTRAR):
+            self.vuelta, self.aviso = None, "Ya no hacen falta las vueltas: sigo la ruta."
+            return False
+        if gs > vueltas.GS_MAX:
+            self.vuelta, self.aviso, self.n_sobra = None, "Vamos muy rápido para dar la vuelta en %s y no la doy. Frena." % v["id"], -60
+            return False
+        v.update(fase="ida", n=1, ancho=2 * vueltas.radio(gs))
+        self.banqueo = BANQUEO
+        self.aviso = "Empiezo la vuelta en %s, bajando a %s." % (v["id"], control.copiloto._alt(v["sale"]))
+        return True
+
+    def _girar(self, h, gs):
+        """El rumbo dentro de la vuelta, o None si ya se terminó y se sigue la ruta."""
+        v, nariz = self.vuelta, h.get("heading")
+        if nariz is None:
+            nariz = v["rumbo"]
+        x, y = vueltas.local(v, h["lat"], h["lon"])
+        if not v["basta"] and not vueltas.dentro(v, h["lat"], h["lon"]):
+            # Afuera de la caja no se miró el relieve: se deja de bajar y se vuelve al punto
+            v.update(basta=True, sale=max(v["sale"], int((h["alt"] - 300) // 100) * 100))
+            self.aviso = "Nos abrimos más de la cuenta. Dejo de bajar, vuelvo a %s y sigo la ruta." % v["id"]
+        if v["fase"] == "ida" and (x <= -vueltas.PATA or (v["basta"] and x <= -1.5)):
+            v["fase"] = "vuelta"
+        if x > -.2 and (v["fase"] == "vuelta" or v["basta"] and abs(y) < 1.5):
+            listo = v["basta"] or h["alt"] <= v["sale"] + 200
+            if v["n"] >= VUELTAS_MAX and not listo:
+                listo, self.aviso = True, "Di %d vueltas y no bajamos lo suficiente. Sigo la ruta." % v["n"]
+            if listo and abs(y) < 1.5:
+                self.aviso = self.aviso or "Terminé las vueltas en %s: sigo la ruta." % v["id"]
+                self.hechos.add(clave(self.meta))
+                self.desde, self.i, self.vuelta, self.n_sobra = self._pt(self.i), self.i + 1, None, -60
+                return None
+            v.update(fase="ida", n=v["n"] + 1, ancho=2 * vueltas.radio(min(gs, vueltas.GS_MAX)))
+        s = v["lado"]
+        if v["fase"] == "ida":
+            quiero = self._a_la_linea(h, gs, v["rumbo"] + 180, -(y - v["ancho"]) * s)
+        else:
+            quiero = self._a_la_linea(h, gs, v["rumbo"], y * s)
+        # El avión gira por el lado más corto: en media vuelta hay que llevarlo de a 90 grados para que no gire al revés
+        falta = s * (quiero - nariz) % 360
+        if 100 < falta <= 250:
+            if v["perilla"] is None or not 45 < s * (v["perilla"] - nariz) % 360 <= 100:
+                v["perilla"] = nariz + s * 90
+            quiero = v["perilla"]
+        else:
+            v["perilla"] = None
+        return self._magnetico(h, quiero)
+
+    def sin_vueltas(self, nunca=False):
+        """Se dejan las vueltas. A mitad de una se vuelve primero al punto: por fuera de la ruta no se sabe si se puede bajar."""
+        self.con_vueltas = self.con_vueltas and not nunca
+        if self.vuelta and self.vuelta["fase"]:
+            self.vuelta["basta"] = True
+        else:
+            self.vuelta = None
 
     def vertical(self, h):
         """{"alt", "vs"} (vs None = subir al ritmo del avión), o None si no hay que cambiar nada."""
         if not self.alturas or not self.crucero:
             return None
         alt, gs, faltan = h["alt"], max(80.0, h.get("gs") or 0), self._faltan((h["lat"], h["lon"]))
+        if self.vuelta and self.vuelta["fase"]:              # nunca por debajo de lo revisado para la vuelta
+            if alt <= self.vuelta["sale"] + 50:
+                return None
+            vs = min(VS_VUELTA, vs_tope(alt - (self.p[-1].get("elev") or 0), gs))
+            if abs(vs - self.vs_ult) >= 90:
+                self.vs_ult = int(round(vs / 100.0) * 100)
+            return {"alt": self.vuelta["sale"], "vs": -self.vs_ult}
         quedan = [(d, q) for d, q in zip(faltan, self.p[self.i:]) if q["ft"] is not None]
         bajadas = [(d, q) for d, q in quedan if q["baja"] or (q["tuyo"] and q["ft"] < alt)]
         # Una sola bajada pareja hasta la pista. Antes apuntaba al punto siguiente: de cerca clavaba el avión
@@ -274,7 +419,8 @@ class Guia:
         return sobre - 320 * falta if sobre is not None and sobre > 500 * falta + 500 else 0
 
     def terreno(self, h):
-        return self.bajando and (h.get("agl") or 9999) < AGL_TERRENO and self._faltan((h["lat"], h["lon"]))[-1] > NM_TERRENO
+        en_vuelta = bool(self.vuelta and self.vuelta["fase"])
+        return self.bajando and (h.get("agl") or 9999) < AGL_TERRENO and (en_vuelta or self._faltan((h["lat"], h["lon"]))[-1] > NM_TERRENO)
 
 
 # ----------------------------------------------------------------------------
@@ -373,6 +519,8 @@ class Seguidor:
         medio, y a veces giraba la perilla sin haber visto que el piloto la acababa de mover (2026-12-24)."""
         if "rumbo" not in self.tuyo:
             self._medir_banqueo(h)
+            if self.vs_tuyo is None:              # con el ritmo suyo, la altura la va llevando el piloto
+                self.g.revisar_vuelta(h)
             self.quiere = self._perilla(h, self.g.lateral(h))
         self.v = self.g.vertical(h)
 
@@ -505,7 +653,7 @@ class Seguidor:
 
     def _es_tuyo(self, que):
         self.tuyo.add("rumbo")
-        self.g.alturas = False
+        self.g.alturas, self.g.vuelta = False, None
         for x in (self.puesto, self.raro, self.falta):
             x.clear()
         return que + ": queda tuyo y ya no cambio la altura. Toca «Volver a la ruta» cuando quieras que siga."
@@ -513,6 +661,7 @@ class Seguidor:
     def _altura_tuya(self, texto):
         self.tuyo.add("alt")
         self.g.alturas = False
+        self.g.sin_vueltas()
         for x, k in ((self.puesto, "alt"), (self.puesto, "vs"), (self.falta, "alto"), (self.raro, "alt"), (self.raro, "vs")):
             x.pop(k, None)
         return texto
@@ -612,7 +761,8 @@ class Seguidor:
                     aviso = aviso or self._una_vez("baja", "Empiezo a bajar a %s." % control.copiloto._alt(v["alt"]))
                 if v.get("alto"):
                     aviso = self._una_vez("alto", "Vamos altos para la pista: saca frenos de aire y ayúdame.") or aviso
-        return aviso
+        cuenta, self.g.aviso = self.g.aviso, None
+        return cuenta or aviso
 
     def cambiar_ruta(self, puntos, crucero, h):
         # Sin el último punto solo queda la pista, que no trae altura: si ya veníamos bajando, se sigue bajando
@@ -631,6 +781,7 @@ class Seguidor:
                 "rumbo": self.puesto.get("rumbo", (None,))[0], "alt": self.puesto.get("alt", (None,))[0], "alturas": self.g.alturas,
                 "tuyo": sorted(self.tuyo),
                 "vs": self.vs if self.puesto.get("vs") and self.estado == "sigue" else None,      # lo que le pidió: es el «Bajar a» de la página
+                "vuelta": self.g.vuelta and {"en": self.g.vuelta["id"], "ft": self.g.vuelta["sale"], "dando": bool(self.g.vuelta["fase"])},
                 "hechos": sorted(self.g.hechos)[-60:]}
 
 

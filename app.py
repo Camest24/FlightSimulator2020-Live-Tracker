@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -3387,10 +3387,25 @@ def _bucle_piloto():
             print("Piloto automático:", e)
 
 
+def _buscar_vueltas(s, puntos, icao):
+    """Dónde podría dar vueltas si va muy alto. Lee el relieve de internet, así que va en su hilo; hasta que
+    llegue (o si no llega) el piloto solo avisa, como antes."""
+    def buscar():
+        try:
+            z = vueltas.zonas(puntos, icao)
+        except Exception as e:
+            print("Vueltas:", e)
+            return
+        with _piloto_lock:
+            # Del primer punto no se sabe por dónde se llega (lo de atrás ya se voló): vale lo que se miró antes
+            s.g.zonas = {**{k: x for k, x in s.g.zonas.items() if k == (puntos[0]["lat"], puntos[0]["lon"])}, **z}
+    threading.Thread(target=buscar, daemon=True).start()
+
+
 @app.route("/api/piloto", methods=["POST"])
 def api_piloto():
     """`{prender: true, puntos, crucero}` lo activa (en tierra queda armado), sin `prender` le cambia
-    la ruta y `{prender: false}` lo suelta."""
+    la ruta y `{prender: false}` lo suelta. `{vueltas: false}`: que no dé vueltas para perder altura."""
     d = request.get_json(silent=True)
     d = d if isinstance(d, dict) else {}
 
@@ -3402,6 +3417,13 @@ def api_piloto():
             if s is None:
                 return jsonify({"ok": True, "piloto": None})
             return jsonify({"ok": True, "piloto": _publicar_piloto(s.soltar(), h)})
+        if d.get("vueltas") is False:
+            if s is None or h["lat"] is None:
+                return no("El piloto automático no está siguiendo ninguna ruta.")
+            dando = bool(s.g.vuelta and s.g.vuelta["fase"])
+            s.g.sin_vueltas(nunca=True)
+            return jsonify({"ok": True, "piloto": _publicar_piloto(
+                "Vuelvo a %s y sigo la ruta, sin más vueltas." % s.g.vuelta["id"] if dando else "Listo, sin vueltas. Vamos altos: ayúdame con los frenos de aire.", h)})
         puntos, cru = piloto.limpiar(d.get("puntos")), d.get("crucero")
         cru = float(cru) if isinstance(cru, (int, float)) and not isinstance(cru, bool) and 1000 <= cru <= 60000 else None
         if not puntos:
@@ -3417,6 +3439,7 @@ def api_piloto():
                 return no("El piloto automático no está siguiendo ninguna ruta.")
             if h["lat"] is not None:
                 s.cambiar_ruta(puntos, cru, h)
+                _buscar_vueltas(s, puntos, icao)
             return jsonify({"ok": True, "piloto": state.get("piloto")})
         if d.get("control") is False:
             return no("Prende «El copiloto maneja el avión» en Ajustes y vuelve a intentarlo.")
@@ -3425,6 +3448,7 @@ def api_piloto():
         if s is None:
             _piloto["mando"] = _Mando()
         _piloto["s"] = s = piloto.Seguidor(puntos, cru, h, _piloto["mando"], s.g.hechos if s else ())
+        _buscar_vueltas(s, puntos, icao)
         with lock:
             state["piloto"] = None
         return jsonify({"ok": True, "piloto": _publicar_piloto(
