@@ -7,8 +7,11 @@
 'use strict';
 const RAD = Math.PI / 180, lim = (x, a, b) => Math.max(a, Math.min(b, x)), suave = (a, b, x) => { x = lim((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, sen = g => Math.sin(g * RAD), cose = g => Math.cos(g * RAD);
 
-// A cuántos grados sobre el horizonte está cada momento del cielo. Crepúsculo civil hasta -6 y náutico hasta -12
-const MOMENTOS = [['noche', -13], ['azul', -6.5], ['ocaso', -1.5], ['tarde', 4.5], ['dia', 16]];
+// A cuántos grados sobre el horizonte visible está cada momento del cielo.
+// Antes `dia` llegaba recién a 16° y `tarde` iba a 4,5° con franja naranja al 100 %: en latitudes altas
+// (Atlántico Norte en invierno el sol apenas sube a 12-16° al mediodía) la ventana seguía amaneciendo
+// durante horas cuando en el simulador ya era pleno día.
+const MOMENTOS = [['noche', -10.5], ['azul', -4.5], ['ocaso', -.5], ['tarde', 2.2], ['dia', 8]];
 // Entre qué dos momentos va y cuánto: [de, a, 0 a 1]
 function momento(sobre) {
   if (!(sobre > MOMENTOS[0][1])) return ['noche', 'noche', 0];

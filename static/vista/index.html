@@ -1128,7 +1128,7 @@ const suelo = VIVO && (() => {
     fragmentShader: CIELO + `uniform float mar;varying vec3 w;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
      float a=fb(w.xz*.33333),b=fb(w.xz*2.66667+7.),c=fb(w.xz*21.33333),e=fb(w.xz*170.66667);vec3 k=mix(vec3(.17,.25,.12),vec3(.36,.36,.2),smoothstep(.4,.62,a*.6+b*.4));k*=.72+c*.4*exp(-L/12.)+e*.35*exp(-L*2.);
      vec3 m=mix(vec3(.02,.09,.16),vec3(.05,.17,.25),b)*(.9+.2*c*exp(-L/6.));vec3 o=mix(k,m,mar)*(cAmb+cSol*max(sol.y,0.)*1.05);
-     float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
+     float re=pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.);o+=cSol*re*mar*.55*(.6+c);o=marea(o,d,mar,c*exp(-L/6.)+.5*(1.-exp(-L/6.)));float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
   const q = new T.Mesh(g, m); q.frustumCulled = false; mundo.add(q); return Object.assign(m.uniforms, { malla: { value: q } }); })();
 // El paisaje real de cualquier ruta vive aparte (paisaje.js); la muestra de Medellín no lo necesita
 if (VIVO) for (const f of ['paisaje.js', 'aeropuerto.js', 'sonido.js', 'detalles.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
@@ -1180,11 +1180,11 @@ let fotoSol = null; const rehacerSombra = () => { const l = AND.on ? 2048 : 1024
   if (dir.shadow.mapSize.x !== l) { dir.shadow.mapSize.set(l, l); if (dir.shadow.map) { dir.shadow.map.dispose(); dir.shadow.map = null; } } };
 const HORAS = {
   dia: { az: 300, el: 42, cSol: [1, .97, .9], cAmb: [.36, .41, .47], hor: [.74, .85, .94], alto: [.16, .4, .74], op: [.62, .78, .93], gris: 0, valle: .2, halo: [1, .95, .82], noche: 0, bruma: 34, he: [0xeef3ff, 0xa8a097, .42], ala: .62, claro: .4, di: [0xfff0d8, 3.4], led: 0xfffaf0 },
-  tarde: { az: 283, el: 9, cSol: [1.3, .88, .52], cAmb: [.55, .56, .68], op: [.6, .52, .68], gris: .95, valle: .5, hor: [1, .7, .46], alto: [.2, .28, .55], halo: [1, .56, .22], noche: 0, franja: 1, bruma: 30, he: [0xffe0cc, 0x857689, .4], ala: .78, claro: .28, di: [0xff9a52, 2.5], led: 0xffcf96 },
+  tarde: { az: 283, el: 9, cSol: [1.22, .91, .62], cAmb: [.48, .51, .62], op: [.62, .66, .78], gris: .7, valle: .42, hor: [1, .78, .56], alto: [.18, .34, .64], halo: [1, .68, .36], noche: 0, franja: .55, bruma: 31, he: [0xffe8d6, 0x918491, .41], ala: .72, claro: .32, di: [0xffb470, 2.8], led: 0xffddb0 },
   // El sol se acaba de esconder (o está por salir): naranja abajo, rosado al otro lado y arriba azul oscuro
   ocaso: { cSol: [.36, .2, .15], cAmb: [.37, .36, .5], hor: [1, .56, .3], alto: [.1, .16, .41], op: [.38, .37, .56], gris: .5, valle: .4, halo: [.85, .38, .13], noche: .12, franja: 1, bruma: 32, he: [0xcbb9cf, 0x625a78, .38], ala: .44, claro: .16, di: [0xff8a52, .3], led: 0xffdcb0 },
   // La hora azul: queda una raya de color, prenden las ciudades y salen las primeras estrellas
-  azul: { cSol: [0, 0, 0], cAmb: [.165, .195, .32], hor: [.42, .3, .33], alto: [.035, .06, .19], op: [.125, .165, .32], gris: 0, valle: .25, halo: [.2, .1, .07], noche: .55, franja: .45, bruma: 36, he: [0x9fa9dc, 0x4f4a74, .36], ala: .23, claro: .06, di: [0x9fb4e8, 0], led: 0xb9a6ff },
+  azul: { cSol: [0, 0, 0], cAmb: [.165, .195, .32], hor: [.42, .3, .33], alto: [.035, .06, .19], op: [.125, .165, .32], gris: 0, valle: .25, halo: [.2, .1, .07], noche: .55, franja: .25, bruma: 36, he: [0x9fa9dc, 0x4f4a74, .36], ala: .23, claro: .06, di: [0x9fb4e8, 0], led: 0xb9a6ff },
   noche: { est: 1, az: 250, el: 38, cSol: [.1, .13, .21], cAmb: [.06, .075, .115], hor: [.085, .11, .19], alto: [.012, .02, .055], op: [.07, .09, .17], gris: 0, valle: .1, halo: [.05, .07, .12], noche: 1, bruma: 40, he: [0xa3aee6, 0x4a4570, .36], ala: .13, claro: .02, di: [0x9fb4e8, .14], led: 0x8f7bff } };
 let HOY = HORAS[E.hora], prendidas = 0;                     // la luz de ahora; prendidas: luces de la cabina en tierra
 const conSombra = () => { dir.castShadow = quita !== 'sinsombra' && HOY.noche < .5; };
@@ -1193,11 +1193,11 @@ const mezLuz = (a, b, k) => { const r = {}; for (const n in a) r[n] = n === 'he'
 // Ya de noche la luz viene de la luna, donde esté y según cuánta haya; el cambio se hace cuando nada alumbra.
 // Los colores siguen a cuánto le falta al sol para el horizonte que se VE: desde lo alto se oculta minutos después
 function luzSol(sl, lu, baja) {
-  const p = Luz.sobre(sl.el, baja), [a, b, k] = Luz.momento(p), h = mezLuz(HORAS[a], HORAS[b], k), cl = Luz.claroDeLuna(lu), luna = p < -7;
+  const p = Luz.sobre(sl.el, baja), [a, b, k] = Luz.momento(p), h = mezLuz(HORAS[a], HORAS[b], k), cl = Luz.claroDeLuna(lu), luna = p < -5;
   h.az = luna && lu ? lu.az : sl.az; h.el = luna ? (lu ? Math.max(4, lu.el) : 38) : Math.max(-3, sl.el);
   // Allá abajo el sol se va antes que en el avión: el suelo queda en sombra mientras el ala sigue dorada
   const f = luna ? cl * 1.15 : suave(-3, 4, sl.el); h.cSol = h.cSol.map(v => v * f); if (luna) { h.di = [h.di[0], h.di[1] * cl]; h.cAmb = h.cAmb.map(v => v * (.74 + .4 * cl)); h.ala *= .7 + .45 * cl; h.est *= 1 - .5 * cl; }
-  h.astro = sl; h.luna = lu; h.umbra = suave(3, -1.5, p) * suave(-9, -4, p); return h;
+  h.astro = sl; h.luna = lu; h.umbra = suave(2, -1, p) * suave(-7.5, -3.5, p); return h;
 }
 // Dónde están la luna y las estrellas a la hora y en el lugar del vuelo
 function astros(d) { if (d.zulu == null || d.dia == null) return null; const n = Luz.dias(d.zulu, d.dia, d.anio), g = Luz.giro(n, d.lat, d.lon); U.ecu.value.fromArray(g); return Luz.luna(n, d.lat, d.lon); }

@@ -16,6 +16,14 @@ test('el cielo pasa por todos los momentos en orden y sin saltos', () => {
   let antes = null; for (let p = 30; p > -30; p -= .1) { const [a, b, k] = L.momento(p), i = q => L.MOMENTOS.findIndex(m => m[0] === q), v = i(a) + (i(b) - i(a)) * k; if (antes !== null) assert.ok(v <= antes + 1e-9 && antes - v < .06, String(p)); antes = v; }
   assert.equal(L.momento(40)[1], 'dia'); assert.equal(L.momento(-40)[0], 'noche');
 });
+test('en el Atlántico Norte en crucero ya es pleno día con el sol a 6-12 grados, sin quedarse amaneciendo', () => {
+  const baja = Math.sqrt(11 / 3185);
+  assert.deepEqual(L.momento(L.sobre(6, baja)), ['dia', 'dia', 0]);
+  assert.deepEqual(L.momento(L.sobre(12, baja)), ['dia', 'dia', 0]);
+  // Con el sol justo en el horizonte visible (-3° a FL360) sigue en ocaso/amanecer, y a -14° ya es noche cerrada
+  const [a, b] = L.momento(L.sobre(-3, baja)); assert.ok(a === 'ocaso' || b === 'ocaso', a + '->' + b);
+  assert.deepEqual(L.momento(L.sobre(-14, baja)), ['noche', 'noche', 0]);
+});
 test('desde lo alto el sol se esconde después que en el suelo', () => { assert.ok(L.sobre(-1, Math.sqrt(11 / 3185)) > 1); assert.equal(L.sobre(-1, 0), -1); });
 test('sin luna o con la luna escondida no hay claro de luna', () => { assert.equal(L.claroDeLuna(null), 0); assert.equal(L.claroDeLuna({ llena: 1, el: -5 }), 0); assert.ok(L.claroDeLuna({ llena: 1, el: 40 }) > .99); assert.ok(L.claroDeLuna({ llena: .5, el: 40 }) < .3); });
 test('el ojo se acostumbra: la ventana encandila al mirarla y se asienta; de noche no cambia de golpe', () => {
