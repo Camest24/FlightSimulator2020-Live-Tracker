@@ -55,7 +55,8 @@ function crear({ T, U, CIELO, afuera, mundo }) {
      float n1=fb(p*.55),n2=fb(p*2.3+n1*2.),n3=fb(p*9.),n=n1*.6+n2*.3+n3*.1;vec2 s=normalize(sol.xz+1e-4)*(.5-.35*sol.y);
      // De arriba, un algodón con sus lomas y la luz de lado; de abajo, un techo gris con parches
      float lo=(fb((p-s*.45)*.55)-n1)*1.8+(n2-.5)*.6+(n3-.5)*.25*exp(-L*.25);vec3 ar=mix(mix(cAlto,cOp,.65)*.88+cAmb*.14,cSol*.92+cAmb*.14,clamp(.62+lo,0.,1.)),ba=mix(cOp,cHor,.4)*(.6+.62*n)*mix(1.,.8,smoothstep(.45,.7,n2));
-     vec3 c=mix(mix(ba,ar,enc),vec3(.06,.07,.105)*(.7+.7*n),noche);c=mix(c,cielo(d),k);
+     if(mNubes>.5){float sa=max(dot(d,astro),0.);ar+=cHalo*pow(sa,5.)*.22*(1.-noche);ba+=cHalo*pow(sa,6.)*.16*(1.-noche)*smoothstep(.35,.75,1.-n);}
+     vec3 c=mix(mix(ba,ar,enc),vec3(.06,.07,.105)*(.7+.7*n),noche);c=mBruma>.5?niebla(c,d,L,w.y):mix(c,cielo(d),k);
      float a=capa>.97?1.:smoothstep(1.02-capa,1.16-capa,n+.12);a*=smoothstep(.0,.1,capa)*smoothstep(.02,.35,L);gl_FragColor=vec4(c,a*mix(1.,.55,k*step(capa,.97)));}` }));
   const q = new T.Mesh(g, m); q.frustumCulled = false; q.visible = false; mundo.add(q); const ver = pausado();
   return { ver: null, capa: q, u,

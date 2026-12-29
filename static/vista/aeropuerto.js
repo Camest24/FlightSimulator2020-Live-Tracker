@@ -78,13 +78,13 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
  else{float r=length(Q.xy);b=mix(hor,asf,.35);b*=1.-.3*smoothstep(.35,.05,r)*g2;a=.8*cerca*smoothstep(1.,.72,r);}
  if(a<.01)discard;float nub=smoothstep(.5,.72,fb(w.xz*.23+sol.xz*2.))*.42*(1.-noche);
  vec3 c=b*(cAmb+cSol*max(sol.y,0.)*1.05*(1.-nub))*(1.-.25*noche);if(t0<1.5||t0>5.5)c+=noche*b*vec3(1.,.8,.55)*.3;if(noche>.02)c+=noche*b*faros(w);
- ${NIEBLA}gl_FragColor=vec4(mix(c,cielo(d),clamp(h,0.,1.)),a*lejos);}` }));
+  gl_FragColor=vec4(niebla(c,d,L,w.y),a*lejos);}` }));
   const LUZ = afuera(new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: Object.assign({ alto: { value: 800 } }, U),
     vertexShader: 'uniform float alto,noche;attribute vec3 cl;varying vec3 c;varying float a;void main(){vec3 p=position;vec3 w=(modelMatrix*vec4(p,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);p.y+=.0004+.0007*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);float L=max(gl_Position.w,.001);c=cl;a=noche*exp(-L/9.);gl_PointSize=clamp(alto*.0016/L,alto*.0058,alto*.022);}',
     fragmentShader: 'varying vec3 c;varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;float k=exp(-r*r*7.)*1.5+exp(-r*r*30.);gl_FragColor=vec4(c*k*a,1.);}' }));
   const AVION = afuera(new T.ShaderMaterial({ side: T.DoubleSide, uniforms: U,
     vertexShader: 'attribute vec3 cl;varying vec3 w,n,c;void main(){vec4 q=instanceMatrix*vec4(position,1.);w=(modelMatrix*q).xyz;n=normalize(mat3(instanceMatrix)*normal);c=cl.r<0.?instanceColor:cl;vec2 k=w.xz-cameraPosition.xz;q.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*q;}',
-    fragmentShader: CIELO + `varying vec3 w,n,c;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);if(dot(N,d)>0.)N=-N;vec3 o=c*(cAmb*(1.15+.4*N.y)+cSol*max(dot(N,sol),0.)*.95)*(1.-.1*noche)+noche*c*vec3(1.,.8,.55)*.22;${NIEBLA}gl_FragColor=vec4(mix(o,cielo(d),clamp(h,0.,1.)),1.);}` }));
+    fragmentShader: CIELO + `varying vec3 w,n,c;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);if(dot(N,d)>0.)N=-N;vec3 o=c*(cAmb*(1.15+.4*N.y)+cSol*max(dot(N,sol),0.)*.95)*(1.-.1*noche)+noche*c*vec3(1.,.8,.55)*.22;  gl_FragColor=vec4(niebla(o,d,L,w.y),1.);}` }));
   AVION.defines = { USE_INSTANCING_COLOR: '' };
   // La sombra es el mismo avión aplastado contra el piso en la dirección del sol: exacta a cualquier hora y casi
   // gratis (nada de mapas de sombra). Las piezas se enciman; el esténcil deja pasar solo la primera, o saldría a parches

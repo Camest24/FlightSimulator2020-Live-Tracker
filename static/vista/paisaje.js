@@ -89,17 +89,27 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
   const UV = new T.Float32BufferAttribute(uv, 2), IX = new T.Uint16BufferAttribute(ix, 1);
   const negro = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); negro.needsUpdate = true;
   const VS = 'attribute vec4 nm;varying vec3 w,n;varying vec2 u;varying float ag;void main(){vec3 p=position;w=(modelMatrix*vec4(p,1.)).xyz;n=nm.xyz;ag=nm.w;u=uv;vec2 q=w.xz-cameraPosition.xz;float c=dot(q,q)/12742.;w.y-=c;p.y-=c;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}';
-  const FS = CIELO + `uniform sampler2D foto,vias,ciudad;uniform float gris,kv;uniform vec3 cb,vb;varying vec3 w,n;varying vec2 u;varying float ag;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;
-   vec3 b=texture2D(foto,u).rgb;b=pow(b,vec3(.8))*1.16+vec3(.012,.008,0.);float ver=smoothstep(-.03,.045,b.r-b.g);
-   b=mix(b,vec3(dot(b,vec3(.3,.55,.15)))*vec3(1.02,1.02,1.04),gris*(.25+.45*ver));b+=(fb(w.xz*42.)-.5)*.07*exp(-L/9.)+(fb(w.xz*700.)-.5)*.13*exp(-L*9.);float dif=max(dot(normalize(n),sol),0.);
-   float nub=smoothstep(.5,.72,fb(w.xz*.23+sol.xz*2.))*.42*(1.-noche);float mar=smoothstep(.6,.98,ag);
-   b=mix(b,mix(b,vec3(.03,.13,.2),.6)*(.88+.24*fb(w.xz*21.3)),mar);vec3 c=b*(cAmb+cSol*mix(dif,max(sol.y,0.),mar)*1.05*(1.-nub));
-   c+=cSol*pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.)*mar*.55*(.6+fb(w.xz*42.))*(1.-noche*.6);c=marea(c,d,mar,fb(w.xz*42.)*exp(-L/6.)+.5*(1.-exp(-L/6.)));
+  const FS = CIELO + `uniform sampler2D foto,vias,ciudad;uniform float gris,kv;uniform vec3 cb,vb;varying vec3 w,n;varying vec2 u;varying float ag;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,nn=normalize(n);
+   vec3 raw=texture2D(foto,u).rgb;vec3 b=mSuelo>.5?pow(max(raw,.0001),vec3(1.06))*1.06:pow(max(raw,.0001),vec3(.8))*1.16+vec3(.012,.008,0.);
+   if(mSuelo>.5){float lum=dot(b,vec3(.3,.55,.15));b=mix(vec3(lum),b,.88);}
+   float ver=smoothstep(-.03,.045,b.r-b.g);
+   b=mix(b,vec3(dot(b,vec3(.3,.55,.15)))*vec3(1.02,1.02,1.04),gris*(.25+.45*ver));
+   float det=mSuelo>.5?(fb(w.xz*46.)-.5)*.085*exp(-L/4.5)+(fb(w.xz*340.)-.5)*.14*exp(-L*3.5):(fb(w.xz*42.)-.5)*.07*exp(-L/9.)+(fb(w.xz*700.)-.5)*.13*exp(-L*9.);b+=det;
+   float dif=max(dot(nn,sol),0.);if(mSuelo>.5)dif=pow(dif,.92);
+   float nub=mSombras>.5?smoothstep(.48,.74,fb(w.xz*.21+sol.xz*1.8+vec2(t*.016,t*.008)))*.46*nubCov*(1.-noche):0.;
+   float mar=smoothstep(.6,.98,ag);
+   // Lagos y ríos tierra adentro (p. ej. lago de Zúrich): planos y azul-verdosos oscuros, reflejan el cielo y el sol
+   float lago=mSuelo>.5?(1.-mar)*smoothstep(.99,0.998,nn.y)*smoothstep(.008,.06,raw.b-raw.r)*smoothstep(.36,.16,max(raw.r,raw.g))*.72:0.;
+   float agua=max(mar,lago);
+   b=mix(b,mix(b,vec3(.03,.13,.2),.6)*(.88+.24*fb(w.xz*21.3)),mar);
+   vec3 amb=mSuelo>.5?cAmb*mix(.76,1.16,clamp(nn.y*.5+.5,0.,1.))*mix(vec3(.82,.88,1.05),vec3(1.),dif):cAmb;
+   vec3 c=b*(amb+cSol*mix(dif,max(sol.y,0.),agua)*mix(1.05,1.15,mSuelo)*(1.-nub));
+   c+=cSol*pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),40.)*agua*.55*(.6+fb(w.xz*42.))*(1.-noche*.6);c=marea(c,d,agua,fb(w.xz*42.)*exp(-L/6.)+.5*(1.-exp(-L/6.)));
    if(noche>.02){float lu=texture2D(ciudad,cb.xy+u*cb.z).r*(1.-mar);c*=1.-.25*noche;float den=smoothstep(.03,.75,lu);vec2 g=w.xz*26.,i=floor(g),f=fract(g)-.5-(vec2(az(i),az(i+9.))-.5)*.6;float k=az(i+4.);
     float r=mix(.16,.5,smoothstep(3.,16.,L));float p=exp(-dot(f,f)/(r*r*.28))*step(k,den*.95);vec3 lz=mix(vec3(1.,.66,.3),vec3(1.,.93,.82),step(.72,az(i+2.)));vec3 bl=pow(texture2D(foto,u,4.).rgb,vec3(.8))*1.16;float ca=smoothstep(.0,.2,dot(b-bl,vec3(.4,.45,.15)));      // las calles salen más claras que su alrededor: ahí van las luces
     c+=noche*(lz*p*mix(.25,1.5,ca)+vec3(1.,.64,.3)*den*(ca*.62+.07))*exp(-L/36.)+noche*b*faros(w);
     if(kv>.5){vec2 q=vb.xy+u*vb.z;float vi=texture2D(vias,vec2(q.x,1.-q.y)).r*step(0.,min(q.x,q.y))*step(max(q.x,q.y),1.);c+=noche*mix(vec3(1.,.62,.27),vec3(1.,.86,.62),vi)*vi*(.75+.65*step(.45,az(floor(w.xz*42.))))*1.25*exp(-L/42.);}}
-   float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));gl_FragColor=vec4(mix(c,cielo(d),clamp(h,0.,1.)),1.);}`;
+   gl_FragColor=vec4(niebla(c,d,L,w.y),1.);}`;
   const yo = { listo: false, medellin: false, avion: null, O: null, cuadros: 0, bajados: 0 };
   let ver = [], enVuelo = 0, proximo = 0, turno = 0;
 
