@@ -1635,6 +1635,9 @@ const matFoco = new T.ShaderMaterial({ uniforms: { f: { value: null }, r: { valu
   fragmentShader: 'uniform sampler2D f;uniform vec2 r;uniform float b;varying vec2 u;void main(){vec3 c=vec3(0.);' + Array.from({ length: 10 }, (_, i) => { const a = i * 2.39996, q = Math.sqrt((i + .5) / 10); return 'c+=texture2D(f,u+vec2(' + (Math.cos(a) * q).toFixed(4) + ',' + (Math.sin(a) * q).toFixed(4) + ')*r,b).rgb;'; }).join('') + 'gl_FragColor=vec4(c*.1,1.);}' });
 const esFoco = new T.Scene(), camFoco = new T.Camera(); { const m = new T.Mesh(new T.PlaneGeometry(2, 2), matFoco); m.frustumCulled = false; esFoco.add(m); }
 const miraFuera = () => { const d = aCa.set(0, 0, -1).applyQuaternion(cam.quaternion), p = cam.position; if (Math.abs(d.x) < .12 || tinte === 2) return 0; const k = (Math.sign(d.x) * (PARED + .07) - p.x) / d.x, y = p.y + d.y * k, z = p.z + d.z * k; if (k > 3.2) return 0;
+  // Si estás mirando hacia la pared y más del 12 % de la pantalla es ventana abierta (p. ej. mirando dos ventanas o hacia abajo
+  // a baja altura), enfocas afuera aunque el píxel exacto del centro caiga en el pilar o el marco
+  if (!lee.meta && !mano.fuera && Math.abs(d.x) > .35 && VIDRIO.meta > .12) return 1;
   // Si hay alguien o un espaldar por delante, estás mirando eso
   const topa = (x, yy, zz, ra) => { const a = x - p.x, b = yy - p.y, c = zz - p.z, q = a * d.x + b * d.y + c * d.z; return q > .15 && q < k && a * a + b * b + c * c - q * q < ra * ra; };
   for (const g of gente) if (!g.yo && !g.fuera && Math.abs(g.z - p.z) < 3 && (topa(g.x, .5 + .655 * g.t, g.z + .05, .14) || topa(g.x, .85, g.z, .2))) return 0;
@@ -1679,7 +1682,7 @@ function enfocar(dt) {
   if (AND.on) return;
   FOCO.v += (miraFuera() - FOCO.v) * (1 - Math.exp(-dt * 4.5)); if ((VIDRIO.t -= dt) <= 0) { VIDRIO.t = .25; VIDRIO.meta = cristal(); } VIDRIO.v += (VIDRIO.meta - VIDRIO.v) * (1 - Math.exp(-dt * 6)); if (!FOCO.on || FOCO.lento || !R.capabilities.isWebGL2) return;
   const c = suave(.35, 1, FOCO.v), m = c ? 0 : (1 - suave(0, .65, FOCO.v)) * suave(.006, .014, VIDRIO.v), fu = c || m; if (fu < .06) return; const w = R.domElement.width, h = R.domElement.height; copiar(true);
-  const ra = fu * h * (c ? .0062 : .005) * (vertical() ? .7 : 1); matFoco.uniforms.f.value = FOCO.tex; matFoco.uniforms.r.value.set(ra / w, ra / h); matFoco.uniforms.b.value = Math.log2(Math.max(1, ra / 3)); matFoco.stencilFunc = c ? T.EqualStencilFunc : T.NotEqualStencilFunc; R.render(esFoco, camFoco);
+  const ra = fu * h * (c ? .0028 : .0022) * (vertical() ? .7 : 1); matFoco.uniforms.f.value = FOCO.tex; matFoco.uniforms.r.value.set(ra / w, ra / h); matFoco.uniforms.b.value = Math.log2(Math.max(1, ra / 5)); matFoco.stencilFunc = c ? T.EqualStencilFunc : T.NotEqualStencilFunc; R.render(esFoco, camFoco);
 }
 const vertical = () => innerWidth < innerHeight; let RECL = 0;
 // Lo que la cabina necesita saber de lo que pasa: quién anda por el pasillo, si alguien anuncia, quién llama y quién lee
@@ -1741,7 +1744,7 @@ function pintar(ms) {
   if (abrio === null) abrio = t; nc++; if (t - tc > 1) { $('i-fps').textContent = Math.round(nc / (t - tc)) + ' cuadros/s'; const f = nc / (t - tc); lentos = Fisica.lento(lentos, { fps: f, tope: AHORRO.tope, abierto: t - abrio, paso: t - tc });
     if (lentos > 1 && FOCO.on && !FOCO.lento && !mide) { FOCO.lento = true; FOCO.pinta(); lentos = 0; }      // lo primero que se sacrifica es el desenfoque
     if (lentos > 1 && LOD.r.value > 2.6 && !mide) LOD.r.value = 2.6;      // y la gente detallada, solo la de al lado
-    if (lentos > 1 && !dedos.size && !mide) { const b = Fisica.masBaja(nitBaja, f, devicePixelRatio); if (b < nitBaja) { nitBaja = b; lentos = 0; } } nc = 0; tc = t; }
+    if (lentos > 1 && !dedos.size && !mide && !(VIVO && paisaje.faltan > 12)) { const b = Fisica.masBaja(nitBaja, f, devicePixelRatio); if (b < nitBaja) { nitBaja = b; lentos = 0; } } else if (!lentos && nitBaja < 1 && f >= AHORRO.tope - 2 && !mide) nitBaja = Math.min(1, nitBaja * 1.05); nc = 0; tc = t; }
 }
 const traer = n => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); let v = 0; i.onerror = () => v++ < 2 ? setTimeout(() => { i.src = n + '?' + v; }, 700) : no(new Error(n)); i.src = n; });
 Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto.png'].map(traer)).then(([f, a, F, A]) => {

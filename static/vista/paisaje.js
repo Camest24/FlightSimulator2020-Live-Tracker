@@ -10,7 +10,9 @@
    la de esa latitud (en Mercator, un kilómetro en Madrid mide más que en Medellín). */
 (function (raiz) {
 'use strict';
-const RADIO = 58, ZR = 9, N = 32, TOPE = 260;        // km a la redonda (después todo es neblina), zoom más grande, celdas por cuadro, cuadros guardados
+// En latitudes altas (Europa, ~47-55° N) los mosaicos Mercator cubren menos km² y a baja altura se ven >320 a la vez:
+// con TOPE = 260 se expulsaban y volvían a bajar todo el tiempo, dejando el suelo borroso
+const RADIO = 58, ZR = 9, N = 32, TOPE = 450;        // km a la redonda (después todo es neblina), zoom más grande, celdas por cuadro, cuadros guardados
 const FOTO = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/', ALTO = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 const clave = (z, x, y) => z + '/' + x + '/' + y;
@@ -138,11 +140,11 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
     yo.mx = mx; yo.mz = mz; return { x: (mx - yo.O.x) * yo.O.esc, z: (mz - yo.O.z) * yo.O.esc, salto }; };
   yo.altura = () => { for (const k of ver) { const c = guardado.get(k); if (!c || !c.r) continue; const l = lado14(c.z), u = yo.mx / l - c.x, v = yo.mz / l - c.y; if (u >= 0 && u < 1 && v >= 0 && v < 1) return alturaEn(c.r, u, v); } return null; };
   yo.paso = (agl, ahora, dir) => {
-    for (let i = yo.listo ? 1 : 5; i > 0 && listos.length; i--) { armar(listos.shift()); proximo = 0; }      // de a uno por cuadro: subir varias fotos juntas da un tirón
+    for (let i = yo.listo ? (listos.length > 6 ? 2 : 1) : 5; i > 0 && listos.length; i--) { armar(listos.shift()); proximo = 0; }      // de a uno o dos por cuadro: subir varias fotos juntas da un tirón
     if (ahora < proximo || yo.mx === undefined) return; proximo = ahora + 250; turno++;
     const a = yo.avion = { mx: yo.mx, mz: yo.mz, esc: escala(yo.mz), dir, agl: Math.max(0, agl || 0), zmax: agl != null && agl < .15 ? 18 : 17 };
     const s = elegir(a, k => { const c = guardado.get(k); if (!c) return ''; c.uso = turno; if (c.reintento && performance.now() > c.reintento) { guardado.delete(k); return ''; } return c.estado; });
-    for (const q of s.pedir) { if (enVuelo >= 8) break; if (!guardado.has(q.k)) pedir(q); }
+    for (const q of s.pedir) { if (enVuelo >= 12) break; if (!guardado.has(q.k)) pedir(q); }
     if (s.entero) yo.listo = true; const v = new Set(s.ver); yo.medellin = false;
     for (const c of guardado.values()) if (c.malla) { c.malla.visible = v.has(c.k); if (c.malla.visible && c.kv) yo.medellin = true; }
     ver = s.ver.sort((p, q) => parseInt(q, 10) - parseInt(p, 10)); yo.cuadros = ver.length; yo.faltan = s.pedir.length;
