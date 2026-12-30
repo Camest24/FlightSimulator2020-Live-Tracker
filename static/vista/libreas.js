@@ -150,9 +150,13 @@ function armar(slug, mapa, base, logoArchivo, colores, conPantalla = []) {
   const aros = fija ? (h.aros || []) : (duda ? [] : validarAros(ext && ext.aros || raw && raw.aros || h.aros));
   const canoaPunta = fija ? (h.canoaPunta || null) : hexOk(ext && ext.canoaPunta, hexOk(raw && raw.canoaPunta, h.canoaPunta || null));
 
-  // IFE: en las aerolíneas base/Plus con `ife === 'pantalla'` habilita pantallas en pasillo único
+  // IFE y detalles de asiento para Fase 6 (cuero vs tela, soporte móvil, enchufe, cabecera)
   const ifeTipo = (plus && plus.ife && plus.ife.tipo) || (raw && raw.ife) || null;
   const fina = h.fina !== undefined ? !!h.fina : (ifeTipo ? ifeTipo !== 'pantalla' : !conPantalla.includes(slug));
+  const material = h.material || (as && as.material) || null;
+  const textura = h.textura || (as && as.textura) || null;
+  const enchufe = h.enchufe || (plus && plus.ife && plus.ife.enchufe) || null;
+  const cabeceraTipo = h.cabeceraTipo || (as && as.cabeceraTipo) || null;
 
   // Luces LED y uniforme de tripulación
   const ledHex = hexOk(mood && mood.cruceroNoche, hexOk(raw && raw.moodLighting, null));
@@ -182,6 +186,11 @@ function armar(slug, mapa, base, logoArchivo, colores, conPantalla = []) {
     uniforme,
     carrito,
     bajoCosto: !!(raw && raw.perfilServicio === 'low_cost'),
+    material,
+    textura,
+    ifeTipo,
+    enchufe,
+    cabeceraTipo,
     cuero,
     cuero2,
     borde,
