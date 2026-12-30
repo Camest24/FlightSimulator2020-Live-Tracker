@@ -53,7 +53,43 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #pasos{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:min(92vw,calc(100vw - 330px));z-index:3}#pasos button{flex:none;min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;background:rgba(16,26,40,.62);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
 #dice{position:fixed;left:0;top:0;max-width:240px;padding:8px 14px;border-radius:18px;background:rgba(250,251,253,.93);color:#17212e;font-size:15px;line-height:1.25;z-index:2;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.28);width:max-content}
 #negro{position:fixed;inset:0;background:#0b1017;z-index:6;opacity:0;pointer-events:none;transition:opacity .55s;display:grid;place-items:center;font-size:18px;text-align:center;padding:30px}#negro.on{opacity:1}body.apie #vtinte{display:none}@media(max-width:760px){#pasos{max-width:calc(100vw - 180px);left:auto;right:12px;transform:none;justify-content:flex-end}}
-#vson svg,#vfoto svg,#vpartir svg{display:block}#vuelo #vfoto,#vuelo #vson,#vuelo #vpartir{padding:0 12px}#vpartir[hidden]{display:none}#perf{position:fixed;left:8px;bottom:8px;z-index:9;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.72);font:600 13px ui-monospace,monospace;white-space:pre;pointer-events:none}
+#vson svg,#vfoto svg,#vpartir svg,#vcel svg{display:block}#vuelo #vfoto,#vuelo #vson,#vuelo #vpartir,#vuelo #vcel{padding:0 12px}#vpartir[hidden]{display:none}#vcel{position:relative}#vcel-n{position:absolute;top:4px;right:5px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ff4b4b;color:#fff;font:700 10px/16px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}#vcel-n[hidden]{display:none}#perf{position:fixed;left:8px;bottom:8px;z-index:9;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.72);font:600 13px ui-monospace,monospace;white-space:pre;pointer-events:none}
+/* Celular en la silla (Fase 7): interfaz web encima de la cabina, 0 ms cuando está guardado */
+#celular{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:min(336px,calc(100vw - 24px));height:min(580px,calc(100vh - 82px));z-index:5;display:flex;flex-direction:column;border-radius:28px;background:rgba(13,18,28,.95);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border:2px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.62);overflow:hidden;color:#f2f5fa;font:14px/1.35 -apple-system,system-ui,sans-serif;transform:translateY(112%);opacity:0;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .2s;touch-action:auto}
+#celular.on{transform:translateY(0);opacity:1}#celular[hidden]{display:none !important}
+#celular.cam{height:auto;width:min(360px,calc(100vw - 24px));border-radius:24px;background:rgba(13,18,28,.82)}
+#cel-bar{display:flex;align-items:center;gap:6px;padding:10px 12px 8px;border-bottom:1px solid rgba(255,255,255,.1);font-size:12px;font-variant-numeric:tabular-nums}
+#cel-bar b{font-weight:700;font-size:13px}#cel-sen{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);font-weight:600;font-size:11px}#cel-sen.no{background:rgba(255,176,58,.2);color:#ffd27d}#cel-sen.ok{background:rgba(76,217,123,.2);color:#8ff0ae}
+#cel-bar button{flex:none;min-height:28px;height:28px;padding:0 10px;border-radius:999px;font-size:11.5px;background:rgba(255,255,255,.1)}
+#cel-bar #cel-avion{margin-left:auto}#cel-bar #cel-avion.on{background:#f59e0b;color:#11161f}
+#cel-cuerpo{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 12px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+.cel-fila{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:16px;background:rgba(255,255,255,.06);cursor:pointer;text-align:left;width:100%;max-width:100%;flex:none;min-height:56px;overflow:hidden}
+.cel-fila:hover{background:rgba(255,255,255,.11)}.cel-av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff;flex:none}
+.cel-meta{display:block;flex:1;min-width:0;overflow:hidden}.cel-top{display:flex;justify-content:space-between;gap:6px;align-items:baseline}.cel-top b{font-size:14px}.cel-top span{font-size:11px;opacity:.62;flex:none}
+.cel-prev{display:block;font-size:12.5px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.cel-dot{min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#3b82f6;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}
+.cel-chat-h{display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)}
+.cel-chat-h button{flex:none;min-height:32px;height:32px;padding:0 11px;border-radius:12px;font-size:13px}
+.cel-aviso{padding:6px 10px;border-radius:12px;background:rgba(255,176,58,.16);color:#ffd58a;font-size:12px;text-align:center}
+.cel-msgs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:7px;padding:4px 0}
+.cel-b{max-width:84%;padding:8px 11px;border-radius:16px;font-size:13.5px;line-height:1.3;word-wrap:break-word}
+.cel-b.el{align-self:flex-start;background:rgba(255,255,255,.12);border-bottom-left-radius:5px}
+.cel-b.yo{align-self:flex-end;background:#2563eb;color:#fff;border-bottom-right-radius:5px}
+.cel-b.yo.pend{background:#334155;color:#dbe4f0}
+.cel-b small{display:block;font-size:10.5px;opacity:.72;margin-top:3px;text-align:right}
+.cel-raps{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.1)}
+.cel-raps button{flex:1 1 auto;min-height:34px;padding:5px 10px;border-radius:999px;font-size:12.5px;background:rgba(59,130,246,.24);border:1px solid rgba(96,165,250,.35);color:#e6f0ff}
+.cel-cam{display:grid;gap:10px;padding:2px 0}.cel-cam label{display:flex;align-items:center;gap:10px;font-size:13px}.cel-cam input{flex:1;height:30px;accent-color:#f4f7fb}
+.cel-cam-act{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#cel-disp{flex:none;width:58px;height:58px;border-radius:50%;background:#fff;border:4px solid rgba(255,255,255,.35);box-shadow:0 4px 16px rgba(0,0,0,.4);margin:0 auto;color:#111}
+.cel-gal{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.cel-foto{position:relative;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:0;flex:none;min-height:110px;text-align:left}
+.cel-foto img{display:block;width:100%;height:94px;object-fit:cover}
+.cel-foto span{display:block;padding:5px 7px;font-size:11px;line-height:1.25;opacity:.88}
+.cel-ver img{width:100%;border-radius:14px;display:block;margin-bottom:8px}.cel-ver p{margin:0;font-size:12.5px;opacity:.82}
+#cel-tabs{display:flex;gap:4px;padding:7px 8px;border-top:1px solid rgba(255,255,255,.1);background:rgba(8,12,20,.65)}
+#cel-tabs button{min-height:38px;border-radius:14px;font-size:12.5px;background:transparent;color:rgba(244,247,251,.72);position:relative}
+#cel-tabs button.on{background:rgba(255,255,255,.14);color:#fff}
 #ajus #vfiltros{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#ajus #vfiltros button{min-height:0;height:54px;padding:0 0 5px;display:flex;align-items:flex-end;justify-content:center;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);border-radius:12px;background:var(--f);border:2px solid transparent}#ajus #vfiltros button::after{content:none}#ajus #vfiltros button[aria-pressed=true]{border-color:#f4f7fb}
 #destello{position:fixed;inset:0;background:#fff;z-index:8;pointer-events:none;animation:destello .45s ease-out forwards}@keyframes destello{from{opacity:.85}to{opacity:0}}
 #tomada{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));width:172px;padding:6px 6px 8px;z-index:4;font-size:12.5px;text-align:center;transition:opacity .5s}#tomada img{display:block;width:100%;border-radius:9px;margin-bottom:6px}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
@@ -65,17 +101,22 @@ body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body
 @media(min-width:601px) and (max-width:720px){#hud .der span{display:none}}
 @media(max-width:600px){#vuelo{flex-wrap:wrap}#salir{margin-right:auto}#hud{order:9;flex:1 1 100%}#luces,#ajus{top:calc(106px + env(safe-area-inset-top))}#tomada{top:calc(108px + env(safe-area-inset-top))}}
 @media(max-width:420px){#hud{justify-content:space-between}#hud .der{margin-left:0;flex:none}#hud .der span{display:none}}
-@media(max-width:350px){#vuelo{column-gap:4px}#vuelo button,#vuelo #vandar,#vuelo #vluces,#vuelo #vfoto,#vuelo #vson,#vuelo #vpartir{min-width:40px;padding:0 9px}#hud{gap:8px;padding:0 10px;font-size:12.5px}#hud .llega span{display:none}}
+@media(max-width:350px){#vuelo{column-gap:4px}#vuelo button,#vuelo #vandar,#vuelo #vluces,#vuelo #vfoto,#vuelo #vcel,#vuelo #vson,#vuelo #vpartir{min-width:40px;padding:0 9px}#hud{gap:8px;padding:0 10px;font-size:12.5px}#hud .llega span{display:none}}
 body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 @media(min-width:760px){#abajo{flex-flow:row wrap}#abajo .f{flex:1 1 48%}}
 </style>
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v" aria-label="Levantarme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.4" r="1.9"/><path d="M9 21l2.4-6.2L9.6 12l1-4.2 3 .4 1.6 3 2.8 1M10.6 7.8L7.6 9.400 7 12.6M13 14.6l2 2.4.8 4"/></svg><span>Levantarme</span></button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces" aria-label="Luces"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 17h5M10 20.5h4M8.8 14.2a5.8 5.8 0 1 1 6.4 0c-.5.4-.7.9-.7 1.5V17h-5v-1.3c0-.6-.2-1.1-.7-1.5z"/></svg><span>Luces</span></button><button id="vpartir" class="v" aria-label="Partir la pantalla: cabina y mapa" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg></button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v" aria-label="Levantarme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.4" r="1.9"/><path d="M9 21l2.4-6.2L9.6 12l1-4.2 3 .4 1.6 3 2.8 1M10.6 7.8L7.6 9.400 7 12.6M13 14.6l2 2.4.8 4"/></svg><span>Levantarme</span></button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces" aria-label="Luces"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 17h5M10 20.5h4M8.8 14.2a5.8 5.8 0 1 1 6.4 0c-.5.4-.7.9-.7 1.5V17h-5v-1.3c0-.6-.2-1.1-.7-1.5z"/></svg><span>Luces</span></button><button id="vpartir" class="v" aria-label="Partir la pantalla: cabina y mapa" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg></button><button id="vcel" class="v" aria-label="Sacar el celular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.4"/><line x1="10.5" y1="18" x2="13.5" y2="18"/></svg><i id="vcel-n" hidden></i></button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
+<div id="celular" hidden role="dialog" aria-label="Celular">
+  <div id="cel-bar"><b id="cel-hora">10:00</b><span id="cel-sen" class="ok">4G</span><button type="button" id="cel-avion">✈ Avión</button><button type="button" id="cel-cerrar" aria-label="Guardar celular">✕</button></div>
+  <div id="cel-cuerpo"></div>
+  <div id="cel-tabs"><button type="button" data-t="mensajes" class="on">Mensajes</button><button type="button" data-t="camara">Cámara</button><button type="button" data-t="galeria">Galería</button></div>
+</div>
 <div id="luces" class="v" hidden></div>
 <div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button><button id="v787vel" hidden></button><div id="vfiltros" role="group" aria-label="Filtro de la imagen"></div><details id="vmej"><summary>Mejoras de la ventana</summary><div id="vmej-l"></div></details></div>
-<div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
+<div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><button id="vcel-demo" class="v">Celular</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
 <div id="abajo" class="v">
@@ -94,6 +135,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <script src="caracter.js"></script>
 <script src="libreas.js"></script>
 <script src="asientos.js"></script>
+<script src="celular.js"></script>
 <script src="electro.js"></script>
 <script src="aspecto.js"></script>
 <script src="ruta.js"></script>
@@ -1595,6 +1637,7 @@ if (VIVO) {
     { const antes = DET.mascaras, si = caen(d, ya, TU.emergencia); if (si !== !!antes) { DET.soltar(si); if (si && son) son.suena('mascaras'); } if (si) gente.susto = Math.max(gente.susto, .45); for (const q of llegando(d, ya)) if (son) son.suena(q, a); }
     if (son && au.state === 'running') son.paso(Object.assign({ helice: ATR, tam: ANCHO ? 2 : CHICO ? 0 : 1, casa: /^a3/.test(E.avion) ? 'airbus' : /^7/.test(E.avion) ? 'boeing' : 'otro', ptu: E.avion === 'a320' }, d), ya, lim(cam.position.z / PASO / 8 + .5, 0, 1), ya - TU.viejo > 6 ? 0 : Math.pow(vol / 100, 2) * (TU.hablan ? .3 : 1), a, gente.susto, Math.max(VIB.tierra * .8, VIB.aire, VIB.reversa));
     if (d.suelo ? (d.gs || 0) > 3 : !gente.bano && !gente.banoA && AND.modo !== 'fila') { gente.sentar(); if (AND.modo === 'fila' && AND.va === 'baja') { AND.sentado(); aviso('El avión se está moviendo: vuelves a tu silla.'); } else if (AND.modo === 'fila') AND.sentado(); } PEN.meta = Detalles.penumbra(d, HOY.noche); { const r = SERV.ronda, n = alBano(d, ya, SERV.va !== null || !!gente.viene || !!r && Bordo.falta(d.zulu, CAB && CAB.vuelo_n || E.silla) < 90 * Math.max(1, d.ritmo || 1)); if (n) gente.alBano(ya, n); } servicio(d.comida || null);
+    if (CEL) CEL.paso(d);
     if (!$('luces').hidden && !$('luces').querySelector(':disabled')) TU.luces(); }, 300);
   window.addEventListener('pagehide', () => { if (son) son.apagar(); if (au && !prest) { au.close(); au = null; } son = null; });      // el prestado sigue vivo en la app: lo de esta página se apaga aquí
   if (!recuerda('vista-pista')) { recuerda('vista-pista', 1); const p = document.createElement('div'); p.id = 'pista'; p.className = 'v'; p.textContent = silla().lado ? 'Toca dos veces la ventana para asomarte. Arrastra la persiana. La mesita, la hojita y la pantalla también se tocan; deja pulsada la pantalla para acercarte.' : 'Toca la mesita para abrirla y la hojita para leerla.'; document.body.append(p); setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 700); }, 9000); }
@@ -1983,15 +2026,181 @@ function filtrar() { const q = FILTROS[FIL.cual], u = matFil.uniforms; if (!q.g 
 { const b = $('vfiltros'), pinta = () => b.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === FIL.cual)); b.innerHTML = Object.entries(FILTROS).map(([k, q]) => '<button data-f="' + k + '" style="--f:' + q.f + '">' + q.n + '</button>').join(''); pinta();
   b.onclick = e => { const x = e.target.closest('button'); if (!x) return; FIL.cual = x.dataset.f; try { localStorage.setItem('vista-filtro', FIL.cual); } catch (e2) { /* sin memoria */ } pinta(); }; }
 // ---- Fotos: lo que se ve, con su filtro y sin letreros. Se toma en el mismo cuadro que se pinta (después el navegador
-// lo borra) y va al álbum del piloto (Pasaporte → Fotos)
-const FOTO = { pide: false };
-$('vfoto').onclick = () => { if (FOTO.pide || $('destello')) return; FOTO.pide = true; $('ajus').hidden = $('luces').hidden = true; };      // sale con toda la nitidez aunque la vista vaya con menos (`afinar`)
+// lo borra) y va al álbum del piloto (Pasaporte → Fotos) y a la galería del celular
+const FOTO = { pide: false, desdeCel: false };
+$('vfoto').onclick = () => { if (FOTO.pide || $('destello')) return; FOTO.pide = true; FOTO.desdeCel = false; $('ajus').hidden = $('luces').hidden = true; };      // sale con toda la nitidez aunque la vista vaya con menos (`afinar`)
 function fotografiar() {
-  if (!FOTO.pide) return; FOTO.pide = false; const d = document.createElement('div'); d.id = 'destello'; d.onanimationend = () => d.remove(); setTimeout(() => d.remove(), 900); document.body.append(d); TU_SUENA('foto');
+  if (!FOTO.pide) return; const desdeCel = FOTO.desdeCel; FOTO.pide = FOTO.desdeCel = false; const d = document.createElement('div'); d.id = 'destello'; d.onanimationend = () => d.remove(); setTimeout(() => d.remove(), 900); document.body.append(d); TU_SUENA('foto');
   R.domElement.toBlob(async b => {
-    if (!b) return aviso('No me salió la foto.'); let ok = !VIVO; if (VIVO) try { ok = (await fetch('/api/fotos?asiento=' + encodeURIComponent(AND.on ? '' : E.silla), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b })).ok; } catch (e) { ok = false; }
+    if (!b) return aviso('No me salió la foto.');
+    if (CEL) CEL.guardarFoto(URL.createObjectURL(b));
+    let ok = !VIVO; if (VIVO) try { ok = (await fetch('/api/fotos?asiento=' + encodeURIComponent(AND.on ? '' : E.silla), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b })).ok; } catch (e) { ok = false; }
+    if (desdeCel) return;
     const v = $('tomada'); if (v) v.remove(); if (!ok) return aviso('No pude guardar la foto. Revisa la conexión con la app.'); const c = document.createElement('div'), i = new Image(), u = URL.createObjectURL(b); c.id = 'tomada'; c.className = 'v'; i.src = u; i.alt = ''; c.append(i, 'Guardada en tu pasaporte'); document.body.append(c); setTimeout(() => { c.style.opacity = 0; setTimeout(() => { c.remove(); URL.revokeObjectURL(u); }, 600); }, 2800); }, 'image/jpeg', .9);
 }
+
+// ---- Celular en la silla (Fase 7): interfaz web encima de la cabina, 0 ms cuando está guardado
+const CEL = (() => {
+  const el = $('celular'), cuerpo = $('cel-cuerpo'), tabs = $('cel-tabs'), bAv = $('cel-avion'), bCer = $('cel-cerrar'), sHora = $('cel-hora'), sSen = $('cel-sen'), badge = $('vcel-n');
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+  const rutaDe = () => { const f = FOL || {}, j = Object.assign({}, VIVO && TU.d && TU.d.viaje || {}, TU.viaje || {}); return f.origen && f.destino ? (f.origen.icao || f.origen.ciudad || '') + ' → ' + (f.destino.icao || f.destino.ciudad || '') : j.destino ? 'Hacia ' + j.destino : 'Medellín · Demo'; };
+  const destDe = () => { const f = FOL || {}, j = Object.assign({}, VIVO && TU.d && TU.d.viaje || {}, TU.viaje || {}); return (f.destino && (f.destino.ciudad || f.destino.icao)) || j.destino || 'Medellín'; };
+  let prev = null; try { prev = JSON.parse(localStorage.getItem('vista-cel-prev') || 'null'); } catch (e) { /* sin memoria */ }
+  const claveV = VIVO && CAB ? [CAB.vuelo_n || 0, E.aero, destDe()].join('-') : ('demo-' + E.aero + '-' + E.avion + '-' + E.silla);
+  const st = Celular.crear({ claveVuelo: claveV, destino: destDe(), ruta: rutaDe(), hora: VIVO && TU.d && TU.d.hora != null ? TU.d.hora : 10 * 3600 + 15 * 60, previo: prev });
+  try { localStorage.setItem('vista-cel-prev', JSON.stringify({ idxEmb: st.idxEmb, idxAte: st.idxAte })); } catch (e) { /* sin memoria */ }
+  let abierto = false, tab = 'mensajes', hilo = null, fotoVer = null, cerrTimer = 0;
+
+  // Sonido sutil de notificación al llegar ráfaga tras aterrizar (sin archivos externos)
+  function pingCel(cuantos) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(), n = Math.min(3, Math.max(1, cuantos | 0));
+      for (let i = 0; i < n; i++) {
+        const t0 = ctx.currentTime + i * .22, o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(880 + i * 70, t0); o.frequency.exponentialRampToValueAtTime(1180 + i * 70, t0 + .09);
+        g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.055, t0 + .015); g.gain.exponentialRampToValueAtTime(.0001, t0 + .16);
+        o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + .18);
+      }
+      setTimeout(() => ctx.close().catch(() => {}), n * 240 + 300);
+    } catch (e) { /* sin audio */ }
+  }
+
+  function pintarBadge() {
+    const n = Celular.sinLeerTotal(st);
+    if (badge) { badge.hidden = !n; badge.textContent = n > 9 ? '9+' : String(n); }
+    const tm = tabs && tabs.querySelector('[data-t="mensajes"]');
+    if (tm) tm.textContent = n ? 'Mensajes (' + n + ')' : 'Mensajes';
+  }
+
+  function pintarBarra() {
+    sHora.textContent = Celular.fmtHora(st.hora);
+    sSen.textContent = st.modoAvion ? '✈ Avión' : (st.senal ? '4G' : 'Sin señal');
+    sSen.className = st.senal ? 'ok' : 'no';
+    bAv.classList.toggle('on', st.modoAvion);
+    bAv.setAttribute('aria-pressed', st.modoAvion);
+  }
+
+  function pintar() {
+    pintarBadge();
+    if (!abierto) return;
+    pintarBarra();
+    el.classList.toggle('cam', tab === 'camara');
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+
+    if (tab === 'mensajes') {
+      if (!hilo) {
+        const filas = Celular.CONTACTOS.map(c => {
+          const h = st.hilos[c.id], ult = h.mensajes[h.mensajes.length - 1];
+          const prevTxt = ult ? (ult.mio ? 'Tú: ' : '') + ult.texto : 'Sin mensajes aún';
+          const hora = ult ? ult.hora : '';
+          return '<button type="button" class="cel-fila" data-c="' + c.id + '"><span class="cel-av" style="background:' + c.color + '">' + c.inicial + '</span><span class="cel-meta"><span class="cel-top"><b>' + esc(c.nombre) + '</b><span>' + esc(hora) + '</span></span><span class="cel-prev">' + esc(prevTxt) + '</span></span>' + (h.sinLeer ? '<span class="cel-dot">' + h.sinLeer + '</span>' : '') + '</button>';
+        });
+        cuerpo.innerHTML = (!st.senal ? '<div class="cel-aviso">' + (st.modoAvion ? 'Modo avión activado — sin señal' : 'En vuelo sin señal — tus mensajes saldrán al aterrizar') + '</div>' : '') + filas.join('');
+      } else {
+        const h = st.hilos[hilo]; Celular.marcarLeido(st, hilo); pintarBadge();
+        const msgs = h.mensajes.map(m => '<div class="cel-b ' + (m.mio ? 'yo' + (m.estado === 'enviando' ? ' pend' : '') : 'el') + '">' + esc(m.texto) + '<small>' + esc(m.hora) + (m.mio ? (m.estado === 'enviando' ? ' · ⏱ Enviando…' : ' · ✓✓') : '') + '</small></div>').join('');
+        const raps = h.respuestas.length ? '<div class="cel-raps">' + h.respuestas.map((r, i) => '<button type="button" data-r="' + i + '">' + esc(r) + '</button>').join('') + '</div>' : (!st.senal ? '<div class="cel-raps"><button type="button" data-q="Todo bien por acá, te aviso al aterrizar">Escribir: «Todo bien, aviso al bajar»</button></div>' : '');
+        cuerpo.innerHTML = '<div class="cel-chat-h"><button type="button" id="cel-atras">←</button><span class="cel-av" style="width:30px;height:30px;font-size:13px;background:' + h.contacto.color + '">' + h.contacto.inicial + '</span><b>' + esc(h.contacto.nombre) + '</b></div>' +
+          (!st.senal ? '<div class="cel-aviso">' + (st.modoAvion ? 'Modo avión: los mensajes quedan en «Enviando…»' : 'Sin señal: lo que escribas queda en «Enviando…»') + '</div>' : '') +
+          '<div class="cel-msgs" id="cel-msgs">' + (msgs || '<div class="cel-aviso">Sin mensajes todavía</div>') + '</div>' + raps;
+        const box = $('cel-msgs'); if (box) box.scrollTop = box.scrollHeight;
+      }
+    } else if (tab === 'camara') {
+      const ult = st.fotos[0];
+      cuerpo.innerHTML = '<div class="cel-cam"><label>Zoom <b id="cel-zv">' + zoom.toFixed(1) + '×</b><input id="cel-zoom" type="range" min="1" max="3" step="0.1" value="' + lim(zoom, 1, 3).toFixed(1) + '"></label><div class="cel-cam-act"><button type="button" id="cel-ir-gal" style="flex:none;padding:0 12px;min-height:40px">' + (ult ? 'Galería (' + st.fotos.length + ')' : 'Galería') + '</button><button type="button" id="cel-disp" aria-label="Tomar foto">●</button><button type="button" id="cel-z1" style="flex:none;padding:0 12px;min-height:40px">1×</button></div></div>';
+      const zr = $('cel-zoom'); if (zr) zr.oninput = () => { zoom = +zr.value; const zv = $('cel-zv'); if (zv) zv.textContent = zoom.toFixed(1) + '×'; };
+      const z1 = $('cel-z1'); if (z1) z1.onclick = () => { zoom = 1; pintar(); };
+      const ig = $('cel-ir-gal'); if (ig) ig.onclick = () => { tab = 'galeria'; pintar(); };
+      const dp = $('cel-disp'); if (dp) dp.onclick = () => { if (FOTO.pide || $('destello')) return; FOTO.pide = true; FOTO.desdeCel = true; };
+    } else if (tab === 'galeria') {
+      if (fotoVer) {
+        const f = st.fotos.find(x => x.id === fotoVer);
+        if (!f) { fotoVer = null; return pintar(); }
+        cuerpo.innerHTML = '<div class="cel-chat-h"><button type="button" id="cel-gal-atras">← Galería</button><b>' + esc(f.ruta) + '</b></div><div class="cel-ver"><img src="' + f.dataUrl + '" alt=""><p><b>' + esc(f.ruta) + '</b> · ' + miles(f.alt) + ' ft · ' + esc(f.hora) + ' · ' + f.zoom.toFixed(1) + '×</p></div>';
+      } else if (!st.fotos.length) {
+        cuerpo.innerHTML = '<div class="cel-aviso" style="background:rgba(255,255,255,.07);color:#d7e0ee">Todavía no has tomado fotos en este vuelo.<br>Abre <b>Cámara</b> y apunta por la ventana.</div>';
+      } else {
+        cuerpo.innerHTML = '<div class="cel-gal">' + st.fotos.map(f => '<button type="button" class="cel-foto" data-f="' + f.id + '"><img src="' + f.dataUrl + '" alt=""><span><b>' + esc(f.ruta) + '</b><br>' + miles(f.alt) + ' ft · ' + esc(f.hora) + '</span></button>').join('') + '</div>';
+      }
+    }
+  }
+
+  // Bloquea gestos del 3D debajo del celular
+  for (const ev of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation());
+  cuerpo.addEventListener('click', e => {
+    const f = e.target.closest('.cel-fila'); if (f) { hilo = f.dataset.c; pintar(); return; }
+    if (e.target.closest('#cel-atras')) { hilo = null; pintar(); return; }
+    if (e.target.closest('#cel-gal-atras')) { fotoVer = null; pintar(); return; }
+    const ft = e.target.closest('.cel-foto'); if (ft) { fotoVer = +ft.dataset.f; pintar(); return; }
+    const rp = e.target.closest('[data-r]'); if (rp && hilo) { const h = st.hilos[hilo], txt = h && h.respuestas[+rp.dataset.r]; if (txt) { Celular.enviar(st, hilo, txt); pintar(); } return; }
+    const qp = e.target.closest('[data-q]'); if (qp && hilo) { Celular.enviar(st, hilo, qp.dataset.q); pintar(); return; }
+  });
+  tabs.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; if (tab !== 'galeria') fotoVer = null; pintar(); });
+  bAv.onclick = () => { const r = Celular.alternarModoAvion(st); if (r.rafaga > 0) pingCel(r.rafaga); pintar(); };
+  bCer.onclick = () => cerrar();
+
+  function abrir(t) {
+    clearTimeout(cerrTimer);
+    if (t) tab = t;
+    abierto = true;
+    el.hidden = false;
+    $('ajus').hidden = $('luces').hidden = true;
+    pintar();
+    requestAnimationFrame(() => el.classList.add('on'));
+  }
+  function cerrar() {
+    abierto = false;
+    el.classList.remove('on');
+    clearTimeout(cerrTimer);
+    cerrTimer = setTimeout(() => { if (!abierto) el.hidden = true; }, 290);
+  }
+  function alternar() { abierto ? cerrar() : abrir(); }
+
+  const bHud = $('vcel'), bDemo = $('vcel-demo');
+  if (bHud) bHud.onclick = alternar;
+  if (bDemo) bDemo.onclick = alternar;
+
+  function paso(d) {
+    if (!d) return;
+    const f = FOL || {}, j = Object.assign({}, d.viaje || {}, TU.viaje || {});
+    const r = Celular.actualizar(st, {
+      suelo: !!d.suelo, gs: d.gs || 0, agl: d.agl, hora: d.hora,
+      destino: (f.destino && (f.destino.ciudad || f.destino.icao)) || j.destino,
+      ruta: rutaDe(), turb: V.mueve || 0,
+      retraso: !!j.retrasado, desvio: !!j.desviado,
+      aterrizajeFpm: d.aterrizaje && d.aterrizaje.fpm != null ? d.aterrizaje.fpm : null,
+    });
+    if (r.recordatorioModoAvion) aviso('La tripulación pide activar el modo avión antes de despegar.');
+    if (r.rafaga > 0) {
+      pingCel(r.rafaga);
+      if (!abierto) aviso('Volvió la señal: tienes ' + Celular.sinLeerTotal(st) + ' mensajes en tu celular.');
+    }
+    if (r.rafaga > 0 || r.senalCambio) pintar(); else if (abierto) pintarBarra(); else pintarBadge();
+  }
+
+  function guardarFoto(url) {
+    const alt = VIVO && TU.d && TU.d.alt_cabina != null ? TU.d.alt_cabina : Math.round((V.alt || 0) * 3280.84);
+    Celular.agregarFoto(st, { dataUrl: url, ruta: rutaDe(), alt, hora: Celular.fmtHora(st.hora), zoom });
+    if (abierto && (tab === 'galeria' || tab === 'camara')) pintar();
+  }
+
+  // Parámetros de prueba opcionales (?cel=mensajes|camara|galeria&cel_fase=embarque|crucero|aterrizado)
+  const cf = Q0.get('cel_fase');
+  if (cf === 'crucero') {
+    Celular.actualizar(st, { suelo: false, gs: 430, agl: 32000, hora: 11 * 3600 + 20 * 60, turb: .7 });
+    Celular.enviar(st, 'mama', 'Todo bien por acá arriba, aviso al bajar');
+    hilo = 'mama';
+  } else if (cf === 'aterrizado') {
+    Celular.actualizar(st, { suelo: false, gs: 430, agl: 32000, hora: 11 * 3600 + 20 * 60, turb: .72, retraso: true });
+    Celular.enviar(st, 'mama', 'Todo bien por acá arriba');
+    Celular.actualizar(st, { suelo: true, gs: 15, agl: 0, hora: 12 * 3600 + 5 * 60, aterrizajeFpm: -450 });
+  }
+  pintarBadge();
+  if (Q0.has('cel')) { const q = Q0.get('cel'); setTimeout(() => abrir(['mensajes', 'camara', 'galeria'].includes(q) ? q : 'mensajes'), 120); }
+
+  return { abrir, cerrar, alternar, paso, guardarFoto, estado: () => st, hilo: id => { hilo = id; pintar(); }, tab: t => { tab = t; pintar(); } };
+})();
 // Cuánta ventana destapada hay a la vista (Luz.vidrio). Se cuenta cuatro veces por segundo y se llega de a poco: mirando al
 // pasillo o a la gente no queda casi nada, y entonces no se copia la pantalla (16 % menos de trabajo, sin que se note)
 const CRISTAL = { zs: VENT, x: PARED + .1, y: VY, an: .304 * WX, al: .43 * WH, hondo: .09 }, VIDRIO = { v: 0, meta: 0, t: 0 };
@@ -2081,7 +2290,7 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
     for (const [m, [a, b]] of usos) if (a.length && b.length) { const g = Object.create(m); Object.defineProperty(g, 'id', { value: m.id + .5 }); for (const o of b) o.material = g; } }
   requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
-window.PRUEBA = R; Object.assign(R, { camara: cam, popa, persiana: persi, electro: EL, asomar, asoma: () => asoma.u, ventana: () => [silla().lado * (PARED + .07), VY, ventana()] }); R.cristal = cristal; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
+window.PRUEBA = R; Object.assign(R, { camara: cam, popa, persiana: persi, electro: EL, celular: CEL, asomar, asoma: () => asoma.u, ventana: () => [silla().lado * (PARED + .07), VY, ventana()] }); R.cristal = cristal; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
 })();
 </script>
 </body>
