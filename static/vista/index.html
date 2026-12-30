@@ -74,7 +74,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
 <div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v" aria-label="Levantarme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.4" r="1.9"/><path d="M9 21l2.4-6.2L9.6 12l1-4.2 3 .4 1.6 3 2.8 1M10.6 7.8L7.6 9.400 7 12.6M13 14.6l2 2.4.8 4"/></svg><span>Levantarme</span></button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces" aria-label="Luces"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 17h5M10 20.5h4M8.8 14.2a5.8 5.8 0 1 1 6.4 0c-.5.4-.7.9-.7 1.5V17h-5v-1.3c0-.6-.2-1.1-.7-1.5z"/></svg><span>Luces</span></button><button id="vpartir" class="v" aria-label="Partir la pantalla: cabina y mapa" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg></button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
 <div id="luces" class="v" hidden></div>
-<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button><div id="vfiltros" role="group" aria-label="Filtro de la imagen"></div><details id="vmej"><summary>Mejoras de la ventana</summary><div id="vmej-l"></div></details></div>
+<div id="ajus" class="v" hidden><label>Volumen<input id="vol" type="range" min="0" max="100" step="5"></label><button id="vfoco">Desenfoque</button><button id="vahorro">Ahorrar batería</button><button id="v787vel" hidden></button><div id="vfiltros" role="group" aria-label="Filtro de la imagen"></div><details id="vmej"><summary>Mejoras de la ventana</summary><div id="vmej-l"></div></details></div>
 <div id="arr"><button id="dat" class="v"></button><button id="med" class="v">Medir fps</button><a id="mio" class="v" href="?vivo" hidden>Mi vuelo</a><a id="app" class="v" href="/?app" hidden>App</a></div>
 <div id="res" class="v" hidden></div>
 <button id="ver" class="v" aria-label="Mostrar u ocultar los botones">◐</button>
@@ -93,6 +93,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="caracter.js"></script>
 <script src="libreas.js"></script>
+<script src="electro.js"></script>
 <script src="aspecto.js"></script>
 <script src="ruta.js"></script>
 <script src="tramo.js"></script>
@@ -382,6 +383,17 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
     zs.forEach(z => {
       est.push(pieza(emb.clone(), '#efece6', M(0, 0, z)), pieza(goma.clone(), '#26282c', M(0, 0, z)));
       const cd = cae[zs.indexOf(z)][L > 0 ? 1 : 0]; if (!MO.dientes || MO.persiana) est.push(pieza(new T.BoxGeometry(.012, .07 + cd, .27 * WX), '#d8d5ce', M(L * (PARED + .075), VY + .2 * WH + .046 - cd / 2, z)));   // persiana
+      // Botón electrocrómico físico bajo cada ventana del 787 (sin persiana): aro plateado, botón táctil y división arriba/abajo
+      if (E.avion === '787') {
+        const yb = VY - .272 * WH - .027, xb = L * (PARED - .003);
+        est.push(
+          pieza(new T.CylinderGeometry(.024, .026, .006, 18), '#bfc4cc', M(xb, yb, z, 0, 0, Math.PI / 2), false),
+          pieza(new T.CylinderGeometry(.019, .019, .008, 18), '#232832', M(L * (PARED - .005), yb, z, 0, 0, Math.PI / 2), false),
+          pieza(new T.BoxGeometry(.004, .0024, .024), '#67707e', M(L * (PARED - .009), yb, z), false),
+          pieza(new T.CylinderGeometry(.0032, .0032, .003, 10), '#e7eef8', M(L * (PARED - .009), yb + .009, z, 0, 0, Math.PI / 2), false),
+          pieza(new T.CylinderGeometry(.0032, .0032, .003, 10), '#153a6e', M(L * (PARED - .009), yb - .009, z, 0, 0, Math.PI / 2), false)
+        );
+      }
     });
     // Junta entre paneles
     for (let z = Z0 + .45 + VPASO / 2; z < Z1; z += VPASO * 2) est.push(pieza(new T.BoxGeometry(.006, ANCHO ? .84 : .76, .008), OS, M(L * (PARED - .001), VY, z)));
@@ -1014,7 +1026,7 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: OJOS, q
 // ---------------------------------------------------------------- Ala y motor
 const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .3, side: T.DoubleSide }));
 const ALA_SWEEP = (ATR ? .04 : (MO.ala[3][2] - MO.ala[0][2]) / (MO.ala[3][0] - MO.ala[0][0])).toFixed(3);
-const conFlex = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { if (prev) prev(sh); sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.tinte = uC.tinte; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float aleteo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;}'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float alaOjo,tinte;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb*alaOjo,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); }; return m; };
+const conFlex = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { if (prev) prev(sh); sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.tinte = uC.tinte; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float aleteo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;}'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float alaOjo,tinte;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=alaOjo;\n#include <tonemapping_fragment>').replace('#include <encodings_fragment>', '#include <encodings_fragment>\nif(tinte>.002){vec3 az7=mix(vec3(.07,.16,.34),vec3(.009,.028,.082),smoothstep(.2,.96,tinte));gl_FragColor.rgb=mix(gl_FragColor.rgb,az7,tinte);}'); }; return m; };
 matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.uniforms.timon = uC.timon; sh.uniforms.cHor = U.cHor; sh.uniforms.mReflejo = U.mReflejo; sh.uniforms.noche = U.noche;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte,alaOjo,mReflejo,noche;uniform vec3 luzAla,cHor;uniform vec2 golpes;varying vec3 pA,nA;')
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -1029,7 +1041,8 @@ matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.ala
  else if(abs(nA.y)>.6)roughnessFactor=.32+smoothstep(.35,.55,lm)*.08;}`)
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));if(mReflejo>.5){vec3 vn=normalize(cameraPosition-pA);float fr=pow(1.-max(dot(normalize(nA),vn),0.),3.)*smoothstep(-.2,.6,nA.y);totalEmissiveRadiance+=pow(max(cHor,0.),vec3(2.2))*fr*(.16-.11*noche);}}')
     .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.44;')
-    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb*alaOjo,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>');
+    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=alaOjo;\n#include <tonemapping_fragment>')
+    .replace('#include <encodings_fragment>', '#include <encodings_fragment>\nif(tinte>.002){vec3 az7=mix(vec3(.07,.16,.34),vec3(.009,.028,.082),smoothstep(.2,.96,tinte))*(1.-noche*.72);gl_FragColor.rgb=mix(gl_FragColor.rgb,az7,tinte);}');
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;uniform vec4 timon;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;\nif(tipo<10.){transformed.y-=tipo*flaps;transformed.z+=tipo*flaps*.35;}else if(tipo<20.)transformed.y-=(tipo-10.)*(position.x<0.?timon.x:timon.y)*.4;else{float s=(tipo-20.)*(position.x<0.?timon.z:timon.w);transformed.y+=s*.95;transformed.z-=s*.38;vec3 cv=cameraPosition-transformed;float pa=smoothstep(.0,.12,timon.z+timon.w);vColor*=mix(1.,cv.y-cv.z*.9<0.?2.7:.86,pa);}'); };
 const alas = new T.Group(); cabina.add(alas); const HUB = [4.05, 1.98, -3.35];
 let destello; const fan = [], discos = [];
@@ -1417,21 +1430,23 @@ function ponerHora() { if (!VIVO) ponerHora.luz = Q0.has('sol') ? luzSol(aza('so
   hemi.color.set(h.he[0]).convertSRGBToLinear(); hemi.groundColor.set(h.he[1]).convertSRGBToLinear(); hemi.intensity = h.he[2]; dir.color.set(h.di[0]).convertSRGBToLinear(); dir.intensity = h.di[1]; if (h.noche) hemi.color.lerp(new T.Color(CAR.led ? aero().techo : '#8b8a90').convertSRGBToLinear(), h.noche * (1 - prendidas)); matLuz.color.set(h.led).lerp(new T.Color(CAR.led ? aero().led : CAR.tubo).multiplyScalar(CAR.led ? 1 : .55), h.noche * (1 - prendidas)).convertSRGBToLinear(); if (!CAR.led) matLuz.color.multiply(col(CAR.tubo)); if (prendidas) { hemi.color.lerp(new T.Color(0xfff2e2).convertSRGBToLinear(), prendidas * h.noche); hemi.intensity = mez(hemi.intensity, 1.0, prendidas * h.noche); }
   // Adentro siempre hay menos luz que afuera. El ala comparte estas luces pero está al aire libre: se le devuelve lo suyo
   hemi.intensity += prendidas * (1 - h.noche) * .16; { const c = new T.Color(h.he[0]).convertSRGBToLinear().multiplyScalar(h.ala / hemi.intensity), q = hemi.color; uC.luzAla.value.setRGB(c.r / Math.max(q.r, .02), c.g / Math.max(q.g, .02), c.b / Math.max(q.b, .02)); } uC.dia.value.fromArray(h.hor).lerp(new T.Color(1, 1, 1), .35).multiplyScalar(h.claro);
-  PEN.base = hemi.intensity; PEN.hc = hemi.color.clone(); PEN.led = matLuz.color.clone(); PEN.ala = uC.luzAla.value.clone(); PEN.antes = 0; atenuar();
+  PEN.base = hemi.intensity; PEN.di = dir.intensity; PEN.hc = hemi.color.clone(); PEN.led = matLuz.color.clone(); PEN.ala = uC.luzAla.value.clone(); PEN.antes = -1; atenuar();
 }
-// Las luces de la cabina, bajitas (Detalles.penumbra). Al ala se le devuelve lo que se le quita: está afuera
-function atenuar() { if (PEN.antes === PEN.u && !AMB.cambia) return; PEN.antes = PEN.u; AMB.cambia = 0; const k = (1 - .5 * PEN.u) * (.72 + .28 * AMB.n), c = hemi.color.copy(PEN.hc).lerp(AMB.c, AMB.m * .3); hemi.intensity = PEN.base * k; matLuz.color.copy(PEN.led).lerp(AMB.c, AMB.m).multiplyScalar((1 - .8 * PEN.u) * AMB.n); uC.luzAla.value.copy(PEN.ala).multiplyScalar(1 / k); { const a = PEN.hc, q = uC.luzAla.value; q.setRGB(q.r * a.r / Math.max(c.r, .02), q.g * a.g / Math.max(c.g, .02), q.b * a.b / Math.max(c.b, .02)); } if (INT) INT.luz(OSCURO(), PEN.u); }
+// Las luces de la cabina, bajitas (Detalles.penumbra) o cuando se oscurecen las ventanas del 787. Al ala se le devuelve lo que se le quita: está afuera
+let EL_OSC = -1, EL_MIA = -1;
+function atenuar() { if (!PEN.hc) return; const eo = EL ? EL.oscuridadCabina(miVentIdx()) * (1 - HOY.noche) : 0, em = EL ? EL.valorDe(miVentIdx()) * (1 - HOY.noche) : 0; if (PEN.antes === PEN.u && !AMB.cambia && Math.abs(eo - EL_OSC) < .004 && Math.abs(em - EL_MIA) < .004) return; PEN.antes = PEN.u; AMB.cambia = 0; EL_OSC = eo; EL_MIA = em; const luzV = 1 - eo * .55, k = (1 - .5 * PEN.u) * (.72 + .28 * AMB.n) * luzV, c = hemi.color.copy(PEN.hc).lerp(AMB.c, AMB.m * .3); hemi.intensity = PEN.base * k; if (PEN.di != null) dir.intensity = PEN.di * (1 - em * .85); matLuz.color.copy(PEN.led).lerp(AMB.c, AMB.m).multiplyScalar((1 - .8 * PEN.u) * AMB.n); uC.luzAla.value.copy(PEN.ala).multiplyScalar(1 / Math.max(k, .08)); { const a = PEN.hc, q = uC.luzAla.value; q.setRGB(q.r * a.r / Math.max(c.r, .02), q.g * a.g / Math.max(c.g, .02), q.b * a.b / Math.max(c.b, .02)); } if (INT) INT.luz(OSCURO(), PEN.u); }
 // Las luces de la cabina según el momento del vuelo (caracter.js, `ambiente`): se va de un color a otro en unos segundos
 const MARCO = Q0.get('fase'); function ambientar(dt) { AMB.t -= dt; if (AMB.t > 0 && AMB.d) { if (Math.abs(AMB.m - AMB.d.mezcla) + Math.abs(AMB.n - AMB.d.nivel) + AMB.falta < .01) return; } if (AMB.t <= 0) { AMB.t = 1; const d = VIVO ? TU.d : MARCO ? { subida: { agl: 5000, vs: 2000 }, llegada: { agl: 6000, vs: -1200 }, puerta: { suelo: true, gs: 0 }, rodaje: { suelo: true, gs: 15 } }[MARCO] || { agl: 30000 } : { agl: E.modo === 'bajo' ? 8000 : 30000, vs: 0 }, a = Caracter.ambiente(d, HOY.noche, SERV.pasa !== null || MARCO === 'comida', CAR, hexDe(aero().led), aero().mood); a.q = col(a.color); if (!AMB.d) { AMB.c.copy(a.q); AMB.m = a.mezcla; AMB.n = a.nivel; } AMB.d = a; }
   const k = 1 - Math.exp(-dt / 2.2), a = AMB.d; AMB.c.lerp(a.q, k); AMB.m += (a.mezcla - AMB.m) * k; AMB.n += (a.nivel - AMB.n) * k; AMB.falta = Math.abs(AMB.c.r - a.q.r) + Math.abs(AMB.c.g - a.q.g) + Math.abs(AMB.c.b - a.q.b); AMB.cambia = 1; atenuar(); }
 
-// ---------------------------------------------------------------- Vidrio: reflejo, escarcha y nube encima
+// ---------------------------------------------------------------- Vidrio: reflejo, escarcha, nube y electrocrómico por ventana (787)
 const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Object.assign({ golpes: uC.golpes, rio: { value: new T.Vector4(0, 1, 0, 1) }, lluvia: { value: 0 }, asi: { value: new T.Color() }, solA: { value: new T.Vector3() }, helada: { value: 0 }, tinte: uC.tinte, blanco: { value: 0 }, cab: { value: 1 } }, U);
+let vidTi = null;
 {
-  const P = [], V = [], I = []; for (const L of [-1, 1]) for (const z of VENT) { const n = P.length / 3, x = L * (PARED + .1); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, VY + b * .215 * WH, z + a * .152 * WX); V.push(a, b); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); g.setIndex(I);
-  const m = afuera(new T.ShaderMaterial({ extensions: { derivatives: true }, uniforms: uV, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: 'varying vec3 w;varying vec2 u;void main(){w=position;u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-    fragmentShader: CIELO + `uniform vec3 solA,asi;uniform vec4 rio;uniform vec2 golpes;uniform float helada,blanco,cab,tinte,lluvia;varying vec3 w;varying vec2 u;${Aire.GOTAS}void main(){vec3 v=normalize(w-cameraPosition);vec3 c=vec3(0.);float a=0.;
+  const P = [], V = [], TI = [], I = []; for (const L of [-1, 1]) for (const z of VENT) { const n = P.length / 3, x = L * (PARED + .1); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, VY + b * .215 * WH, z + a * .152 * WX); V.push(a, b); TI.push(0); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); vidTi = new T.Float32BufferAttribute(TI, 1); vidTi.setUsage(T.DynamicDrawUsage); g.setAttribute('ti', vidTi); g.setIndex(I);
+  const m = afuera(new T.ShaderMaterial({ extensions: { derivatives: true }, uniforms: uV, side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: 'attribute float ti;varying vec3 w;varying vec2 u;varying float vTi;void main(){w=position;u=uv;vTi=ti;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+    fragmentShader: CIELO + `uniform vec3 solA,asi;uniform vec4 rio;uniform vec2 golpes;uniform float helada,blanco,cab,tinte,lluvia;varying vec3 w;varying vec2 u;varying float vTi;${Aire.GOTAS}void main(){vec3 v=normalize(w-cameraPosition);vec3 c=vec3(0.);float a=0.;
      vec3 r=vec3(-v.x,v.y,v.z);float fr=.05+.6*pow(1.-abs(v.x),mReflejo>.5?3.4:3.);vec3 re=mix(asi*.8,vec3(.86,.83,.78),smoothstep(-.16,.12,r.y));
      if(r.y>.02){vec3 p=w+r*((2.2-w.y)/r.y);float tl=(abs(p.x)-${LEDS[LEDS.length - 1].toFixed(2)})*10.;re+=vec3(1.4,1.3,1.15)*exp(-tl*tl);}
      if(mReflejo>.5){float mal=smoothstep(.15,.48,r.y)*smoothstep(.75,.45,r.y);re=mix(re,vec3(.92,.88,.84)*(.45+.35*noche),mal*.42);re*=mix(vec3(.92,.95,1.),vec3(1.06,.94,.82),noche);}
@@ -1452,7 +1467,13 @@ const vidrio = new T.Scene(); discos.forEach(d => vidrio.add(d)); const uV = Obj
      // luces la prenden desde adentro
      if(blanco>.005){float n=fb(vec2(w.z*2.2-t*6.,w.y*2.6+w.z)),n2=fb(vec2(w.z*7.-t*13.,w.y*8.)),g=fb(vec2(t*1.1,3.7)),b=smoothstep(0.,.52,n*.62+n2*.2+g*.5-mix(1.15,.12,blanco));vec3 e=mix(mix(cOp,vec3(1.),.55)*.94,vec3(.05,.06,.09),noche);e*=.84+.3*n2+.12*g;e+=cSol*.12*g*(1.-noche)+(vec3(.8,.88,1.)*golpes.y*1.5+vec3(1.,.12,.06)*golpes.x*.4)*noche;c=mix(c,e,b);a=mix(a,1.,b);}
      if(lluvia>.01)gotear(u,w.z,c,a);
-     c=mix(c,vec3(.012,.035,.075)*(1.-noche*.7),tinte);a=1.-(1.-a)*(1.-tinte);gl_FragColor=vec4(c,a);}` }));
+     // Electrocrómico del 787: azul cobalto gradual por ventana; incluso al máximo (5/5) se alcanza a distinguir el disco solar
+     float tn=vTi;
+     if(tn>.002){vec3 az7=mix(vec3(.07,.16,.34),vec3(.009,.028,.082),smoothstep(.2,.96,tn))*(1.-noche*.72);
+       float solT=pow(s,90.)*.32+pow(s,18.)*.06;
+       vec3 tCol=az7+cSol*vec3(.55,.72,1.)*solT*(1.-noche)*smoothstep(.15,.98,tn);
+       c=mix(c,tCol,tn);a=1.-(1.-a)*(1.-tn);}
+     gl_FragColor=vec4(c,a);}` }));
   const me = new T.Mesh(g, m); me.frustumCulled = false; vidrio.add(me);
 }
 const vaporizar = Aire.vapor({ T, afuera, U, ala: MO.ala, borde: ATR ? 9.1 : 12.5 * MO.ea, vuelta: MO.vuelta, aleteo: uC.aleteo, encima: !ATR, vidrio, cabina });
@@ -1506,7 +1527,7 @@ function llego(d) {
 function vivo(dt, t) {
   const d = TU.d, k = 1 - Math.exp(-dt * .9), a = d.aire || {}; if (Q0.has('nube')) a.nube = +Q0.get('nube') > .5;
   V.nube += ((a.nube ? 1 : 0) - V.nube || 0) * k; const mov = d.suelo ? lim((d.gs || 0) / 160, 0, .5) : Fisica.turbulencia(d); V.mueve = Math.max(mov, (V.mueve || 0) - dt * .35);
-  uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += (lim(d.flaps || 0, 0, 1) - uC.flaps.value) * k * .6;
+  uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); pasoElectro(dt); uC.flaps.value += (lim(d.flaps || 0, 0, 1) - uC.flaps.value) * k * .6;
   U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, V.alt); U.baja.value = Math.sqrt(Math.max(0, V.alt - (suelo.nivel.value || 0)) / 3185);
   U.piso.value = suelo.nivel.value || 0;
   // En MSFS 2020 AMBIENT_VISIBILITY mide densidad de aerosoles y suele venir más bajo que lo que se ve afuera:
@@ -1571,8 +1592,8 @@ if (VIVO) {
   const vuelta = async () => { const cab = ++nv % 25 === 0, d = await pedir(cab ? '?cabina=1' : ''); llego(d); if (cab && d && d.cabina) { const q = Tramo.cambio({ cabina: CAB, folleto: FOL }, { cabina: d.cabina, folleto: d.folleto || FOL }); if (q === 'todo') { AND.guardar(); return location.reload(); } if (d.cabina.revisan && !d.suelo) gente.limpiar(true); CAB.embarca = d.cabina.embarca; CAB.puede_embarcar = d.cabina.puede_embarcar; CAB.fuera = d.cabina.fuera; gente.bajar(d.cabina.fuera); gente.animar(d.cabina.animo); TU.emergencia = !!d.cabina.emergencia; if (q) { FOL = d.folleto; if (q === 'destino' && d.suelo) PAN.ini = null; if (!DES.poner(FOL.destino && FOL.destino.icao)) alDestino(); } } setTimeout(vuelta, 200); };
   // Tu puesto, como lo dejaste (memoria.js): entrar y salir de la vista no cambia nada
   const MEM = (() => { let a = null; try { a = localStorage; } catch (e) { /* sin memoria */ } return Memoria.crear(a, [CAB.vuelo_n, (CAB.gente[0] || [])[3], ((CFG.folleto || {}).destino || {}).icao].join('/')); })(); let puesto = false;
-  const anotar = () => { if (!puesto) return; const m = sillas.mio; MEM.guardar(E.silla, { mesa: m.meta, plato: m.sirven ? m.plato : null, queda: m.queda, servido: m.servido, recl: m.recl ? 1 : 0, persi: +persi.baja.toFixed(3), tinte, luz: AJ.luz, molestar: AJ.molestar, brillo: AJ.brillo, paso: SERV.paso, zoom: +zoom.toFixed(2), y: +C.ty.toFixed(3), p: +C.tp.toFixed(3), asoma: asoma.meta, pan: IFE ? IFE.vista : null, mapa: IFE ? IFE.modo : null, juego: mano.juego }); };
-  const recordar = () => { const r = MEM.leer(E.silla), m = sillas.mio; if (r.servido === undefined) return; if (r.juego) mano.juego = r.juego; m.servido = r.servido; m.queda = r.queda; if (r.plato) { m.plato = r.plato; m.sirven = true; cambiar(m.miTaza, sillas.servir(r.plato.cosas, r.queda)); } m.meta = m.u = r.mesa ? 1 : 0; if (r.recl && !TU.d.suelo && !(TU.d.agl < 8000)) { sillas.reclinar(1); RECL = 1; } persi.baja = r.persi || 0; ponerPersi(); if (E.avion === '787' && r.tinte) { tinte = r.tinte; uV.tinte.value = [0, .62, .97][tinte]; $('tinte').textContent = $('vtinte').textContent = TINTES[tinte]; } AJ.luz = !!r.luz; AJ.molestar = !!r.molestar; AJ.brillo = r.brillo || 1; SERV.paso = r.paso || ''; zoom = r.zoom || 1; C.ty = r.y; C.tp = r.p; if (r.asoma) asoma.meta = asoma.u = 1;
+  const anotar = () => { if (!puesto) return; const m = sillas.mio; MEM.guardar(E.silla, { mesa: m.meta, plato: m.sirven ? m.plato : null, queda: m.queda, servido: m.servido, recl: m.recl ? 1 : 0, persi: +persi.baja.toFixed(3), tinte: EL ? EL.nivelDe(miVentIdx()) : 0, tintes: EL ? EL.serializar(miVentIdx()).mapa : null, luz: AJ.luz, molestar: AJ.molestar, brillo: AJ.brillo, paso: SERV.paso, zoom: +zoom.toFixed(2), y: +C.ty.toFixed(3), p: +C.tp.toFixed(3), asoma: asoma.meta, pan: IFE ? IFE.vista : null, mapa: IFE ? IFE.modo : null, juego: mano.juego }); };
+  const recordar = () => { const r = MEM.leer(E.silla), m = sillas.mio; if (r.servido === undefined) return; if (r.juego) mano.juego = r.juego; m.servido = r.servido; m.queda = r.queda; if (r.plato) { m.plato = r.plato; m.sirven = true; cambiar(m.miTaza, sillas.servir(r.plato.cosas, r.queda)); } m.meta = m.u = r.mesa ? 1 : 0; if (r.recl && !TU.d.suelo && !(TU.d.agl < 8000)) { sillas.reclinar(1); RECL = 1; } persi.baja = r.persi || 0; ponerPersi(); if (EL) { if (r.tintes) for (const [k, v] of Object.entries(r.tintes)) EL.fijar(+k, v, true); if (r.tinte != null) EL.fijar(miVentIdx(), r.tinte, true); syncElectro(true); } AJ.luz = !!r.luz; AJ.molestar = !!r.molestar; AJ.brillo = r.brillo || 1; SERV.paso = r.paso || ''; zoom = r.zoom || 1; C.ty = r.y; C.tp = r.p; if (r.asoma) asoma.meta = asoma.u = 1;
     if (r.pan && sillas.hayPan() && ['mapa', 'inicio', 'destino', 'apagada', 'comida', 'juegos', 'silla'].includes(r.pan)) { ponerIfe(); IFE.vista = r.pan; if (r.mapa && r.pan === 'mapa') IFE.mapa = r.mapa; } };
   setInterval(anotar, 1000);        // solo después de recordar: si no, el puesto recién abierto pisaba lo guardado
   // En el iPad cada vista cerrada dejaba su memoria de video tomada hasta que Safari quisiera: a la quinta entrada iba peor
@@ -1585,7 +1606,7 @@ function volar(dt, t) {
   if (VIVO) return vivo(dt, t);
   const m = MODOS[E.modo], k = 1 - Math.exp(-dt * .9); const cn = (t + 25) % 58;      // cada minuto, más o menos, una nube
   V.nube = Q0.has('nube') ? +Q0.get('nube') : E.modo === 'crucero' ? 0 : suave(50, 51.6, cn) * (1 - suave(54.6, 56.4, cn)); V.mueve = Math.max(V.nube, V.mueve - dt * .35 || 0);
-  U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, W.pos.y || V.alt); U.baja.value = Math.sqrt(Math.max(0, W.pos.y || V.alt) / 3185); U.bruma.value = HOY.bruma * (1 + U.altu.value * .45); uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); uV.tinte.value += ([0, .62, .97][tinte] - uV.tinte.value) * (1 - Math.exp(-dt * .8)); uC.flaps.value += ((E.modo === 'bajo' ? 1 : 0) - uC.flaps.value) * k * .5; V.alt += (m.alt - V.alt) * k; let ban = m.ban;
+  U.valle.value = HOY.valle; U.altu.value = suave(3, 12.5, W.pos.y || V.alt); U.baja.value = Math.sqrt(Math.max(0, W.pos.y || V.alt) / 3185); U.bruma.value = HOY.bruma * (1 + U.altu.value * .45); uV.blanco.value = V.nube; uV.helada.value = suave(5, 9, V.alt); pasoElectro(dt); uC.flaps.value += ((E.modo === 'bajo' ? 1 : 0) - uC.flaps.value) * k * .5; V.alt += (m.alt - V.alt) * k; let ban = m.ban;
   if (m.r) { V.r += (m.r - V.r) * k; V.a += m.v / V.r * dt; V.pos.set(CIUDAD[0] + Math.cos(V.a) * V.r, V.alt, CIUDAD[1] - Math.sin(V.a) * V.r); V.rum = -V.a; }   // a la izquierda, con la ciudad adentro
   else { V.s = (V.s + m.v * dt) % 60; V.pos.set(CIUDAD[0] + 9, V.alt, CIUDAD[1] + 30 - V.s); V.rum = 0; }
   V.ban += (ban + Math.sin(t * .31) * .9 + Math.sin(t * .83) * .35 + Math.sin(t * 4.3) * V.mueve * 1.6 - V.ban) * k; V.cab = 1.6 + Math.sin(t * .23) * .35;
@@ -1705,11 +1726,86 @@ const miles = n => String(Math.round(n / 100) * 100).replace(/\B(?=(\d{3})+$)/g,
 function tamano() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); for (const c of [cam, camM]) c.aspect = w / h; }
 addEventListener('resize', tamano); tamano();
 document.querySelectorAll('.f').forEach(f => { const g = f.dataset.g, pinta = () => f.querySelectorAll('button').forEach(b => { const s = b.dataset.v === E[g]; b.classList.toggle('on', s); b.setAttribute('aria-pressed', s); }); pinta();
-  f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return; E[g] = b.dataset.v; pinta(); if (g === 'avion') { if (E.aero === 'jetsmart') E.aero = 'avianca'; location.search = new URLSearchParams(E); return; } if (g === 'hora') ponerHora(); if (g === 'aero') { if (Caracter.BAJO_COSTO.includes(E.aero) !== BARATA) { location.search = new URLSearchParams(E); return; } ponerAero(); } if (g === 'silla') { persi.baja = asoma.meta = asoma.u = 0; ponerPersi(); gente.poner(); mirada(); } }); });
-// El 787 no tiene persianas: el vidrio se oscurece con un botón, poco a poco
-let tinte = +(Q0.get('tinte') || 0); uV.tinte.value = [0, .62, .97][tinte]; const TINTES = ['Ventana clara', 'Ventana a media luz', 'Ventana oscura'];
+  f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return; E[g] = b.dataset.v; pinta(); if (g === 'avion') { if (E.aero === 'jetsmart') E.aero = 'avianca'; location.search = new URLSearchParams(E); return; } if (g === 'hora') ponerHora(); if (g === 'aero') { if (Caracter.BAJO_COSTO.includes(E.aero) !== BARATA) { location.search = new URLSearchParams(E); return; } ponerAero(); } if (g === 'silla') { persi.baja = asoma.meta = asoma.u = 0; ponerPersi(); gente.poner(); mirada(); if (EL) { elBtnTxt(); syncElectro(true); } } }); });
+// El 787 no tiene persianas: 5 niveles electrocrómicos por ventana, botón físico 3D con 5 LEDs,
+// velocidad rápida (~8 s) o tiempo real, cambios de vecinos y control maestro de tripulación (electro.js)
+const ventIdx = (lado, z) => (lado > 0 ? VENT.length : 0) + Math.max(0, VENT.indexOf(z));
+const miVentIdx = () => ventIdx(silla().lado || -1, ventana());
+let EL = null, elLeds = null;
+const EL_C_ON = new T.Color('#4cc9ff'), EL_C_0 = new T.Color('#c8def5'), EL_C_OFF = new T.Color('#1c222b'), EL_C_BLOQ = new T.Color('#f5a623'), EL_C_BLOQ0 = new T.Color('#302414');
+const elBtnTxt = () => { if (!EL) return; const s = EL.nombreDe(miVentIdx()); $('tinte').textContent = $('vtinte').textContent = s; };
+function syncElectro(forzar) {
+  if (!EL || (!EL.cambio && !forzar)) return;
+  EL.limpiarCambio();
+  const arr = vidTi.array, nv = VENT.length * 2;
+  for (let i = 0; i < nv; i++) { const v = EL.valorDe(i), o = i * 4; arr[o] = arr[o + 1] = arr[o + 2] = arr[o + 3] = v; }
+  vidTi.needsUpdate = true;
+  uV.tinte.value = EL.valorDe(miVentIdx());
+  if (elLeds) {
+    for (let i = 0; i < nv; i++) {
+      const lv = EL.nivelDe(i);
+      for (let j = 0; j < 5; j++) {
+        const c = EL.bloqueo ? (j <= lv ? EL_C_BLOQ : EL_C_BLOQ0) : (lv === 0 ? (j === 0 ? EL_C_0 : EL_C_OFF) : (j <= lv ? EL_C_ON : EL_C_OFF));
+        elLeds.setColorAt(i * 5 + j, c);
+      }
+    }
+    elLeds.instanceColor.needsUpdate = true;
+  }
+  elBtnTxt();
+  atenuar();
+}
+function pasoElectro(dt) {
+  if (!EL) return;
+  const d = VIVO ? TU.d : { suelo: false, agl: E.modo === 'bajo' ? 5000 : 34000, vs: 0, ritmo: 1 }, j = viajeDe();
+  const r = EL.paso(dt, {
+    suelo: !!d.suelo, agl: d.agl, vs: d.vs, min: j.min, ritmo: d.ritmo || 1, pausado: !!d.pausado,
+    noche: HOY.noche, solFuerte: !HOY.noche && HOY.el > 25,
+    largo: Q0.get('tramo') === 'largo' || (j.min != null && j.min > 150),
+    postComida: !!(SERV.ult && SERV.ult.servido >= 1),
+    forzarTripu: Q0.get('tripu_tinte') || null,
+    instantaneo: Q0.has('foto'),
+  });
+  if (r.aviso) aviso(r.aviso);
+  if (r.movio || EL.cambio) syncElectro();
+}
+const enBoton787 = e => {
+  if (!EL || !silla().lado) return null;
+  const L = silla().lado, v = new T.Vector3(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position), k = (L * PARED - cam.position.x) / v.x;
+  if (!(k > 0 && k < 5)) return null;
+  const y = cam.position.y + v.y * k, z = cam.position.z + v.z * k, yb = VY - .272 * WH - .027;
+  if (Math.abs(y - yb) > .055) return null;
+  for (let i = 0; i < VENT.length; i++) if (Math.abs(z - VENT[i]) < .055) return { idx: (L > 0 ? VENT.length : 0) + i, delta: y >= yb ? -1 : 1 };
+  return null;
+};
 if (ANCHO) document.querySelector('[data-v=jetsmart]').hidden = true;
-if (E.avion === '787') { for (const b of [$('tinte'), $('vtinte')]) { b.hidden = false; b.textContent = TINTES[tinte]; b.addEventListener('click', () => { tinte = (tinte + 1) % 3; $('tinte').textContent = $('vtinte').textContent = TINTES[tinte]; }); } }
+if (E.avion === '787') {
+  let vel787 = Q0.get('tinte_vel') || (() => { try { return localStorage.getItem('vista-787-vel'); } catch (e) { return null; } })() || 'rapido';
+  const ini787 = Math.max(0, Math.min(4, +(Q0.get('tinte') || 0)));
+  EL = Electro.crear({ nVentanas: VENT.length * 2, idxMia: miVentIdx(), semilla: 787 + FSILLA * 13, vel: vel787, inicial: ini787 });
+  if (Q0.has('tinte')) { EL.fijar(miVentIdx(), ini787, true); }
+  // 5 micro-LEDs por botón de ventana en una sola InstancedMesh (1 draw call para todo el 787)
+  elLeds = new T.InstancedMesh(new T.BoxGeometry(.0035, .004, .004), marca(new T.MeshBasicMaterial({ color: 0xffffff })), VENT.length * 2 * 5);
+  const yb = VY - .272 * WH - .027, bm = new T.Matrix4();
+  for (let li = 0; li < 2; li++) {
+    const L = li ? 1 : -1;
+    for (let i = 0; i < VENT.length; i++) {
+      const idx = li * VENT.length + i;
+      for (let j = 0; j < 5; j++) {
+        bm.makeTranslation(L * (PARED - .009), yb + .027, VENT[i] + (j - 2) * .0075);
+        elLeds.setMatrixAt(idx * 5 + j, bm);
+      }
+    }
+  }
+  elLeds.instanceMatrix.needsUpdate = true; elLeds.renderOrder = 5; cabina.add(elLeds);
+  for (const b of [$('tinte'), $('vtinte')]) {
+    b.hidden = false;
+    b.addEventListener('click', () => { const r = EL.ciclar(miVentIdx()); if (r.bloqueada) aviso('La tripulación bloqueó las ventanas por ahora.'); syncElectro(true); });
+  }
+  const bv = $('v787vel'), pintaVel = () => { bv.textContent = 'Ventanas 787: ' + (EL.velocidad === 'real' ? 'Tiempo real' : 'Rápido (~8 s)'); bv.setAttribute('aria-pressed', EL.velocidad === 'real'); };
+  bv.hidden = false; pintaVel();
+  bv.addEventListener('click', () => { const nv = EL.velocidad === 'real' ? 'rapido' : 'real'; EL.ponerVelocidad(nv); try { localStorage.setItem('vista-787-vel', nv); } catch (e) {} pintaVel(); });
+  syncElectro(true);
+}
 $('ver').addEventListener('click', () => document.body.classList.toggle('limpio'));
 if (Q0.has('foto')) { document.body.classList.add('limpio'); $('ver').style.display = 'none'; }
 const dedos = new Map(); let sep = 0; const li = R.domElement;
@@ -1729,6 +1825,7 @@ li.addEventListener('pointerup', e => { const q = tq; tq = null; if (!q) return;
   if (AND.on) { if (!AND.toque(e.clientX, e.clientY) && !arriba()) document.body.classList.toggle('limpio'); return; }
   const que = asoma.u < .3 ? sillas.toque(e.clientX, e.clientY) : null; if (lee.meta) { if (que === 'pantalla' && sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); else if (que !== 'pantalla') acercar(0); return; } if (mano.fuera) return mano.guardar(); if (que === 'reclinar') return sillas.reclinar(); if (que === 'hoja') return mano.sacar(); if (que === 'revista') return mano.sacar(1); if (que === 'mesa') { if (comer(sillas.punto)) return; sillas.mio.meta = 1 - sillas.mio.meta; return; } if (que === 'pantalla') { ponerIfe(); if (sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); return; }      // se usa desde la silla; dejándola pulsada te acercas
   if (!que && arriba()) return;
+  const b787 = enBoton787(e); if (b787) { const r = EL.tocar(b787.idx, b787.delta); if (r.bloqueada) aviso('La tripulación bloqueó las ventanas por ahora.'); syncElectro(true); return; }
   const v = enMiVentana(e), ya = performance.now(); if (v && ya - ultimo < 340) { clearTimeout(espera); ultimo = 0; return asomar(); } ultimo = v ? ya : 0; clearTimeout(espera); if (VIVO) espera = setTimeout(() => document.body.classList.toggle('limpio'), v ? 350 : 0); });
 // ---- Los papeles del bolsillo, en la mano: un objeto de la cabina, no una ventana. Un toque o arrastrarlo de lado le da la
 // vuelta; detrás asoma el otro papel y al tocarlo pasa adelante; un toque afuera lo guarda. Las caras las pinta hoja.js
@@ -1973,7 +2070,7 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
     for (const [m, [a, b]] of usos) if (a.length && b.length) { const g = Object.create(m); Object.defineProperty(g, 'id', { value: m.id + .5 }); for (const o of b) o.material = g; } }
   requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
-window.PRUEBA = R; Object.assign(R, { camara: cam, popa, persiana: persi, asomar, asoma: () => asoma.u, ventana: () => [silla().lado * (PARED + .07), VY, ventana()] }); R.cristal = cristal; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
+window.PRUEBA = R; Object.assign(R, { camara: cam, popa, persiana: persi, electro: EL, asomar, asoma: () => asoma.u, ventana: () => [silla().lado * (PARED + .07), VY, ventana()] }); R.cristal = cristal; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
 })();
 </script>
 </body>
