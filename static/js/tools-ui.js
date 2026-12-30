@@ -229,7 +229,8 @@ function pintarHist(){
   document.querySelectorAll('#hist-modal .hist-tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===histPestana));
   document.getElementById('hist-body').classList.toggle('hidden',histPestana!=='vuelos');
   document.getElementById('hist-numeros').classList.toggle('hidden',histPestana!=='numeros');
-  if(histPestana==='vuelos') renderHist(); else renderNumeros();
+  const rep=document.getElementById('hist-rep'); if(rep) rep.classList.toggle('hidden',histPestana!=='rep');
+  if(histPestana==='vuelos') renderHist(); else if(histPestana==='numeros') renderNumeros(); else if(typeof repPintarLista==='function') repPintarLista();
 }
 function loadHist(){
   fetch('/api/history').then(r=>r.json()).then(list=>{

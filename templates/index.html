@@ -244,10 +244,12 @@
     <div class="hist-tabs">
       <button type="button" class="hist-tab on" data-tab="vuelos">Vuelos</button>
       <button type="button" class="hist-tab" data-tab="numeros">Números</button>
+      <button type="button" class="hist-tab" data-tab="rep">Repeticiones</button>
       <button type="button" id="hist-todos" class="hist-todos" title="Ver todos los vuelos en el mapa"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Todos en el mapa</button>
     </div>
     <div id="hist-body"></div>
     <div id="hist-numeros" class="hidden"></div>
+    <div id="hist-rep" class="hidden"></div>
     <!-- Borrar no es inmediato: queda unos segundos para deshacerlo (ver delHist) -->
     <div id="hist-deshacer" class="hidden"><span id="hist-deshacer-txt"></span><button type="button" id="hist-deshacer-btn">Deshacer</button></div>
   </div>
@@ -470,6 +472,26 @@
 <script src="/static/js/asiento.js"></script>
 <script src="/static/js/vistas.js"></script>
 <script src="/static/js/ventanilla.js"></script>
+<!-- Barra de reproducción de vuelo (repeticion.js, Fase 5 / IDEA 1) -->
+<div id="rep-barra" class="glass hidden" role="region" aria-label="Controles de repetición">
+  <div class="rep-fila">
+    <span class="rep-tag">REPETICIÓN</span>
+    <span id="rep-tit">Vuelo</span>
+    <span id="rep-tm">0:00 / 0:00</span>
+    <button type="button" id="rep-sal" class="rep-x" aria-label="Salir de la repetición">✕</button>
+  </div>
+  <input id="rep-rng" type="range" min="0" max="100" value="0" aria-label="Momento de la repetición">
+  <div class="rep-ctl">
+    <button type="button" id="rep-pp" class="rep-b on" aria-label="Pausar">⏸</button>
+    <button type="button" class="rep-b on" data-vel="1">×1</button>
+    <button type="button" class="rep-b" data-vel="2">×2</button>
+    <button type="button" class="rep-b" data-vel="4">×4</button>
+    <button type="button" id="rep-des" class="rep-b" hidden>Despegue</button>
+    <button type="button" id="rep-ate" class="rep-b">Aterrizaje</button>
+    <button type="button" id="rep-cab" class="rep-b">Cabina</button>
+  </div>
+</div>
 <script src="/static/js/partir.js"></script>
+<script src="/static/js/repeticion.js"></script>
 </body>
 </html>

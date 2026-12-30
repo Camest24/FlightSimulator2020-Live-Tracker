@@ -9,6 +9,7 @@ data/waypoints.csv
 data/current_flight.json
 data/flights_history.json
 data/vuelos/
+data/repeticiones/
 data/simbridge_path.txt
 data/simbridge_exe.txt
 data/simconnect_dll_path.txt

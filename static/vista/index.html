@@ -1553,6 +1553,7 @@ const reloj = s => { const m = Math.round(s / 60); return String(Math.floor(m / 
 function pintarHud() {
   const d = TU.d, j = Object.assign({}, d.viaje, TU.viaje), n = [], mins = j.min != null ? (j.min < 60 ? j.min + ' min' : Math.floor(j.min / 60) + ' h ' + String(j.min % 60).padStart(2, '0')) : null, dato = (x, y, c) => n.push('<div' + (c ? ' class="' + c + '"' : '') + '><b>' + x + '</b>' + (y ? ' <span>' + y + '</span>' : '') + '</div>');
   const lim0 = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+  if (d.repeticion) dato('REPETICIÓN', '', 'rep');
   if (d.alt_cabina != null && !d.suelo) dato(miles(d.alt_cabina), 'ft'); else if (d.suelo) dato('En tierra', '');
   if (d.gs != null) dato(Math.round(d.gs * 1.852), 'km/h'); if (mins && !d.suelo) { dato(mins, 'para llegar', 'llega'); if (d.hora != null) dato((/^\d+:\d\d/.exec(j.llega || '') || [reloj(d.hora + j.min * 60)])[0], 'llegada', 'sobra'); }
   if (performance.now() / 1000 - TU.viejo > 4) dato('Sin señal', 'esperando al simulador'); else if (d.pausado) dato('En pausa', '');

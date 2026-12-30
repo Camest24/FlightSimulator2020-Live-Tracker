@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, servicio, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1184,6 +1184,26 @@ def telemetry_loop():
                                              lambda: _leer_ya(aq, "PLANE_TOUCHDOWN_NORMAL_VELOCITY"))
             _revisar_fin_de_vuelo(on_ground, gs)
 
+            # Grabación de repetición (liviana y fuera del candado): nunca corre mientras vemos una repetición
+            if not repeticion.reproductor.activo:
+                try:
+                    with lock:
+                        est_rep = {k: v for k, v in state.items() if k != "route"}
+                    ctx_rep = ventanilla.completar(cabina.contexto_vista(), est_rep, cabina._aeropuerto_por_icao,
+                                                   lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
+                    cab_snap = fol_snap = None
+                    if not repeticion.grabador.cabina or len(repeticion.grabador.cuadros) % 150 == 0:
+                        tipo_r = flota.normalizar_tipo(est_rep.get("ac_icao") or "", est_rep.get("aircraft") or "") or None
+                        mtow_r = est_rep.get("ac_mtow_lb")
+                        plano_r = pasajeros.plano_para(tipo_r, flota.categoria_avion(tipo_r, mtow_r), mtow_r)
+                        cab_snap = ventanilla.cabina(plano_r, cabina.resumen_pasajeros(1 << 60), ctx_rep)
+                        fol_snap = ventanilla.folleto(est_rep, ctx_rep, cabina._aeropuerto_por_icao)
+                    with cabina.lock_cabina:
+                        an_rep = list(cabina.cabina["anuncios"][-5:])
+                    repeticion.grabador.muestrear(est_rep, contexto=ctx_rep, cabina=cab_snap, folleto=fol_snap, anuncios=an_rep)
+                except Exception:
+                    pass
+
             if time.time() - last_save > 10:
                 save_current_flight(_por_donde_va())
                 flight_store.escribir_pendientes()
@@ -1346,6 +1366,21 @@ def _metar_de_la_vista(est):
 def api_ventanilla():
     """Todo lo que necesita la vista de pasajero, en un solo pedido (server/ventanilla.py). La página lo
     pide 5 veces por segundo; la cabina con su gente solo cuando la pide (?cabina=1)."""
+    if repeticion.reproductor.activo:
+        est = repeticion.reproductor.estado()
+        ctx, cab_rep, fol_rep, _ = repeticion.reproductor.datos_vista()
+        ctx = ventanilla.completar(ctx or {}, est, cabina._aeropuerto_por_icao, lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
+        paquete = ventanilla.vuelo(est, ctx, _aeropuerto_ventanilla)
+        paquete["repeticion"] = est.get("repeticion_info")
+        paquete["comida"] = None
+        if request.args.get("cabina"):
+            if not cab_rep:
+                tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
+                plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, None), None)
+                cab_rep = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
+            paquete["cabina"] = dict(cab_rep, embarca=False, puede_embarcar=False)
+            paquete["folleto"] = fol_rep or ventanilla.folleto(est, ctx, cabina._aeropuerto_por_icao)
+        return jsonify(paquete)
     with lock:
         est = {k: v for k, v in state.items() if k != "route"}
     ctx = ventanilla.completar(cabina.contexto_vista(), est, cabina._aeropuerto_por_icao, lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
@@ -1603,6 +1638,10 @@ def api_vista_falla():
 
 @app.route("/api/state")
 def api_state():
+    if repeticion.reproductor.activo:
+        est_r = repeticion.reproductor.estado()
+        if est_r:
+            return jsonify({**est_r, "despacho_rev": "rep"})
     # OJO: a propósito SIN la ruta acá. `route` puede tener hasta MAX_ROUTE_POINTS (6000)
     # puntos, y este endpoint se pide 10 veces por segundo (ver poll() en tools-ui.js) — el
     # frontend solo necesita la ruta completa ~1 vez por segundo (updateRoute/drawRoute están
@@ -1622,6 +1661,9 @@ def api_state():
 
 @app.route("/api/route")
 def api_route():
+    if repeticion.reproductor.activo:
+        _, _, _, rr = repeticion.reproductor.datos_vista()
+        return jsonify({"route": rr, "desde": 0})
     # La página pide la ruta 1 vez por segundo. Mandarla entera (hasta 6000 puntos, ~160 KB)
     # apilaba pedidos en Wi-Fi lenta y llenaba las conexiones del navegador: los botones
     # quedaban esperando y la app parecía trabada. Ahora la página dice cuántos puntos tiene
@@ -1652,6 +1694,8 @@ def api_metar():
 
 @app.route("/api/teleport", methods=["POST"])
 def api_teleport():
+    if repeticion.reproductor.activo:
+        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     try:
         lat = float(request.args.get("lat"))
         lon = float(request.args.get("lon"))
@@ -1682,6 +1726,8 @@ def api_teleport():
 @app.route("/api/set_time", methods=["POST"])
 def api_set_time():
     """Hora del sim (beta). Recibe hora/minuto en ZULU (UTC) y los pasa a segundos."""
+    if repeticion.reproductor.activo:
+        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     try:
         hh = int(request.args.get("h"))
         mm = int(request.args.get("m"))
@@ -1714,6 +1760,8 @@ def api_search():
 
 @app.route("/api/gear", methods=["POST"])
 def api_gear():
+    if repeticion.reproductor.activo:
+        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     _gear_down()
     return jsonify({"ok": sim_aq is not None})
 
@@ -1744,8 +1792,61 @@ def trigger_event(name):
 
 @app.route("/api/cmd", methods=["POST"])
 def api_cmd():
+    if repeticion.reproductor.activo:
+        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     ok, motivo = trigger_event(request.args.get("ev") or "")
     return jsonify({"ok": ok, "error": motivo})
+
+
+# ---- Repetición del vuelo (Fase 5 / IDEA 1) ----
+@app.route("/api/repeticion")
+def api_repeticion():
+    return jsonify({
+        "ok": True,
+        "lista": repeticion.listar(),
+        "grabacion": repeticion.grabador.estado_grabacion(),
+        "activo": repeticion.reproductor.activo,
+        "info": repeticion.reproductor.info(),
+    })
+
+
+@app.route("/api/repeticion/guardar", methods=["POST"])
+def api_repeticion_guardar():
+    d = request.get_json(silent=True) or {}
+    solo = bool(d.get("solo_aterrizaje")) or request.args.get("solo") == "aterrizaje"
+    titulo = str(d.get("titulo") or "")[:80] or None
+    return jsonify(repeticion.grabador.guardar(solo_aterrizaje=solo, titulo=titulo))
+
+
+@app.route("/api/repeticion/iniciar", methods=["POST"])
+def api_repeticion_iniciar():
+    d = request.get_json(silent=True) or {}
+    rid = str(d.get("id") or request.args.get("id") or "").strip()
+    # Nunca dejar el piloto automático activo mientras se ve una repetición
+    with _piloto_lock:
+        if _piloto.get("s") is not None:
+            _piloto["s"].soltar()
+            _piloto["s"] = None
+    if rid == "muestra":
+        return jsonify(repeticion.reproductor.cargar(repeticion.crear_aterrizaje_muestra()))
+    rid_limpio = repeticion._id_seguro(rid)
+    if not rid_limpio:
+        return jsonify({"ok": False, "error": "Falta elegir una repetición."})
+    ruta_gz = os.path.join(repeticion.CARPETA, rid_limpio + ".rep.json.gz")
+    return jsonify(repeticion.reproductor.cargar_archivo(ruta_gz))
+
+
+@app.route("/api/repeticion/control", methods=["POST"])
+def api_repeticion_control():
+    d = request.get_json(silent=True) or {}
+    return jsonify(repeticion.reproductor.controlar(d.get("accion"), d.get("valor")))
+
+
+@app.route("/api/repeticion/borrar", methods=["POST"])
+def api_repeticion_borrar():
+    d = request.get_json(silent=True) or {}
+    rid = str(d.get("id") or request.args.get("id") or "")
+    return jsonify({"ok": repeticion.borrar(rid)})
 
 
 @app.route("/api/navdata")
@@ -2783,6 +2884,11 @@ def api_cabina():
     """Anuncios de cabina para el iPad (server/cabina.py). ?desde=<id> devuelve solo los
     nuevos; la página arranca pidiendo sin `desde` y toma ultimo_id para no repetir los
     viejos al recargar."""
+    if repeticion.reproductor.activo:
+        an = repeticion.reproductor.anuncios_pendientes()
+        ult = an[-1]["id"] if an else 900000
+        return jsonify({"fase": "repeticion", "repeticion": True, "ultimo_id": ult, "ahora": time.time(),
+                        "contexto": {}, "anuncios": an, "habla": True})
     try:
         desde = int(request.args.get("desde", "0"))
     except ValueError:
@@ -3406,6 +3512,8 @@ def _buscar_vueltas(s, puntos, icao):
 def api_piloto():
     """`{prender: true, puntos, crucero}` lo activa (en tierra queda armado), sin `prender` le cambia
     la ruta y `{prender: false}` lo suelta. `{vueltas: false}`: que no dé vueltas para perder altura."""
+    if repeticion.reproductor.activo:
+        return jsonify({"ok": False, "motivo": "En modo repetición no se activa el piloto automático."}), 409
     d = request.get_json(silent=True)
     d = d if isinstance(d, dict) else {}
 
