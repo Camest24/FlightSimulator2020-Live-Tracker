@@ -54,10 +54,22 @@ function paneles(xs, pasillos, w, mp, pared) {
 const en = (z, f) => { const i = lim(Math.floor(f), 0, z.length - 2); return z[i] + (z[i + 1] - z[i]) * (f - i); };
 
 /* Las luces según lo que pasa a bordo: {color, mezcla: cuánto tiñe el ambiente, nivel: cuánta luz}. `noche` 0 a 1; `sirven`:
-   el carrito está pasando; `marca`: el color de noche de la aerolínea. Sin LED de colores solo cambia la intensidad */
-function ambiente(d, noche, sirven, c, marca) {
+   el carrito está pasando; `marca`: el color de noche de la aerolínea; `mood`: paleta Plus de 8 fases si la aerolínea la trae.
+   Sin LED de colores solo cambia la intensidad */
+function ambiente(d, noche, sirven, c, marca, mood) {
   const suelo = !!d.suelo, quieto = suelo && (d.gs || 0) < 4, alto = d.agl == null ? 30000 : d.agl, bajando = !suelo && alto < 12000 && (d.vs || 0) < -300, fase = quieto ? 'puerta' : suelo ? 'rodaje' : sirven ? 'comida' : bajando ? 'llegada' : alto < 10000 ? 'subida' : 'crucero';
-  if (!c.led) return { fase, color: c.tubo, mezcla: 0, nivel: fase === 'crucero' ? 1 - .35 * noche : 1 };
+  if (!c.led || (mood && mood.tieneLedDinamico === false)) return { fase, color: c.tubo, mezcla: 0, nivel: fase === 'crucero' ? 1 - .35 * noche : 1 };
+  if (mood && mood.tieneLedDinamico) {
+    const p = {
+      puerta: [mood.embarque || '#fff0dd', .24, 1],
+      rodaje: [mood.rodaje || (noche > .5 ? '#6f86ff' : '#fff4e6'), noche > .5 ? .32 : .08, 1],
+      subida: [mood.despegue || (noche > .5 ? '#6f86ff' : '#dcebff'), noche > .5 ? .45 : .18, 1],
+      crucero: [noche > .5 ? (mood.cruceroNoche || marca) : (mood.cruceroDia || '#cfe3ff'), noche > .5 ? .62 : .16, 1 - .25 * noche],
+      comida: [mood.comida || '#ffc27d', .34, 1],
+      llegada: [mood.aterrizaje || (noche > .5 ? '#ff9a6a' : '#ffd3a3'), noche > .5 ? .42 : .26, 1],
+    }[fase];
+    return { fase, color: p[0], mezcla: p[1], nivel: p[2] };
+  }
   const l = { puerta: ['#fff0dd', .1, 1], rodaje: [noche > .5 ? '#6f86ff' : '#fff4e6', noche > .5 ? .5 : .05, 1], subida: [noche > .5 ? '#6f86ff' : '#dcebff', noche > .5 ? .5 : .16, 1], crucero: [noche > .5 ? marca : '#cfe3ff', noche > .5 ? .6 : .2, 1 - .25 * noche], comida: ['#ffc27d', .34, 1], llegada: [noche > .5 ? '#ff9a6a' : '#ffd3a3', noche > .5 ? .42 : .26, 1] }[fase];
   return { fase, color: l[0], mezcla: l[1], nivel: l[2] };
 }

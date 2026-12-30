@@ -92,6 +92,7 @@ body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 <div id="carga"><div><b>Subiendo al avión</b><span id="paso">Trayendo Medellín…</span></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="caracter.js"></script>
+<script src="libreas.js"></script>
 <script src="aspecto.js"></script>
 <script src="ruta.js"></script>
 <script src="tramo.js"></script>
@@ -127,10 +128,12 @@ const E = { modo: Q0.get('modo') || 'giro', hora: Q0.get('hora') || 'tarde', sil
 // Cabinas mirando fotos de las reales. `fina`: silla delgada, sin pantalla y con el bolsillo arriba.
 // ala: color de la cara de adentro de la punta; aros: franjas del motor; led y techo: luz de noche.
 const AERO = {
-  avianca: { fina: 1, logo: 'AV.png', puntaDis: 'avianca', canoaPunta: '#a61c2a', cuero: '#1e1f25', cuero2: '#17181d', borde: '#a51a27', espalda: '#d5d7d9', espalda2: '#b9bcc0', mesa: '#c9ccd0', marca: '#d4002a', piso: '#343740', pasillo: '#41454f', costura: [.36, .06, .08], ala: '#eceff3', motor: '#c4182a', aros: [], led: 0xd060d8, techo: 0xb59ae0 },
-  latam: { fina: 1, logo: 'LA.png', puntaDis: 'latam', cuero: '#2c2c33', cuero2: '#232329', borde: '#2c2182', borde2: '#b52f4a', espalda: '#c3c4c7', espalda2: '#a6a8ad', mesa: '#b6b8bc', marca: '#1b0088', piso: '#3a3d47', pasillo: '#474b57', costura: [.16, .14, .34], ala: '#d42a4a', motor: '#e9edf1', aros: [], led: 0x6a58ff, techo: 0x9a98ee },
-  jetsmart: { fina: 1, logo: 'JA.png', puntaDis: 'jetsmart', cuero: '#3a3c43', cuero2: '#303238', borde: '#4a4d56', espalda: '#d9dadb', espalda2: '#bfc2c5', mesa: '#cfd1d3', marca: '#d2323c', piso: '#40434c', pasillo: '#4c505b', costura: [.2, .21, .24], ala: '#d43a40', motor: '#17406b', aros: [['#f2f4f6', -1.42, -1.24], ['#cf2f3a', -1.24, -1.0]], led: 0x4c86ff, techo: 0x8fb0f0 },
-  prueba: { piso: '#5d6675', pasillo: '#77849a', costura: [.62, .4, .36], marca: '#b3202d', ala: '#b3202d', motor: '#d7dce1', aros: [], led: 0x8f7bff, techo: 0xa3aee6, asi: '#a3202c' } };
+  avianca: { fijoExt: 1, fina: 1, logo: 'AV.png', puntaDis: 'avianca', canoaPunta: '#a61c2a', cuero: '#1e1f25', cuero2: '#17181d', borde: '#a51a27', espalda: '#d5d7d9', espalda2: '#b9bcc0', mesa: '#c9ccd0', marca: '#d4002a', piso: '#343740', pasillo: '#41454f', costura: [.36, .06, .08], ala: '#eceff3', motor: '#c4182a', aros: [], led: 0xd060d8, techo: 0xb59ae0 },
+  latam: { fijoExt: 1, fina: 1, logo: 'LA.png', puntaDis: 'latam', cuero: '#2c2c33', cuero2: '#232329', borde: '#2c2182', borde2: '#b52f4a', espalda: '#c3c4c7', espalda2: '#a6a8ad', mesa: '#b6b8bc', marca: '#1b0088', piso: '#3a3d47', pasillo: '#474b57', costura: [.16, .14, .34], ala: '#d42a4a', motor: '#e9edf1', aros: [], led: 0x6a58ff, techo: 0x9a98ee },
+  jetsmart: { fijoExt: 1, fina: 1, logo: 'JA.png', puntaDis: 'jetsmart', cuero: '#3a3c43', cuero2: '#303238', borde: '#4a4d56', espalda: '#d9dadb', espalda2: '#bfc2c5', mesa: '#cfd1d3', marca: '#d2323c', piso: '#40434c', pasillo: '#4c505b', costura: [.2, .21, .24], ala: '#d43a40', motor: '#17406b', aros: [['#f2f4f6', -1.42, -1.24], ['#cf2f3a', -1.24, -1.0]], led: 0x4c86ff, techo: 0x8fb0f0 },
+  prueba: { fijoExt: 1, piso: '#5d6675', pasillo: '#77849a', costura: [.62, .4, .36], marca: '#b3202d', ala: '#b3202d', motor: '#d7dce1', aros: [], led: 0x8f7bff, techo: 0xa3aee6, asi: '#a3202c' } };
+// ---- Base de 152 aerolíneas (+ 40 Plus con cabina y mood lighting real) cargada una sola vez
+const LIBREAS_BD = await fetch('datos/aerolineas_3d_plus.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
 // ---- Tu vuelo (?vivo): el servidor manda todo en un solo paquete, /api/ventanilla (server/ventanilla.py).
 // `CAB` es el avión por dentro y su gente; sin ?vivo la página sigue siendo la muestra con botones.
 const VIVO = Q0.has('vivo'), pedir = (cab = '') => fetch('/api/ventanilla' + cab, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
@@ -140,27 +143,25 @@ const decir = o => { if (parent !== window) parent.postMessage(Object.assign({ d
 const salir = () => (parent !== window ? decir({ que: 'cerrar' }) : location.replace('/vista'));
 if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('salir').onclick = salir; $('paso').textContent = 'Preparando tu ventana…';
   if (!CAB || !CFG.hay || !CAB.se_puede) { $('paso').textContent = !CFG ? 'No hay conexión con la app.' : !CFG.hay ? 'Todavía no hay un vuelo en el simulador.' : 'Este avión todavía no tiene vista de pasajero.'; $('carga').style.pointerEvents = 'none'; return; } }
-// Las demás aerolíneas: sillas, piso, punta del ala y letreros salen del color de su logo, y las más conocidas llevan aquí
-// los suyos de verdad (cuero de las sillas, color de la marca, punta del ala y motor)
-const CASAS = { copa: { marca: '#0a3a86', cuero: '#22355c' }, american: { marca: '#0b4a8f', cuero: '#2b3442', ala: '#b9c3cd' }, united: { marca: '#0b3b8c', cuero: '#22304e' }, delta: { marca: '#b8152f', cuero: '#1d2b49', ala: '#14274a' }, iberia: { marca: '#d11a2c', cuero: '#3b3c42' }, air_france: { marca: '#0b2360', cuero: '#1b2a4e' }, lufthansa: { marca: '#0a1f50', cuero: '#3a4048' }, british_airways: { marca: '#14285c', cuero: '#1d2542' },
-  klm: { marca: '#0093d0', cuero: '#1f4f86' }, emirates: { marca: '#c8102e', cuero: '#b09a78', cuero2: '#968161', ala: '#b8242f' }, qatar_airlines: { marca: '#6b1237', cuero: '#54203a' }, turkish_airlines: { marca: '#c8102e', cuero: '#46505e' }, aeromexico: { marca: '#0b2e5f', cuero: '#24324f' }, air_canada: { marca: '#c9202b', cuero: '#3c3f46' }, azul: { marca: '#0d2f6b', cuero: '#20365e' }, alaska: { marca: '#01426a', cuero: '#253a52' }, southwest: { marca: '#304cb2', cuero: '#24386e', motor: '#304cb2' },
-  volaris: { marca: '#6d2a83', cuero: '#2c2a33' }, aerolineas_argentinas: { marca: '#0086c3', cuero: '#28466c' },
-  // Aerolíneas colombianas destacadas: colores fieles a las fotos reales (motores limpios sin textos inventados)
-  wingo: { nombre: 'Wingo', logo: 'P5.png', marca: '#632b8f', cuero: '#2d263d', motor: '#632b8f', ala: '#632b8f', puntaDis: 'wingo', sinLetrero: 1 },
-  clic: { nombre: 'Clic', logo: 'VX.png', marca: '#f26522', cuero: '#2c313b', motor: '#ebeff3', ala: '#c4cbd2', sinLetrero: 1 },
-  satena: { nombre: 'SATENA', logo: '9R.png', marca: '#0d2d6c', cuero: '#22314d', motor: '#ebeff3', ala: '#c4cbd2', sinLetrero: 1 },
-  viva_air: { nombre: 'Viva Air', logo: 'VH.png', marca: '#e8b600', cuero: '#2b2c31', motor: '#f0be00', ala: '#f0be00', puntaDis: 'viva_air', sinLetrero: 1 },
-  aces: { nombre: 'ACES', marca: '#187a42', cuero: '#24362d', motor: '#ebeff3', ala: '#187a42', aros: [['#187a42', -1.42, -1.28], ['#e5b324', -1.28, -1.2]], puntaDis: 'aces', sinLetrero: 1 },
-  sam: { nombre: 'SAM', marca: '#0d4a8f', cuero: '#21334d', motor: '#0d4a8f', ala: '#0d4a8f', puntaDis: 'sam', sinLetrero: 1 } };
-const CON_PANTALLA = ['delta', 'united', 'aeromexico', 'air_canada', 'turkish_airlines', 'emirates', 'qatar_airlines', 'jetblue'];      // las que llevan pantalla también en aviones de un pasillo
-const armarCasa = (slug, logoArchivo, colores) => { const h = CASAS[slug] || {}, c = h.marca || (colores && colores[0]) || '#4a6078', k = new T.Color(c), mz = Hoja.mezcla, cu = h.cuero || mz(c, '#262932', .7), lg = logoArchivo || h.logo || null;
-  AERO[slug || 'otra'] = { fina: !CON_PANTALLA.includes(slug), logo: lg, sinLogo: !lg, letrero: h.sinLetrero ? 0 : 1, nombre: h.nombre || null, puntaDis: h.puntaDis || null, canoaPunta: h.canoaPunta || null, cuero: cu, cuero2: h.cuero2 || mz(cu, '#0e1016', .28), borde: c, espalda: '#cfd1d4', espalda2: '#b2b5ba', mesa: '#c2c5c9', marca: c, piso: mz(c, '#343843', .8), pasillo: mz(c, '#454a56', .76), costura: [k.r * .6 + .1, k.g * .6 + .1, k.b * .6 + .1], ala: h.ala || c, motor: h.motor || '#e3e7ea', aros: h.aros || [], led: 0x8f7bff, techo: 0xa3aee6 }; };
+// Las 9 aerolíneas colombianas afinadas con fotos reales mantienen su exterior (`fijoExt: 1`) y heredan Plus (mood/uniforme) del JSON.
+// Las demás 143 aerolíneas de tu flota salen directo de `datos/aerolineas_3d_plus.json` (con respaldo por logo si falta alguna).
+const CASAS = {
+  wingo: { fijoExt: 1, nombre: 'Wingo', logo: 'P5.png', marca: '#632b8f', cuero: '#2d263d', motor: '#632b8f', ala: '#632b8f', puntaDis: 'wingo', sinLetrero: 1 },
+  clic: { fijoExt: 1, nombre: 'Clic', logo: 'VX.png', marca: '#f26522', cuero: '#2c313b', motor: '#ebeff3', ala: '#b6bec6', sinLetrero: 1 },
+  satena: { fijoExt: 1, nombre: 'SATENA', logo: '9R.png', marca: '#0d2d6c', cuero: '#22314d', motor: '#ebeff3', ala: '#b6bec6', sinLetrero: 1 },
+  viva_air: { fijoExt: 1, nombre: 'Viva Air', logo: 'VH.png', marca: '#e8b600', cuero: '#2b2c31', motor: '#f0be00', ala: '#f0be00', puntaDis: 'viva_air', sinLetrero: 1 },
+  aces: { fijoExt: 1, nombre: 'ACES', marca: '#187a42', cuero: '#24362d', motor: '#ebeff3', ala: '#187a42', aros: [['#187a42', -1.42, -1.28], ['#e5b324', -1.28, -1.2]], puntaDis: 'aces', sinLetrero: 1 },
+  sam: { fijoExt: 1, nombre: 'SAM', marca: '#0d4a8f', cuero: '#21334d', motor: '#0d4a8f', ala: '#0d4a8f', puntaDis: 'sam', sinLetrero: 1 } };
+const CON_PANTALLA = ['delta', 'united', 'aeromexico', 'air_canada', 'turkish_airlines', 'emirates', 'qatar_airlines', 'jetblue'];
+// Enriquecemos Avianca, LATAM y JetSMART con mood lighting y uniformes Plus sin pisar su exterior de fotos reales
+for (const k of ['avianca', 'latam', 'jetsmart']) AERO[k] = Libreas.armar(k, LIBREAS_BD, AERO[k], AERO[k].logo, null, CON_PANTALLA);
+const armarCasa = (slug, logoArchivo, colores) => { AERO[slug || 'otra'] = Libreas.armar(slug, LIBREAS_BD, CASAS[slug], logoArchivo, colores, CON_PANTALLA); };
 const colorDe = async () => { const m = /([^/]+)\.png$/.exec(CAB.logo || ''), t = m ? await fetch('../logos/colores.json').then(r => r.json()).catch(() => ({})) : {}; armarCasa(CAB.slug, m ? m[0] : null, m && t[m[1]]); };
 // El 747 tiene dos pisos: se arma solo el de tu silla. Las filas de arriba llevan su propio número (`desde`: 81, 82...)
 const deArriba = z => z.desde && parseInt(E.silla, 10) >= z.desde, ARRIBA = !!(CAB && CAB.zonas.some(deArriba)), DOS_PISOS = CAB ? CAB.zonas.some(z => z.desde) && CAB.zonas.some(z => !z.desde) : true;
 if (VIVO) { const t = CAB.tipo || ''; E.avion = /^AT[47]/.test(t) ? 'atr' : /^(B74|A38)/.test(t) ? (ARRIBA ? '747s' : '747') : /^B77/.test(t) ? '777' : /^(B73|B3[789]M)/.test(t) ? '737' : /^E(1[79]|75|29)/.test(t) ? 'e170' : /^(A33|A34|A310)/.test(t) ? 'a330' : CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
-else if (!AERO[E.aero] && CASAS[E.aero]) armarCasa(E.aero, CASAS[E.aero].logo, null);
-const aero = () => AERO[E.aero];
+else if (!AERO[E.aero] && (CASAS[E.aero] || Libreas.buscar(E.aero, LIBREAS_BD))) armarCasa(E.aero, CASAS[E.aero] && CASAS[E.aero].logo || null, null);
+const aero = () => AERO[E.aero] || AERO.avianca;
 const EN_APP = location.pathname.startsWith('/static/vista'), LOGOS = EN_APP ? '../logos/' : 'logo_';     // en la app o en la página suelta
 let semilla = 7; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
 let INT = null, CORTE = [-1e3, 1e3];      // CORTE: entre qué dos cortinas cerradas estás; lo de más allá no se dibuja
@@ -489,7 +490,8 @@ const letrero = (() => { const c = document.createElement('canvas'); c.width = 1
 // LATAM coral limpio con símbolo discreto, JetSMART rojo con nombre pequeño, Wingo morado, Viva amarillo)
 const puntaTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 512; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
   t.pintar = im => {
-    const A = aero(), d = A.puntaDis; x.clearRect(0, 0, 512, 512); if (!d) { t.needsUpdate = true; return; }
+    const A = aero(), d = A.puntaDis, pat = A.puntaPatron, sec = A.alaSecundario; x.clearRect(0, 0, 512, 512);
+    if (!d && !(sec && ['bicolor', 'franjas', 'degradado'].includes(pat))) { t.needsUpdate = true; return; }
     if (d === 'avianca') {
       // Foto real A320neo Avianca: sharklet completamente blanco limpio con el ave roja estilizada en la parte media-alta
       x.fillStyle = '#e7ebf0'; x.fillRect(0, 0, 512, 512);
@@ -514,6 +516,15 @@ const puntaTex = (() => { const c = document.createElement('canvas'); c.width = 
     } else if (d === 'sam') {
       x.fillStyle = '#0d4a8f'; x.fillRect(0, 0, 512, 512);
       x.save(); x.translate(275, 240); x.rotate(-.18); x.fillStyle = '#f4f6f8'; x.font = '800 74px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SAM', 0, 20); x.restore();
+    } else if (pat === 'bicolor') {
+      x.fillStyle = A.ala; x.fillRect(0, 0, 512, 512);
+      x.fillStyle = sec; x.beginPath(); x.moveTo(0, 0); x.lineTo(512, 0); x.lineTo(512, 175); x.lineTo(0, 125); x.closePath(); x.fill();
+    } else if (pat === 'franjas') {
+      x.fillStyle = A.ala; x.fillRect(0, 0, 512, 512);
+      x.fillStyle = '#f2f4f7'; x.beginPath(); x.moveTo(0, 145); x.lineTo(512, 195); x.lineTo(512, 265); x.lineTo(0, 215); x.closePath(); x.fill();
+      x.fillStyle = sec; x.beginPath(); x.moveTo(0, 215); x.lineTo(512, 265); x.lineTo(512, 345); x.lineTo(0, 295); x.closePath(); x.fill();
+    } else if (pat === 'degradado') {
+      const gr = x.createLinearGradient(0, 512, 0, 0); gr.addColorStop(0, A.ala); gr.addColorStop(1, sec); x.fillStyle = gr; x.fillRect(0, 0, 512, 512);
     }
     t.needsUpdate = true;
   };
@@ -810,9 +821,9 @@ const gente = [];
   // cada fila le da a un lado y luego al otro
   const tinta = (g, c, m) => { g = g.clone(); if (m) g.applyMatrix4(m); if (c) { const a = g.attributes.color, k = col(c); for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * k.r, a.getY(i) * k.g, a.getZ(i) * k.b); } return g; }, tripu = PASILLOS.map((x, i) => { const g = new T.Group(), H = i % 2, m = mate({ side: T.DoubleSide }, 'gente'), y = .87, U_ = '#232838';
     const quien = new T.Mesh(new T.BufferGeometry(), m), carro = new T.Mesh(new T.BufferGeometry(), m); quien.position.z = -.5; carro.receiveShadow = quien.receiveShadow = true; g.add(quien, carro); g.position.x = x; g.visible = false; cabina.add(g);
-    g.vestir = () => { const A = aero().marca, piel = PIE[(i * 2 + 1) % 5], cab = M(0, y + .645, .012, -.06), me = [[.42, '#f3f3ef'], [.5, A], [.34, '#dfe2e6']];
+    g.vestir = () => { const ae = aero(), U_ = (ae.uniforme && ae.uniforme.principal) || '#232838', A = (ae.uniforme && ae.uniforme.detalle) || ae.marca, C_ = ae.carrito || '#c4c8ce', piel = PIE[(i * 2 + 1) % 5], cab = M(0, y + .645, .012, -.06), me = [[.42, '#f3f3ef'], [.5, A], [.34, '#dfe2e6']];
       cambiar(quien, unir([tinta(G1.cuerpo, U_, M(0, y, 0, 0, 0, 0, [.88, 1, .9])), tinta(G1.manos, piel, M(0, y, 0)), tinta(G1.piel, piel, cab), tinta(G1.pelos[H ? 0 : 2], '#1b1310', cab), tinta(caras.feliz, null, cab), pieza(new T.TorusGeometry(.058, .018, 8, 18), A, M(0, y + .5, 0, Math.PI / 2 - .25), false), pieza(cojin(.05, .12, .015, .015, .005), A, M(.02, y + .41, -.118, .2, 0, .15), false), ...[-1, 1].flatMap(l => [pieza(new T.CylinderGeometry(.078, .05, y - .04, 12), U_, M(l * .075, (y + .06) / 2, 0), false, 1), pieza(cojin(.075, .22, .06, .03, .015), '#15171c', M(l * .075, .035, -.04, Math.PI / 2), false)])]));
-      cambiar(carro, unir([pieza(cojin(.3, .86, .42, .012, .008), '#c4c8ce', M(0, .52, 0), false), pieza(cojin(.27, .3, .008, .01, .002), A, M(0, .62, .212), false), pieza(cojin(.27, .3, .008, .01, .002), '#aeb3ba', M(0, .29, .212), false), pieza(cojin(.31, .43, .02, .015, .006), '#e8eaec', M(0, .96, 0, Math.PI / 2), false), ...[-1, 1].flatMap(l => [-.16, .16].map(z => pieza(new T.CylinderGeometry(.045, .045, .03, 12), '#2a2d33', M(l * .11, .045, z, 0, 0, Math.PI / 2), false))),
+      cambiar(carro, unir([pieza(cojin(.3, .86, .42, .012, .008), C_, M(0, .52, 0), false), pieza(cojin(.27, .3, .008, .01, .002), A, M(0, .62, .212), false), pieza(cojin(.27, .3, .008, .01, .002), '#aeb3ba', M(0, .29, .212), false), pieza(cojin(.31, .43, .02, .015, .006), '#e8eaec', M(0, .96, 0, Math.PI / 2), false), ...[-1, 1].flatMap(l => [-.16, .16].map(z => pieza(new T.CylinderGeometry(.045, .045, .03, 12), '#2a2d33', M(l * .11, .045, z, 0, 0, Math.PI / 2), false))),
         pieza(new T.CylinderGeometry(.045, .055, .2, 16), '#d5d9dd', M(-.085, 1.07, .1), false), pieza(new T.CylinderGeometry(.03, .045, .03, 16), '#23262c', M(-.085, 1.185, .1), false), ...me.map(([h, c], k) => pieza(cojin(.065, .19, .065, .006, .003), ['#f2a33a', '#c8312b', '#3f8f5a'][k], M(.09 - k * .072, 1.065, -.13), false)), pieza(new T.CylinderGeometry(.034, .028, .16, 14), '#f6f4ef', M(.09, 1.05, .1), false), pieza(cojin(.12, .1, .07, .01, .005), '#fbfaf6', M(.05, 1.005, .0, Math.PI / 2), false)])); };
     return g; });
   // Una persona quieta, ya armada, para los que no son pasajeros (proa.js)
@@ -1090,7 +1101,7 @@ let destello; const fan = [], discos = [];
     { const r0 = SE[0]; g.push(pieza(new T.SphereGeometry(1, 14, 10), '#b7bfc7', M(L * (PARED + .08), r0[1] + .18, r0[2] + r0[3] * .42, 0, 0, 0, [.42, .45, r0[3] * .58]), false, 0)); }
     // Sombra aerodinámica sutil sobre la parte delantera del flap (se mueve con el flap vía `tipo`) + cavidad oscura debajo
     banda(2.1 * EA, 12.4 * EA, .715, .79, -.024, '#2d333b', 10);
-    { const xx = xs(2.1, 12.4, 12), us = [.725, .805], som = tejido(xx.map(x => us.map(u => en(x, u, .011))), false, L > 0);
+    { const xx = xs(2.1, 12.4, 12), us = [.725, .765, .805], som = tejido(xx.map(x => us.map(u => en(x, u, .014))), false, L > 0);
       som.setAttribute('tipo', new T.Float32BufferAttribute(xx.flatMap(x => { const c = en(x, 1)[2] - en(x, 0)[2]; return us.map(u => Math.max(0, u - .72) * c * .62); }), 1));
       g.push(pieza(som, '#96a0ab', null, false)); }
     // Corte marcado entre flap interior y exterior + divisiones de flap (se mueven con el flap)
@@ -1118,7 +1129,7 @@ let destello; const fan = [], discos = [];
     const radM = z => (z < -.9 ? mez(1.11, 1.16, (z + 1.45) / .55) : z < -.1 ? mez(1.16, 1.14, (z + .9) / .8) : mez(1.14, 1.01, (z + .1) / 1.0)) + .008;
     for (const [c, a, b] of aero().aros) { const w = new T.LatheGeometry([[radM(a), a], [radM(b), b]].map(p => new T.Vector2(...p)), 40); w.rotateX(Math.PI / 2); g.push(pieza(w, c, M(mx0, my0, mz0), false, 0)); }
     g.push(pieza(mo, aero().motor, M(mx0, my0, mz0), false, 0));
-    const la = new T.LatheGeometry([[.84, -1.44], [.86, -1.69], [.96, -1.822], [1.048, -1.745], [1.082, -1.58]].map(p => new T.Vector2(...p)), 40); la.rotateX(Math.PI / 2); g.push(pieza(la, '#eaedf2', M(mx0, my0, mz0), false, 0));
+    const la = new T.LatheGeometry([[.84, -1.44], [.86, -1.69], [.96, -1.822], [1.048, -1.745], [1.082, -1.58]].map(p => new T.Vector2(...p)), 40); la.rotateX(Math.PI / 2); g.push(pieza(la, aero().labioMotor || '#eaedf2', M(mx0, my0, mz0), false, 0));
     g.push(pieza(new T.CylinderGeometry(.84, .85, .64, 28, 1, true), '#242932', M(mx0, my0, mz0 - 1.12, Math.PI / 2), false, 0));
     g.push(pieza(new T.CylinderGeometry(.85, .85, .04, 24), '#12161c', M(mx0, my0, mz0 - .82, Math.PI / 2), false, 0));
     const alabe = new T.BoxGeometry(.032, .62, .16);
@@ -1162,7 +1173,7 @@ let destello; const fan = [], discos = [];
       const pm = new T.Mesh(pg, mPunta); pm.renderOrder = 6; alas.add(pm); puntaCol.push(pm);
     }
   }
-  ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); const dis = !!aero().puntaDis; puntaCol.forEach(p => { p.visible = dis; }); letras.forEach(m => m.poner()); };
+  ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); const ae = aero(), dis = !!(ae.puntaDis || (ae.alaSecundario && ['bicolor', 'franjas', 'degradado'].includes(ae.puntaPatron))); puntaCol.forEach(p => { p.visible = dis; }); letras.forEach(m => m.poner()); };
   // Logo en la punta doblada solo para aerolíneas internacionales sin `puntaDis` (sin textos inventados en motores)
   const blanco = q => Hoja.luz(q) < .4, medio_ = (g, b) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) * .5 + (b ? 0 : .5)); return g; }, letras = [], cartelon = (hacer, sobre) => { const m = new T.Mesh(new T.BufferGeometry(), conFlex(marcaAla(new T.MeshLambertMaterial({ map: letrero, transparent: true, alphaTest: .18, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })))); m.renderOrder = 6; m.poner = () => { m.visible = !!aero().letrero && !(m.punta && aero().puntaDis); if (m.visible) cambiar(m, medio_(hacer(), blanco(aero()[sobre]))); }; alas.add(m); letras.push(m); return m; };
   for (const L of [-1, 1]) {
@@ -1411,7 +1422,7 @@ function ponerHora() { if (!VIVO) ponerHora.luz = Q0.has('sol') ? luzSol(aza('so
 // Las luces de la cabina, bajitas (Detalles.penumbra). Al ala se le devuelve lo que se le quita: está afuera
 function atenuar() { if (PEN.antes === PEN.u && !AMB.cambia) return; PEN.antes = PEN.u; AMB.cambia = 0; const k = (1 - .5 * PEN.u) * (.72 + .28 * AMB.n), c = hemi.color.copy(PEN.hc).lerp(AMB.c, AMB.m * .3); hemi.intensity = PEN.base * k; matLuz.color.copy(PEN.led).lerp(AMB.c, AMB.m).multiplyScalar((1 - .8 * PEN.u) * AMB.n); uC.luzAla.value.copy(PEN.ala).multiplyScalar(1 / k); { const a = PEN.hc, q = uC.luzAla.value; q.setRGB(q.r * a.r / Math.max(c.r, .02), q.g * a.g / Math.max(c.g, .02), q.b * a.b / Math.max(c.b, .02)); } if (INT) INT.luz(OSCURO(), PEN.u); }
 // Las luces de la cabina según el momento del vuelo (caracter.js, `ambiente`): se va de un color a otro en unos segundos
-const MARCO = Q0.get('fase'); function ambientar(dt) { AMB.t -= dt; if (AMB.t > 0 && AMB.d) { if (Math.abs(AMB.m - AMB.d.mezcla) + Math.abs(AMB.n - AMB.d.nivel) + AMB.falta < .01) return; } if (AMB.t <= 0) { AMB.t = 1; const d = VIVO ? TU.d : MARCO ? { subida: { agl: 5000, vs: 2000 }, llegada: { agl: 6000, vs: -1200 }, puerta: { suelo: true, gs: 0 }, rodaje: { suelo: true, gs: 15 } }[MARCO] || { agl: 30000 } : { agl: E.modo === 'bajo' ? 8000 : 30000, vs: 0 }, a = Caracter.ambiente(d, HOY.noche, SERV.pasa !== null || MARCO === 'comida', CAR, hexDe(aero().led)); a.q = col(a.color); if (!AMB.d) { AMB.c.copy(a.q); AMB.m = a.mezcla; AMB.n = a.nivel; } AMB.d = a; }
+const MARCO = Q0.get('fase'); function ambientar(dt) { AMB.t -= dt; if (AMB.t > 0 && AMB.d) { if (Math.abs(AMB.m - AMB.d.mezcla) + Math.abs(AMB.n - AMB.d.nivel) + AMB.falta < .01) return; } if (AMB.t <= 0) { AMB.t = 1; const d = VIVO ? TU.d : MARCO ? { subida: { agl: 5000, vs: 2000 }, llegada: { agl: 6000, vs: -1200 }, puerta: { suelo: true, gs: 0 }, rodaje: { suelo: true, gs: 15 } }[MARCO] || { agl: 30000 } : { agl: E.modo === 'bajo' ? 8000 : 30000, vs: 0 }, a = Caracter.ambiente(d, HOY.noche, SERV.pasa !== null || MARCO === 'comida', CAR, hexDe(aero().led), aero().mood); a.q = col(a.color); if (!AMB.d) { AMB.c.copy(a.q); AMB.m = a.mezcla; AMB.n = a.nivel; } AMB.d = a; }
   const k = 1 - Math.exp(-dt / 2.2), a = AMB.d; AMB.c.lerp(a.q, k); AMB.m += (a.mezcla - AMB.m) * k; AMB.n += (a.nivel - AMB.n) * k; AMB.falta = Math.abs(AMB.c.r - a.q.r) + Math.abs(AMB.c.g - a.q.g) + Math.abs(AMB.c.b - a.q.b); AMB.cambia = 1; atenuar(); }
 
 // ---------------------------------------------------------------- Vidrio: reflejo, escarcha y nube encima

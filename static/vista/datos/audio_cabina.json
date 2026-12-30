@@ -1,0 +1,3319 @@
+{
+  "version": "audio_cabina_v1",
+  "filtrosPA": {
+    "moderno_digital": {
+      "highpassHz": 320,
+      "lowpassHz": 3600,
+      "midBoostHz": 1800,
+      "midGainDb": 4.5,
+      "compresionThresholdDb": -22,
+      "compresionRatio": 6,
+      "distorsion": 0.08,
+      "reverbCabina": 0.18,
+      "ruidoEstatica": 0.015,
+      "clickMicInicio": true,
+      "clickMicFin": true
+    },
+    "lujo_widebody": {
+      "highpassHz": 260,
+      "lowpassHz": 4400,
+      "midBoostHz": 1600,
+      "midGainDb": 3.0,
+      "compresionThresholdDb": -20,
+      "compresionRatio": 4.5,
+      "distorsion": 0.04,
+      "reverbCabina": 0.22,
+      "ruidoEstatica": 0.008,
+      "clickMicInicio": true,
+      "clickMicFin": true
+    },
+    "airbus_clasico": {
+      "highpassHz": 360,
+      "lowpassHz": 3300,
+      "midBoostHz": 1900,
+      "midGainDb": 5.5,
+      "compresionThresholdDb": -24,
+      "compresionRatio": 7,
+      "distorsion": 0.11,
+      "reverbCabina": 0.19,
+      "ruidoEstatica": 0.02,
+      "clickMicInicio": true,
+      "clickMicFin": true
+    },
+    "boeing_clasico": {
+      "highpassHz": 350,
+      "lowpassHz": 3400,
+      "midBoostHz": 1750,
+      "midGainDb": 5.0,
+      "compresionThresholdDb": -24,
+      "compresionRatio": 6.5,
+      "distorsion": 0.12,
+      "reverbCabina": 0.2,
+      "ruidoEstatica": 0.022,
+      "clickMicInicio": true,
+      "clickMicFin": true
+    },
+    "turboprop_regional": {
+      "highpassHz": 420,
+      "lowpassHz": 3000,
+      "midBoostHz": 2100,
+      "midGainDb": 6.5,
+      "compresionThresholdDb": -26,
+      "compresionRatio": 8,
+      "distorsion": 0.16,
+      "reverbCabina": 0.12,
+      "ruidoEstatica": 0.032,
+      "clickMicInicio": true,
+      "clickMicFin": true
+    },
+    "retro_analogico": {
+      "highpassHz": 450,
+      "lowpassHz": 2800,
+      "midBoostHz": 2000,
+      "midGainDb": 7.5,
+      "compresionThresholdDb": -28,
+      "compresionRatio": 9,
+      "distorsion": 0.22,
+      "reverbCabina": 0.15,
+      "ruidoEstatica": 0.045,
+      "clickMicInicio": true,
+      "clickMicFin": true
+    }
+  },
+  "aviones": {
+    "a320neo": {
+      "filtroPA": "moderno_digital",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 420,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 320,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880,
+            660,
+            880
+          ],
+          "duracionMs": 220,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -18,
+        "motorCruceroHz": 115,
+        "buzzsawDespegueN1": 82,
+        "tienePTU": true,
+        "sonidoFlaps": "electrico_hidraulico_suave",
+        "golpeTrenDb": -6
+      }
+    },
+    "a320ceo": {
+      "filtroPA": "airbus_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 420,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 320,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880,
+            660,
+            880
+          ],
+          "duracionMs": 220,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -16,
+        "motorCruceroHz": 128,
+        "buzzsawDespegueN1": 84,
+        "tienePTU": true,
+        "sonidoFlaps": "hidraulico_airbus",
+        "golpeTrenDb": -5
+      }
+    },
+    "a220": {
+      "filtroPA": "moderno_digital",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            932
+          ],
+          "duracionMs": 400,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            932,
+            698
+          ],
+          "duracionMs": 300,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            932,
+            698,
+            932
+          ],
+          "duracionMs": 220,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -20,
+        "motorCruceroHz": 108,
+        "buzzsawDespegueN1": 78,
+        "tienePTU": false,
+        "sonidoFlaps": "electrico_suave",
+        "golpeTrenDb": -7
+      }
+    },
+    "a330": {
+      "filtroPA": "airbus_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 440,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 340,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880,
+            660,
+            880
+          ],
+          "duracionMs": 230,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -19,
+        "motorCruceroHz": 98,
+        "buzzsawDespegueN1": 80,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_widebody",
+        "golpeTrenDb": -6
+      }
+    },
+    "a340": {
+      "filtroPA": "airbus_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 440,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 340,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880,
+            660,
+            880
+          ],
+          "duracionMs": 230,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -19,
+        "motorCruceroHz": 112,
+        "buzzsawDespegueN1": 86,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_widebody",
+        "golpeTrenDb": -5
+      }
+    },
+    "a350": {
+      "filtroPA": "lujo_widebody",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 460,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 350,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880,
+            660,
+            880
+          ],
+          "duracionMs": 240,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -24,
+        "motorCruceroHz": 88,
+        "buzzsawDespegueN1": 79,
+        "tienePTU": false,
+        "sonidoFlaps": "electrico_silencioso",
+        "golpeTrenDb": -8
+      }
+    },
+    "b737_ng": {
+      "filtroPA": "boeing_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 420,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 330,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 220,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -15,
+        "motorCruceroHz": 132,
+        "buzzsawDespegueN1": 85,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_boeing",
+        "golpeTrenDb": -5
+      }
+    },
+    "b737_max": {
+      "filtroPA": "moderno_digital",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 420,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 330,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 220,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -19,
+        "motorCruceroHz": 112,
+        "buzzsawDespegueN1": 83,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_boeing_suave",
+        "golpeTrenDb": -6
+      }
+    },
+    "b737_classic": {
+      "filtroPA": "retro_analogico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            740
+          ],
+          "duracionMs": 450,
+          "onda": "triangle"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            740,
+            554
+          ],
+          "duracionMs": 350,
+          "onda": "triangle"
+        },
+        "cabinaLista": {
+          "hz": [
+            740,
+            554,
+            740
+          ],
+          "duracionMs": 240,
+          "onda": "triangle"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -13,
+        "motorCruceroHz": 145,
+        "buzzsawDespegueN1": 86,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_fuerte",
+        "golpeTrenDb": -4
+      }
+    },
+    "b757": {
+      "filtroPA": "boeing_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 430,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 340,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 230,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -16,
+        "motorCruceroHz": 122,
+        "buzzsawDespegueN1": 76,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_boeing",
+        "golpeTrenDb": -5
+      }
+    },
+    "b767": {
+      "filtroPA": "boeing_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 440,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 340,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 230,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -17,
+        "motorCruceroHz": 106,
+        "buzzsawDespegueN1": 81,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_widebody",
+        "golpeTrenDb": -6
+      }
+    },
+    "b777": {
+      "filtroPA": "lujo_widebody",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 450,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 350,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 230,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -20,
+        "motorCruceroHz": 82,
+        "buzzsawDespegueN1": 74,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_widebody",
+        "golpeTrenDb": -7
+      }
+    },
+    "b787": {
+      "filtroPA": "lujo_widebody",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 460,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 360,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 240,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -23,
+        "motorCruceroHz": 90,
+        "buzzsawDespegueN1": 77,
+        "tienePTU": false,
+        "sonidoFlaps": "electrico_silencioso",
+        "golpeTrenDb": -8
+      }
+    },
+    "b747": {
+      "filtroPA": "boeing_clasico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            784
+          ],
+          "duracionMs": 460,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            784,
+            587
+          ],
+          "duracionMs": 360,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            784,
+            587,
+            784
+          ],
+          "duracionMs": 240,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -19,
+        "motorCruceroHz": 94,
+        "buzzsawDespegueN1": 79,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_widebody",
+        "golpeTrenDb": -6
+      }
+    },
+    "atr_42_72": {
+      "filtroPA": "turboprop_regional",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 380,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 300,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880,
+            660,
+            880
+          ],
+          "duracionMs": 210,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -14,
+        "motorCruceroHz": 85,
+        "buzzsawDespegueN1": null,
+        "zumbidoHeliceHz": 102,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_turboprop",
+        "golpeTrenDb": -4
+      }
+    },
+    "e190_e195": {
+      "filtroPA": "turboprop_regional",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            830
+          ],
+          "duracionMs": 400,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            830,
+            622
+          ],
+          "duracionMs": 310,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            830,
+            622,
+            830
+          ],
+          "duracionMs": 210,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -17,
+        "motorCruceroHz": 124,
+        "buzzsawDespegueN1": 84,
+        "tienePTU": false,
+        "sonidoFlaps": "electrico_hidraulico_suave",
+        "golpeTrenDb": -5
+      }
+    },
+    "erj_145": {
+      "filtroPA": "turboprop_regional",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            830
+          ],
+          "duracionMs": 380,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            830,
+            622
+          ],
+          "duracionMs": 300,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            830,
+            622,
+            830
+          ],
+          "duracionMs": 200,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -14,
+        "motorCruceroHz": 140,
+        "buzzsawDespegueN1": 87,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_regional",
+        "golpeTrenDb": -4
+      }
+    },
+    "md80": {
+      "filtroPA": "retro_analogico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            700
+          ],
+          "duracionMs": 460,
+          "onda": "triangle"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            700,
+            520
+          ],
+          "duracionMs": 360,
+          "onda": "triangle"
+        },
+        "cabinaLista": {
+          "hz": [
+            700,
+            520,
+            700
+          ],
+          "duracionMs": 240,
+          "onda": "triangle"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -13,
+        "motorCruceroHz": 150,
+        "buzzsawDespegueN1": 88,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_fuerte",
+        "golpeTrenDb": -4
+      }
+    },
+    "b727": {
+      "filtroPA": "retro_analogico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            720
+          ],
+          "duracionMs": 460,
+          "onda": "triangle"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            720,
+            540
+          ],
+          "duracionMs": 360,
+          "onda": "triangle"
+        },
+        "cabinaLista": {
+          "hz": [
+            720,
+            540,
+            720
+          ],
+          "duracionMs": 240,
+          "onda": "triangle"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -12,
+        "motorCruceroHz": 155,
+        "buzzsawDespegueN1": 88,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_fuerte",
+        "golpeTrenDb": -3
+      }
+    },
+    "fokker_100_rj100": {
+      "filtroPA": "retro_analogico",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            800
+          ],
+          "duracionMs": 420,
+          "onda": "triangle"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            800,
+            600
+          ],
+          "duracionMs": 330,
+          "onda": "triangle"
+        },
+        "cabinaLista": {
+          "hz": [
+            800,
+            600,
+            800
+          ],
+          "duracionMs": 220,
+          "onda": "triangle"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -15,
+        "motorCruceroHz": 135,
+        "buzzsawDespegueN1": 86,
+        "tienePTU": false,
+        "sonidoFlaps": "hidraulico_regional",
+        "golpeTrenDb": -5
+      }
+    },
+    "king_air_350": {
+      "filtroPA": "turboprop_regional",
+      "chimes": {
+        "cinturon": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 340,
+          "onda": "sine"
+        },
+        "llamadaTripulacion": {
+          "hz": [
+            880,
+            660
+          ],
+          "duracionMs": 260,
+          "onda": "sine"
+        },
+        "cabinaLista": {
+          "hz": [
+            880
+          ],
+          "duracionMs": 220,
+          "onda": "sine"
+        }
+      },
+      "ambiente": {
+        "packsAireDb": -13,
+        "motorCruceroHz": 95,
+        "buzzsawDespegueN1": null,
+        "zumbidoHeliceHz": 115,
+        "tienePTU": false,
+        "sonidoFlaps": "electrico_suave",
+        "golpeTrenDb": -5
+      }
+    }
+  },
+  "aliasAviones": {
+    "A220-300": "a220",
+    "A319": "a320ceo",
+    "A320": "a320ceo",
+    "A320neo": "a320neo",
+    "A321": "a320ceo",
+    "A321LR": "a320neo",
+    "A321neo": "a320neo",
+    "A330-200": "a330",
+    "A330-300": "a330",
+    "A340-300": "a340",
+    "A350-900": "a350",
+    "ATR 42": "atr_42_72",
+    "ATR 42-600": "atr_42_72",
+    "ATR 72-600": "atr_42_72",
+    "B727-100": "b727",
+    "B727-200": "b727",
+    "B737-400": "b737_classic",
+    "B737-800": "b737_ng",
+    "B737 MAX 8": "b737_max",
+    "B737 MAX 9": "b737_max",
+    "B747-400": "b747",
+    "B747-8": "b747",
+    "B757-200": "b757",
+    "B767-300ER": "b767",
+    "B777-200LR": "b777",
+    "B777-300ER": "b777",
+    "B787-8": "b787",
+    "B787-9": "b787",
+    "B787-10": "b787",
+    "E190": "e190_e195",
+    "E195-E2": "e190_e195",
+    "ERJ-145": "erj_145",
+    "Fokker 100": "fokker_100_rj100",
+    "King Air 350i": "king_air_350",
+    "MD-82": "md80",
+    "MD-83": "md80",
+    "RJ100": "fokker_100_rj100"
+  },
+  "voces": {
+    "es_co": {
+      "jefe_cabina": {
+        "edgeTts": "es-CO-SalomeNeural",
+        "rate": 1.0,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "es-CO-GonzaloNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "es_mx": {
+      "jefe_cabina": {
+        "edgeTts": "es-MX-DaliaNeural",
+        "rate": 0.99,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "es-MX-JorgeNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "es_es": {
+      "jefe_cabina": {
+        "edgeTts": "es-ES-ElviraNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "elegante"
+      },
+      "capitan": {
+        "edgeTts": "es-ES-AlvaroNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "es_ar": {
+      "jefe_cabina": {
+        "edgeTts": "es-AR-ElenaNeural",
+        "rate": 0.99,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "es-AR-TomasNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "es_cl": {
+      "jefe_cabina": {
+        "edgeTts": "es-CL-CatalinaNeural",
+        "rate": 1.0,
+        "pitch": 0,
+        "estilo": "dinamico"
+      },
+      "capitan": {
+        "edgeTts": "es-CL-LorenzoNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "es_pa": {
+      "jefe_cabina": {
+        "edgeTts": "es-PA-MargaritaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "es-PA-RobertoNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "es_do": {
+      "jefe_cabina": {
+        "edgeTts": "es-DO-RamonaNeural",
+        "rate": 1.0,
+        "pitch": 0,
+        "estilo": "alegre"
+      },
+      "capitan": {
+        "edgeTts": "es-DO-EmilioNeural",
+        "rate": 0.95,
+        "pitch": -2,
+        "estilo": "calido"
+      }
+    },
+    "es_bo": {
+      "jefe_cabina": {
+        "edgeTts": "es-BO-SofiaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "es-BO-MarceloNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "es_ve": {
+      "jefe_cabina": {
+        "edgeTts": "es-VE-PaolaNeural",
+        "rate": 0.99,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "es-VE-SebastianNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "en_us": {
+      "jefe_cabina": {
+        "edgeTts": "en-US-JennyNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "profesional"
+      },
+      "capitan": {
+        "edgeTts": "en-US-GuyNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "en_gb": {
+      "jefe_cabina": {
+        "edgeTts": "en-GB-SoniaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "elegante"
+      },
+      "capitan": {
+        "edgeTts": "en-GB-RyanNeural",
+        "rate": 0.92,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "en_ca": {
+      "jefe_cabina": {
+        "edgeTts": "en-CA-ClaraNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "en-CA-LiamNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "en_au": {
+      "jefe_cabina": {
+        "edgeTts": "en-AU-NatashaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "cercano"
+      },
+      "capitan": {
+        "edgeTts": "en-AU-WilliamNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "en_nz": {
+      "jefe_cabina": {
+        "edgeTts": "en-NZ-MollyNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "en-NZ-MitchellNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "en_sg": {
+      "jefe_cabina": {
+        "edgeTts": "en-SG-LunaNeural",
+        "rate": 0.96,
+        "pitch": 0,
+        "estilo": "lujo_sereno"
+      },
+      "capitan": {
+        "edgeTts": "en-SG-WayneNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "fr_fr": {
+      "jefe_cabina": {
+        "edgeTts": "fr-FR-DeniseNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "elegante"
+      },
+      "capitan": {
+        "edgeTts": "fr-FR-HenriNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "fr_ca": {
+      "jefe_cabina": {
+        "edgeTts": "fr-CA-SylvieNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "fr-CA-JeanNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "pt_br": {
+      "jefe_cabina": {
+        "edgeTts": "pt-BR-FranciscaNeural",
+        "rate": 0.99,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "pt-BR-AntonioNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "pt_pt": {
+      "jefe_cabina": {
+        "edgeTts": "pt-PT-RaquelNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "pt-PT-DuarteNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "de_de": {
+      "jefe_cabina": {
+        "edgeTts": "de-DE-KatjaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "preciso"
+      },
+      "capitan": {
+        "edgeTts": "de-DE-ConradNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "de_ch": {
+      "jefe_cabina": {
+        "edgeTts": "de-CH-LeniNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "de-CH-JanNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "de_at": {
+      "jefe_cabina": {
+        "edgeTts": "de-AT-IngridNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "de-AT-JonasNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "nl_nl": {
+      "jefe_cabina": {
+        "edgeTts": "nl-NL-ColetteNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "amable"
+      },
+      "capitan": {
+        "edgeTts": "nl-NL-MaartenNeural",
+        "rate": 0.94,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "tr_tr": {
+      "jefe_cabina": {
+        "edgeTts": "tr-TR-EmelNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "hospitalario"
+      },
+      "capitan": {
+        "edgeTts": "tr-TR-AhmetNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ar_ae": {
+      "jefe_cabina": {
+        "edgeTts": "ar-AE-FatimaNeural",
+        "rate": 0.96,
+        "pitch": 0,
+        "estilo": "lujo_sereno"
+      },
+      "capitan": {
+        "edgeTts": "ar-AE-HamdanNeural",
+        "rate": 0.92,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ar_qa": {
+      "jefe_cabina": {
+        "edgeTts": "ar-QA-AmalNeural",
+        "rate": 0.96,
+        "pitch": 0,
+        "estilo": "lujo_sereno"
+      },
+      "capitan": {
+        "edgeTts": "ar-QA-MoazNeural",
+        "rate": 0.92,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ar_sa": {
+      "jefe_cabina": {
+        "edgeTts": "ar-SA-ZariyahNeural",
+        "rate": 0.96,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "ar-SA-HamedNeural",
+        "rate": 0.92,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "ar_eg": {
+      "jefe_cabina": {
+        "edgeTts": "ar-EG-SalmaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "ar-EG-ShakirNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "it_it": {
+      "jefe_cabina": {
+        "edgeTts": "it-IT-ElsaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "it-IT-DiegoNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ja_jp": {
+      "jefe_cabina": {
+        "edgeTts": "ja-JP-NanamiNeural",
+        "rate": 0.96,
+        "pitch": 0,
+        "estilo": "cortes"
+      },
+      "capitan": {
+        "edgeTts": "ja-JP-KeitaNeural",
+        "rate": 0.92,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ko_kr": {
+      "jefe_cabina": {
+        "edgeTts": "ko-KR-SunHiNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "cortes"
+      },
+      "capitan": {
+        "edgeTts": "ko-KR-InJoonNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "zh_cn": {
+      "jefe_cabina": {
+        "edgeTts": "zh-CN-XiaoxiaoNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "profesional"
+      },
+      "capitan": {
+        "edgeTts": "zh-CN-YunxiNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "ru_ru": {
+      "jefe_cabina": {
+        "edgeTts": "ru-RU-SvetlanaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "ru-RU-DmitryNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "pl_pl": {
+      "jefe_cabina": {
+        "edgeTts": "pl-PL-ZofiaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "pl-PL-MarekNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "sv_se": {
+      "jefe_cabina": {
+        "edgeTts": "sv-SE-SofieNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "sv-SE-MattiasNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "da_dk": {
+      "jefe_cabina": {
+        "edgeTts": "da-DK-ChristelNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "da-DK-JeppeNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "nb_no": {
+      "jefe_cabina": {
+        "edgeTts": "nb-NO-PernilleNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "nb-NO-FinnNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "fi_fi": {
+      "jefe_cabina": {
+        "edgeTts": "fi-FI-NooraNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "sereno"
+      },
+      "capitan": {
+        "edgeTts": "fi-FI-HarriNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "el_gr": {
+      "jefe_cabina": {
+        "edgeTts": "el-GR-AthinaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "el-GR-NestorasNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "hu_hu": {
+      "jefe_cabina": {
+        "edgeTts": "hu-HU-NoemiNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "profesional"
+      },
+      "capitan": {
+        "edgeTts": "hu-HU-TamasNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "ro_ro": {
+      "jefe_cabina": {
+        "edgeTts": "ro-RO-AlinaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "profesional"
+      },
+      "capitan": {
+        "edgeTts": "ro-RO-EmilNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "id_id": {
+      "jefe_cabina": {
+        "edgeTts": "id-ID-GadisNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "id-ID-ArdiNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "ms_my": {
+      "jefe_cabina": {
+        "edgeTts": "ms-MY-YasminNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "ms-MY-OsmanNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "th_th": {
+      "jefe_cabina": {
+        "edgeTts": "th-TH-PremwadeeNeural",
+        "rate": 0.96,
+        "pitch": 0,
+        "estilo": "lujo_sereno"
+      },
+      "capitan": {
+        "edgeTts": "th-TH-NiwatNeural",
+        "rate": 0.92,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "vi_vn": {
+      "jefe_cabina": {
+        "edgeTts": "vi-VN-HoaiMyNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "vi-VN-NamMinhNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "fil_ph": {
+      "jefe_cabina": {
+        "edgeTts": "fil-PH-BlessicaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "fil-PH-AngeloNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "fa_ir": {
+      "jefe_cabina": {
+        "edgeTts": "fa-IR-DilaraNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "fa-IR-FaridNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "am_et": {
+      "jefe_cabina": {
+        "edgeTts": "am-ET-MekdesNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "am-ET-AmehaNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "bn_bd": {
+      "jefe_cabina": {
+        "edgeTts": "bn-BD-NabanitaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "bn-BD-PradeepNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ne_np": {
+      "jefe_cabina": {
+        "edgeTts": "ne-NP-HemkalaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "ne-NP-SagarNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "si_lk": {
+      "jefe_cabina": {
+        "edgeTts": "si-LK-ThiliniNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "si-LK-SameeraNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "ta_lk": {
+      "jefe_cabina": {
+        "edgeTts": "ta-LK-SaranyaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "calido"
+      },
+      "capitan": {
+        "edgeTts": "ta-LK-KumarNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "formal"
+      }
+    },
+    "bg_bg": {
+      "jefe_cabina": {
+        "edgeTts": "bg-BG-KalinaNeural",
+        "rate": 0.97,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "bg-BG-BorislavNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "sr_rs": {
+      "jefe_cabina": {
+        "edgeTts": "sr-RS-SophieNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "sr-RS-NicholasNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "lt_lt": {
+      "jefe_cabina": {
+        "edgeTts": "lt-LT-OnaNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "lt-LT-LeonasNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "et_ee": {
+      "jefe_cabina": {
+        "edgeTts": "et-EE-AnuNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "et-EE-KertNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    },
+    "az_az": {
+      "jefe_cabina": {
+        "edgeTts": "az-AZ-BanuNeural",
+        "rate": 0.98,
+        "pitch": 0,
+        "estilo": "formal"
+      },
+      "capitan": {
+        "edgeTts": "az-AZ-BabekNeural",
+        "rate": 0.93,
+        "pitch": -2,
+        "estilo": "sereno"
+      }
+    }
+  },
+  "mapaIdiomaPorDefecto": {
+    "am": "am_et",
+    "ar": "ar_ae",
+    "az": "az_az",
+    "be": "ru_ru",
+    "bg": "bg_bg",
+    "bn": "bn_bd",
+    "bo": "zh_cn",
+    "da": "da_dk",
+    "de": "de_de",
+    "el": "el_gr",
+    "en": "en_us",
+    "es": "es_co",
+    "et": "et_ee",
+    "fa": "fa_ir",
+    "fi": "fi_fi",
+    "fj": "en_au",
+    "fo": "da_dk",
+    "fr": "fr_fr",
+    "hu": "hu_hu",
+    "id": "id_id",
+    "it": "it_it",
+    "ja": "ja_jp",
+    "kl": "da_dk",
+    "ko": "ko_kr",
+    "lt": "lt_lt",
+    "mi": "en_nz",
+    "ms": "ms_my",
+    "ne": "ne_np",
+    "nl": "nl_nl",
+    "no": "nb_no",
+    "pl": "pl_pl",
+    "pt": "pt_br",
+    "ro": "ro_ro",
+    "ru": "ru_ru",
+    "rw": "en_gb",
+    "si": "si_lk",
+    "sr": "sr_rs",
+    "sv": "sv_se",
+    "ta": "ta_lk",
+    "th": "th_th",
+    "tl": "fil_ph",
+    "tr": "tr_tr",
+    "ty": "fr_fr",
+    "vi": "vi_vn",
+    "zh": "zh_cn"
+  },
+  "musicasEmbarque": {
+    "default_full_service": {
+      "carpeta": "audio/boarding/lounge_internacional/",
+      "volumenBase": 0.25,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "default_low_cost": {
+      "carpeta": "audio/boarding/pop_moderno/",
+      "volumenBase": 0.3,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2000
+    },
+    "default_regional": {
+      "carpeta": "audio/boarding/instrumental_suave/",
+      "volumenBase": 0.22,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2000
+    },
+    "acustico_canadiense_suave": {
+      "carpeta": "audio/boarding/acustico_canadiense/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "acustico_suizo_vacacional": {
+      "carpeta": "audio/boarding/suizo_vacacional/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "bossa_nova_moderna": {
+      "carpeta": "audio/boarding/bossa_nova/",
+      "volumenBase": 0.28,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2400
+    },
+    "caribeno_lounge_suave": {
+      "carpeta": "audio/boarding/caribeno_lounge/",
+      "volumenBase": 0.29,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2200
+    },
+    "chanson_lounge_francesa": {
+      "carpeta": "audio/boarding/chanson_lounge/",
+      "volumenBase": 0.25,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2800
+    },
+    "chill_out_mediterraneo": {
+      "carpeta": "audio/boarding/chill_mediterraneo/",
+      "volumenBase": 0.27,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "clasica_contemporanea_suave": {
+      "carpeta": "audio/boarding/clasica_contemporanea/",
+      "volumenBase": 0.24,
+      "duckingEnPA": 0.04,
+      "fadeMs": 2800
+    },
+    "clasica_instrumental_90s": {
+      "carpeta": "audio/boarding/clasica_90s/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2200
+    },
+    "electronica_chill_holandesa": {
+      "carpeta": "audio/boarding/chill_holandes/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2600
+    },
+    "guitarra_espanola_moderna": {
+      "carpeta": "audio/boarding/guitarra_espanola/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2600
+    },
+    "indie_latino_fresco": {
+      "carpeta": "audio/boarding/indie_latino/",
+      "volumenBase": 0.3,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2000
+    },
+    "indie_pop_nyc": {
+      "carpeta": "audio/boarding/indie_pop_nyc/",
+      "volumenBase": 0.29,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2200
+    },
+    "instrumental_andino_suave": {
+      "carpeta": "audio/boarding/andino_suave/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2400
+    },
+    "instrumental_colombiano_suave": {
+      "carpeta": "audio/boarding/colombiano_suave/",
+      "volumenBase": 0.25,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2400
+    },
+    "instrumental_espanol_suave": {
+      "carpeta": "audio/boarding/espanol_suave/",
+      "volumenBase": 0.25,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "instrumental_latino_suave": {
+      "carpeta": "audio/boarding/latino_suave/",
+      "volumenBase": 0.28,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2500
+    },
+    "instrumental_mexicano_contemporaneo": {
+      "carpeta": "audio/boarding/mexicano_contemporaneo/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "instrumental_oryx_lujo": {
+      "carpeta": "audio/boarding/oryx_lujo/",
+      "volumenBase": 0.24,
+      "duckingEnPA": 0.04,
+      "fadeMs": 3000
+    },
+    "instrumental_suave": {
+      "carpeta": "audio/boarding/instrumental_suave/",
+      "volumenBase": 0.24,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2200
+    },
+    "instrumental_turco_moderno": {
+      "carpeta": "audio/boarding/turco_moderno/",
+      "volumenBase": 0.25,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2800
+    },
+    "jazz_lounge_moderno": {
+      "carpeta": "audio/boarding/jazz_lounge/",
+      "volumenBase": 0.27,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    },
+    "lounge_vacacional_suave": {
+      "carpeta": "audio/boarding/lounge_vacacional/",
+      "volumenBase": 0.28,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2300
+    },
+    "mpb_suave": {
+      "carpeta": "audio/boarding/mpb_suave/",
+      "volumenBase": 0.27,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2400
+    },
+    "orquestal_arabe_suave": {
+      "carpeta": "audio/boarding/orquestal_arabe/",
+      "volumenBase": 0.25,
+      "duckingEnPA": 0.04,
+      "fadeMs": 3000
+    },
+    "pop_acustico_suave": {
+      "carpeta": "audio/boarding/pop_acustico/",
+      "volumenBase": 0.27,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2400
+    },
+    "pop_alegre_moderno": {
+      "carpeta": "audio/boarding/pop_alegre/",
+      "volumenBase": 0.3,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2000
+    },
+    "pop_espanol_chill": {
+      "carpeta": "audio/boarding/pop_espanol_chill/",
+      "volumenBase": 0.27,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2400
+    },
+    "pop_latino_chill": {
+      "carpeta": "audio/boarding/pop_latino_chill/",
+      "volumenBase": 0.28,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2400
+    },
+    "pop_mexicano_alegre": {
+      "carpeta": "audio/boarding/pop_mexicano/",
+      "volumenBase": 0.29,
+      "duckingEnPA": 0.06,
+      "fadeMs": 2000
+    },
+    "pop_ritmico_usa": {
+      "carpeta": "audio/boarding/pop_usa/",
+      "volumenBase": 0.31,
+      "duckingEnPA": 0.06,
+      "fadeMs": 1800
+    },
+    "rhapsody_in_blue_moderno": {
+      "carpeta": "audio/boarding/rhapsody_moderno/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2800
+    },
+    "tango_acustico_suave": {
+      "carpeta": "audio/boarding/tango_acustico/",
+      "volumenBase": 0.26,
+      "duckingEnPA": 0.05,
+      "fadeMs": 2500
+    }
+  },
+  "eventosCabina": {
+    "embarque": {
+      "disparador": "puerta_abierta",
+      "capaAmbiente": "murmullo_embarque",
+      "musica": true,
+      "anuncio": "bienvenida",
+      "rol": "jefe_cabina"
+    },
+    "puertasEnAutomatico": {
+      "disparador": "pushback_inicio",
+      "chime": "llamadaTripulacion",
+      "anuncio": "puertasEnAutomatico",
+      "rol": "jefe_cabina"
+    },
+    "demoSeguridad": {
+      "disparador": "rodaje_inicio",
+      "chime": "cinturon",
+      "anuncio": "demoSeguridad",
+      "rol": "jefe_cabina"
+    },
+    "tripulacionDespegue": {
+      "disparador": "cabecera_pista_alineado",
+      "chime": "cabinaLista",
+      "anuncio": "tripulacionDespegue",
+      "rol": "capitan"
+    },
+    "diezMilPies": {
+      "disparador": "altitud_cruza_10000_subida",
+      "chime": "llamadaTripulacion",
+      "anuncio": null,
+      "rol": "jefe_cabina"
+    },
+    "servicioCarrito": {
+      "disparador": "crucero_estable_5min",
+      "capaAmbiente": "carrito_pasillo",
+      "anuncio": "cruceroServicio",
+      "rol": "jefe_cabina"
+    },
+    "turbulencia": {
+      "disparador": "g_vertical_mayor_0.25",
+      "chime": "cinturon",
+      "anuncio": "turbulencia",
+      "rol": "jefe_cabina",
+      "cooldownSeg": 180
+    },
+    "inicioDescenso": {
+      "disparador": "descenso_confirmado",
+      "chime": "cinturon",
+      "anuncio": "capitanDescenso",
+      "rol": "capitan"
+    },
+    "aproximacionFinal": {
+      "disparador": "altitud_cruza_10000_bajada",
+      "chime": "cabinaLista",
+      "anuncio": "aproximacionFinal",
+      "rol": "jefe_cabina"
+    },
+    "aterrizaje": {
+      "disparador": "touchdown",
+      "reaccionSuaveFpm": -180,
+      "reaccionFuerteFpm": -450,
+      "anuncio": "aterrizaje",
+      "rol": "jefe_cabina"
+    },
+    "desembarque": {
+      "disparador": "motores_apagados_puerta",
+      "capaAmbiente": "murmullo_desembarque",
+      "musica": true,
+      "chime": "cinturon",
+      "rol": "jefe_cabina"
+    }
+  },
+  "capasAmbiente": {
+    "murmullo_embarque": {
+      "archivo": "audio/ambience/boarding_chatter.ogg",
+      "loop": true,
+      "volumen": 0.35,
+      "fadeMs": 3000
+    },
+    "murmullo_desembarque": {
+      "archivo": "audio/ambience/deboarding_seatbelts.ogg",
+      "loop": true,
+      "volumen": 0.38,
+      "fadeMs": 2000
+    },
+    "carrito_pasillo": {
+      "archivo": "audio/ambience/service_trolley.ogg",
+      "loop": false,
+      "volumen": 0.32,
+      "fadeMs": 1500
+    },
+    "aplausos_aterrizaje": {
+      "archivo": "audio/ambience/landing_applause.ogg",
+      "loop": false,
+      "volumen": 0.42,
+      "fadeMs": 800
+    },
+    "reaccion_golpe_fuerte": {
+      "archivo": "audio/ambience/hard_landing_gasp.ogg",
+      "loop": false,
+      "volumen": 0.45,
+      "fadeMs": 400
+    },
+    "lluvia_fuselaje": {
+      "archivo": "audio/ambience/rain_fuselage.ogg",
+      "loop": true,
+      "volumen": 0.3,
+      "fadeMs": 2000
+    },
+    "ptu_airbus": {
+      "archivo": "audio/aircraft/a320_ptu_bark.ogg",
+      "loop": false,
+      "volumen": 0.34,
+      "fadeMs": 300
+    }
+  },
+  "plantillasPorDefecto": {
+    "full_service": {
+      "bienvenida": {
+        "es": "Bienvenidos a bordo de este vuelo de {aerolinea} con destino a {destino}. Les pedimos ubicar su equipaje y abrochar su cinturón de seguridad.",
+        "en": "Welcome aboard this {aerolinea} flight to {destino}. Please stow your luggage and fasten your seatbelt."
+      },
+      "puertasEnAutomatico": {
+        "es": "Tripulación, puertas en automático y verificación cruzada.",
+        "en": "Cabin crew, arm doors and crosscheck."
+      },
+      "demoSeguridad": {
+        "es": "Les solicitamos prestar atención a las indicaciones de seguridad y ubicar la salida de emergencia más cercana.",
+        "en": "Please direct your attention to the safety briefing and locate the nearest emergency exit."
+      },
+      "tripulacionDespegue": {
+        "es": "Tripulación, preparados para el despegue.",
+        "en": "Cabin crew, take your seats for takeoff."
+      },
+      "cruceroServicio": {
+        "es": "Hemos alcanzado nuestra altitud de crucero. En breve iniciaremos nuestro servicio de cortesía a bordo.",
+        "en": "We have reached our cruising altitude. Shortly we will begin our complimentary inflight service."
+      },
+      "turbulencia": {
+        "es": "Estamos atravesando una zona de turbulencia. Por su seguridad, permanezcan sentados con el cinturón abrochado.",
+        "en": "We are experiencing turbulence. For your safety, please remain seated with your seatbelt fastened."
+      },
+      "capitanDescenso": {
+        "es": "Les habla el capitán. Hemos iniciado el descenso hacia {destino}, estimando aterrizar en aproximadamente {minutosRestantes} minutos.",
+        "en": "This is your captain speaking. We have begun our descent into {destino}, expecting to land in about {minutosRestantes} minutes."
+      },
+      "aproximacionFinal": {
+        "es": "Nos encontramos en aproximación final a {destino}. Enderecen sus respaldos, guarden sus mesas y abran las persianas.",
+        "en": "We are on final approach into {destino}. Please bring your seatbacks upright, stow your tray tables, and open your window shades."
+      },
+      "aterrizaje": {
+        "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal de cinturones se apague. Gracias por volar con {aerolinea}.",
+        "en": "Welcome to {destino}. Please remain seated until the seatbelt sign is turned off. Thank you for flying with {aerolinea}."
+      }
+    },
+    "low_cost": {
+      "bienvenida": {
+        "es": "Bienvenidos a bordo de {aerolinea} rumbo a {destino}. Por favor guarden su equipaje rápidamente y abrochen su cinturón.",
+        "en": "Welcome aboard {aerolinea} bound for {destino}. Please stow your bags quickly and fasten your seatbelt."
+      },
+      "puertasEnAutomatico": {
+        "es": "Tripulación, armar toboganes y crosscheck.",
+        "en": "Cabin crew, arm slides and crosscheck."
+      },
+      "demoSeguridad": {
+        "es": "Presten atención a la demostración de seguridad de nuestra tripulación antes del despegue.",
+        "en": "Please pay attention to our crew's safety demonstration prior to departure."
+      },
+      "tripulacionDespegue": {
+        "es": "Tripulación, cabina asegurada para el despegue.",
+        "en": "Cabin crew, seats for departure."
+      },
+      "cruceroServicio": {
+        "es": "En minutos pasaremos con nuestro servicio de venta a bordo con bebidas y snacks disponibles para compra.",
+        "en": "In a few minutes we will pass through the cabin with our buy-on-board menu of drinks and snacks."
+      },
+      "turbulencia": {
+        "es": "Por turbulencia en ruta, permanezcan sentados con el cinturón bien ajustado.",
+        "en": "Due to turbulence, please remain seated with your seatbelt securely fastened."
+      },
+      "capitanDescenso": {
+        "es": "Les habla el capitán. Ya descendemos hacia {destino}, aterrizando en cerca de {minutosRestantes} minutos.",
+        "en": "Captain speaking. We are now descending toward {destino}, landing in about {minutosRestantes} minutes."
+      },
+      "aproximacionFinal": {
+        "es": "Estamos próximos a aterrizar en {destino}. Por favor aseguren sus mesas, cinturones y equipaje bajo el asiento.",
+        "en": "We are preparing to land in {destino}. Please secure tray tables, seatbelts, and under-seat bags."
+      },
+      "aterrizaje": {
+        "es": "Bienvenidos a {destino}. Permanezcan sentados hasta la señal de cinturones. Gracias por elegir {aerolinea}.",
+        "en": "Welcome to {destino}. Stay seated until the seatbelt sign is off. Thank you for choosing {aerolinea}."
+      }
+    },
+    "regional": {
+      "bienvenida": {
+        "es": "Bienvenidos a bordo de este vuelo regional de {aerolinea} hacia {destino}. Abróchense el cinturón y disfruten el trayecto.",
+        "en": "Welcome aboard this {aerolinea} regional flight to {destino}. Please fasten your seatbelt and enjoy the flight."
+      },
+      "puertasEnAutomatico": {
+        "es": "Puerta principal cerrada y asegurada para salida.",
+        "en": "Main cabin door closed and secured for departure."
+      },
+      "demoSeguridad": {
+        "es": "Por favor atiendan las instrucciones de seguridad y revisen la tarjeta frente a su asiento.",
+        "en": "Please follow our safety briefing and review the safety card in front of you."
+      },
+      "tripulacionDespegue": {
+        "es": "Tripulación, listos para despegue.",
+        "en": "Cabin crew, ready for takeoff."
+      },
+      "cruceroServicio": {
+        "es": "Debido a la corta duración de este vuelo, ofreceremos un servicio rápido de bebida en cabina.",
+        "en": "Due to the short duration of this flight, we will offer a quick beverage service."
+      },
+      "turbulencia": {
+        "es": "Les pedimos mantener el cinturón abrochado ante movimientos en el aire.",
+        "en": "Please keep your seatbelt fastened due to bumpy air."
+      },
+      "capitanDescenso": {
+        "es": "Desde cabina de mando les informamos que iniciamos descenso a {destino}, aterrizando en {minutosRestantes} minutos.",
+        "en": "From the flight deck, we have started our descent into {destino}, landing in {minutosRestantes} minutes."
+      },
+      "aproximacionFinal": {
+        "es": "Aproximación final a {destino}. Verifiquen cinturón abrochado y respaldo vertical.",
+        "en": "Final approach into {destino}. Please ensure seatbelts are fastened and seatbacks upright."
+      },
+      "aterrizaje": {
+        "es": "Hemos llegado a {destino}. Esperen a que los motores se detengan y se apague la señal. Gracias por volar con {aerolinea}.",
+        "en": "We have arrived in {destino}. Please wait until engines shut down and the sign turns off. Thank you for flying {aerolinea}."
+      }
+    }
+  },
+  "overridesAerolinea": {
+    "aces": {
+      "filtroPA": "retro_analogico",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": null,
+      "musicaEmbarque": "clasica_instrumental_90s",
+      "aplausoAlAterrizarProb": 0.3,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Señoras y señores, bienvenidos a bordo de ACES, por el respeto a usted. Es un placer acompañarlos en este vuelo hacia {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación de cabina, puertas en automático y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "es": "En breves instantes nuestras auxiliares pasarán ofreciendo el refrigerio de cortesía acompañado de café colombiano y jugos naturales."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos iniciado nuestro descenso hacia {destino}, donde esperamos aterrizar en aproximadamente {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Les agradecemos haber volado con ACES, Aerolíneas Centrales de Colombia."
+        }
+      }
+    },
+    "aerolineas_argentinas": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_ar",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "tango_acustico_suave",
+      "aplausoAlAterrizarProb": 0.35,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Aerolíneas Argentinas, miembro de SkyTeam, en este vuelo hacia {destino}.",
+          "en": "Welcome aboard Aerolíneas Argentinas, a SkyTeam member, on this flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar toboganes y control cruzado.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breves instantes comenzaremos nuestro servicio de a bordo con refrigerio, alfajor argentino, café y bebidas.",
+          "en": "Shortly we will begin our inflight service with refreshments, Argentine alfajor, coffee, and drinks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el comandante. Iniciamos el descenso hacia {destino}, estimando el aterrizaje en {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We are starting our descent into {destino}, estimating landing in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Les pedimos permanecer sentados hasta que se apague la señal. Gracias por elegir Aerolíneas Argentinas.",
+          "en": "Welcome to {destino}. Please remain seated until the sign turns off. Thank you for choosing Aerolíneas Argentinas."
+        }
+      }
+    },
+    "aeromexico": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_mx",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "instrumental_mexicano_contemporaneo",
+      "aplausoAlAterrizarProb": 0.18,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Aeroméxico, miembro de SkyTeam, en este vuelo con destino a {destino}.",
+          "en": "Welcome aboard Aeroméxico, a SkyTeam member, on this flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Sobrecargos, armar toboganes y verificación cruzada.",
+          "en": "Flight attendants, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breve ofreceremos nuestro servicio de cortesía con alimentos ligeros, café mexicano y bebidas.",
+          "en": "Shortly we will offer our complimentary service with light refreshments, Mexican coffee, and beverages."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos iniciado el descenso hacia {destino}, estimando aterrizar en {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We have started our descent into {destino}, expecting to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal de cinturones. Gracias por volar con Aeroméxico.",
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign turns off. Thank you for flying Aeroméxico."
+        }
+      }
+    },
+    "air_canada": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "en_ca",
+      "vozSecundaria": "fr_ca",
+      "musicaEmbarque": "acustico_canadiense_suave",
+      "aplausoAlAterrizarProb": 0.08,
+      "anuncios": {
+        "bienvenida": {
+          "en": "Welcome aboard Air Canada with service to {destino}. Please stow your bags and fasten your seatbelt.",
+          "fr": "Bienvenue à bord d'Air Canada à destination de {destino}. Veuillez ranger vos bagages et attacher votre ceinture."
+        },
+        "puertasEnAutomatico": {
+          "en": "Cabin crew, arm doors and crosscheck.",
+          "fr": "Équipage, armez les toboggans et vérifiez."
+        },
+        "cruceroServicio": {
+          "en": "Shortly we will begin our inflight meal and beverage service featuring Lavazza coffee and complimentary wines.",
+          "fr": "Dans quelques instants, nous commencerons notre service de repas et de boissons incluant le café Lavazza."
+        },
+        "capitanDescenso": {
+          "en": "This is your captain speaking. We have commenced our descent into {destino}, landing in approximately {minutosRestantes} minutes.",
+          "fr": "Ici votre commandant de bord. Nous amorçons notre descente vers {destino}, atterrissage prévu dans {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "en": "Welcome to {destino}. Thank you for flying Air Canada, a Star Alliance member.",
+          "fr": "Bienvenue à {destino}. Merci d'avoir voyagé avec Air Canada."
+        }
+      }
+    },
+    "air_europa": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "es_es",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "pop_espanol_chill",
+      "aplausoAlAterrizarProb": 0.12,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de este Dreamliner de Air Europa con destino a {destino}.",
+          "en": "Welcome aboard this Air Europa Dreamliner bound for {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar rampas y comprobación cruzada.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En unos minutos comenzaremos el servicio de comida caliente y bebidas de cortesía.",
+          "en": "In a few minutes we will begin our complimentary hot meal and beverage service."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el comandante. Iniciamos el descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos.",
+          "en": "This is your captain. We are descending toward {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Gracias por volar con Air Europa, miembro de SkyTeam.",
+          "en": "Welcome to {destino}. Thank you for flying Air Europa, a SkyTeam member."
+        }
+      }
+    },
+    "air_france": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "fr_fr",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "chanson_lounge_francesa",
+      "aplausoAlAterrizarProb": 0.06,
+      "anuncios": {
+        "bienvenida": {
+          "fr": "Mesdames et messieurs, bienvenue à bord de ce vol Air France à destination de {destino}.",
+          "en": "Ladies and gentlemen, welcome aboard this Air France flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "fr": "PNC aux portes, armement des toboggans et vérification de la porte opposée.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "fr": "Nous allons bientôt vous servir notre repas à la française accompagné de champagne et de vins sélectionnés.",
+          "en": "We will shortly serve our French-style meal accompanied by complimentary champagne and fine wines."
+        },
+        "capitanDescenso": {
+          "fr": "Ici votre commandant de bord. Nous débutons notre descente vers {destino}, atterrissage prévu dans {minutosRestantes} minutes.",
+          "en": "This is your captain speaking. We have begun our descent into {destino}, expecting to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "fr": "Bienvenue à {destino}. Merci d'avoir choisi Air France.",
+          "en": "Welcome to {destino}. Thank you for choosing Air France."
+        }
+      }
+    },
+    "air_transat": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "fr_ca",
+      "vozSecundaria": "en_ca",
+      "musicaEmbarque": "lounge_vacacional_suave",
+      "aplausoAlAterrizarProb": 0.25,
+      "anuncios": {
+        "bienvenida": {
+          "fr": "Bienvenue à bord d'Air Transat à destination de {destino}. Bon voyage avec nous.",
+          "en": "Welcome aboard Air Transat with service to {destino}. Have a wonderful flight with us."
+        },
+        "puertasEnAutomatico": {
+          "fr": "Équipage, armez les portes et vérifiez.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "fr": "Nous passerons bientôt en cabine avec notre menu Bistro, boissons et collations.",
+          "en": "We will soon pass through the cabin with our Bistro menu, drinks, and snacks."
+        },
+        "capitanDescenso": {
+          "fr": "Ici le commandant. Nous entamons notre descente vers {destino}, arrivée prévue dans {minutosRestantes} minutes.",
+          "en": "This is the captain. We are beginning our descent into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "fr": "Bienvenue à {destino}. Merci d'avoir choisi Air Transat.",
+          "en": "Welcome to {destino}. Thank you for choosing Air Transat."
+        }
+      }
+    },
+    "american_airlines": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "en_us",
+      "vozSecundaria": "es_co",
+      "musicaEmbarque": "pop_acustico_suave",
+      "aplausoAlAterrizarProb": 0.08,
+      "anuncios": {
+        "bienvenida": {
+          "en": "Welcome aboard American Airlines flight to {destino}. Please stow your carry-on bags and fasten your seatbelt.",
+          "es": "Bienvenidos a bordo de este vuelo de American Airlines con destino a {destino}. Por favor guarden su equipaje y abrochen su cinturón."
+        },
+        "puertasEnAutomatico": {
+          "en": "Flight attendants, prepare doors for departure and crosscheck.",
+          "es": "Tripulación, puertas para salida y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "en": "We will soon begin our cabin service with complimentary soft drinks, coffee, and pretzels or Biscoff cookies.",
+          "es": "En breve iniciaremos nuestro servicio con bebidas no alcohólicas, café y pretzels o galletas Biscoff de cortesía."
+        },
+        "capitanDescenso": {
+          "en": "From the flight deck, we have started our initial descent into {destino}, expecting to touch down in about {minutosRestantes} minutes.",
+          "es": "Desde la cabina de mando, iniciamos nuestro descenso hacia {destino}, esperando aterrizar en aproximadamente {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "en": "Welcome to {destino}. Please remain seated with your seatbelt fastened until the captain turns off the sign. Thank you for flying American Airlines.",
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal se apague. Gracias por volar con American Airlines."
+        }
+      }
+    },
+    "arajet": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_do",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "caribeno_lounge_suave",
+      "aplausoAlAterrizarProb": 0.4,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Arajet, la aerolínea de precios bajos del Caribe, con destino a {destino}.",
+          "en": "Welcome aboard Arajet, the low-fare airline of the Caribbean, bound for {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En minutos pasaremos con el Menú Arajet ofreciendo café dominicano, wraps, snacks caribeños y bebidas.",
+          "en": "In a few minutes we will pass by with the Arajet Menu featuring Dominican coffee, wraps, and Caribbean snacks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Ya iniciamos descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos.",
+          "en": "This is your captain. We have started descending into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "¡Bienvenidos a {destino}! Permanezcan sentados hasta que se apague la señal. Gracias por volar con Arajet.",
+          "en": "Welcome to {destino}! Please remain seated until the seatbelt sign is off. Thank you for flying Arajet."
+        }
+      }
+    },
+    "avianca": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "instrumental_latino_suave",
+      "aplausoAlAterrizarProb": 0.25,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de este vuelo de Avianca con destino a {destino}. Les pedimos ubicar su equipaje en los compartimentos superiores y abrochar su cinturón de seguridad.",
+          "en": "Welcome aboard this Avianca flight to {destino}. Please stow your carry-on luggage in the overhead bins and fasten your seatbelt."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breves minutos pasaremos por el pasillo con nuestro Menú a Bordo, incluyendo café Juan Valdez, empanadas, sándwiches y snacks disponibles para compra.",
+          "en": "Shortly we will pass through the cabin with our Buy on Board menu, featuring Juan Valdez coffee, sandwiches, and snacks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos iniciado nuestro descenso hacia {destino}, esperamos aterrizar en aproximadamente {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We have begun our descent into {destino}, expecting to land in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Por su seguridad permanezcan sentados hasta que la señal de cinturones se apague. Gracias por volar con Avianca.",
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign is turned off. Thank you for flying with Avianca."
+        }
+      }
+    },
+    "avior_airlines": {
+      "filtroPA": "retro_analogico",
+      "vozPrincipal": "es_ve",
+      "vozSecundaria": null,
+      "musicaEmbarque": "instrumental_latino_suave",
+      "aplausoAlAterrizarProb": 0.38,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Avior Airlines con destino a {destino}. Por favor abrochen su cinturón de seguridad."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas aseguradas y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "es": "En unos momentos pasaremos por la cabina con nuestro refrigerio y bebidas de cortesía."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Comenzamos nuestro descenso hacia {destino}, llegando en unos {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Les agradecemos haber volado con Avior Airlines."
+        }
+      }
+    },
+    "azul": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "pt_br",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "mpb_suave",
+      "aplausoAlAterrizarProb": 0.25,
+      "anuncios": {
+        "bienvenida": {
+          "pt": "Sejam muito bem-vindos a bordo da Azul em nosso voo para {destino}. Aproveitem a experiência Azul.",
+          "en": "A very warm welcome aboard Azul on our flight to {destino}. Enjoy the Azul experience."
+        },
+        "puertasEnAutomatico": {
+          "pt": "Tripulação, portas em automático e verificação cruzada.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "pt": "Logo passaremos oferecendo nossos snacks à vontade, bebidas e café brasileiro de cortesia.",
+          "en": "Soon we will pass through offering our complimentary unlimited snacks, drinks, and Brazilian coffee."
+        },
+        "capitanDescenso": {
+          "pt": "Fala o comandante. Já iniciamos a descida para {destino}, pousando em aproximadamente {minutosRestantes} minutos.",
+          "en": "This is the captain. We have begun our descent into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "pt": "Bem-vindos a {destino}. Muito obrigado por escolher a Azul Linhas Aéreas.",
+          "en": "Welcome to {destino}. Thank you very much for choosing Azul Airlines."
+        }
+      }
+    },
+    "boliviana_de_aviacion": {
+      "filtroPA": "boeing_clasico",
+      "vozPrincipal": "es_bo",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "instrumental_andino_suave",
+      "aplausoAlAterrizarProb": 0.3,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Boliviana de Aviación en este vuelo con destino a {destino}.",
+          "en": "Welcome aboard Boliviana de Aviación on this flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y verificación cruzada.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breves minutos ofreceremos nuestro refrigerio de cortesía acompañado de café, mate o bebidas frías.",
+          "en": "Shortly we will serve our complimentary refreshment with coffee, tea, or cold drinks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Iniciamos descenso hacia {destino}, estimando aterrizar en {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We have started our descent into {destino}, landing in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal de cinturones se apague. Gracias por volar con BoA.",
+          "en": "Welcome to {destino}. Please stay seated until the seatbelt sign is off. Thank you for flying BoA."
+        }
+      }
+    },
+    "clic_air": {
+      "filtroPA": "turboprop_regional",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": null,
+      "musicaEmbarque": "instrumental_suave",
+      "aplausoAlAterrizarProb": 0.25,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Clic, conectando las regiones de Colombia en este vuelo hacia {destino}. Por favor mantengan su cinturón abrochado."
+        },
+        "puertasEnAutomatico": {
+          "es": "Puerta principal cerrada y asegurada para salida."
+        },
+        "cruceroServicio": {
+          "es": "En breve pasaremos por cabina ofreciéndoles café colombiano o agua de cortesía."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos iniciado nuestro descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Esperen a que las hélices se detengan y se apague la señal de cinturones. Gracias por volar con Clic."
+        }
+      }
+    },
+    "conviasa": {
+      "filtroPA": "turboprop_regional",
+      "vozPrincipal": "es_ve",
+      "vozSecundaria": null,
+      "musicaEmbarque": "instrumental_latino_suave",
+      "aplausoAlAterrizarProb": 0.35,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Conviasa en este vuelo hacia {destino}. Les pedimos abrochar su cinturón y atender a nuestra tripulación."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "es": "En breve ofreceremos un refrigerio ligero acompañado de café, jugo o agua."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos iniciado el descenso hacia {destino}, esperando aterrizar en {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal se apague. Gracias por volar con Conviasa."
+        }
+      }
+    },
+    "copa_airlines": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_pa",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "instrumental_latino_suave",
+      "aplausoAlAterrizarProb": 0.2,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Copa Airlines, miembro de la red Star Alliance, en este vuelo con destino a {destino}.",
+          "en": "Welcome aboard Copa Airlines, a Star Alliance member, with service to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y verificación cruzada.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breve iniciaremos nuestro servicio de cortesía con emparedados, bebidas y café a bordo.",
+          "en": "Shortly we will begin our complimentary service with sandwiches, beverages, and coffee."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos iniciado el descenso hacia {destino}, esperando aterrizar en {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We have begun our descent into {destino}, expecting to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal de cinturones se apague. Gracias por volar con Copa Airlines.",
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign turns off. Thank you for flying Copa Airlines."
+        }
+      }
+    },
+    "delta_air_lines": {
+      "filtroPA": "boeing_clasico",
+      "vozPrincipal": "en_us",
+      "vozSecundaria": "es_co",
+      "musicaEmbarque": "jazz_lounge_moderno",
+      "aplausoAlAterrizarProb": 0.08,
+      "anuncios": {
+        "bienvenida": {
+          "en": "Welcome aboard Delta Air Lines with service to {destino}. Settle in and enjoy Delta Studio and free messaging.",
+          "es": "Bienvenidos a bordo de Delta Air Lines con destino a {destino}. Disfruten de Delta Studio a bordo."
+        },
+        "puertasEnAutomatico": {
+          "en": "Flight attendants, prepare for departure and crosscheck.",
+          "es": "Tripulación, preparados para salida y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "en": "Shortly we will pass through the cabin offering complimentary Starbucks coffee, beverages, and Biscoff cookies.",
+          "es": "En breve pasaremos ofreciendo café Starbucks, bebidas y galletas Biscoff de cortesía."
+        },
+        "capitanDescenso": {
+          "en": "This is your captain speaking. We have begun our descent into {destino}, anticipating arrival in {minutosRestantes} minutes.",
+          "es": "Les habla el capitán. Hemos iniciado el descenso hacia {destino}, estimando llegar en {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "en": "Welcome to {destino}. Thank you for choosing Delta Air Lines, a proud SkyTeam member.",
+          "es": "Bienvenidos a {destino}. Gracias por elegir Delta Air Lines."
+        }
+      }
+    },
+    "edelweiss_air": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "de_ch",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "acustico_suizo_vacacional",
+      "aplausoAlAterrizarProb": 0.14,
+      "anuncios": {
+        "bienvenida": {
+          "de": "Grüezi und herzlich willkommen an Bord von Edelweiss auf unserem Flug nach {destino}.",
+          "en": "Welcome aboard Edelweiss on our holiday flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "de": "Cabin crew, doors in flight and crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "de": "Gleich servieren wir Ihnen unser Schweizer Menü sowie ein feines Biberli und Getränke.",
+          "en": "Shortly we will serve our Swiss-style hot meal, Biberli pastry, and complimentary beverages."
+        },
+        "capitanDescenso": {
+          "de": "Hier spricht Ihr Kapitän. Wir beginnen nun den Sinkflug nach {destino}, Landung in etwa {minutosRestantes} Minuten.",
+          "en": "This is your captain speaking. We are starting our descent into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "de": "Willkommen in {destino}. Danke, dass Sie mit Edelweiss geflogen sind.",
+          "en": "Welcome to {destino}. Thank you for flying with Edelweiss."
+        }
+      }
+    },
+    "emirates": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "ar_ae",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "orquestal_arabe_suave",
+      "aplausoAlAterrizarProb": 0.06,
+      "anuncios": {
+        "bienvenida": {
+          "ar": "مرحباً بكم على متن رحلة طيران الإمارات المتجهة إلى {destino}. نتمنى لكم رحلة ممتعة.",
+          "en": "Marhaba, ladies and gentlemen, and welcome aboard this Emirates flight to {destino}. Enjoy our ice entertainment system."
+        },
+        "puertasEnAutomatico": {
+          "ar": "طاقم الضيافة، تجهيز الأبواب للوضع التلقائي والتحقق المتبادل.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "ar": "سنبدأ قريباً بتقديم وجباتنا الساخنة والمشروبات المجانية المتنوعة.",
+          "en": "Shortly we will begin our multi-course gourmet meal and complimentary beverage service."
+        },
+        "capitanDescenso": {
+          "ar": "يتحدث إليكم قائد الطائرة. بدأنا الهبوط نحو {destino} ونتوقع الوصول خلال {minutosRestantes} دقيقة.",
+          "en": "This is your captain from the flight deck. We have begun our descent into {destino}, expecting touchdown in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "ar": "أهلاً بكم في {destino}. شكراً لاختياركم طيران الإمارات.",
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign is turned off. Thank you for flying Emirates."
+        }
+      }
+    },
+    "gol": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "pt_br",
+      "vozSecundaria": "es_co",
+      "musicaEmbarque": "bossa_nova_moderna",
+      "aplausoAlAterrizarProb": 0.25,
+      "anuncios": {
+        "bienvenida": {
+          "pt": "Bem-vindos a bordo da GOL com destino a {destino}. Por favor, acomodem suas bagagens e afivelem os cintos.",
+          "es": "Bienvenidos a bordo de GOL con destino a {destino}. Por favor ubiquen su equipaje y abrochen su cinturón."
+        },
+        "puertasEnAutomatico": {
+          "pt": "Tripulação, portas em automático e crosscheck.",
+          "es": "Tripulación, puertas en automático y crosscheck."
+        },
+        "cruceroServicio": {
+          "pt": "Em breve iniciaremos nosso serviço de bordo com snack de cortesia, Guaraná Antarctica e opções de compra.",
+          "es": "En breve iniciaremos nuestro servicio con snack de cortesía, Guaraná Antarctica y opciones de venta a bordo."
+        },
+        "capitanDescenso": {
+          "pt": "Aqui fala o comandante. Iniciamos nossa descida para {destino}, com pouso previsto em {minutosRestantes} minutos.",
+          "es": "Les habla el comandante. Iniciamos el descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "pt": "Bem-vindos a {destino}. Permaneçam sentados até o aviso de cintos se apagar. Obrigado por voar com a GOL.",
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal se apague. Gracias por volar con GOL."
+        }
+      }
+    },
+    "iberia": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "es_es",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "guitarra_espanola_moderna",
+      "aplausoAlAterrizarProb": 0.1,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de este vuelo de Iberia, miembro de oneworld, con destino a {destino}.",
+          "en": "Welcome aboard this Iberia flight, a member of oneworld, bound for {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar rampas y comprobar.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breve serviremos nuestra comida caliente acompañada de vinos españoles, cerveza y café.",
+          "en": "Shortly we will serve our hot meal accompanied by Spanish wines, beer, and coffee."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el comandante. Hemos iniciado el descenso hacia {destino}, con aterrizaje previsto en {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We have begun our descent into {destino}, expecting to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal de cinturones se apague. Gracias por volar con Iberia.",
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign turns off. Thank you for flying Iberia."
+        }
+      }
+    },
+    "jetblue": {
+      "filtroPA": "airbus_clasico",
+      "vozPrincipal": "en_us",
+      "vozSecundaria": "es_co",
+      "musicaEmbarque": "indie_pop_nyc",
+      "aplausoAlAterrizarProb": 0.12,
+      "anuncios": {
+        "bienvenida": {
+          "en": "Welcome aboard JetBlue to {destino}. Enjoy free high-speed Fly-Fi and seatback entertainment throughout your flight.",
+          "es": "Bienvenidos a bordo de JetBlue rumbo a {destino}. Disfruten de Fly-Fi gratis y entretenimiento en pantalla."
+        },
+        "puertasEnAutomatico": {
+          "en": "Inflight crew, arm doors and crosscheck.",
+          "es": "Tripulación, armar puertas y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "en": "We will soon come through the cabin with our complimentary brand-name snacks, Dunkin' coffee, and Pepsi beverages.",
+          "es": "Pronto pasaremos ofreciendo snacks de cortesía, café Dunkin' y bebidas."
+        },
+        "capitanDescenso": {
+          "en": "From the flight deck, we are starting our descent into {destino}, about {minutosRestantes} minutes from landing.",
+          "es": "Desde cabina de mando, iniciamos nuestro descenso hacia {destino}, a unos {minutosRestantes} minutos de aterrizar."
+        },
+        "aterrizaje": {
+          "en": "Welcome to {destino}. Please stay seated until the seatbelt sign is off. Thank you for flying JetBlue.",
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal. Gracias por volar con JetBlue."
+        }
+      }
+    },
+    "jetsmart_colombia": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "pop_alegre_moderno",
+      "aplausoAlAterrizarProb": 0.3,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de JetSMART, la aerolínea ultra low cost de Sudamérica, rumbo a {destino}. Por favor ubiquen su equipaje para despegar a tiempo.",
+          "en": "Welcome aboard JetSMART, South America's ultra low-cost airline, bound for {destino}. Please stow your bags promptly for an on-time departure."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "Ya abrimos nuestro Menú SMART a bordo con combos de sándwich, snacks, café y bebidas frías para compra.",
+          "en": "Our SMART buy-on-board menu is now open with sandwich combos, snacks, coffee, and cold drinks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Iniciamos descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos.",
+          "en": "Captain speaking. We are starting our descent to {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Recuerden permanecer sentados hasta que se apague la señal. Gracias por volar SMART con JetSMART.",
+          "en": "Welcome to {destino}. Please stay seated until the sign is off. Thank you for flying SMART with JetSMART."
+        }
+      }
+    },
+    "klm": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "nl_nl",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "electronica_chill_holandesa",
+      "aplausoAlAterrizarProb": 0.06,
+      "anuncios": {
+        "bienvenida": {
+          "nl": "Dames en heren, welkom aan boord van deze KLM-vlucht naar {destino}.",
+          "en": "Ladies and gentlemen, welcome aboard this KLM Royal Dutch Airlines flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "nl": "Cabin crew, arm doors and crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "nl": "Binnenkort beginnen wij met onze maaltijd- en drankenservice, inclusief Nederlandse stroopwafels.",
+          "en": "Shortly we will start our meal and beverage service, including Dutch stroopwafels and Heineken."
+        },
+        "capitanDescenso": {
+          "nl": "Hier spreekt de gezagvoerder. Wij zijn begonnen aan de daling naar {destino} en landen over ongeveer {minutosRestantes} minuten.",
+          "en": "This is your captain speaking. We have commenced our descent into {destino} and expect to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "nl": "Welkom in {destino}. Bedankt voor het vliegen met KLM.",
+          "en": "Welcome to {destino}. Thank you for flying KLM Royal Dutch Airlines."
+        }
+      }
+    },
+    "laser_airlines": {
+      "filtroPA": "retro_analogico",
+      "vozPrincipal": "es_ve",
+      "vozSecundaria": null,
+      "musicaEmbarque": "instrumental_latino_suave",
+      "aplausoAlAterrizarProb": 0.38,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Laser Airlines en este vuelo hacia {destino}. Les deseamos un excelente viaje."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "es": "En breve iniciaremos nuestro servicio a bordo con refrigerio y bebidas de cortesía."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Ya iniciamos descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal. Gracias por volar con Laser Airlines."
+        }
+      }
+    },
+    "latam_colombia": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "pop_latino_chill",
+      "aplausoAlAterrizarProb": 0.2,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de este vuelo de LATAM con destino a {destino}. Les recordamos ubicar su equipaje y conectar su dispositivo a LATAM Play.",
+          "en": "Welcome aboard this LATAM flight to {destino}. Please stow your luggage and connect your device to LATAM Play."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar toboganes y verificar opuesto.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En unos momentos pasaremos ofreciendo nuestro servicio de cortesía con galletas, café colombiano y bebidas frías.",
+          "en": "Shortly we will offer our complimentary service with cookies, Colombian coffee, and cold beverages."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Ya iniciamos el descenso hacia {destino} y estimamos aterrizar en {minutosRestantes} minutos.",
+          "en": "This is your captain speaking. We have started our descent into {destino} and expect to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal de cinturones se apague. Gracias por elegir LATAM.",
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign is switched off. Thank you for choosing LATAM."
+        }
+      }
+    },
+    "lufthansa": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "de_de",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "clasica_contemporanea_suave",
+      "aplausoAlAterrizarProb": 0.05,
+      "anuncios": {
+        "bienvenida": {
+          "de": "Sehr geehrte Damen und Herren, herzlich willkommen an Bord von Lufthansa auf diesem Flug nach {destino}.",
+          "en": "Ladies and gentlemen, welcome aboard Lufthansa on this flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "de": "Cabin crew, boarding completed, all doors in flight.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "de": "In Kürze beginnen wir mit unserem kostenlosen Speisen- und Getränkeservice an Bord.",
+          "en": "Shortly we will begin our complimentary meal and beverage service."
+        },
+        "capitanDescenso": {
+          "de": "Hier spricht Ihr Kapitän. Wir haben den Sinkflug nach {destino} eingeleitet und landen in etwa {minutosRestantes} Minuten.",
+          "en": "This is your captain speaking. We have initiated our descent into {destino} and will land in approximately {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "de": "Willkommen in {destino}. Vielen Dank, dass Sie mit Lufthansa geflogen sind.",
+          "en": "Welcome to {destino}. Thank you for flying Lufthansa, a Star Alliance member."
+        }
+      }
+    },
+    "plus_ultra": {
+      "filtroPA": "airbus_clasico",
+      "vozPrincipal": "es_es",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "instrumental_espanol_suave",
+      "aplausoAlAterrizarProb": 0.18,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Plus Ultra Líneas Aéreas en este vuelo con destino a {destino}.",
+          "en": "Welcome aboard Plus Ultra Líneas Aéreas on this flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar rampas y comprobar.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breves instantes iniciaremos el servicio de comida principal y bebidas a bordo.",
+          "en": "Shortly we will begin our main hot meal and beverage service."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el comandante. Ya descendemos hacia {destino}, estimando aterrizar en {minutosRestantes} minutos.",
+          "en": "Captain speaking. We have begun our descent into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal. Gracias por volar con Plus Ultra.",
+          "en": "Welcome to {destino}. Please stay seated until the seatbelt sign is off. Thank you for flying Plus Ultra."
+        }
+      }
+    },
+    "qatar_airlines": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "ar_qa",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "instrumental_oryx_lujo",
+      "aplausoAlAterrizarProb": 0.05,
+      "anuncios": {
+        "bienvenida": {
+          "ar": "أهلاً وسهلاً بكم على متن رحلة الخطوط الجوية القطرية المتجهة إلى {destino}.",
+          "en": "Ahlan wa sahlan. Welcome aboard this Qatar Airways flight to {destino}, a member of oneworld."
+        },
+        "puertasEnAutomatico": {
+          "ar": "طاقم الضيافة، تجهيز الأبواب للوضع التلقائي والتحقق المتبادل.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "ar": "سنبدأ قريباً بتقديم تجربة الضيافة مع قائمة الطعام الساخنة والمشروبات المختارة.",
+          "en": "Shortly we will commence our Quisine dining experience with hot meals and selected beverages."
+        },
+        "capitanDescenso": {
+          "ar": "يتحدث إليكم قائد الطائرة. بدأنا الهبوط باتجاه {destino} ومن المتوقع الهبوط خلال {minutosRestantes} دقيقة.",
+          "en": "This is your captain speaking. We have commenced our descent into {destino}, expecting arrival in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "ar": "مرحباً بكم في {destino}. شكراً لسفركم مع الخطوط الجوية القطرية.",
+          "en": "Welcome to {destino}. Thank you for flying Qatar Airways."
+        }
+      }
+    },
+    "sam": {
+      "filtroPA": "retro_analogico",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": null,
+      "musicaEmbarque": "clasica_instrumental_90s",
+      "aplausoAlAterrizarProb": 0.3,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de SAM, Sociedad Aeronáutica de Medellín, en este vuelo con destino a {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y verificación cruzada."
+        },
+        "cruceroServicio": {
+          "es": "En unos momentos ofreceremos nuestro refrigerio tradicional y café de Colombia de cortesía."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Ya iniciamos descenso hacia {destino}, aterrizando en unos {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la aeronave se detenga por completo. Gracias por volar con SAM."
+        }
+      }
+    },
+    "satena": {
+      "filtroPA": "turboprop_regional",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": null,
+      "musicaEmbarque": "instrumental_colombiano_suave",
+      "aplausoAlAterrizarProb": 0.28,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de SATENA, es Colombia. Les damos la bienvenida a este vuelo con destino a {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puerta asegurada y cabina lista para salida."
+        },
+        "cruceroServicio": {
+          "es": "En pocos minutos compartiremos con ustedes un tinto colombiano, agua o galleta de cortesía."
+        },
+        "capitanDescenso": {
+          "es": "Desde cabina de mando les informa el capitán: iniciamos nuestro descenso hacia {destino}, estimando aterrizar en {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal se apague. Gracias por volar con SATENA, la aerolínea de los colombianos."
+        }
+      }
+    },
+    "sky_airline": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_cl",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "indie_latino_fresco",
+      "aplausoAlAterrizarProb": 0.25,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de SKY, poniendo el cielo al alcance de todos en este vuelo hacia {destino}.",
+          "en": "Welcome aboard SKY on this flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar toboganes y crosscheck.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En pocos minutos pasaremos con el Menú SKY ofreciendo sándwiches, snacks, café y vino chileno a la venta.",
+          "en": "In a few minutes we will pass through with the SKY Menu featuring sandwiches, snacks, coffee, and Chilean wine."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Hemos comenzado el descenso hacia {destino}, aterrizando en unos {minutosRestantes} minutos.",
+          "en": "Captain speaking. We have started descending into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal de cinturones. Gracias por volar con SKY.",
+          "en": "Welcome to {destino}. Please stay seated until the seatbelt sign turns off. Thank you for flying SKY."
+        }
+      }
+    },
+    "spirit_airlines": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "en_us",
+      "vozSecundaria": "es_co",
+      "musicaEmbarque": "pop_ritmico_usa",
+      "aplausoAlAterrizarProb": 0.15,
+      "anuncios": {
+        "bienvenida": {
+          "en": "Welcome aboard Spirit Airlines to {destino}. Please keep the aisles clear and buckle up for an on-time takeoff.",
+          "es": "Bienvenidos a bordo de Spirit Airlines hacia {destino}. Por favor mantengan los pasillos despejados y abrochen su cinturón."
+        },
+        "puertasEnAutomatico": {
+          "en": "Flight attendants, arm doors and crosscheck.",
+          "es": "Tripulación, armar puertas y crosscheck."
+        },
+        "cruceroServicio": {
+          "en": "We will shortly pass through the cabin with our Spirit Menu offering snacks, cold drinks, and beverages for purchase.",
+          "es": "Pronto pasaremos por el pasillo con el Menú Spirit con snacks y bebidas disponibles para compra."
+        },
+        "capitanDescenso": {
+          "en": "Captain here. We are heading down into {destino}, expecting touchdown in about {minutosRestantes} minutes.",
+          "es": "Les habla el capitán. Ya descendemos hacia {destino}, aterrizando en unos {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "en": "Welcome to {destino}. Stay seated until the seatbelt sign is turned off. Thanks for flying Spirit.",
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal se apague. Gracias por volar con Spirit."
+        }
+      }
+    },
+    "turkish_airlines": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "tr_tr",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "instrumental_turco_moderno",
+      "aplausoAlAterrizarProb": 0.08,
+      "anuncios": {
+        "bienvenida": {
+          "tr": "Sayın yolcularımız, {destino} seferini yapacak olan Türk Hava Yolları uçağına hoş geldiniz.",
+          "en": "Ladies and gentlemen, welcome aboard this Turkish Airlines flight to {destino}."
+        },
+        "puertasEnAutomatico": {
+          "tr": "Kabin ekibi, kapılar otomatik ve çapraz kontrol.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "tr": "Birazdan Türk ve dünya mutfağından sıcak ikramlarımız ve ev yapımı limonatamız servis edilecektir.",
+          "en": "Shortly we will serve our hot Turkish and international meals along with homemade lemonade and tea."
+        },
+        "capitanDescenso": {
+          "tr": "Kaptanınız konuşuyor. {destino} için alçalmaya başladık, yaklaşık {minutosRestantes} dakika içinde iniş yapacağız.",
+          "en": "This is your captain speaking. We have begun our descent into {destino} and expect to land in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "tr": "{destino}'a hoş geldiniz. Türk Hava Yolları'nı tercih ettiğiniz için teşekkür ederiz.",
+          "en": "Welcome to {destino}. Thank you for choosing Turkish Airlines, a Star Alliance member."
+        }
+      }
+    },
+    "united_airlines": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "en_us",
+      "vozSecundaria": "es_co",
+      "musicaEmbarque": "rhapsody_in_blue_moderno",
+      "aplausoAlAterrizarProb": 0.08,
+      "anuncios": {
+        "bienvenida": {
+          "en": "Welcome aboard United Airlines, a Star Alliance member, with service to {destino}.",
+          "es": "Bienvenidos a bordo de United Airlines, miembro de Star Alliance, con destino a {destino}."
+        },
+        "puertasEnAutomatico": {
+          "en": "Flight attendants, arm doors and crosscheck.",
+          "es": "Tripulación, puertas en automático y crosscheck."
+        },
+        "cruceroServicio": {
+          "en": "In a few minutes we will begin our beverage service featuring illy coffee, complimentary snacks, and Bistro on Board selections.",
+          "es": "En minutos iniciaremos el servicio de bebidas con café illy, snacks de cortesía y opciones de Bistro on Board."
+        },
+        "capitanDescenso": {
+          "en": "From the flight deck, we are starting our descent toward {destino} and expect to land in {minutosRestantes} minutes.",
+          "es": "Desde la cabina de mando, comenzamos el descenso hacia {destino}, aterrizando en {minutosRestantes} minutos."
+        },
+        "aterrizaje": {
+          "en": "Welcome to {destino}. Please remain seated until the seatbelt sign is off. Thank you for flying the friendly skies with United.",
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que la señal se apague. Gracias por volar con United."
+        }
+      }
+    },
+    "viva_aerobus": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_mx",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "pop_alegre_moderno",
+      "aplausoAlAterrizarProb": 0.28,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Viva en este vuelo hacia {destino}. Por favor guarden su equipaje y abrochen su cinturón.",
+          "en": "Welcome aboard Viva on this flight to {destino}. Please stow your bags and fasten your seatbelt."
+        },
+        "puertasEnAutomatico": {
+          "es": "Sobrecargos, armar toboganes y verificación cruzada.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "Ya iniciamos nuestro Menú a Bordo Viva con paninis, botanas mexicanas, café y refrescos disponibles para compra.",
+          "en": "Our Viva buy-on-board menu is now available with paninis, snacks, coffee, and soft drinks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Comenzamos descenso hacia {destino}, aterrizando en cerca de {minutosRestantes} minutos.",
+          "en": "Captain speaking. We are descending toward {destino}, landing in around {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Quédense sentados hasta que la señal se apague. Gracias por elegir Viva.",
+          "en": "Welcome to {destino}. Stay seated until the seatbelt sign is off. Thank you for choosing Viva."
+        }
+      }
+    },
+    "viva_air": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "pop_alegre_moderno",
+      "aplausoAlAterrizarProb": 0.35,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Viva, volando más por menos en este trayecto hacia {destino}. Por favor ubiquen su equipaje y abrochen su cinturón.",
+          "en": "Welcome aboard Viva, flying more for less to {destino}. Please stow your bags and fasten your seatbelt."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En pocos minutos iniciaremos nuestro servicio del Menú Viva con sándwiches, snacks y bebidas a bordo.",
+          "en": "Shortly we will start our Viva Menu service with sandwiches, snacks, and drinks available for purchase."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Iniciamos descenso hacia {destino}, estimando aterrizaje en {minutosRestantes} minutos.",
+          "en": "Captain speaking. We are descending into {destino}, expecting touchdown in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal. Gracias por volar con Viva.",
+          "en": "Welcome to {destino}. Remain seated until the seatbelt sign is off. Thank you for flying Viva."
+        }
+      }
+    },
+    "volaris": {
+      "filtroPA": "moderno_digital",
+      "vozPrincipal": "es_mx",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "pop_mexicano_alegre",
+      "aplausoAlAterrizarProb": 0.28,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de Volaris rumbo a {destino}. Gracias por volar con nosotros.",
+          "en": "Welcome aboard Volaris bound for {destino}. Thank you for flying with us."
+        },
+        "puertasEnAutomatico": {
+          "es": "Sobrecargos, puertas en automático y crosscheck.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En unos momentos pasaremos con nuestro menú Entre Nubes con chapatas, botanas y bebidas a la venta.",
+          "en": "Shortly we will pass through the cabin with our Entre Nubes buy-on-board menu."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el capitán. Iniciamos nuestro descenso hacia {destino}, aterrizando en aproximadamente {minutosRestantes} minutos.",
+          "en": "Captain speaking. We are starting our descent into {destino}, landing in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Permanezcan sentados hasta que se apague la señal. Gracias por volar con Volaris.",
+          "en": "Welcome to {destino}. Please remain seated until the sign is off. Thank you for flying Volaris."
+        }
+      }
+    },
+    "wingo": {
+      "filtroPA": "boeing_clasico",
+      "vozPrincipal": "es_co",
+      "vozSecundaria": "en_us",
+      "musicaEmbarque": "indie_latino_fresco",
+      "aplausoAlAterrizarProb": 0.35,
+      "anuncios": {
+        "bienvenida": {
+          "es": "¡Hola! Bienvenidos a bordo de Wingo en este vuelo buena onda hacia {destino}. Acomoden sus maletas y prepárense para despegar.",
+          "en": "Hello! Welcome aboard Wingo on this great-vibes flight to {destino}. Stow your bags and get ready for takeoff."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, puertas en automático y verificación cruzada.",
+          "en": "Cabin crew, arm doors and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "Llegó el momento del antojo: ya vamos pasando por el pasillo con el Menú Wingo con wraps, snacks colombianos, café y bebidas.",
+          "en": "Snack time! We are passing through the aisle with the Wingo Menu featuring wraps, Colombian snacks, coffee, and drinks."
+        },
+        "capitanDescenso": {
+          "es": "Les habla su capitán. Comenzamos a bajar hacia {destino}, estaremos tocando pista en unos {minutosRestantes} minutos.",
+          "en": "Your captain speaking. We are starting our descent into {destino}, touching down in about {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "¡Llegamos a {destino}! Quédense sentados hasta que se apague la señal de cinturones. Gracias por volar buena onda con Wingo.",
+          "en": "We made it to {destino}! Please stay seated until the seatbelt sign goes off. Thanks for flying with Wingo."
+        }
+      }
+    },
+    "world2fly": {
+      "filtroPA": "lujo_widebody",
+      "vozPrincipal": "es_es",
+      "vozSecundaria": "en_gb",
+      "musicaEmbarque": "chill_out_mediterraneo",
+      "aplausoAlAterrizarProb": 0.16,
+      "anuncios": {
+        "bienvenida": {
+          "es": "Bienvenidos a bordo de este Airbus A350 de World2Fly rumbo a {destino}.",
+          "en": "Welcome aboard this World2Fly Airbus A350 bound for {destino}."
+        },
+        "puertasEnAutomatico": {
+          "es": "Tripulación, armar rampas y comprobar.",
+          "en": "Cabin crew, arm slides and crosscheck."
+        },
+        "cruceroServicio": {
+          "es": "En breve iniciaremos nuestro servicio de comidas y bebidas de cortesía a bordo.",
+          "en": "Shortly we will start our complimentary inflight meal and drinks service."
+        },
+        "capitanDescenso": {
+          "es": "Les habla el comandante. Comenzamos el descenso hacia {destino}, tocando tierra en {minutosRestantes} minutos.",
+          "en": "Captain speaking. We are starting our descent to {destino}, landing in {minutosRestantes} minutes."
+        },
+        "aterrizaje": {
+          "es": "Bienvenidos a {destino}. Gracias por volar con World2Fly.",
+          "en": "Welcome to {destino}. Thank you for flying World2Fly."
+        }
+      }
+    }
+  }
+}

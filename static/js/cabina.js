@@ -223,21 +223,91 @@ function cabCurva(k) {
   }
   return c;
 }
-// Devuelve el nodo de entrada de la cadena (fuente -> pasabanda -> saturación ->
-// compresor -> salida); sin el efecto, la salida directa.
-function cabCadenaRadio(ctx) {
+// Presets DSP de altavoz de cabina (de static/vista/datos/audio_cabina.json). Se cargan en vivo
+// desde ese JSON al abrir la página; estos 6 quedan como respaldo inmediato si aún no llegó.
+const CAB_PA_PRESETS = {
+  moderno_digital: { highpassHz: 320, lowpassHz: 3600, midBoostHz: 1800, midGainDb: 4.5, compresionThresholdDb: -22, compresionRatio: 6, distorsion: 0.08, reverbCabina: 0.18, ruidoEstatica: 0.015 },
+  lujo_widebody: { highpassHz: 260, lowpassHz: 4400, midBoostHz: 1600, midGainDb: 3.0, compresionThresholdDb: -20, compresionRatio: 4.5, distorsion: 0.04, reverbCabina: 0.22, ruidoEstatica: 0.008 },
+  airbus_clasico: { highpassHz: 360, lowpassHz: 3300, midBoostHz: 1900, midGainDb: 5.5, compresionThresholdDb: -24, compresionRatio: 7, distorsion: 0.11, reverbCabina: 0.19, ruidoEstatica: 0.02 },
+  boeing_clasico: { highpassHz: 350, lowpassHz: 3400, midBoostHz: 1750, midGainDb: 5.0, compresionThresholdDb: -24, compresionRatio: 6.5, distorsion: 0.12, reverbCabina: 0.2, ruidoEstatica: 0.022 },
+  turboprop_regional: { highpassHz: 420, lowpassHz: 3000, midBoostHz: 2100, midGainDb: 6.5, compresionThresholdDb: -26, compresionRatio: 8, distorsion: 0.16, reverbCabina: 0.12, ruidoEstatica: 0.032 },
+  retro_analogico: { highpassHz: 450, lowpassHz: 2800, midBoostHz: 2000, midGainDb: 7.5, compresionThresholdDb: -28, compresionRatio: 9, distorsion: 0.22, reverbCabina: 0.15, ruidoEstatica: 0.045 },
+};
+const CAB_PA_ALIAS_AERO = {
+  latam: 'latam_colombia', jetsmart: 'jetsmart_colombia', clic: 'clic_air',
+  american: 'american_airlines', delta: 'delta_air_lines', united: 'united_airlines',
+  copa: 'copa_airlines', tap: 'tap_air_portugal', spirit: 'spirit_airlines',
+  alaska: 'alaska_airlines', southwest: 'southwest_airlines',
+};
+let cabAudioBd = null;
+if (typeof fetch === 'function' && typeof window !== 'undefined' && window.location && /^https?:/.test(window.location.protocol)) {
+  fetch('/static/vista/datos/audio_cabina.json').then(r => (r && r.ok ? r.json() : null)).then(d => {
+    if (d && d.filtrosPA) cabAudioBd = d;
+  }).catch(() => {});
+}
+
+// Elige el preset DSP de PA según el avión activo y la aerolínea (lógica pura, sin tocar diálogos)
+function cabElegirFiltroPA(tipoAvion, slugAero, bd) {
+  const presets = (bd && bd.filtrosPA) || CAB_PA_PRESETS;
+  const t = String(tipoAvion || '').trim().toUpperCase();
+  const s0 = String(slugAero || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const s = CAB_PA_ALIAS_AERO[s0] || s0;
+  let clave = null;
+  if (/^AT[47]|ATR|DH8|Q400/.test(t)) clave = 'turboprop_regional';
+  if (!clave && bd && bd.overridesAerolinea) {
+    const ov = bd.overridesAerolinea[s] || bd.overridesAerolinea[s0];
+    if (ov && ov.filtroPA && presets[ov.filtroPA]) clave = ov.filtroPA;
+  }
+  if (!clave && bd && bd.aviones) {
+    const al = bd.aliasAviones && (bd.aliasAviones[tipoAvion] || bd.aliasAviones[t]);
+    const av = (al && bd.aviones[al]) || bd.aviones[t.toLowerCase()];
+    if (av && av.filtroPA && presets[av.filtroPA]) clave = av.filtroPA;
+  }
+  if (!clave) {
+    if (/^B78|^A35|^A38|^B77/.test(t)) clave = 'lujo_widebody';
+    else if (/^A(19|20|21|03)N|^A22|^B3[789]M|^E1[79]|^E75/.test(t)) clave = 'moderno_digital';
+    else if (/^A3[1234]/.test(t)) clave = 'airbus_clasico';
+    else if (/^B7[3456]/.test(t)) clave = 'boeing_clasico';
+    else if (/^B7[02]|^MD8|^DC9/.test(t)) clave = 'retro_analogico';
+    else clave = 'moderno_digital';
+  }
+  return Object.assign({ nombre: clave }, CAB_PA_PRESETS[clave] || CAB_PA_PRESETS.moderno_digital, presets[clave] || {});
+}
+function cabFiltroActual() {
+  const tipo = (typeof lastState !== 'undefined' && lastState && (lastState.ac_icao || lastState.aircraft)) || '';
+  const slug = (typeof dspDatos !== 'undefined' && dspDatos && dspDatos.estado && dspDatos.estado.aerolinea)
+    || (typeof dspAerolinea !== 'undefined' && dspAerolinea) || '';
+  return cabElegirFiltroPA(tipo, slug, cabAudioBd);
+}
+
+// Devuelve el nodo de entrada de la cadena PA (pasa-altos -> pasa-bajos -> realce de medios ->
+// saturación suave -> compresor -> reflexión corta de cabina -> salida); sin el efecto, salida directa.
+function cabCadenaRadio(ctx, preset) {
   if (!CAB_RADIO.activo) return ctx.destination;
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass'; bp.frequency.value = CAB_RADIO.centro; bp.Q.value = CAB_RADIO.q;
+  const p = preset || cabFiltroActual();
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = p.highpassHz || 320; hp.Q.value = 0.7;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = p.lowpassHz || 3600; lp.Q.value = 0.7;
+  const mid = ctx.createBiquadFilter();
+  mid.type = 'peaking'; mid.frequency.value = p.midBoostHz || CAB_RADIO.centro; mid.Q.value = 1.1; mid.gain.value = p.midGainDb || 4.5;
   const ws = ctx.createWaveShaper();
-  ws.curve = cabCurva(CAB_RADIO.saturacion); ws.oversample = '2x';
+  // Tope suave para que nunca se pierda claridad (lección de 2026-12-23)
+  ws.curve = cabCurva(Math.min(6, (p.distorsion != null ? p.distorsion * 32 : CAB_RADIO.saturacion))); ws.oversample = '2x';
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -24; comp.knee.value = 10; comp.ratio.value = 6;
+  comp.threshold.value = p.compresionThresholdDb || -22; comp.knee.value = 10; comp.ratio.value = p.compresionRatio || 6;
   comp.attack.value = 0.003; comp.release.value = 0.2;
   const sube = ctx.createGain();
-  sube.gain.value = 1.6;   // el pasabanda le quita volumen
-  bp.connect(ws); ws.connect(comp); comp.connect(sube); sube.connect(ctx.destination);
-  return bp;
+  sube.gain.value = 1.25;
+  hp.connect(lp); lp.connect(mid); mid.connect(ws); ws.connect(comp); comp.connect(sube); sube.connect(ctx.destination);
+  if (p.reverbCabina > 0.02 && typeof ctx.createDelay === 'function') {
+    const del = ctx.createDelay(0.1), rlp = ctx.createBiquadFilter(), rg = ctx.createGain();
+    del.delayTime.value = 0.028;
+    rlp.type = 'lowpass'; rlp.frequency.value = 1800;
+    rg.gain.value = Math.min(0.16, p.reverbCabina * 0.22);
+    comp.connect(del); del.connect(rlp); rlp.connect(rg); rg.connect(ctx.destination);
+  }
+  return hp;
 }
 // Ruido de fondo de la radio (blanco filtrado), mientras suena la locución. Devuelve la
 // función que lo apaga.
@@ -245,6 +315,8 @@ let cabRuidoBuf = null;
 function cabRuido(ctx) {
   if (!CAB_RADIO.activo || !CAB_RADIO.ruido || !ctx) return () => {};
   try {
+    const p = cabFiltroActual();
+    const vol = Math.min(0.025, p.ruidoEstatica != null ? p.ruidoEstatica * 0.7 : CAB_RADIO.ruido);
     if (!cabRuidoBuf) {
       cabRuidoBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const d = cabRuidoBuf.getChannelData(0);
@@ -256,7 +328,7 @@ function cabRuido(ctx) {
     bp.type = 'bandpass'; bp.frequency.value = 2000; bp.Q.value = 0.7;
     const g = ctx.createGain();
     g.gain.value = 0;
-    g.gain.setTargetAtTime(CAB_RADIO.ruido, ctx.currentTime, 0.05);
+    g.gain.setTargetAtTime(vol, ctx.currentTime, 0.05);
     src.connect(bp); bp.connect(g); g.connect(ctx.destination);
     src.start();
     return () => {
