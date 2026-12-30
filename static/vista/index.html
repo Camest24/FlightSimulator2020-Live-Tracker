@@ -127,9 +127,9 @@ const E = { modo: Q0.get('modo') || 'giro', hora: Q0.get('hora') || 'tarde', sil
 // Cabinas mirando fotos de las reales. `fina`: silla delgada, sin pantalla y con el bolsillo arriba.
 // ala: color de la cara de adentro de la punta; aros: franjas del motor; led y techo: luz de noche.
 const AERO = {
-  avianca: { fina: 1, logo: 'AV.png', cuero: '#1e1f25', cuero2: '#17181d', borde: '#a51a27', espalda: '#d5d7d9', espalda2: '#b9bcc0', mesa: '#c9ccd0', marca: '#d4002a', piso: '#343740', pasillo: '#41454f', costura: [.36, .06, .08], ala: '#e9edf0', motor: '#c4182a', aros: [], led: 0xd060d8, techo: 0xb59ae0 },
-  latam: { fina: 1, logo: 'LA.png', cuero: '#2c2c33', cuero2: '#232329', borde: '#2c2182', borde2: '#b52f4a', espalda: '#c3c4c7', espalda2: '#a6a8ad', mesa: '#b6b8bc', marca: '#1b0088', piso: '#3a3d47', pasillo: '#474b57', costura: [.16, .14, .34], ala: '#d8324f', motor: '#dfe2e6', aros: [], led: 0x6a58ff, techo: 0x9a98ee },
-  jetsmart: { fina: 1, logo: 'JA.png', cuero: '#3a3c43', cuero2: '#303238', borde: '#4a4d56', espalda: '#d9dadb', espalda2: '#bfc2c5', mesa: '#cfd1d3', marca: '#d2323c', piso: '#40434c', pasillo: '#4c505b', costura: [.2, .21, .24], ala: '#d43a40', motor: '#17406b', aros: [['#f2f4f6', -1.42, -1.22], ['#cf2f3a', -1.22, -.98]], led: 0x4c86ff, techo: 0x8fb0f0 },
+  avianca: { fina: 1, logo: 'AV.png', letrero: 1, puntaDis: 'avianca', cuero: '#1e1f25', cuero2: '#17181d', borde: '#a51a27', espalda: '#d5d7d9', espalda2: '#b9bcc0', mesa: '#c9ccd0', marca: '#d4002a', piso: '#343740', pasillo: '#41454f', costura: [.36, .06, .08], ala: '#eceff3', motor: '#c4182a', aros: [['#f2f4f6', -1.44, -1.36]], led: 0xd060d8, techo: 0xb59ae0 },
+  latam: { fina: 1, logo: 'LA.png', letrero: 1, puntaDis: 'latam', cuero: '#2c2c33', cuero2: '#232329', borde: '#2c2182', borde2: '#b52f4a', espalda: '#c3c4c7', espalda2: '#a6a8ad', mesa: '#b6b8bc', marca: '#1b0088', piso: '#3a3d47', pasillo: '#474b57', costura: [.16, .14, .34], ala: '#1b0088', motor: '#e6eaef', aros: [['#1b0088', .68, .86], ['#e8114b', .86, 1.02]], led: 0x6a58ff, techo: 0x9a98ee },
+  jetsmart: { fina: 1, logo: 'JA.png', letrero: 1, puntaDis: 'jetsmart', cuero: '#3a3c43', cuero2: '#303238', borde: '#4a4d56', espalda: '#d9dadb', espalda2: '#bfc2c5', mesa: '#cfd1d3', marca: '#d2323c', piso: '#40434c', pasillo: '#4c505b', costura: [.2, .21, .24], ala: '#d43a40', motor: '#17406b', aros: [['#f2f4f6', -1.42, -1.24], ['#cf2f3a', -1.24, -1.0]], led: 0x4c86ff, techo: 0x8fb0f0 },
   prueba: { piso: '#5d6675', pasillo: '#77849a', costura: [.62, .4, .36], marca: '#b3202d', ala: '#b3202d', motor: '#d7dce1', aros: [], led: 0x8f7bff, techo: 0xa3aee6, asi: '#a3202c' } };
 // ---- Tu vuelo (?vivo): el servidor manda todo en un solo paquete, /api/ventanilla (server/ventanilla.py).
 // `CAB` es el avión por dentro y su gente; sin ?vivo la página sigue siendo la muestra con botones.
@@ -144,13 +144,22 @@ if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('s
 // los suyos de verdad (cuero de las sillas, color de la marca, punta del ala y motor)
 const CASAS = { copa: { marca: '#0a3a86', cuero: '#22355c' }, american: { marca: '#0b4a8f', cuero: '#2b3442', ala: '#b9c3cd' }, united: { marca: '#0b3b8c', cuero: '#22304e' }, delta: { marca: '#b8152f', cuero: '#1d2b49', ala: '#14274a' }, iberia: { marca: '#d11a2c', cuero: '#3b3c42' }, air_france: { marca: '#0b2360', cuero: '#1b2a4e' }, lufthansa: { marca: '#0a1f50', cuero: '#3a4048' }, british_airways: { marca: '#14285c', cuero: '#1d2542' },
   klm: { marca: '#0093d0', cuero: '#1f4f86' }, emirates: { marca: '#c8102e', cuero: '#b09a78', cuero2: '#968161', ala: '#b8242f' }, qatar_airlines: { marca: '#6b1237', cuero: '#54203a' }, turkish_airlines: { marca: '#c8102e', cuero: '#46505e' }, aeromexico: { marca: '#0b2e5f', cuero: '#24324f' }, air_canada: { marca: '#c9202b', cuero: '#3c3f46' }, azul: { marca: '#0d2f6b', cuero: '#20365e' }, alaska: { marca: '#01426a', cuero: '#253a52' }, southwest: { marca: '#304cb2', cuero: '#24386e', motor: '#304cb2' },
-  volaris: { marca: '#6d2a83', cuero: '#2c2a33' }, wingo: { marca: '#5c2a86', cuero: '#2f2a3c' }, aerolineas_argentinas: { marca: '#0086c3', cuero: '#28466c' }, viva_air: { marca: '#d9a800', cuero: '#2b2c31' } };
+  volaris: { marca: '#6d2a83', cuero: '#2c2a33' }, aerolineas_argentinas: { marca: '#0086c3', cuero: '#28466c' },
+  // Aerolíneas colombianas destacadas: colores reales de motor, franjas y diseño propio en la punta del ala
+  wingo: { nombre: 'Wingo', logo: 'P5.png', marca: '#632b8f', cuero: '#2d263d', motor: '#632b8f', ala: '#632b8f', aros: [['#f2f4f6', -1.44, -1.32], ['#d92b7a', -1.32, -1.14]], puntaDis: 'wingo' },
+  clic: { nombre: 'Clic', logo: 'VX.png', marca: '#f26522', cuero: '#2c313b', motor: '#f26522', ala: '#f26522', aros: [['#1d2636', -1.42, -1.24], ['#f4f6f8', -1.24, -1.12]], puntaDis: 'clic' },
+  satena: { nombre: 'SATENA', logo: '9R.png', marca: '#0d2d6c', cuero: '#22314d', motor: '#0d2d6c', ala: '#0d2d6c', aros: [['#f5c400', -1.44, -1.26], ['#003893', -1.26, -1.14], ['#ce1126', -1.14, -1.02]], puntaDis: 'satena' },
+  viva_air: { nombre: 'Viva Air', logo: 'VH.png', marca: '#e8b600', cuero: '#2b2c31', motor: '#f2c100', ala: '#f2c100', aros: [['#1e2128', -1.44, -1.3]], puntaDis: 'viva_air' },
+  aces: { nombre: 'ACES', marca: '#187a42', cuero: '#24362d', motor: '#ebeff3', ala: '#187a42', aros: [['#187a42', -1.42, -1.22], ['#e5b324', -1.22, -1.08], ['#c92535', -1.08, -.96]], puntaDis: 'aces' },
+  sam: { nombre: 'SAM', marca: '#0d4a8f', cuero: '#21334d', motor: '#0d4a8f', ala: '#0d4a8f', aros: [['#2c8fd9', -1.42, -1.22], ['#f0f3f7', -1.22, -1.1]], puntaDis: 'sam' } };
 const CON_PANTALLA = ['delta', 'united', 'aeromexico', 'air_canada', 'turkish_airlines', 'emirates', 'qatar_airlines', 'jetblue'];      // las que llevan pantalla también en aviones de un pasillo
-const colorDe = async () => { const m = /([^/]+)\.png$/.exec(CAB.logo || ''), t = m ? await fetch('../logos/colores.json').then(r => r.json()).catch(() => ({})) : {}, h = CASAS[CAB.slug] || {}, c = h.marca || (m && t[m[1]] ? t[m[1]][0] : '#4a6078'), k = new T.Color(c), mz = Hoja.mezcla, cu = h.cuero || mz(c, '#262932', .7);
-  AERO[CAB.slug || 'otra'] = { fina: !CON_PANTALLA.includes(CAB.slug), logo: m ? m[0] : null, sinLogo: !m, letrero: 1, cuero: cu, cuero2: h.cuero2 || mz(cu, '#0e1016', .28), borde: c, espalda: '#cfd1d4', espalda2: '#b2b5ba', mesa: '#c2c5c9', marca: c, piso: mz(c, '#343843', .8), pasillo: mz(c, '#454a56', .76), costura: [k.r * .6 + .1, k.g * .6 + .1, k.b * .6 + .1], ala: h.ala || c, motor: h.motor || '#e3e7ea', aros: [], led: 0x8f7bff, techo: 0xa3aee6 }; };
+const armarCasa = (slug, logoArchivo, colores) => { const h = CASAS[slug] || {}, c = h.marca || (colores && colores[0]) || '#4a6078', k = new T.Color(c), mz = Hoja.mezcla, cu = h.cuero || mz(c, '#262932', .7), lg = logoArchivo || h.logo || null;
+  AERO[slug || 'otra'] = { fina: !CON_PANTALLA.includes(slug), logo: lg, sinLogo: !lg, letrero: 1, nombre: h.nombre || null, puntaDis: h.puntaDis || null, cuero: cu, cuero2: h.cuero2 || mz(cu, '#0e1016', .28), borde: c, espalda: '#cfd1d4', espalda2: '#b2b5ba', mesa: '#c2c5c9', marca: c, piso: mz(c, '#343843', .8), pasillo: mz(c, '#454a56', .76), costura: [k.r * .6 + .1, k.g * .6 + .1, k.b * .6 + .1], ala: h.ala || c, motor: h.motor || '#e3e7ea', aros: h.aros || [], led: 0x8f7bff, techo: 0xa3aee6 }; };
+const colorDe = async () => { const m = /([^/]+)\.png$/.exec(CAB.logo || ''), t = m ? await fetch('../logos/colores.json').then(r => r.json()).catch(() => ({})) : {}; armarCasa(CAB.slug, m ? m[0] : null, m && t[m[1]]); };
 // El 747 tiene dos pisos: se arma solo el de tu silla. Las filas de arriba llevan su propio número (`desde`: 81, 82...)
 const deArriba = z => z.desde && parseInt(E.silla, 10) >= z.desde, ARRIBA = !!(CAB && CAB.zonas.some(deArriba)), DOS_PISOS = CAB ? CAB.zonas.some(z => z.desde) && CAB.zonas.some(z => !z.desde) : true;
 if (VIVO) { const t = CAB.tipo || ''; E.avion = /^AT[47]/.test(t) ? 'atr' : /^(B74|A38)/.test(t) ? (ARRIBA ? '747s' : '747') : /^B77/.test(t) ? '777' : /^(B73|B3[789]M)/.test(t) ? '737' : /^E(1[79]|75|29)/.test(t) ? 'e170' : /^(A33|A34|A310)/.test(t) ? 'a330' : CAB.pasillos > 1 ? '787' : 'a320'; E.aero = CAB.slug || 'otra'; if (!AERO[E.aero]) await colorDe(); }
+else if (!AERO[E.aero] && CASAS[E.aero]) armarCasa(E.aero, CASAS[E.aero].logo, null);
 const aero = () => AERO[E.aero];
 const EN_APP = location.pathname.startsWith('/static/vista'), LOGOS = EN_APP ? '../logos/' : 'logo_';     // en la app o en la página suelta
 let semilla = 7; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
@@ -471,12 +480,115 @@ const graf = (() => { const c = document.createElement('canvas'); c.width = 512;
     t.needsUpdate = true; };
   return t; })();
 // El logo para el motor y la punta del ala: arriba a color y abajo en blanco, para ponerlo sobre el color de la marca.
-// Un logo con fondo propio (sin transparencia) no se puede volver blanco: ahí queda el nombre escrito
-const letrero = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
-  t.pintar = im => { x.clearRect(0, 0, 1024, 1024); const n = document.createElement('canvas'); n.width = 1024; n.height = 512; const y = n.getContext('2d'); let ok = false; if (im) { const k = Math.min(960 / im.width, 440 / im.height), w = im.width * k, h = im.height * k; y.imageSmoothingQuality = 'high'; y.drawImage(im, 512 - w / 2, 256 - h / 2, w, h); const d = y.getImageData(512 - w / 2, 256 - h / 2, w, h).data; let q = 0, v = 0; for (let i = 3; i < d.length; i += 164) { v++; if (d[i] < 60) q++; } ok = q / v > .12; }
-    if (!ok) { y.clearRect(0, 0, 1024, 512); const s = CAB && CAB.aerolinea || ''; let p = 210; do y.font = '800 ' + (p -= 6) + 'px system-ui,sans-serif'; while (p > 40 && y.measureText(s).width > 940); y.fillStyle = aero().marca; y.textAlign = 'center'; y.fillText(s, 512, 256 + p * .35); }
-    x.drawImage(n, 0, 0); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#fff'; y.fillRect(0, 0, 1024, 512); x.drawImage(n, 0, 512); t.needsUpdate = true; };
+// Además incluye el triángulo rojo «DANGER» de admisión en el borde delantero del motor (detalle real visible desde la ventana)
+const letrero = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+  const peligro = (y0, claro) => {
+    x.save(); x.translate(512, y0 + 408);
+    x.fillStyle = claro ? '#ff4a4a' : '#c81d25';
+    x.beginPath(); x.moveTo(-128, 0); x.lineTo(-96, -24); x.lineTo(-96, 24); x.closePath(); x.fill();
+    x.fillStyle = '#fff'; x.font = '900 18px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('!', -107, 6);
+    x.fillStyle = claro ? 'rgba(255,255,255,.9)' : 'rgba(30,36,44,.86)'; x.font = '800 22px system-ui,sans-serif'; x.textAlign = 'left';
+    x.fillText('DANGER  ·  JET INTAKE', -84, 7);
+    x.restore();
+  };
+  t.pintar = im => { x.clearRect(0, 0, 1024, 1024); const n = document.createElement('canvas'); n.width = 1024; n.height = 512; const y = n.getContext('2d'); let ok = false; if (im) { const k = Math.min(640 / im.width, 280 / im.height), w = im.width * k, h = im.height * k; y.imageSmoothingQuality = 'high'; y.drawImage(im, 512 - w / 2, 205 - h / 2, w, h); const d = y.getImageData(Math.max(0, 512 - w / 2 | 0), Math.max(0, 205 - h / 2 | 0), Math.min(1024, w | 0) || 1, Math.min(512, h | 0) || 1).data; let q = 0, v = 0; for (let i = 3; i < d.length; i += 164) { v++; if (d[i] < 60) q++; } ok = q / v > .12; }
+    if (!ok) { y.clearRect(0, 0, 1024, 512); const s = aero().nombre || (CAB && CAB.aerolinea) || (E.aero === 'avianca' ? 'avianca' : E.aero === 'latam' ? 'LATAM' : E.aero === 'jetsmart' ? 'JetSMART' : ''); let p = 172; do y.font = '800 ' + (p -= 6) + 'px system-ui,sans-serif'; while (p > 40 && y.measureText(s).width > 640); y.fillStyle = aero().marca; y.textAlign = 'center'; y.fillText(s, 512, 210 + p * .34); }
+    x.drawImage(n, 0, 0); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#fff'; y.fillRect(0, 0, 1024, 512); x.drawImage(n, 0, 512);
+    peligro(0, false); peligro(512, true); t.needsUpdate = true; };
   return t; })();
+// Diseño personalizado para la cara interna de la punta del ala (sharklet / winglet) de las aerolíneas colombianas
+const puntaTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 512; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+  t.pintar = im => {
+    const A = aero(), d = A.puntaDis; x.clearRect(0, 0, 512, 512); if (!d) { t.needsUpdate = true; return; }
+    const diag = (color, pts) => { x.fillStyle = color; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); };
+    if (d === 'avianca') {
+      x.fillStyle = '#eceff3'; x.fillRect(0, 0, 512, 512);
+      diag('#d4002a', [[0, 350], [512, 240], [512, 512], [0, 512]]);
+      diag('#a40020', [[0, 445], [512, 365], [512, 512], [0, 512]]);
+      if (im) { const sw = im.width * .24, k = Math.min(250 / sw, 210 / im.height); x.drawImage(im, im.width * .76, 0, sw, im.height, 256 - sw * k / 2, 165 - im.height * k / 2, sw * k, im.height * k); }
+      else { x.fillStyle = '#d4002a'; x.font = '800 64px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('avianca', 256, 210); }
+    } else if (d === 'latam') {
+      x.fillStyle = '#1b0088'; x.fillRect(0, 0, 512, 512);
+      diag('#e8114b', [[0, 0], [512, 0], [512, 290], [0, 420]]);
+      diag('#b90d3c', [[0, 380], [512, 250], [512, 295], [0, 425]]);
+      // Símbolo geométrico blanco característico de LATAM
+      diag('rgba(255,255,255,.94)', [[190, 290], [345, 110], [390, 145], [275, 290]]);
+      diag('rgba(255,255,255,.72)', [[140, 345], [240, 235], [270, 265], [190, 355]]);
+    } else if (d === 'jetsmart') {
+      x.fillStyle = '#d43a40'; x.fillRect(0, 0, 512, 512);
+      diag('#17406b', [[0, 385], [512, 240], [512, 512], [0, 512]]);
+      diag('#ffffff', [[0, 355], [512, 210], [512, 246], [0, 391]]);
+      x.save(); x.translate(256, 210); x.rotate(-.38); x.fillStyle = '#fff'; x.font = '900 72px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('JetSMART', 0, 24); x.restore();
+    } else if (d === 'wingo') {
+      x.fillStyle = '#632b8f'; x.fillRect(0, 0, 512, 512);
+      diag('#d92b7a', [[0, 360], [512, 210], [512, 305], [0, 445]]);
+      diag('#ffffff', [[0, 440], [512, 300], [512, 326], [0, 466]]);
+      x.save(); x.translate(256, 225); x.rotate(-.25); x.fillStyle = '#fff'; x.font = '900 92px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('wingo', 0, 24); x.restore();
+    } else if (d === 'satena') {
+      x.fillStyle = '#0d2d6c'; x.fillRect(0, 0, 512, 512);
+      // Tricolor colombiano en diagonal
+      diag('#f5c400', [[0, 310], [512, 165], [512, 245], [0, 390]]);
+      diag('#003893', [[0, 390], [512, 245], [512, 295], [0, 440]]);
+      diag('#ce1126', [[0, 440], [512, 295], [512, 345], [0, 490]]);
+      x.save(); x.translate(256, 175); x.rotate(-.26); x.fillStyle = '#fff'; x.font = '900 78px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SATENA', 0, 20); x.restore();
+    } else if (d === 'viva_air') {
+      x.fillStyle = '#f2c100'; x.fillRect(0, 0, 512, 512);
+      diag('#1e2128', [[0, 385], [512, 255], [512, 330], [0, 460]]);
+      x.save(); x.translate(256, 230); x.rotate(-.25); x.fillStyle = '#181b20'; x.font = '900 116px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('Viva', 0, 30); x.restore();
+    } else if (d === 'clic') {
+      x.fillStyle = '#f26522'; x.fillRect(0, 0, 512, 512);
+      diag('#1d2636', [[0, 360], [512, 225], [512, 512], [0, 512]]);
+      diag('#ffffff', [[0, 335], [512, 200], [512, 232], [0, 367]]);
+      x.save(); x.translate(256, 215); x.rotate(-.24); x.fillStyle = '#fff'; x.font = '900 116px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('clic', 0, 26); x.restore();
+    } else if (d === 'aces') {
+      x.fillStyle = '#187a42'; x.fillRect(0, 0, 512, 512);
+      diag('#e5b324', [[0, 330], [512, 195], [512, 255], [0, 390]]);
+      diag('#c92535', [[0, 390], [512, 255], [512, 315], [0, 450]]);
+      x.save(); x.translate(256, 205); x.rotate(-.25); x.fillStyle = '#fff'; x.font = '900 96px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('ACES', 0, 26); x.restore();
+    } else if (d === 'sam') {
+      x.fillStyle = '#0d4a8f'; x.fillRect(0, 0, 512, 512);
+      diag('#2c8fd9', [[0, 315], [512, 185], [512, 265], [0, 395]]);
+      diag('#ffffff', [[0, 395], [512, 265], [512, 300], [0, 430]]);
+      x.save(); x.translate(256, 205); x.rotate(-.25); x.fillStyle = '#fff'; x.font = '900 102px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SAM', 0, 26); x.restore();
+    }
+    t.needsUpdate = true;
+  };
+  return t; })();
+// Calco técnico HD para el lomo del ala (arriba ala derecha, abajo ala izquierda: así los textos se leen al derecho desde ambas ventanas)
+const alaCalco = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+  const dib = (y0, izq) => {
+    const px = a => izq ? 512 - a : a, bx = (a, w) => izq ? 512 - a - w : a;
+    x.save(); x.translate(0, y0);
+    // Pasarela antideslizante interior + doble borde amarillo aeronáutico
+    x.fillStyle = 'rgba(72,78,86,.26)'; x.fillRect(bx(18, 326), 92, 326, 262);
+    x.strokeStyle = '#e4b722'; x.lineWidth = 14; x.strokeRect(bx(24, 314), 98, 314, 250);
+    x.strokeStyle = 'rgba(30,34,40,.45)'; x.lineWidth = 2; x.strokeRect(bx(16, 330), 90, 330, 266); x.strokeRect(bx(32, 298), 106, 298, 234);
+    // Flechas de evacuación apuntando hacia el borde de salida (abajo)
+    x.fillStyle = '#e4b722';
+    for (const ax of [112, 226]) {
+      const cx = px(ax); x.fillRect(cx - 10, 148, 20, 96);
+      x.beginPath(); x.moveTo(cx - 32, 240); x.lineTo(cx + 32, 240); x.lineTo(cx, 296); x.closePath(); x.fill();
+    }
+    // Textos técnicos siempre al derecho
+    x.fillStyle = '#252a32'; x.font = '800 17px system-ui,sans-serif'; x.textAlign = 'center';
+    x.fillText('DO NOT WALK OUTSIDE THIS AREA', px(180), 74);
+    x.fillText('DO NOT WALK OUTSIDE THIS AREA', px(180), 376);
+    // Franja roja «NO STEP» a lo largo del borde posterior (antes de los flaps)
+    x.strokeStyle = '#a83333'; x.lineWidth = 5; x.beginPath(); x.moveTo(12, 434); x.lineTo(500, 434); x.stroke();
+    x.fillStyle = '#a83333'; x.font = '800 22px system-ui,sans-serif';
+    for (const nx of [78, 198, 318, 434]) { const cx = px(nx); x.strokeStyle = '#a83333'; x.lineWidth = 2.5; x.strokeRect(cx - 48, 444, 96, 30); x.fillText('NO STEP', cx, 467); }
+    // Compuertas de combustible y paneles de inspección ovalados
+    for (const [cx0, cy, r] of [[396, 152, 22], [456, 220, 18], [392, 310, 16], [116, 44, 14], [250, 44, 14]]) {
+      const cx = px(cx0); x.strokeStyle = 'rgba(42,48,56,.62)'; x.lineWidth = 3; x.beginPath(); x.ellipse(cx, cy, r * 1.35, r, 0, 0, 7); x.stroke();
+      x.fillStyle = 'rgba(200,50,50,.85)'; x.beginPath(); x.arc(cx + (izq ? -r : r) * .5, cy, 3.5, 0, 7); x.fill();
+    }
+    // Remaches finos sobre los largueros
+    x.fillStyle = 'rgba(45,52,60,.36)';
+    for (let i = 10; i < 504; i += 14) { x.fillRect(i, 22, 2.5, 2.5); x.fillRect(i, 404, 2.5, 2.5); }
+    x.restore();
+  };
+  dib(0, false); dib(512, true);
+  t.needsUpdate = true; return t; })();
 const recorte = (w, h, u0, v0, u1, v1) => { const g = new T.PlaneGeometry(w, h), a = g.attributes.uv; for (let i = 0; i < 4; i++) a.setXY(i, mez(u0, u1, a.getX(i)), mez(v0, v1, a.getY(i))); return g; };
 const juntar = gs => { const g = new T.BufferGeometry(), P = [], V = [], I = []; gs.forEach(h => { const n = P.length / 3; P.push(...h.attributes.position.array); V.push(...h.attributes.uv.array); I.push(...[...h.index.array].map(i => i + n)); }); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); g.setIndex(I); g.computeVertexNormals(); return g; };
 {
@@ -960,16 +1072,22 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: OJOS, q
 }
 
 // ---------------------------------------------------------------- Ala y motor
-const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .3, side: T.DoubleSide }));
+const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .32, side: T.DoubleSide }));
 const ALA_SWEEP = (ATR ? .04 : (MO.ala[3][2] - MO.ala[0][2]) / (MO.ala[3][0] - MO.ala[0][0])).toFixed(3);
+const conFlex = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { if (prev) prev(sh); sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.tinte = uC.tinte; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float aleteo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;}'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float alaOjo,tinte;').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb*alaOjo,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>'); }; return m; };
 matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.flaps = uC.flaps; sh.uniforms.tinte = uC.tinte; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.uniforms.timon = uC.timon; sh.uniforms.cHor = U.cHor; sh.uniforms.mReflejo = U.mReflejo; sh.uniforms.noche = U.noche;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float tinte,alaOjo,mReflejo,noche;uniform vec3 luzAla,cHor;uniform vec2 golpes;varying vec3 pA,nA;')
     .replace('#include <color_fragment>', `#include <color_fragment>
 {float ny=abs(nA.y);if(ny>.55){vec2 pg=vec2(abs(pA.x),pA.z-abs(pA.x)*${ALA_SWEEP});vec2 ce=pg/vec2(1.05,.92),fr=fract(ce),id=floor(ce);
  float sm=min(min(fr.x,1.-fr.x),min(fr.y,1.-fr.y)),ln=smoothstep(.024,.005,sm);
- float ton=(fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453)-.5)*.048;
- float str=(fract(sin(floor(abs(pA.x)*13.)*91.7)*43758.5453)-.5)*.024;
- diffuseColor.rgb*=(1.+ton+str-ln*.095);}else{float nr=smoothstep(.02,.004,abs(fract(pA.z*.85)-.5));diffuseColor.rgb*=(1.-nr*.035);}}`)
+ float rem=step(abs(fr.x-.045),.01)*step(.55,fract(fr.y*10.))*.05+step(abs(fr.y-.045),.01)*step(.55,fract(fr.x*10.))*.05;
+ float ton=(fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453)-.5)*.055;
+ float str=(fract(sin(floor(abs(pA.x)*13.)*91.7)*43758.5453)-.5)*.026;
+ diffuseColor.rgb*=(1.+ton+str-ln*.11-rem);}else{float nr=smoothstep(.02,.004,abs(fract(pA.z*.85)-.5));diffuseColor.rgb*=(1.-nr*.038);}}`)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+{float lm=dot(diffuseColor.rgb,vec3(.3,.55,.15)),sat=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b)-min(min(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+ if(lm>.66&&sat<.06)roughnessFactor=.14;else if(lm<.032)roughnessFactor=.85;
+ else if(abs(nA.y)>.55){vec2 id=floor(vec2(abs(pA.x),pA.z-abs(pA.x)*${ALA_SWEEP})/vec2(1.05,.92));roughnessFactor=.33+(fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5)-.5)*.09;}}`)
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));if(mReflejo>.5){vec3 vn=normalize(cameraPosition-pA);float fr=pow(1.-max(dot(normalize(nA),vn),0.),3.)*smoothstep(-.2,.6,nA.y);totalEmissiveRadiance+=pow(max(cHor,0.),vec3(2.2))*fr*(.18-.12*noche);}}')
     .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.42;')
     .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb*alaOjo,vec3(.004,.01,.02),tinte);\n#include <tonemapping_fragment>');
@@ -989,69 +1107,79 @@ let destello; const fan = [], discos = [];
   const mecha = (x, y, z, largo = .22) => pieza(new T.CylinderGeometry(.0045, .009, largo, 5), '#2b3038', M(x, y, z + largo / 2, Math.PI / 2), false, 0);
   // Carenado de luz de navegación/estrobo en la punta del ala
   const carenadoLuz = (L, pt, s = 1) => pieza(new T.CylinderGeometry(.04 * s, .085 * s, .34 * s, 10), '#3b424c', M(L * pt[0], pt[1], pt[2] + .14 * s, Math.PI / 2), false, 0);
-  // El motor y ala alta del ATR: botas negras de deshielo en todo el borde de ataque, góndola limpia, escape metálico y bisagras reales
+  // El motor y ala alta del ATR: botas negras acanaladas de deshielo, franjas de aerolínea en la góndola, escape metálico y bisagras
   const turbohelice = L => { const [hx, hy, hz] = HUB, an = [[.02, .27, .3, 0], [.5, .37, .44, -.04], [1.3, .42, .52, -.03], [2.6, .42, .5, .04], [3.8, .34, .36, .16], [4.7, .16, .16, .28], [5, .02, .02, .32]], g = [];
+    const enAn = z => { let i = 0; while (i < an.length - 2 && an[i + 1][0] < z) i++; const t = lim((z - an[i][0]) / (an[i + 1][0] - an[i][0]), 0, 1); return an[i].map((v, k) => mez(v, an[i + 1][k], t)); };
     g.push(pieza(tejido(an.map(([z, a, b, y]) => Array.from({ length: 28 }, (_, i) => { const t = i / 28 * 6.2832; return [L * hx + a * Math.cos(t), hy + y + b * Math.sin(t), hz + z]; })), true, false), aero().motor, null, false, 0));
-    // Cono metálico cepillado + toma de aire inferior con labio claro y conducto oscuro
-    g.push(pieza(new T.SphereGeometry(1, 20, 12), '#dde3e8', M(L * hx, hy, hz + .04, 0, 0, 0, [.27, .28, .5]), false, 0));
+    // Franjas de la aerolínea sobre la góndola del ATR (p. ej. tricolor de SATENA o bandas de Clic) + franja roja «DANGER PROPELLER»
+    const arosAtr = [['#c81d25', .42, .51], ...aero().aros.map(([c, a, b]) => [c, .62 + (a + 1.44) * 1.6, .62 + (b + 1.44) * 1.6])];
+    for (const [c, za, zb] of arosAtr) { const q0 = enAn(za), q1 = enAn(zb); g.push(pieza(tejido([q0, q1].map(([z, a, b, y]) => Array.from({ length: 28 }, (_, i) => { const t = i / 28 * 6.2832; return [L * hx + a * 1.007 * Math.cos(t), hy + y + b * 1.007 * Math.sin(t), hz + z]; })), true, false), c, null, false, 0)); }
+    // Cono metálico cepillado + toma de aire inferior con labio metálico y conducto oscuro + rejillas laterales de ventilación
+    g.push(pieza(new T.SphereGeometry(1, 20, 12), '#e3e8ee', M(L * hx, hy, hz + .04, 0, 0, 0, [.27, .28, .5]), false, 0));
     g.push(pieza(new T.SphereGeometry(1, 18, 12), aero().motor, M(L * hx, hy - .33, hz + .78, -.06, 0, 0, [.21, .14, .66]), false, 0),
-      pieza(new T.TorusGeometry(.12, .022, 8, 18), '#d6dce3', M(L * hx, hy - .31, hz + .22, 0, 0, 0, [1.22, .62, 1]), false, 0),
+      pieza(new T.TorusGeometry(.12, .022, 8, 18), '#dce2e9', M(L * hx, hy - .31, hz + .22, 0, 0, 0, [1.22, .62, 1]), false, 0),
       pieza(new T.SphereGeometry(1, 14, 8), '#14181e', M(L * hx, hy - .31, hz + .24, 0, 0, 0, [.13, .065, .12]), false, 0));
+    for (const lz of [1.05, 1.28, 1.52]) g.push(pieza(new T.BoxGeometry(.03, .16, .08), '#2d333c', M(L * (hx - .42), hy - .08, hz + lz), false, 0));
     // Escape lateral de turbohélice: carenado metálico oscuro, boca hueca y placa de hollín detrás
     g.push(pieza(new T.CylinderGeometry(.095, .115, .58, 16), '#5a6069', M(L * (hx - .4), hy + .02, hz + 2.65, 1.32, 0, L * -.18), false, 0),
       pieza(new T.CylinderGeometry(.075, .075, .06, 14), '#171a20', M(L * (hx - .44), hy - .04, hz + 2.92, 1.32, 0, L * -.18), false, 0),
       pieza(new T.CylinderGeometry(.11, .06, .75, 10), '#3d424a', M(L * (hx - .35), hy + .05, hz + 3.25, Math.PI / 2), false, 0));
-    // Juntas finas al ras en la góndola (en vez de aros gruesos sobresaliendo)
-    for (const z of [.55, 1.45, 2.55, 3.55]) { const q = an.reduce((a, b) => Math.abs(b[0] - z) < Math.abs(a[0] - z) ? b : a), w = new T.TorusGeometry(1, .0045, 4, 28); g.push(pieza(w, '#5a626c', M(L * hx, hy + q[3], hz + q[0], 0, 0, 0, [q[1] * 1.002, q[2] * 1.002, 1]), false, 0)); }
-    // Botas negras de deshielo neumático a lo largo de todo el borde de ataque (detalle clásico del ATR)
+    // Juntas finas al ras en la góndola
+    for (const z of [.55, 1.45, 2.55, 3.55]) { const q = enAn(z), w = new T.TorusGeometry(1, .0045, 4, 28); g.push(pieza(w, '#5a626c', M(L * hx, hy + q[3], hz + q[0], 0, 0, 0, [q[1] * 1.003, q[2] * 1.003, 1]), false, 0)); }
+    // Botas negras de deshielo neumático con listón metálico de fijación y divisiones a lo largo de todo el borde de ataque
     const atrEn = (x, u, sup) => { let i = 0; while (i < 4 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]), c = mez(SE[i][3], SE[i + 1][3], t), h = sup ? (u < .02 ? .02 : u < .08 ? .044 : .058) : (u < .02 ? -.014 : u < .1 ? -.03 : -.036); return [L * x, mez(SE[i][1], SE[i + 1][1], t) + h * GR * c + (sup ? .007 : -.007), mez(SE[i][2], SE[i + 1][2], t) + u * c]; };
     const botaX = Array.from({ length: 16 }, (_, i) => mez(1.2, 13.1, i / 15));
     const botaU = [[.11, 1], [.06, 1], [.02, 1], [0, 1], [.02, 0], [.06, 0], [.11, 0]];
-    g.push(pieza(tejido(botaX.map(x => botaU.map(([u, s]) => atrEn(x, u, s))), false, L < 0), '#242930', null, false, 0));
-    // Por debajo del ala (la cara que se ve desde la ventana): juntas, bisagras en gota y descargadores
+    g.push(pieza(tejido(botaX.map(x => botaU.map(([u, s]) => atrEn(x, u, s))), false, L < 0), '#1f2329', null, false, 0));
+    // Listón de aluminio cepillado sujetando la bota de deshielo por debajo y por arriba
+    for (const sup of [0, 1]) g.push(pieza(tejido(botaX.map(x => [atrEn(x, .108, sup), atrEn(x, .135, sup)]), false, sup ? L > 0 : L < 0), '#dfe6ee', null, false, 0));
+    // Por debajo del ala (la cara que se ve desde la ventana): juntas, bisagras en gota, descargadores y punta de aerolínea
     const deb = (x, u) => { let i = 0; while (i < 4 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]), c = mez(SE[i][3], SE[i + 1][3], t); return [L * x, mez(SE[i][1], SE[i + 1][1], t) - (u > .6 ? .03 - (u - .6) * .08 : .042) * GR * c - .008, mez(SE[i][2], SE[i + 1][2], t) + u * c]; };
     const raya = (a, b, u, w, c = '#6e7884') => { const p = Array.from({ length: 10 }, (_, i) => deb(mez(a, b, i / 9), u)); g.push(pieza(tejido([p.map(q => [q[0], q[1], q[2] - w]), p.map(q => [q[0], q[1], q[2] + w])], false, false), c, null, false, 0)); };
-    raya(1.3, 9.0, .74, .013); raya(9.2, 12.9, .76, .011); raya(1.3, 12.9, .14, .011, '#4f5761'); raya(1.3, 12.9, .48, .007);
+    raya(1.3, 9.0, .74, .013); raya(9.2, 12.9, .76, .011); raya(1.3, 12.9, .48, .007);
     for (const x of [2.5, 5.4, 7.6, 9.1]) { const p = deb(x, .86); g.push(pieza(canoa(p[0], p[1] - .03, p[2], .055, .075, .44), '#a5aeb8', null, false, 0)); }
     for (const x of [9.8, 11.4, 12.8, 13.3]) { const p = deb(x, 1.0); g.push(mecha(p[0], p[1] + .02, p[2], .18)); }
     g.push(carenadoLuz(L, MO.nav, .8));
     return g; };
   const FLAP = ATR ? 9.1 : 12.5 * EA, ALE = ATR ? [9.2, 12.3] : [12.8 * EA, 15.9 * EA];
+  const enAla = (L, x, u, dy = .012) => { let i = 0; while (i < 3 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]), c = mez(SE[i][3], SE[i + 1][3], t); let j = 0; while (PF[j + 1][0] > u) j++; const h = mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); return [L * x, mez(SE[i][1], SE[i + 1][1], t) + h * c + dy, mez(SE[i][2], SE[i + 1][2], t) + u * c]; };
   const lado = L => {
     // Hasta la punta van más cortes: el flap se acaba en `FLAP` y el alerón va de `ALE[0]` a `ALE[1]`. En `tipo` viaja cuánto
     // se mueve cada punto: menos de 10 es flap, 10 y algo alerón, 20 y algo freno de aire
     const cortes = [...SE.slice(0, 5), ...[FLAP, FLAP + .04, ALE[0], ALE[0] + .04, ALE[1] - .04, ALE[1]].map(x => { let i = 0; while (i < 3 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]); return SE[i].map((k, n) => mez(k, SE[i + 1][n], t)); })].sort((a, b) => a[0] - b[0]);
     const hacer = l => l.map(([x, y, z, c, v]) => PF.map(([u, h]) => [L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c])), sec = hacer(SE), g = [];
-    const pl = tejido(hacer(cortes), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(cortes.flatMap(e => PF.map(([u]) => u > .75 ? (e[0] < FLAP + .02 ? (u - .72) * e[3] * .62 : e[0] > ALE[0] + .02 && e[0] < ALE[1] - .02 ? 10 + (u - .72) * e[3] : 0) : 0)), 1)); g.push(pieza(pl, '#bac2cb', null, false)); g.push(pieza(tejido(sec.slice(4), true, L < 0), MO.punta ? aero().ala : '#bac2cb', null, false, 0));
+    const pl = tejido(hacer(cortes), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(cortes.flatMap(e => PF.map(([u]) => u > .75 ? (e[0] < FLAP + .02 ? (u - .72) * e[3] * .62 : e[0] > ALE[0] + .02 && e[0] < ALE[1] - .02 ? 10 + (u - .72) * e[3] : 0) : 0)), 1)); g.push(pieza(pl, '#bac2cb', null, false)); g.push(pieza(tejido(sec.slice(4), true, L < 0), MO.punta || ATR ? aero().ala : '#bac2cb', null, false, 0));
     if (ATR) return g.concat(turbohelice(L));
-    // En la superficie: juntas de alerón, flaps, slats, pasarela amarilla de evacuación, canoas en gota y descargadores
-    const en = (x, u, dy = .012) => { let i = 0; while (i < 3 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]), c = mez(SE[i][3], SE[i + 1][3], t); let j = 0; while (PF[j + 1][0] > u) j++; const h = mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); return [L * x, mez(SE[i][1], SE[i + 1][1], t) + h * c + dy, mez(SE[i][2], SE[i + 1][2], t) + u * c]; };
+    // En la superficie: juntas de alerón, flaps, slats, generadores de vórtice, carenado raíz, canoas, actuadores y descargadores
+    const en = (x, u, dy = .012) => enAla(L, x, u, dy);
     const linea = (p, ancho, c) => g.push(pieza(tejido([p.map(q => [q[0], q[1], q[2] - ancho]), p.map(q => [q[0], q[1], q[2] + ancho])], false, L > 0), c, null, false, 0));
     const banda = (x0, x1, u0, u1, dy, c, n = 6) => { const xx = Array.from({ length: n + 1 }, (_, i) => mez(x0, x1, i / n)); g.push(pieza(tejido(xx.map(x => [en(x, u0, dy), en(x, u1, dy)]), false, L > 0), c, null, false, 0)); };
     const xs = (a, b, n = 14) => Array.from({ length: n + 1 }, (_, i) => mez(a, b, i / n) * EA);
     linea(xs(2, 12.4).map(x => en(x, .72)), .018, '#65707d'); linea(xs(12.8, 16.2).map(x => en(x, .74)), .014, '#65707d'); linea(xs(2, 16.3).map(x => en(x, .16)), .014, '#7c8692'); linea(xs(2, 6).map(x => en(x, .555)), .011, '#7c8692'); linea(xs(6.6, 12.4).map(x => en(x, .555)), .011, '#7c8692');
-    // Borde de ataque de aluminio cepillado (slats) dividido en tramos reales con sus juntas
-    banda(1.9 * EA, 16.3 * EA, .006, .115, .016, '#dde4eb', 14);
-    for (const sx of [3.8, 6.4, 9.0, 11.6, 14.2]) { const a = en(sx * EA, .01, .019), b = en(sx * EA, .16, .018); g.push(pieza(tejido([[[a[0] - .011, a[1], a[2]], [a[0] + .011, a[1], a[2]]], [[b[0] - .011, b[1], b[2]], [b[0] + .011, b[1], b[2]]]], false, true), '#626c78', null, false, 0)); }
-    // Demarcación amarilla de evacuación / zona «NO STEP» sobre la raíz del ala (visible desde filas centrales 10-18)
-    const wx0 = 2.05 * EA, wx1 = 6.35 * EA;
-    banda(wx0, wx1, .26, .52, .012, '#9fa8b2', 6);
-    banda(wx0, wx1, .242, .268, .016, '#d9ac26', 6);
-    banda(wx0, wx1, .512, .538, .016, '#d9ac26', 6);
-    for (const wx of [wx0, wx1]) { const a = en(wx, .248, .016), b = en(wx, .532, .016); g.push(pieza(tejido([[[a[0] - .038 * EA, a[1], a[2]], [a[0] + .038 * EA, a[1], a[2]]], [[b[0] - .038 * EA, b[1], b[2]], [b[0] + .038 * EA, b[1], b[2]]]], false, true), '#d9ac26', null, false, 0)); }
-    // Flechas guía amarillas hacia la salida del borde de salida y línea roja/oscura «NO STEP» en la bisagra
-    for (const ax of [3.2, 4.6]) { const a = en(ax * EA, .33, .017), b = en((ax + .5) * EA, .45, .017); g.push(pieza(tejido([[[a[0] - .026 * EA, a[1], a[2]], [a[0] + .026 * EA, a[1], a[2]]], [[b[0] - .026 * EA, b[1], b[2]], [b[0] + .026 * EA, b[1], b[2]]]], false, true), '#d9ac26', null, false, 0)); }
-    linea(xs(2.1, 12.2, 12).map(x => en(x, .702, .014)), .008, '#964747');
+    // Borde de ataque de aluminio cepillado (slats) dividido en tramos reales con sus juntas (brillo metálico vía roughness en matAla)
+    banda(1.9 * EA, 16.3 * EA, .005, .118, .016, '#e3e8ee', 14);
+    for (const sx of [3.8, 6.4, 9.0, 11.6, 14.2]) { const a = en(sx * EA, .01, .019), b = en(sx * EA, .16, .018); g.push(pieza(tejido([[[a[0] - .011, a[1], a[2]], [a[0] + .011, a[1], a[2]]], [[b[0] - .011, b[1], b[2]], [b[0] + .011, b[1], b[2]]]], false, true), '#5b6572', null, false, 0)); }
+    // Carenado raíz ala-fuselaje (Karman fillet) que une suavemente el ala al casco
+    { const r0 = SE[0]; g.push(pieza(new T.SphereGeometry(1, 14, 10), '#c5ccd4', M(L * (PARED + .08), r0[1] + .18, r0[2] + r0[3] * .42, 0, 0, 0, [.42, .45, r0[3] * .58]), false, 0)); }
+    // Hilera de generadores de vórtice metálicos (11 aleticas inclinadas que captan el reflejo del sol sobre el ala)
+    for (let i = 0; i < 11; i++) { const vx = mez(3.3, 13.0, i / 10) * EA, vp = en(vx, .33, .014); g.push(pieza(new T.BoxGeometry(.012, .032, .115 * Math.min(1.3, EA)), '#d4dce4', M(vp[0], vp[1], vp[2], 0, L * .26, 0), false, 0)); }
+    // Cavidad oscura y rieles mecánicos visibles cuando se despliegan los flaps (escondidos debajo cuando están recogidos)
+    banda(2.1 * EA, 12.4 * EA, .715, .79, -.024, '#2d333b', 10);
+    for (const fx of [4.1, 6.9, 9.6, 12.1]) { const fp = en(fx * EA, .75, -.036); g.push(pieza(new T.BoxGeometry(.07 * EA, .04, .42 * EA), '#49505b', M(fp[0], fp[1], fp[2]), false, 0)); }
+    // Línea roja «NO STEP» a lo largo del borde exterior (la zona interior lleva el calco HD `alaCalco`)
+    linea(xs(6.35, 12.4, 8).map(x => en(x, .702, .014)), .008, '#964747');
     // Juntas entre secciones de flap (se mueven con los flaps vía `tipo`)
     for (const x of [4.3, 6.4, 8.2, 10.1, 12.4].map(x => x * EA)) { const a = en(x, .56, .014), b = en(x, .99, .02); const ra = tejido([[[a[0] - .012, a[1], a[2]], [a[0] + .012, a[1], a[2]]], [[b[0] - .012, b[1], b[2]], [b[0] + .012, b[1], b[2]]]], false, true), dr = (b[2] - a[2]) / .43 * .27 * .62; ra.setAttribute('tipo', new T.Float32BufferAttribute([0, 0, dr, dr], 1)); g.push(pieza(ra, '#65707d', null, false)); }
     // Guías de flaps (canoas aerodinámicas en gota: 4 en fuselaje ancho, 3 en angosto)
     const canoasX = ANCHO || E.avion === '747s' ? [4.1, 7.1, 10.2, 12.8] : [4.6, 8.1, 11.7];
     for (const x of canoasX) { const p = en(x * EA, .93, -.19 * EA), esc = 1 - x * .032; g.push(pieza(canoa(p[0], p[1], p[2], .16 * EA * esc, .19 * EA * esc, 1.32 * EA * esc), '#a9b2bc', null, false, 0));
       g.push(pieza(new T.CylinderGeometry(.02 * EA, .055 * EA * esc, .26 * EA * esc, 8), '#4d545e', M(p[0], p[1] - .025 * EA, p[2] + 1.24 * EA * esc, Math.PI / 2), false, 0)); }
-    // Frenos de aire (7 en fuselaje ancho, 5 en angosto) con cavidad oscura y bisagras delanteras
+    // Frenos de aire (7 en fuselaje ancho, 5 en angosto) con cavidad oscura, costillas estructurales, actuador cromado y bisagras
     const nSpo = ANCHO || E.avion === '747s' ? 7 : 5, sIni = ANCHO || E.avion === '747s' ? 6.4 : 6.8, sFin = ANCHO || E.avion === '747s' ? 12.4 : 12.0;
-    for (let i = 0; i < nSpo; i++) { const a = mez(sIni, sFin, i / nSpo) * EA + .03, b = mez(sIni, sFin, (i + 1) / nSpo) * EA - .03, xx = [a, ...SE.map(q => q[0]).filter(x => x > a + .05 && x < b - .05), b], us = [.565, .6, .712], ta = tejido(xx.map(x => us.map(u => en(x, u, .008))), false, L > 0), c = en((a + b) / 2, 1)[2] - en((a + b) / 2, 0)[2]; ta.setAttribute('tipo', new T.Float32BufferAttribute(xx.flatMap(() => us.map(u => 20 + (u - .565) * c)), 1)); g.push(pieza(ta, '#aeb7c1', null, false), pieza(tejido(xx.map(x => us.map(u => en(x, u, .003))), false, L > 0), '#434a52', null, false, 0));
-      const hm = en((a + b) / 2, .572, .014); g.push(pieza(new T.BoxGeometry(.09 * EA, .016, .045 * EA), '#5d6672', M(hm[0], hm[1], hm[2]), false, 0)); }
+    for (let i = 0; i < nSpo; i++) { const a = mez(sIni, sFin, i / nSpo) * EA + .03, b = mez(sIni, sFin, (i + 1) / nSpo) * EA - .03, xx = [a, ...SE.map(q => q[0]).filter(x => x > a + .05 && x < b - .05), b], us = [.565, .6, .712], ta = tejido(xx.map(x => us.map(u => en(x, u, .008))), false, L > 0), c = en((a + b) / 2, 1)[2] - en((a + b) / 2, 0)[2]; ta.setAttribute('tipo', new T.Float32BufferAttribute(xx.flatMap(() => us.map(u => 20 + (u - .565) * c)), 1)); g.push(pieza(ta, '#aeb7c1', null, false), pieza(tejido(xx.map(x => us.map(u => en(x, u, .003))), false, L > 0), '#3d444c', null, false, 0));
+      const hm = en((a + b) / 2, .572, .014), ac = en((a + b) / 2, .635, .006);
+      g.push(pieza(new T.BoxGeometry(.09 * EA, .016, .045 * EA), '#5d6672', M(hm[0], hm[1], hm[2]), false, 0),
+        pieza(new T.CylinderGeometry(.014, .014, .22 * EA, 6), '#dce3ea', M(ac[0], ac[1], ac[2], Math.PI / 2), false, 0)); }
     // Descargadores estáticos (static wicks) en el borde de salida exterior y la punta + carenado de luces
     for (const wx of [12.6, 14.0, 15.3, 16.2]) { const p = en(wx * EA, 1.0, .004); g.push(mecha(p[0], p[1], p[2], .22 * Math.min(1.3, EA))); }
     if (MO.punta) { const u0 = SE[SE.length - 1], u1 = SE[SE.length - 2]; g.push(mecha(L * u0[0], u0[1] - .05, u0[2] + u0[3], .2), mecha(L * u1[0], u1[1], u1[2] + u1[3], .22)); }
@@ -1059,25 +1187,25 @@ let destello; const fan = [], discos = [];
     if (MO === AVIONES[737] && /B3.M|MAX/i.test(TIPO_AV)) { const p = SE[4]; g.push(pieza(tejido([[[L * p[0], p[1], p[2] + .15], [L * p[0], p[1], p[2] + p[3] * .95]], [[L * (p[0] + .55), p[1] - .68, p[2] + .85], [L * (p[0] + .55), p[1] - .68, p[2] + 1.38]]], false, L > 0), aero().ala, null, false, 0)); }
     g.push(carenadoLuz(L, MO.nav, Math.min(1.4, EA)), carenadoLuz(L, MO.des, Math.min(1.2, EA)));
     // Motor turbofán detallado (a escala A320 y luego repetido en cada posición de MO.motores):
-    // labio metálico envolvente, forro acústico, 18 álabes 3D del fan, cono con espiral, aleta interna (strake),
-    // juntas de reversa, pilón aerodinámico estilizado (sin bloque cuadrado arriba), núcleo y cono metálico de escape
     const n0 = g.length, mx0 = L * 5.75, my0 = -1.72, mz0 = -2.35;
     const mo = new T.LatheGeometry([[.85, -1.52], [.88, -1.72], [.96, -1.81], [1.04, -1.74], [1.11, -1.45], [1.16, -.9], [1.14, -.1], [1.01, .9], [.86, 1.5], [.8, 1.5]].map(p => new T.Vector2(...p)), 40);
     if (MO.dientes) { const a = mo.attributes.position; for (let i = 0; i < a.count; i++) if (i % 10 > 7) a.setY(i, a.getY(i) + ((i / 10 | 0) % 2 ? .16 : -.09)); }
     mo.rotateX(Math.PI / 2);
-    for (const [c, a, b] of aero().aros) { const q = y => 1.11 + .05 * (y + 1.45) / .55 + .009, w = new T.LatheGeometry([[q(a), a], [q(b), b]].map(p => new T.Vector2(...p)), 40); w.rotateX(Math.PI / 2); g.push(pieza(w, c, M(mx0, my0, mz0), false, 0)); }
+    const radM = z => (z < -.9 ? mez(1.11, 1.16, (z + 1.45) / .55) : z < -.1 ? mez(1.16, 1.14, (z + .9) / .8) : mez(1.14, 1.01, (z + .1) / 1.0)) + .008;
+    for (const [c, a, b] of aero().aros) { const w = new T.LatheGeometry([[radM(a), a], [radM(b), b]].map(p => new T.Vector2(...p)), 40); w.rotateX(Math.PI / 2); g.push(pieza(w, c, M(mx0, my0, mz0), false, 0)); }
     g.push(pieza(mo, aero().motor, M(mx0, my0, mz0), false, 0));
-    // Labio de admisión de aluminio pulido que entra suavemente en la garganta
-    const la = new T.LatheGeometry([[.84, -1.44], [.86, -1.69], [.96, -1.822], [1.048, -1.745], [1.082, -1.58]].map(p => new T.Vector2(...p)), 40); la.rotateX(Math.PI / 2); g.push(pieza(la, '#e8edf2', M(mx0, my0, mz0), false, 0));
-    // Forro acústico oscuro interior + fondo oscuro + 18 álabes 3D del fan + cono negro con punta/espiral blanca
+    // Labio de admisión de aluminio pulido que entra suavemente en la garganta (brillo metálico vía matAla)
+    const la = new T.LatheGeometry([[.84, -1.44], [.86, -1.69], [.96, -1.822], [1.048, -1.745], [1.082, -1.58]].map(p => new T.Vector2(...p)), 40); la.rotateX(Math.PI / 2); g.push(pieza(la, '#eaedf2', M(mx0, my0, mz0), false, 0));
+    // Forro acústico oscuro interior + fondo oscuro + 18 álabes 3D del fan + cono negro con espiral blanca
     g.push(pieza(new T.CylinderGeometry(.84, .85, .64, 28, 1, true), '#242932', M(mx0, my0, mz0 - 1.12, Math.PI / 2), false, 0));
     g.push(pieza(new T.CylinderGeometry(.85, .85, .04, 24), '#12161c', M(mx0, my0, mz0 - .82, Math.PI / 2), false, 0));
     const alabe = new T.BoxGeometry(.032, .62, .16);
     for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832; g.push(pieza(alabe.clone(), '#3b434e', M(mx0, my0, mz0 - .96, 0, 0, a).multiply(M(0, .52, 0, 0, .55, 0)), false, 0)); }
     g.push(pieza(new T.ConeGeometry(.24, .44, 18), '#1c2028', M(mx0, my0, mz0 - 1.16, -Math.PI / 2), false, 0),
       pieza(new T.TorusGeometry(.11, .013, 6, 16), '#eef2f6', M(mx0, my0, mz0 - 1.24), false, 0));
-    // Juntas finas al ras en el carenado (labio, reversa y salida de bypass)
+    // Juntas finas al ras en el carenado (labio, reversa y salida de bypass) + 4 pestillos metálicos de cierre
     for (const [rz, rr, w, c] of [[-1.45, 1.111, .0045, '#58606b'], [-.16, 1.143, .0075, '#3b424c'], [.9, 1.011, .0045, '#58606b']]) { const j = new T.TorusGeometry(rr, w, 4, 36); g.push(pieza(j, c, M(mx0, my0, mz0 + rz), false, 0)); }
+    for (const lz of [-.95, -.58, .12, .52]) g.push(pieza(new T.BoxGeometry(.024, .035, .09), '#dce3eb', M(mx0 - L * 1.07, my0 + .32, mz0 + lz), false, 0));
     // Aleta aerodinámica interna (nacelle strake / chine) hacia el fuselaje, justo frente a la ventana
     const strake = tejido([[[-L * 1.11, .34, -1.08], [-L * 1.14, .34, -.26]], [[-L * 1.27, .38, -.88], [-L * 1.26, .37, -.30]]], false, L > 0);
     g.push(pieza(strake, aero().motor, M(mx0, my0, mz0), false, 0));
@@ -1088,31 +1216,61 @@ let destello; const fan = [], discos = [];
     g.push(pieza(nuc, '#5c636e', M(mx0, my0, mz0), false, 0),
       pieza(new T.CylinderGeometry(.39, .39, .05, 20), '#15181e', M(mx0, my0, mz0 + 2.15, Math.PI / 2), false, 0),
       pieza(new T.ConeGeometry(.22, .82, 18), '#464c56', M(mx0, my0, mz0 + 2.52, Math.PI / 2), false, 0));
-    // Pilón aerodinámico estilizado (perfil simétrico en gota que entra limpio al ala sin asomarse en el lomo, con escudo térmico atrás)
+    // Pilón aerodinámico estilizado + escudo térmico oscuro + mástil de drenaje trasero
     const po = MO.pilon || 0, py1 = Math.min(1.22, 1.32 + po), pilP = [[-.82, Math.min(1.13, py1 - .04), 1.0, .015], [-.35, py1, .96, .085], [.25, 1.36 + po, .92, .125], [1.3, 1.44 + po, .74, .135], [2.25, 1.38 + po, .88, .085], [3.05, 1.28 + po, 1.18, .015]];
     const pilAn = pilP.map(([z, yt, yb, w]) => [[0, yt, z], [w * .75, mez(yt, yb, .25), z], [w, mez(yt, yb, .55), z], [w * .6, mez(yt, yb, .85), z], [0, yb, z], [-w * .6, mez(yt, yb, .85), z], [-w, mez(yt, yb, .55), z], [-w * .75, mez(yt, yb, .25), z]]);
     g.push(pieza(tejido(pilAn, true, false), '#bac2cb', M(mx0, my0, mz0), false, 0));
-    // Escudo térmico oscuro de titanio en la parte trasera inferior del pilón
     const escAn = pilP.slice(2, 6).map(([z, yt, yb, w]) => [[0, mez(yt, yb, .62), z], [w * .98, mez(yt, yb, .78), z], [0, yb - .015, z], [-w * .98, mez(yt, yb, .78), z]]);
-    g.push(pieza(tejido(escAn, true, false), '#4d535d', M(mx0, my0, mz0), false, 0));
+    g.push(pieza(tejido(escAn, true, false), '#4d535d', M(mx0, my0, mz0), false, 0),
+      pieza(new T.BoxGeometry(.025, .14, .09), '#dce3eb', M(mx0, my0 + .72, mz0 + 1.95), false, 0));
     const uno = g.splice(n0); for (const [x, y, z, k] of MO.motores) for (const p of uno) g.push(p.clone().applyMatrix4(new T.Matrix4().makeTranslation(L * x, y, z).multiply(M(0, 0, 0, 0, 0, 0, k)).multiply(new T.Matrix4().makeTranslation(-mx0, -my0, -mz0))));
     // 737: base de góndola suavemente aplanada (sin pellizco brusco)
     if (MO.chato) for (let i = n0; i < g.length; i++) { const a = g[i].attributes.position, b = MO.motores[0][1] - .93 * MO.motores[0][3], zona = .3 * MO.motores[0][3]; for (let j = 0; j < a.count; j++) { const yy = a.getY(j); if (yy < b + zona) { const t = lim((b + zona - yy) / zona, 0, 1); a.setY(j, yy + (b + zona * .18 - yy) * t * t * .78); } } }
     return g;
   };
-  const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala); ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); letras.forEach(m => m.poner()); punta.forEach(p => p.visible = MO === AVIONES.a320 && (E.aero === 'avianca' || E.aero === 'jetsmart')); };
-  const punta = [-1, 1].map(L => { const m = new T.Mesh(recorte(1.15, 1.15, .5, 0, .75, .5), marcaAla(new T.MeshLambertMaterial({ map: graf, alphaTest: .4, side: T.DoubleSide }))); m.position.set(L * 17.5, 2.1, 5.62); m.rotation.set(0, -L * Math.PI / 2, 0); m.rotateX(-.17); m.renderOrder = 6; alas.add(m); return m; });
-  // Letreros de las demás aerolíneas: en cada motor, del lado que se ve desde la silla, y en la punta doblada
-  const blanco = q => Hoja.luz(q) < .4, medio_ = (g, b) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) * .5 + (b ? 0 : .5)); return g; }, letras = [], cartelon = (hacer, sobre) => { const m = new T.Mesh(new T.BufferGeometry(), marcaAla(new T.MeshLambertMaterial({ map: letrero, transparent: true, alphaTest: .25, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))); m.renderOrder = 6; m.poner = () => { m.visible = !!aero().letrero; if (m.visible) cambiar(m, medio_(hacer(), blanco(aero()[sobre]))); }; alas.add(m); letras.push(m); return m; };
-  for (const L of [-1, 1]) { for (const [mx, my_, mz_, k] of MO.motores) cartelon(() => { const n = 10, P = [], UV = [], I = [], R_ = z => (z < -.9 ? mez(1.11, 1.16, (z + 1.45) / .55) : z < -.1 ? mez(1.16, 1.14, (z + .9) / .8) : mez(1.14, 1.01, z + .1)) + .014; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const z = mez(-1.4, .7, j / n), a = mez(ANCHO ? 1.36 : 1.08, ANCHO ? .44 : .16, i / n), q = R_(z); P.push(L * mx - L * Math.sin(a) * q * k, my_ + Math.cos(a) * q * k, mz_ + z * k); UV.push(L < 0 ? 1 - j / n : j / n, i / n); if (i < n && j < n) { const o = i * (n + 1) + j; I.push(o, o + 1, o + n + 1, o + 1, o + n + 2, o + n + 1); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }, 'motor').sube = Math.pow(Math.max(mx - 2, 0) / MO.vuelta, 2);
-    // El de la punta va calcado sobre ella: se busca el más grande que quepa entero y cada punto se apoya en la superficie.
-    // Plano y a ojo se salía por el borde de atrás y quedaba como una placa oscura en el aire
+  const ala = new T.Mesh(new T.BufferGeometry(), matAla); alas.add(ala);
+  // Calco técnico HD sobre el lomo interior del ala (NO STEP, pasarela amarilla, compuertas y remaches) — se flexiona con el ala
+  if (!ATR) {
+    const mCalco = conFlex(marcaAla(new T.MeshLambertMaterial({ map: alaCalco, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+    for (const L of [-1, 1]) {
+      const nx = 10, nu = 6, P = [], UV = [], I = [];
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= nu; j++) {
+        const fx = i / nx, fu = j / nu, p = enAla(L, mez(1.98, 6.45, fx) * EA, mez(.165, .715, fu), .017);
+        P.push(...p); UV.push(L < 0 ? 1 - fx : fx, (L < 0 ? 0 : .5) + (1 - fu) * .5);
+        if (i < nx && j < nu) { const o = i * (nu + 1) + j; L > 0 ? I.push(o, o + 1, o + nu + 1, o + 1, o + nu + 2, o + nu + 1) : I.push(o, o + nu + 1, o + 1, o + 1, o + nu + 1, o + nu + 2); }
+      }
+      const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); cg.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); cg.setIndex(I); cg.computeVertexNormals();
+      const cm = new T.Mesh(cg, mCalco); cm.renderOrder = 6; alas.add(cm);
+    }
+  }
+  // Diseño personalizado en TODA la cara interna de la punta del ala (sharklet / winglet) para las 9 aerolíneas de Colombia
+  const puntaCol = [];
+  if (MO.punta) {
+    const mPunta = conFlex(marcaAla(new T.MeshLambertMaterial({ map: puntaTex, transparent: true, alphaTest: .05, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    const S_ = MO.ala.slice(4), ar = u => { let j = 0; while (PF[j + 1][0] > u) j++; return mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); };
+    for (const L of [-1, 1]) {
+      const ni = S_.length - 1, nj = 8, P = [], UV = [], I = [];
+      for (let i = 0; i <= ni; i++) { const [x, y, z, c, v] = S_[i];
+        for (let j = 0; j <= nj; j++) { const u = j / nj, h = ar(u) + .012;
+          P.push(L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c);
+          UV.push(L < 0 ? 1 - u : u, i / ni);
+          if (i < ni && j < nj) { const o = i * (nj + 1) + j; L < 0 ? I.push(o, o + 1, o + nj + 1, o + 1, o + nj + 2, o + nj + 1) : I.push(o, o + nj + 1, o + 1, o + 1, o + nj + 1, o + nj + 2); }
+        }
+      }
+      const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); pg.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); pg.setIndex(I); pg.computeVertexNormals();
+      const pm = new T.Mesh(pg, mPunta); pm.renderOrder = 6; alas.add(pm); puntaCol.push(pm);
+    }
+  }
+  ponerAla = () => { cambiar(ala, unir([...lado(-1), ...lado(1)])); const dis = !!aero().puntaDis; puntaCol.forEach(p => { p.visible = dis; }); letras.forEach(m => m.poner()); };
+  // Letreros: en cada motor (logo + triángulo DANGER), y en la punta doblada para las aerolíneas sin diseño propio `puntaDis`
+  const blanco = q => Hoja.luz(q) < .4, medio_ = (g, b) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) * .5 + (b ? 0 : .5)); return g; }, letras = [], cartelon = (hacer, sobre) => { const m = new T.Mesh(new T.BufferGeometry(), conFlex(marcaAla(new T.MeshLambertMaterial({ map: letrero, transparent: true, alphaTest: .18, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })))); m.renderOrder = 6; m.poner = () => { m.visible = !!aero().letrero && !(m.punta && aero().puntaDis); if (m.visible) cambiar(m, medio_(hacer(), blanco(aero()[sobre]))); }; alas.add(m); letras.push(m); return m; };
+  for (const L of [-1, 1]) { for (const [mx, my_, mz_, k] of MO.motores) cartelon(() => { const n = 10, P = [], UV = [], I = [], R_ = z => (z < -.9 ? mez(1.11, 1.16, (z + 1.45) / .55) : z < -.1 ? mez(1.16, 1.14, (z + .9) / .8) : mez(1.14, 1.01, z + .1)) + .016; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const z = mez(-1.42, .65, j / n), a = mez(ANCHO ? 1.36 : 1.08, ANCHO ? .44 : .16, i / n), q = R_(z); P.push(L * mx - L * Math.sin(a) * q * k, my_ + Math.cos(a) * q * k, mz_ + z * k); UV.push(L < 0 ? 1 - j / n : j / n, i / n); if (i < n && j < n) { const o = i * (n + 1) + j; I.push(o, o + 1, o + n + 1, o + 1, o + n + 2, o + n + 1); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }, 'motor');
     if (MO.punta) { const S_ = MO.ala.filter(q => q[4] >= .5), a = S_[0], b = S_[S_.length - 1], corte = y => { const i = lim(S_.findIndex(q => q[1] >= y), 1, S_.length - 1), p = S_[i - 1], q = S_[i], t = (y - p[1]) / (q[1] - p[1]); return p.map((k, n) => mez(k, q[n], t)); };
       const alto = b[1] - a[1], g_ = Math.atan2(alto, b[2] + b[3] / 2 - a[2] - a[3] / 2), cs = Math.cos(g_), sn = Math.sin(g_), arriba = u => { let j = 0; while (PF[j + 1][0] > u) j++; return mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); };
       let l = 0, y = 0, z = 0; for (let f = .3; f < .62; f += .04) { const v = a[1] + alto * f, k = corte(v), w = k[2] + k[3] / 2; let n = alto; for (; n > .2; n *= .96) if ([[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([p, q]) => { const o = w + p * n / 2 * cs - q * n / 4 * sn, h = v + p * n / 2 * sn + q * n / 4 * cs; if (h < a[1] || h > b[1]) return false; const c = corte(h); return o > c[2] + c[3] * .05 && o < c[2] + c[3] * .95; })) break; if (n > l) [l, y, z] = [n, v, w]; }
       const m = cartelon(() => { const g = new T.PlaneGeometry(l, l / 2, 12, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) * L, w = p.getY(i), o = z + u * cs - w * sn, h = y + u * sn + w * cs, c = corte(h); p.setXYZ(i, L * (c[0] - (arriba(lim((o - c[2]) / c[3], .01, .99)) + .012) * c[3] * c[4]), h, o); } g.computeVertexNormals(); return g; }, 'ala'); m.punta = 1; } }
   const luz = (c, x, y, z, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), marcaAla(new T.MeshBasicMaterial({ color: c }))); m.position.set(x, y, z); alas.add(m); return m; };
-  const PL = MO.nav, PD = MO.des; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav, ...punta, ...letras.filter(m => m.punta)]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { f *= MO.flex; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } for (const m of letras) if (m.sube) m.position.y = f * m.sube; };
+  const PL = MO.nav, PD = MO.des; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { f *= MO.flex; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
   // Hélices. Quietas o arrancando se ven las palas; a sus vueltas queda el disco que ve el ojo. El disco se pinta
   // con el vidrio, encima del paisaje, y solo donde no tapa el avión
   alas.helices = () => {}; if (ATR) { const pala = tejido([[.16, .07, .9], [.45, .13, .75], [.95, .17, .5], [1.45, .165, .33], [1.8, .12, .25], [1.95, .05, .2]].map(([r, w, gi]) => [[-w, 0], [0, .022], [w, 0], [0, -.022]].map(([a, b]) => [a * Math.cos(gi) - b * Math.sin(gi) + (r > 1.2 ? (r - 1.2) * .16 : 0), r, a * Math.sin(gi) + b * Math.cos(gi)])), true, false);
@@ -1405,8 +1563,8 @@ let pideVias = false; { const t = new T.DataTexture(new Uint8Array([0, 0, 0, 255
 function ponerVias() { if (pideVias) return; pideVias = true; const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.format = T.LuminanceFormat; t.anisotropy = 4; t.needsUpdate = true; U.vias.value = t; }; i.onerror = () => { pideVias = false; }; i.src = 'vias.jpg'; }
 const persi = new T.Mesh(unir([(() => { const g = cojin(.3, .47, .008, .02, .003); g.rotateY(Math.PI / 2); return pieza(g, '#dedbd4', M(0, .235, 0), false); })(), pieza(cojin(.09, .012, .012, .005, .003).rotateY(Math.PI / 2), '#c2bfb8', M(.008, .018, 0), false)]), matCab); persi.baja = 0; persi.castShadow = true; cabina.add(persi);      // cerrada, también tapa el sol
 // Cambiar de aerolínea: sillas, piso, ala, logo y luces; las paredes son las mismas del avión
-const logos = {}; function ponerAero() { const A = aero(), q = E.aero; ponerSillas(); ponerPiso(); ponerAla(); gente.tripu.vestir(); uV.asi.value.copy(col(A.asi || A.cuero)); graf.pintar(logos[q]); if (A.letrero) letrero.pintar(logos[q]); ponerHora();
-  if (A.logo && !logos[q]) { const i = new Image(); i.onload = () => { logos[q] = i; if (E.aero === q) { graf.pintar(i); if (A.letrero) letrero.pintar(i); mano.alDia(); if (IFE) IFE.repintar(); } }; i.src = LOGOS + A.logo; } }
+const logos = {}; function ponerAero() { const A = aero(), q = E.aero; ponerSillas(); ponerPiso(); ponerAla(); gente.tripu.vestir(); uV.asi.value.copy(col(A.asi || A.cuero)); graf.pintar(logos[q]); if (A.letrero) letrero.pintar(logos[q]); puntaTex.pintar(logos[q]); ponerHora();
+  if (A.logo && !logos[q]) { const i = new Image(); i.onload = () => { logos[q] = i; if (E.aero === q) { graf.pintar(i); if (A.letrero) letrero.pintar(i); puntaTex.pintar(i); mano.alDia(); if (IFE) IFE.repintar(); } }; i.src = LOGOS + A.logo; } }
 const ventana = () => { const z = ZF(silla().f) - .2; return VENT.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); };
 const ponerPersi = () => { persi.visible = !!silla().lado && !!MO.persiana; persi.scale.set(1, WH, WX); persi.rotation.y = silla().lado > 0 ? Math.PI : 0; persi.position.set((silla().lado || -1) * (PARED + .082), VY + .2 * WH - persi.baja, ventana()); };
 const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position), k = ((silla().lado || -1) * (PARED + .07) - cam.position.x) / v.x; return k > 0 && k < 9 ? { y: cam.position.y + v.y * k, z: cam.position.z + v.z * k } : null; };
