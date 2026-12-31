@@ -752,6 +752,7 @@ SIMVARS_CADA_3S = (
     "GPS_IS_ACTIVE_FLIGHT_PLAN", "GPS_WP_DISTANCE", "GPS_FLIGHT_PLAN_WP_INDEX",
     "GPS_FLIGHT_PLAN_WP_COUNT", "GPS_WP_NEXT_LAT", "GPS_WP_NEXT_LON", "GPS_WP_PREV_LAT", "GPS_WP_PREV_LON",
     "ATC_RUNWAY_SELECTED", "ATC_RUNWAY_HEADING_DEGREES_TRUE", "ATC_RUNWAY_DISTANCE", "SEA_LEVEL_PRESSURE",
+    "KOHLSMAN_SETTING_MB",      # en cuánto está puesto el altímetro: lo usa el piloto automático para bajar
     "PLANE_TOUCHDOWN_NORMAL_VELOCITY",
 )
 # 10 s: no cambia en vuelo
@@ -1038,6 +1039,7 @@ def telemetry_loop():
             frenos = _safe_get(aq, "SPOILERS_LEFT_POSITION")
             aleron = _safe_get(aq, "AILERON_POSITION")
             qnh = _safe_get(aq, "SEA_LEVEL_PRESSURE")
+            baro = _safe_get(aq, "KOHLSMAN_SETTING_MB")
 
             # Combustible + autonomía (cada campo protegido por si el avión no lo expone)
             fuel_gal = _safe_get(aq, "FUEL_TOTAL_QUANTITY")
@@ -1144,6 +1146,7 @@ def telemetry_loop():
                 state["frenos_aire"] = frenos
                 state["aleron"] = aleron
                 state["qnh_mb"] = qnh
+                state["baro_mb"] = baro
                 state["gs"] = gs
                 state["ias"] = ias
                 state["vs"] = vs
@@ -3529,7 +3532,8 @@ _piloto_lock = threading.Lock()
 
 def _datos_piloto():
     with lock:
-        return {k: state.get(k) for k in ("connected", "sin_posicion", "pausado", "lat", "lon", "alt", "agl", "gs", "vs",
+        return {k: state.get(k) for k in ("connected", "sin_posicion", "pausado", "lat", "lon", "alt", "alt_real", "agl", "gs", "vs", "ias",
+                                          "qnh_mb", "baro_mb",
                                           "on_ground", "magvar", "wind_kt", "wind_dir", "sim_rate", "aircraft", "ac_icao", "heading", "bank")}
 
 
@@ -3619,10 +3623,15 @@ def api_piloto():
             puntos[-1]["elev"] = float(pista["elev_ft"])
         except (TypeError, ValueError, KeyError):
             pass
+        mar = d.get("margen")                            # millas para frenar: con ellas el menú dice cuándo bajar
+        mar = float(mar) if isinstance(mar, (int, float)) and not isinstance(mar, bool) and 0 <= mar <= 30 else None
+        fi = d.get("final")                              # pies por milla de la final, si la carta es más empinada que 3 grados
+        fi = float(fi) if isinstance(fi, (int, float)) and not isinstance(fi, bool) and 300 <= fi <= 400 else 300.0
         if d.get("prender") is None:
             if s is None:
                 return no("El piloto automático no está siguiendo ninguna ruta.")
             if h["lat"] is not None:
+                s.g.margen, s.g.final = mar, fi
                 s.cambiar_ruta(puntos, cru, h)
                 _buscar_vueltas(s, puntos, icao)
             return jsonify({"ok": True, "piloto": state.get("piloto")})
@@ -3633,6 +3642,7 @@ def api_piloto():
         if s is None:
             _piloto["mando"] = _Mando()
         _piloto["s"] = s = piloto.Seguidor(puntos, cru, h, _piloto["mando"], s.g.hechos if s else ())
+        s.g.margen, s.g.final = mar, fi
         _buscar_vueltas(s, puntos, icao)
         with lock:
             state["piloto"] = None
@@ -3684,7 +3694,7 @@ def api_copiloto():
         return jsonify({"ok": True, "raw": None, "fuente": "guia", "intencion": "leccion", **clase,
                         "voz": copiloto.para_voz(clase.get("voz") or clase["texto"])})
     h = {k: guia.get(k) for k in ("techo_ft", "fuente_techo", "recortado", "tod_nm", "tod_min", "tod_dest_nm",
-                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt", "llega", "tarde_min")}
+                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt", "llega", "tarde_min", "vs_rec", "vs_por")}
     with lock:
         h.update({k: state.get(k) for k in ("alt", "ias", "gs", "vs", "on_ground", "fuel_gal", "endurance_min")})
         h["avion"], lat, lon = state.get("aircraft"), state.get("lat"), state.get("lon")

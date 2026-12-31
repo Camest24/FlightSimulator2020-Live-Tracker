@@ -1,5 +1,7 @@
 """El piloto automático que sigue la ruta (server/piloto.py), volando un avión de mentira."""
+import json
 import math
+import os
 
 import pytest
 
@@ -611,3 +613,220 @@ def test_una_altura_vacia_no_sale_como_nivel_del_mar():
     from server import flight_store
     t = flight_store._simplificar_traza([[5.0, -75.0, 9000.0], [5.01, -75.01, None], [5.02, -75.0, 9010.0]])
     assert min(p[2] for x in t for p in x) >= 9000
+
+
+# ---- El vuelo MPTO-SKRG del 2026-12-31: subía a 6.000 pies por minuto y llegó alto a la pista ----
+class AvionFuerte(Avion):
+    """En cambio de nivel sube con todo el motor: `fuerza` pies por minuto abajo, menos arriba. En V/S sube a lo que
+    le pidan, y si no le alcanza el motor pierde velocidad, como los de verdad."""
+    fuerza, ias, pone_vel = 6000.0, 250.0, 250
+
+    def leer(self, n):
+        return self.pone_vel if n == "AUTOPILOT_AIRSPEED_HOLD_VAR" else super().leer(n)
+
+    def volar(self, dt=1.0):
+        da = max(300.0, self.fuerza * (1 - self.alt / 45000.0))
+        a, falta = self.ap, self.ap["alt"] - self.alt
+        if a["on"] and a["flc"] and falta > 0:
+            obj = min(da, max(0.0, (self.ias - self.pone_vel + 15) / 15) * da)     # baja la nariz para recuperar velocidad
+            self.vs += max(-300 * dt, min(300 * dt, obj - self.vs))
+            self.alt += self.vs / 60 * dt
+            self.ias += (.3 if self.ias < self.pone_vel else 0) * dt
+            if falta < 60:
+                a["flc"], self.alt, self.vs = 0, float(a["alt"]), 0.0
+            guardado, a["flc"] = a["flc"], 0
+            v = self.vs
+            super().volar(dt)
+            a["flc"], self.vs = guardado, v
+            return
+        if a["vsh"] and self.vs > da:
+            self.ias -= .5 * dt
+        super().volar(dt)
+
+    def h(self, **k):
+        return super().h(**dict({"vs": self.vs, "ias": self.ias}, **k))
+
+
+def _subida(av, crucero=16000.0, segundos=1500, rate=1):
+    s, pasos = piloto.Seguidor(piloto.limpiar(_ruta()), crucero, av.h(), av), []
+    dichos = []
+    for k in range(segundos * rate):
+        if s.g.bajando:
+            break
+        x = s.paso(av.h(sim_rate=rate), k / float(rate))
+        dichos += [x] if x else []
+        av.volar()
+        pasos.append((av.alt, av.vs, av.ias, dict(av.ap)))
+    return s, pasos, dichos
+
+
+@pytest.mark.parametrize("rate", [1, 4])
+def test_subiendo_no_se_dispara_a_cinco_mil_pies_por_minuto(rate):
+    av = AvionFuerte(0.0, 0.0, alt=1200.0)
+    av.vs = 2200.0
+    s, pasos, dichos = _subida(av, rate=rate)
+    assert max(v for _, v, _, _ in pasos) <= 2700
+    assert max(v for alt, v, _, _ in pasos if alt > 11000) <= 2200
+    assert max(v for alt, v, _, _ in pasos if alt > 15600) <= 1200            # el último tramo, suave
+    assert max(p[0] for p in pasos) == pytest.approx(16000, abs=60)            # y sí llega
+    assert not any("ritmo" in x for x in dichos), dichos
+
+
+def test_un_avion_que_sube_poco_se_queda_en_cambio_de_nivel():
+    av = AvionFuerte(0.0, 0.0, alt=1200.0)
+    av.fuerza, av.vs = 1400.0, 900.0
+    _, pasos, _ = _subida(av)
+    assert not any(ap["vsh"] for alt, _, _, ap in pasos if alt < 14500)
+
+
+def test_si_en_la_subida_se_cae_la_velocidad_la_cuida():
+    """En ese vuelo, con el ritmo fijo, la velocidad bajó de 250 a 177 nudos."""
+    av = AvionFuerte(0.0, 0.0, alt=1200.0)
+    av.fuerza, av.vs = 2700.0, 2200.0
+    _, pasos, _ = _subida(av)
+    assert min(i for _, _, i, _ in pasos) >= 230 and max(p[0] for p in pasos) == pytest.approx(16000, abs=60)
+
+
+def test_el_ritmo_de_subida_que_pones_no_se_pisa():
+    av = AvionFuerte(0.0, 0.0, alt=1200.0)
+    av.vs = 2200.0
+    s, puesto, dichos = piloto.Seguidor(piloto.limpiar(_ruta()), 16000.0, av.h(), av), [], []
+    for t in range(400):
+        dichos.append(s.paso(av.h(), float(t)) or "")
+        if av.alt > 5000 and not puesto:
+            assert av.ap["vsh"]
+            av.ap["vs"] = 1300
+            puesto.append(t)
+        elif puesto and av.alt < 15000:
+            assert av.ap["vs"] == 1300 and av.ap["vsh"], (t, av.alt)
+        av.volar()
+    assert puesto and sum("Cambiaste el ritmo" in x for x in dichos) == 1
+
+
+class AvionCaliente(Avion):
+    """El altímetro marca de menos: aire caliente (`b` por pie sobre la pista) y `e` pies porque quedó en 1013.
+    `alt` es lo que marca; `real`, lo que hay."""
+    e, b, elev = 321.0, .08, 6978.0
+
+    def volar(self, dt=1.0):
+        super().volar(dt)
+        if self.alt < self.elev + 9000 and self.ap["vsh"]:
+            self.tas = max(190.0, self.tas - .5 * dt)      # va frenando para la final, como en ese vuelo
+
+    @property
+    def real(self):
+        qnh = self.alt + self.e
+        return qnh + self.b * max(0.0, qnh - self.elev)
+
+    def h(self, **k):
+        r = self.real
+        return super().h(**dict({"alt_real": r, "agl": r - self.elev, "vs": self.vs, "qnh_mb": 1013.25 + self.e / 27.3, "baro_mb": 1013.25}, **k))
+
+
+@pytest.mark.parametrize("e,b", [(321.0, .08), (0.0, .08), (0.0, -.06), (-400.0, .03), (0.0, 0.0)])
+def test_llega_a_la_senda_aunque_el_altimetro_marque_otra_cosa(e, b):
+    """Llegaba 300 pies alto a la final y había que tirarse a 1.500 pies por minuto."""
+    pts = piloto.limpiar(_ruta())
+    del pts[4]
+    for p, ft in zip(pts, (12000, 17500, 11500, 10000, None)):
+        p["ft"] = ft
+    pts[-1]["elev"] = AvionCaliente.elev
+    av = AvionCaliente(0.0, 0.0, alt=16000.0, gs=300.0)
+    av.e, av.b = e, b
+    s = piloto.Seguidor(pts, 24000.0, av.h(), av)
+    ritmos, marca = [], []
+    dichos, _ = _volar(av, s, 4000, lambda t, a: (ritmos.append(a.vs), marca.append((s.g.i, a.alt))) if s.g.bajando else None)
+    assert "La pista está al frente" in dichos[-1], dichos
+    assert av.real - av.elev == pytest.approx(piloto.AFT_ENTREGA, abs=200)
+    assert min(ritmos[-120:]) >= -1300                                         # sin tirarse al final
+    # Las alturas de la carta se cumplen con el altímetro bien puesto
+    assert min(a + e for i, a in marca if i == 3) > 10000 - 120
+    avisos = [x for x in dichos if "altímetro" in x]
+    assert len(avisos) == (1 if abs(e) > 70 else 0)
+    if avisos:
+        assert ("de menos" if e > 0 else "de más") in avisos[0] and str(round(1013.25 + e / 27.3)) in avisos[0]
+
+
+def test_sin_la_altura_real_todo_sigue_como_antes():
+    g = piloto.Guia(piloto.limpiar(_ruta()), 16000, {"lat": 0, "lon": 0})
+    assert g.aire({"alt": 9000}) == (9000, 0.0, 0.0)
+
+
+def test_con_carta_manda_su_minimo_y_no_la_altura_que_calculo_la_app():
+    pts = piloto.limpiar(_ruta())
+    pts[1].update(ft=13000.0, min=8000.0)                  # la app calculó 13.000; la carta pide 8.000 o más
+    pts[-1]["elev"] = 0.0
+    av, ritmos = Avion(0.0, 0.0), []
+    s = piloto.Seguidor(pts, 16000.0, av.h(), av)
+    _volar(av, s, 4000, lambda t, a: ritmos.append(a.ap["vs"]) if s.g.bajando and a.alt > 6000 else None)
+    assert ritmos and max(ritmos) - min(ritmos) <= 300, (min(ritmos), max(ritmos))
+
+
+def _casos_bajada():
+    with open(os.path.join(os.path.dirname(__file__), "casos_bajada.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+@pytest.mark.parametrize("c", _casos_bajada(), ids=lambda c: c["nombre"])
+def test_baja_cuando_y_como_dice_el_menu(c):
+    """Los mismos casos los corre tests_js/bajar.test.js contra el menú: los dos tienen que decir lo mismo."""
+    pts = piloto.limpiar([dict({"lat": -p["falta"] / 60, "lon": 0}, **p) for p in c["puntos"]] + [{"id": "PISTA", "lat": 0, "lon": 0, "ft": None}])
+    pts[-1]["elev"] = c["elev"]
+    h = Avion(-c["nm"] / 60, 0, alt=c["alt"], hdg=0, gs=c["gs"]).h(alt_real=c.get("alt_real"), qnh_mb=c.get("qnh_mb"), baro_mb=c.get("baro_mb"))
+    g = piloto.Guia(pts, c["crucero"], h)
+    g.margen, g.bajando, g.final = c["margen"], c.get("bajando", False), c.get("final", 300.0)
+    v = g.vertical(h)
+    assert g.bajando == c["espera"]["toca"]
+    if g.bajando:
+        assert abs(-v["vs"] - c["espera"]["fpm"]) <= 100, v
+        assert (list(v["frena"]) if v["frena"] else None) == c["espera"].get("despacio")
+    else:
+        assert v is None
+
+
+def test_las_alturas_que_calculo_la_app_no_frenan_la_bajada():
+    """Un vuelo entero: con ellas o sin ellas se baja igual, parejo, y se entrega en la senda."""
+    def vuela(puntos):
+        pts = piloto.limpiar([{"id": str(f), "lat": -f / 60, "lon": 0, "ft": ft, "baja": True} for f, ft in puntos] + [{"id": "PISTA", "lat": 0, "lon": 0, "ft": None}])
+        pts[-1]["elev"] = 0.0
+        av = Avion(-140 / 60, 0, alt=35000, hdg=0, gs=430, magvar=0)
+        av.ap["on"] = 1
+        s, ritmos = piloto.Seguidor(pts, 35000, av.h(), av), []
+        s.g.margen = 5
+        _volar(av, s, cada=lambda t, a: ritmos.append((-a.lat * 60, a.ap["vs"], a.alt)) if s.g.bajando else None)
+        return ritmos
+    con, sin = vuela([(100, 30000), (80, 24000), (60, 18000), (40, 12000), (24, 7000), (12, 3500)]), vuela([(130, 35000)])
+    assert abs(con[0][0] - sin[0][0]) < .5 and abs(con[0][0] - 122.5) < 1.5           # empiezan en el mismo sitio, el del menú
+    lejos = [v for d, v, _ in con[5:] if d > 60]
+    assert max(lejos) - min(lejos) <= 200, (min(lejos), max(lejos))                    # parejo, sin saltos de 1.200 a 2.000
+    assert abs(con[-1][2] - sin[-1][2]) < 200 and con[-1][2] < 1300
+
+
+@pytest.mark.parametrize("puntos, elev", [
+    # Fráncfort: puntos sin altura antes de un mínimo. La perilla se corría sola hasta el suelo
+    ([(60, None, None), (45, None, None), (26, None, None), (17.9, None, None), (14.4, 4000, None), (11.2, 4000, 4000), (3.9, 1660, None)], 338.0),
+    # Ciudad de México: un mínimo alto y lejos detrás de un punto sin altura
+    ([(70, None, None), (53, None, None), (45, None, None), (37.4, 15000, 15000), (17.3, 12000, 12000), (6, 9200, None)], 7300.0),
+    # Denver: la carta baja a más de 400 pies por milla
+    ([(40, 17000, None), (20.6, None, None), (14.5, 11000, 11000), (11.5, 10000, None), (5, 7000, None)], 5351.0)])
+def test_con_cartas_de_verdad_nunca_pasa_bajo_un_minimo_ni_llega_alto(puntos, elev):
+    pts = piloto.limpiar([{"id": str(f), "lat": -f / 60, "lon": 0, "min": lo, "max": hi, "baja": True,
+                           "ft": max(lo or 0, min(hi or 1e6, elev + f * 300))} for f, lo, hi in puntos] + [{"id": "PISTA", "lat": 0, "lon": 0, "ft": None}])
+    pts[-1]["elev"] = elev
+    av = Avion(-150 / 60, 0, alt=33000, hdg=0, gs=400, magvar=0, suelo=elev)
+    av.ap["on"] = 1
+    s, paso = piloto.Seguidor(pts, 33000, av.h(), av), []
+    s.g.margen, ult = 5, [x for x in puntos if x[1]][-1]
+    s.g.final = max(300, min(400, (ult[1] - elev - 50) / ult[0]))
+
+    def frena(t, a):                                       # el que vuela va frenando, como pide el aviso
+        d = -a.lat * 60
+        a.tas = min(a.tas, 400 if d > 45 else 280 if d > 25 else 230 if d > 18 else 180 if d > 8 else 150)
+        paso.append((d, a.alt))
+    _volar(av, s, cada=frena)
+    for f, lo, hi in puntos:
+        alt = min(paso, key=lambda x: abs(x[0] - f))[1]
+        assert not lo or alt >= lo - 100, (f, lo, alt)
+        assert not hi or alt <= hi + 250, (f, hi, alt)
+    assert min(a for _, a in paso) > elev + 700
+    assert abs(paso[-1][1] - elev - s.g.entrega) < 300, paso[-1]

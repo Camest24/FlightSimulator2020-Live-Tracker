@@ -171,7 +171,8 @@ function planAlturas(r) {
   const baja = ps.filter(p => p.falta < total / 2 && p.ft < crucero);
   const nodo = baja[0] || { falta: 0, ft: r.destino.elev };
   const antes = baja[0] ? ps[ps.indexOf(baja[0]) - 1] : ps[ps.length - 1];
-  const tod = Math.min(nodo.falta + (crucero - nodo.ft) / 300, antes ? antes.falta : total);
+  // Y nunca más tarde de lo que después dirá el menú en vuelo (calcVnav): 3:1 a la pista más las millas para frenar
+  const tod = Math.min(total, Math.max(Math.min(nodo.falta + (crucero - nodo.ft) / 300, antes ? antes.falta : total), (crucero - r.destino.elev) / 300 + ((r.perfil && r.perfil.margenTod) || 0)));
   let a = { falta: tod, ft: crucero };
   baja.forEach(p => {
     if (p.ft > a.ft) p.mal = 'vuelve a subir';
@@ -1501,15 +1502,19 @@ function pilRuta() {
   if (!routeTarget) return null;
   const t = planTramo(), p = t && t.plan, vale = p && p.firmado && p.par === t.origen + '-' + t.destino && routeTarget.icao === t.destino && p.puntos;
   const alturas = {};
+  let final = 300;
   if (vale) {
     // De bajada = en la segunda mitad y por debajo del crucero; las demás alturas son de la subida
     const ps = p.puntos.concat([routeTarget]), falta = [0];
     for (let i = ps.length - 2; i >= 0; i--) falta.unshift(falta[0] + haversineNM(ps[i].lat, ps[i].lon, ps[i + 1].lat, ps[i + 1].lon));
-    p.puntos.forEach((q, i) => { alturas[planClavePunto(q)] = { ft: q.ft, tuyo: !!q.tuyo, max: q.max || null, min: q.min || null, baja: falta[i] < falta[0] / 2 && q.ft < p.crucero }; });
+    p.puntos.forEach((q, i) => { alturas[planClavePunto(q)] = { ft: q.ft, tuyo: !!q.tuyo, max: q.max || null, min: q.min || null, baja: falta[i] < falta[0] / 2 && (q.ft < p.crucero || !!q.min) }; });
+    // Pies por milla de la final: 3 grados, o más si el último mínimo de la carta deja más alto (hasta 4)
+    p.puntos.forEach((q, i) => { if (q.min && !q.tuyo && falta[i] > 3 && falta[i] <= 15) final = Math.max(300, Math.min(400, (q.min - destElevFt() - 50) / falta[i])); });
   }
   const puntos = routeWaypoints.map(w => Object.assign({ id: w.name || 'el punto', lat: w.lat, lon: w.lon, ft: null }, alturas[planClavePunto(w)]));
   puntos.push({ id: 'la pista' + (routeTarget.pista ? ' ' + routeTarget.pista : ''), lat: routeTarget.lat, lon: routeTarget.lon, ft: null });
-  return { puntos: puntos, destino: routeTarget.icao || null, crucero: vale ? cruceroManual || p.crucero : null };
+  // `margen`: millas para frenar, las mismas con las que el menú dice cuándo bajar
+  return { puntos: puntos, destino: routeTarget.icao || null, crucero: vale ? cruceroManual || p.crucero : null, margen: perfilActivo().margenTod || 0, final: Math.round(final) };
 }
 function pilPedir(cuerpo) {
   return fetch('/api/piloto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })

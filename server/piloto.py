@@ -34,6 +34,13 @@ AGL_TERRENO, NM_TERRENO = 1500, 15.0
 FT_NM_INICIO = 280.0         # empieza un poco antes del 3 por 1: hay que ir frenando
 # Lo más rápido que se baja según la altura sobre la pista, aunque llegue alto
 VS_POR_ALTURA = ((3000, 1200), (5000, 1400), (10000, 1800), (15000, 2200))
+# Subiendo, «cambio de nivel» pone todo el motor: un 737 liviano pasó de 6.000 pies por minuto (MPTO-SKRG, 2026-12-31).
+# Con esto o menos según la altura sobre el suelo (abajo) o la que marca (arriba); el último tramo, suave
+SUBE_POR_ALTURA = ((10000, 2500), (20000, 2000))
+SUBE_DESPEGUE, SUBE_ALTO, SUBE_FINAL, FT_FINAL = 2000, 1500, 1000, 1200
+SUBE_SOBRA = 300             # se toca solo si sube más que el tope por esto: el que sube poco sigue en cambio de nivel
+CAE_KT = 10                  # nudos que puede perder con el ritmo fijo antes de volver a cambio de nivel, que cuida la velocidad
+FT_POR_MB, FT_ALTIMETRO = 27.3, 70     # el altímetro mal puesto: desde cuántos pies se tiene en cuenta
 # Vueltas para perder altura: se dan si ni bajando lo más rápido permitido se llega a menos de esto por encima de la senda
 SOBRA_VUELTA, SOBRA_ENTRAR = 500, -500     # pasarse del punto no tiene vuelta atrás: ante la duda se entra
 FT_NM_NORMAL = 320.0         # se sale de la vuelta cuando ya alcanza con esta bajada
@@ -92,6 +99,27 @@ def vs_tope(sobre_pista, gs):
     return max(next((vs for ft, vs in VS_POR_ALTURA if sobre_pista < ft), VS_MAX), min(VS_MAX, 320 * gs / 60.0))
 
 
+def vs_apurado(sobre_pista, gs, pide):
+    """El tope, con una cuarta parte más si no alcanza: mejor recuperar arriba que llegar alto a la final."""
+    tope = vs_tope(sobre_pista, gs)
+    return min(VS_MAX, tope * 1.25) if pide * gs / 60.0 > tope and sobre_pista > 1500 else tope
+
+
+def empinado(pasos, elev):
+    """(qué paso, nudos): el primero desde donde la carta baja tan empinado que rápido no se alcanza, y a cuánto llegar ahí."""
+    for i, (d, lo, _) in enumerate(pasos):
+        if lo <= elev:
+            continue
+        for d2, _, hi in pasos[i + 1:]:
+            if hi == math.inf or d2 - d < 1.5 or (lo - hi) / (d2 - d) <= 340:
+                continue
+            ritmo = sum(vs_tope(lo - (lo - hi) * k / 4.0 - elev, 0) for k in (1, 2, 3)) / 3.0
+            kt = .9 * ritmo * 60 / ((lo - hi) / (d2 - d))
+            if kt < (200 if lo - elev < 5000 else 240):
+                return i, int(max(150, round(kt / 10.0) * 10))
+    return None
+
+
 def bajable(alt, elev, nm, gs):
     """A qué altura se queda bajando `nm` millas lo más rápido que se permite, frenando como se frena al llegar."""
     while nm > 0:
@@ -137,6 +165,10 @@ class Guia:
         self.banqueo = self.prox = BANQUEO_SUAVE     # el del giro que se está haciendo, y el del que viene
         self.zonas, self.vuelta, self.aviso = {}, None, None     # dónde se puede dar vueltas, la que se va a dar o se está dando, y qué contar
         self.con_vueltas, self.n_sobra = True, 0
+        self.sube, self.n_sube, self.n_cae = None, 0, 0     # el ritmo que se le puso a la subida (None = cambio de nivel)
+        self.vel, self.vel_max, self.subio = None, 0.0, False     # la velocidad del panel, y la mejor que ha llevado con ese ritmo
+        self.margen = None           # millas para frenar: las manda la página, y con ellas el menú dice cuándo bajar
+        self.final = 300.0           # pies por milla de la final: 3 grados, o lo que pida la carta (la manda la página)
         self.alturas = True          # False cuando el piloto toca la altura: queda suya
         self.poner_ruta(puntos, crucero, h)
 
@@ -172,6 +204,30 @@ class Guia:
                 self.i, self.desde, mejor = i + 1, a, abs(lado)
         # Los de atrás ya no cuentan: si no, al volver a la ruta desde lejos se devolvía al primero
         self.hechos.update(clave(q) for q in self.p[:self.i])
+
+    def aire(self, h):
+        """(altura real, pies que el altímetro marca de menos por estar mal puesto, lo que estira el aire).
+
+        El altímetro solo dice la verdad en la pista y bien puesto: con aire caliente, a 26.500 se iba 1.900 pies más
+        arriba. La cuenta se hacía con lo que marca, así que pedía poco y se llegaba alto (MPTO-SKRG, 2026-12-31)."""
+        alt, real, elev = h["alt"], h.get("alt_real"), self.p[-1].get("elev")
+        if real is None or elev is None or abs(real - alt) > 6000:
+            return alt, 0.0, 0.0
+        qnh, puesto, e = h.get("qnh_mb"), h.get("baro_mb"), 0.0
+        if qnh and puesto and 900 < qnh < 1090 and 900 < puesto < 1090:
+            e = (qnh - puesto) * FT_POR_MB
+        sobre = alt + e - elev
+        return real, e, max(-.15, min(.2, (real - alt - e) / sobre)) if sobre > 1000 else 0.0
+
+    def _real(self, marca, e, b):
+        """La altura de verdad cuando el altímetro marca `marca`."""
+        qnh = marca + e
+        return qnh + b * max(0.0, qnh - (self.p[-1].get("elev") or 0))
+
+    @property
+    def entrega(self):
+        """Pies sobre la pista a los que se entrega el avión: 950 con una final de 3 grados, más si la carta es más empinada."""
+        return 50 + NM_SUELTA * self.final
 
     @property
     def meta(self):
@@ -261,11 +317,11 @@ class Guia:
 
     def revisar_vuelta(self, h):
         """¿Hace falta dar vueltas, y dónde? Se confirma varias veces antes de decidirlo."""
-        elev, alt, gs = self.p[-1].get("elev"), h["alt"], max(80.0, h.get("gs") or 0)
+        elev, alt, gs = self.p[-1].get("elev"), self.aire(h)[0], max(80.0, h.get("gs") or 0)
         if self.vuelta or not (self.con_vueltas and self.alturas and self.bajando) or elev is None or h.get("heading") is None:
             return
         dist = self._faltan((h["lat"], h["lon"]))
-        sobra = bajable(alt, elev, dist[-1] - NM_SUELTA, gs) - elev - AFT_ENTREGA
+        sobra = bajable(alt, elev, dist[-1] - NM_SUELTA, gs) - elev - self.entrega
         self.n_sobra = self.n_sobra + 1 if sobra > SOBRA_VUELTA else 0
         if self.n_sobra < 5:
             return
@@ -290,8 +346,9 @@ class Guia:
     def _empezar_vuelta(self, h, gs):
         v, yo = self.vuelta, (h["lat"], h["lon"])
         elev, falta = self.p[-1].get("elev"), self._faltan(yo)[-1]
-        if (not self.alturas or elev is None or h["alt"] < v["sale"] + 200
-                or bajable(h["alt"], elev, falta - NM_SUELTA, gs) - elev - AFT_ENTREGA < SOBRA_ENTRAR):
+        real, e, _ = self.aire(h)
+        if (not self.alturas or elev is None or h["alt"] + e < v["sale"] + 200
+                or bajable(real, elev, falta - NM_SUELTA, gs) - elev - self.entrega < SOBRA_ENTRAR):
             self.vuelta, self.aviso = None, "Ya no hacen falta las vueltas: sigo la ruta."
             return False
         if gs > vueltas.GS_MAX:
@@ -310,12 +367,12 @@ class Guia:
         x, y = vueltas.local(v, h["lat"], h["lon"])
         if not v["basta"] and not vueltas.dentro(v, h["lat"], h["lon"]):
             # Afuera de la caja no se miró el relieve: se deja de bajar y se vuelve al punto
-            v.update(basta=True, sale=max(v["sale"], int((h["alt"] - 300) // 100) * 100))
+            v.update(basta=True, sale=max(v["sale"], int((h["alt"] + self.aire(h)[1] - 300) // 100) * 100))
             self.aviso = "Nos abrimos más de la cuenta. Dejo de bajar, vuelvo a %s y sigo la ruta." % v["id"]
         if v["fase"] == "ida" and (x <= -vueltas.PATA or (v["basta"] and x <= -1.5)):
             v["fase"] = "vuelta"
         if x > -.2 and (v["fase"] == "vuelta" or v["basta"] and abs(y) < 1.5):
-            listo = v["basta"] or h["alt"] <= v["sale"] + 200
+            listo = v["basta"] or h["alt"] + min(0.0, self.aire(h)[1]) <= v["sale"] + 200
             if v["n"] >= VUELTAS_MAX and not listo:
                 listo, self.aviso = True, "Di %d vueltas y no bajamos lo suficiente. Sigo la ruta." % v["n"]
             if listo and abs(y) < 1.5:
@@ -351,53 +408,131 @@ class Guia:
         """{"alt", "vs"} (vs None = subir al ritmo del avión), o None si no hay que cambiar nada."""
         if not self.alturas or not self.crucero:
             return None
-        alt, gs, faltan = h["alt"], max(80.0, h.get("gs") or 0), self._faltan((h["lat"], h["lon"]))
+        # Todo se compara en altura real, y solo la perilla va en lo que marca el altímetro
+        (alt, e, b), gs, faltan = self.aire(h), max(80.0, h.get("gs") or 0), self._faltan((h["lat"], h["lon"]))
+        # Si marca de más, la perilla va más arriba o se pasaría por debajo del mínimo. Si marca de menos no se baja la
+        # perilla de lo que dice la carta: se avisa para que lo pongan bien
+        falso = int(math.ceil(-e / 100.0) * 100) if e < -FT_ALTIMETRO else 0
         if self.vuelta and self.vuelta["fase"]:              # nunca por debajo de lo revisado para la vuelta
-            if alt <= self.vuelta["sale"] + 50:
+            if h["alt"] <= self.vuelta["sale"] + falso + 50:
                 return None
             vs = min(VS_VUELTA, vs_tope(alt - (self.p[-1].get("elev") or 0), gs))
             if abs(vs - self.vs_ult) >= 90:
                 self.vs_ult = int(round(vs / 100.0) * 100)
-            return {"alt": self.vuelta["sale"], "vs": -self.vs_ult}
+            return {"alt": self.vuelta["sale"] + falso, "vs": -self.vs_ult}
         quedan = [(d, q) for d, q in zip(faltan, self.p[self.i:]) if q["ft"] is not None]
-        bajadas = [(d, q) for d, q in quedan if q["baja"] or (q["tuyo"] and q["ft"] < alt)]
+        bajadas = [(d, q) for d, q in quedan if q["baja"] or (q["tuyo"] and q["ft"] < h["alt"])]
         # Una sola bajada pareja hasta la pista. Antes apuntaba al punto siguiente: de cerca clavaba el avión
         # y después lo nivelaba (en el primer vuelo real, a Lima, saltaba de 150 a 440 pies por milla)
         elev, fin = self.p[-1].get("elev"), None
-        if elev is not None and faltan[-1] > NM_SUELTA + .3 and (bajadas or (not quedan and faltan[-1] < 25)):
-            fin = (faltan[-1] - NM_SUELTA, elev + AFT_ENTREGA)
+        if elev is not None and faltan[-1] > NM_SUELTA + .3 and (
+                bajadas or (not quedan and (faltan[-1] < 25 or self.margen is not None))):   # sin más alturas, también baja cuando dice el menú
+            fin = (faltan[-1] - NM_SUELTA, elev + self.entrega)
         primero = bajadas[0][1] if bajadas else None
         if primero and not primero["baja"]:              # una altura tuya a mitad de camino: solo hasta ahí
             bajadas, fin = bajadas[:1], None
-        if (bajadas and primero["ft"] < alt - 150) or (not bajadas and fin and fin[1] < alt - 100):
-            pasos = [(d, x["ft"], x["ft"] + 100 if x["tuyo"] else x.get("max") or math.inf) for d, x in bajadas]
+        def suelto(x):                                   # sin carta, la altura del plan es una cuenta de la app: no frena
+            return bool(fin) and not x["tuyo"] and not x.get("min")
+
+        def marca(d, x):                                 # lo más bajo que puede mostrar el altímetro en ese punto
+            # Con carta manda su mínimo. La altura del plan es una cuenta de la app: tomada como mínimo, la bajada
+            # empezaba a 1.200 pies por minuto y después pedía 2.000 (NENES, 2026-12-31)
+            if x["tuyo"]:
+                return x["ft"]
+            if not suelto(x):
+                return (x.get("min") or x["ft"]) + falso
+            # Ahí la perilla solo es una red, bien por debajo de la bajada que dice el menú. Si se viene más bajo que eso,
+            # se corre con la bajada. Sale siempre de la misma cuenta: guardándola y bajándola de a poco llegó al suelo
+            red = elev + .7 * (x["ft"] - elev)
+            recta = (alt + (fin[1] - alt) * min(1.0, d / fin[0]) + b * elev) / (1 + b) - e
+            return min(red, math.floor((recta - 100) / 500.0) * 500) + falso
+        perillas = [marca(d, x) for d, x in bajadas]
+        if fin:
+            perillas.append(fin[1] - max(-1500.0, min(450.0, e)))
+        # Nunca por debajo de una altura que falta por cumplir: entre puntos sin altura se iba por debajo del mínimo que venía
+        for k in range(len(bajadas) - 1, -1, -1):
+            if k + 1 < len(perillas) and not bajadas[k][1]["tuyo"]:
+                perillas[k] = max(perillas[k], perillas[k + 1])
+        if (bajadas and perillas[0] < h["alt"] - 150) or (not bajadas and fin and fin[1] < alt - 100):
+            pasos = []
+            for d, x in bajadas:
+                lo = -math.inf if suelto(x) else self._real(marca(d, x), e, b)
+                hi = lo + 100 if x["tuyo"] else max(lo, self._real(x["max"] - e, e, b)) if x.get("max") else math.inf
+                pasos.append((d, lo, hi))
             if fin:
                 pasos.append((fin[0], fin[1], fin[1]))
             else:
                 pasos[-1] = (pasos[-1][0], pasos[-1][1], pasos[-1][1])
             ritmo, pide = pendiente(alt, pasos)
-            if pide >= FT_NM_INICIO or self.bajando:
+            if self.bajando or self._toca_bajar(alt, elev, faltan[-1], pasos[:-1], pide, bool(fin)):
                 self.bajando = self.bajando or not primero or primero["baja"]
-                tope = vs_tope(alt - (elev if elev is not None else pasos[-1][1]), gs)
-                vs = max(VS_MIN, min(tope, ritmo * gs / 60.0))
+                sobre = alt - (elev if elev is not None else pasos[-1][1])
+                tope = vs_apurado(sobre, gs, pide)
+                vs = max(VS_MIN, min(tope, ritmo * gs / 60.0 / (1 + b)))      # el avión baja pies del altímetro, no de verdad
                 if abs(vs - self.vs_ult) >= 90:              # sin esto la perilla iba y venía de 800 a 900
                     self.vs_ult = int(round(vs / 100.0) * 100)
                 vs = self.vs_ult
                 # La perilla, en la altura del punto que sigue. Si se va a pasar por encima, se abre poco antes
                 # la del otro: si no, el avión empieza a nivelar justo ahí y vuelve a bajar enseguida
-                obj, sigue = pasos[0][1], pasos[1:]
-                if sigue and pasos[0][0] < 5 and alt - pasos[0][0] * vs * 60 / gs > obj + 50:
-                    obj = sigue[0][1]
+                q = empinado(pasos, elev) if elev is not None else None
+                frena = (bajadas[q[0]][1]["id"], q[1]) if q and pasos[q[0]][0] < 15 and q[0] < len(bajadas) else None
+                k = 0
+                while k + 1 < len(pasos) and pasos[k][0] < 5 and h["alt"] - pasos[k][0] * vs * 60 / gs > perillas[k] + 50:
+                    k += 1
+                obj = perillas[k]
                 return {"alt": int(math.ceil(obj / 100.0) * 100), "vs": -vs,
-                        "alto": pide * gs / 60.0 > tope * 1.2}
+                        "alto": pide * gs / 60.0 > tope * 1.15, "frena": frena}
         if self.bajando:
             return None
         # Subiendo frenan las alturas que puso el piloto a mano y los «a tantos pies o menos» de la carta: las
         # demás son lo que se calculó. Un techo que ya se pasó no cuenta: no se baja para volver a subir
         topes = [q["ft"] for _, q in quedan if q["tuyo"] and not q["baja"]]
-        topes += [q["max"] for _, q in quedan if q.get("max") and not q["baja"] and not q["tuyo"] and q["max"] > alt - 200]
+        topes += [q["max"] for _, q in quedan if q.get("max") and not q["baja"] and not q["tuyo"] and q["max"] > h["alt"] - 200]
         obj = int(round(min(topes + [self.crucero]) / 100.0) * 100)
-        return {"alt": obj, "vs": None} if obj > alt + 200 else None
+        return {"alt": obj, "vs": self._ritmo_subida(h, obj)} if obj > h["alt"] + 200 else None
+
+    def _toca_bajar(self, alt, elev, falta, pasos, pide, a_la_pista):
+        """¿Ya? La misma cuenta del «Bajar en» del menú (calcVnav): 3 por 1 a la pista más las millas para frenar, o antes si
+        la carta pide pasar un punto a tantos pies o menos. Antes el piloto arrancaba con otra y el menú decía otra cosa."""
+        if self.margen is None or not a_la_pista:
+            return pide >= FT_NM_INICIO
+        desde = max([(alt - elev) / 300.0 + self.margen] + [falta - d + (alt - hi) / 300.0 for d, _, hi in pasos if hi < math.inf])
+        return falta - desde <= 1
+
+    def _ritmo_subida(self, h, obj):
+        """Pies por minuto para subir, o None = cambio de nivel, al ritmo del avión. Se pone ritmo solo si el avión se
+        dispara; y si con él pierde velocidad se le devuelve el cambio de nivel, que baja la nariz para no perderla."""
+        vs, ias, alt = h.get("vs"), h.get("ias"), h["alt"]
+        if vs is None:
+            return None
+        tope = next((v for ft, v in SUBE_POR_ALTURA if alt < ft), SUBE_ALTO)
+        if (h.get("agl") or 9999) < 3000:
+            tope = min(tope, SUBE_DESPEGUE)
+        if obj - alt < FT_FINAL:
+            tope = SUBE_FINAL
+        if self.sube is None:
+            # Al tomarlo recién despegado ya se sabe si es de los que se disparan: no se espera a que lo haga
+            arranca, self.subio = not self.subio and vs > 1500, True
+            self.n_sube = self.n_sube + 1 if vs > tope + SUBE_SOBRA else min(0, self.n_sube + 1)
+            if self.n_sube >= 2 or arranca:
+                self.sube, self.vel_max, self.n_cae = tope, ias or 0.0, 0
+            return self.sube
+        self.sube = tope
+        if ias:
+            pide = self.vel if self.vel and self.vel >= 100 else math.inf      # en Mach el panel dice 0,78
+            self.vel_max = min(max(self.vel_max, ias), max(pide, ias))
+            self.n_cae = self.n_cae + 1 if ias < self.vel_max - CAE_KT * (2 if alt > 26000 else 1) else 0
+            if self.n_cae >= 3:
+                self.sube, self.n_sube = None, -30
+        return self.sube
+
+    def altimetro(self, h):
+        """El aviso de que el altímetro está mal puesto, llegando. Es lo que diría un copiloto al pasar la transición."""
+        real, e, _ = self.aire(h)
+        if not self.bajando or abs(e) < FT_ALTIMETRO or real - (self.p[-1].get("elev") or 0) > 11000:
+            return None
+        return ("El altímetro está en %d y aquí la presión es %d (%.2f): marca unos %d pies de %s. Ponlo bien."
+                % (round(h["baro_mb"]), round(h["qnh_mb"]), h["qnh_mb"] * .02953, round(abs(e) / 10) * 10, "menos" if e > 0 else "más")).replace(".", ",", 1)
 
     def corto(self, h):
         """El punto de la salida que se va a pasar más bajo de lo que pide la carta, subiendo como vamos."""
@@ -415,7 +550,7 @@ class Guia:
     def sobran(self, h):
         """Pies de más para la pista al entregarla: por encima de unos 500 por milla ya no se baja bien."""
         elev, falta = self.p[-1].get("elev"), self._faltan((h["lat"], h["lon"]))[-1]
-        sobre = None if elev is None else h["alt"] - elev
+        sobre = None if elev is None else self.aire(h)[0] - elev
         return sobre - 320 * falta if sobre is not None and sobre > 500 * falta + 500 else 0
 
     def terreno(self, h):
@@ -566,6 +701,7 @@ class Seguidor:
         self.t_leer = t
         panel = self.f.leer()
         self.vacio = panel["ap"] is None or panel["rumbo"] is None
+        self.g.vel = panel.get("vel")
         if panel["rumbo"] is not None:
             self.t_visto = t
         elif t - self.t_visto > CIEGO_S:
@@ -736,6 +872,9 @@ class Seguidor:
                                            % (q["id"], control.copiloto._alt(q["min"])))
         elif not q:
             self.raro["corto"] = 0
+        baro = self.g.altimetro(h) if self.g.alturas else None
+        if baro:
+            aviso = aviso or self._una_vez("altimetro", baro)
         v, (cambia, ritmo) = self.v, self._toca_altura(t)
         # Lo que el avión sí deja ver tiene que haberse visto en esta vuelta antes de moverlo
         sin_mirar = "alt" in self.puesto and "alt" in self.visto and "alt" not in self.mirado
@@ -747,18 +886,21 @@ class Seguidor:
                 self._anotar("alt", v["alt"], t)
                 self.vs_tuyo = self.vs_tuyo if self.vs_tuyo == v["alt"] else None
             if v["vs"] is None:
-                if cambia:
+                if cambia or (self.vs is not None and self.vs > 0 and self.vs_tuyo != v["alt"]):     # o se soltó el ritmo de la subida
                     self._modos({"mover": True})
                     self.vs = None
                     self.puesto.pop("vs", None)
             elif self.raro.get("vs"):
                 pass                              # se está viendo si el piloto lo movió
             elif ritmo and (cambia or "vs" not in self.puesto or "vs" not in self.visto or "vs" in self.mirado):
-                primera, self.vs, self.t_vs = self.vs is None, v["vs"], t
+                primera, self.vs, self.t_vs = v["vs"] < 0 and (self.vs is None or self.vs > 0), v["vs"], t
                 self._modos({"vs": v["vs"]})
                 self._anotar("vs", v["vs"], t)
                 if primera:
                     aviso = aviso or self._una_vez("baja", "Empiezo a bajar a %s." % control.copiloto._alt(v["alt"]))
+                if v.get("frena"):
+                    aviso = aviso or self._una_vez("frena " + v["frena"][0], "Después de %s la carta baja empinado. Llega ahí a unos %d nudos, con flaps."
+                                                   % v["frena"])
                 if v.get("alto"):
                     aviso = self._una_vez("alto", "Vamos altos para la pista: saca frenos de aire y ayúdame.") or aviso
         cuenta, self.g.aviso = self.g.aviso, None

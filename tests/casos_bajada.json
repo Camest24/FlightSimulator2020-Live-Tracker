@@ -1,0 +1,480 @@
+[
+ {
+  "nombre": "en crucero, todavía lejos",
+  "nm": 135,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "espera": {
+   "toca": false
+  }
+ },
+ {
+  "nombre": "en crucero, falta un poco",
+  "nm": 123.5,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "espera": {
+   "toca": false
+  }
+ },
+ {
+  "nombre": "en crucero, ya toca",
+  "nm": 122,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "espera": {
+   "toca": true,
+   "fpm": 2150,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "en crucero, ya toca, con alturas que solo calculó la app",
+  "nm": 122,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 18000,
+    "falta": 60,
+    "baja": true,
+    "id": "P60"
+   },
+   {
+    "ft": 7000,
+    "falta": 24,
+    "baja": true,
+    "id": "P24"
+   }
+  ],
+  "espera": {
+   "toca": true,
+   "fpm": 2150,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "a mitad, sin plan de alturas",
+  "nm": 80,
+  "alt": 22000,
+  "gs": 400,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 1800,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "a mitad, las alturas de la app no frenan",
+  "nm": 80,
+  "alt": 22000,
+  "gs": 400,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 18000,
+    "falta": 60,
+    "baja": true,
+    "id": "P60"
+   },
+   {
+    "ft": 7000,
+    "falta": 24,
+    "baja": true,
+    "id": "P24"
+   }
+  ],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 1800,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "a mitad, la carta no deja bajar más",
+  "nm": 80,
+  "alt": 22000,
+  "gs": 400,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 18000,
+    "falta": 60,
+    "baja": true,
+    "min": 18000,
+    "id": "NENES"
+   },
+   {
+    "ft": 7000,
+    "falta": 24,
+    "baja": true,
+    "id": "P24"
+   }
+  ],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 1350,
+   "estado": "carta",
+   "por": "NENES"
+  }
+ },
+ {
+  "nombre": "la carta deja, no cambia nada",
+  "nm": 80,
+  "alt": 22000,
+  "gs": 400,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 18000,
+    "falta": 60,
+    "baja": true,
+    "min": 14000,
+    "id": "P60"
+   },
+   {
+    "ft": 7000,
+    "falta": 24,
+    "baja": true,
+    "id": "P24"
+   }
+  ],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 1800,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "la carta pide estar más abajo",
+  "nm": 80,
+  "alt": 22000,
+  "gs": 400,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 13000,
+    "falta": 60,
+    "baja": true,
+    "max": 13000,
+    "id": "P60"
+   }
+  ],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 2500,
+   "estado": "alto",
+   "por": "P60"
+  }
+ },
+ {
+  "nombre": "una altura tuya",
+  "nm": 80,
+  "alt": 22000,
+  "gs": 400,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 15000,
+    "falta": 60,
+    "baja": true,
+    "tuyo": true,
+    "id": "P60"
+   }
+  ],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 2300,
+   "estado": "carta",
+   "por": "P60"
+  }
+ },
+ {
+  "nombre": "un máximo de carta obliga a empezar antes",
+  "nm": 140,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 12000,
+    "falta": 60,
+    "baja": true,
+    "max": 12000,
+    "id": "P60"
+   }
+  ],
+  "espera": {
+   "toca": false
+  }
+ },
+ {
+  "nombre": "un máximo de carta, ya toca",
+  "nm": 137,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 12000,
+    "falta": 60,
+    "baja": true,
+    "max": 12000,
+    "id": "P60"
+   }
+  ],
+  "espera": {
+   "toca": true,
+   "fpm": 2250,
+   "estado": "carta",
+   "por": "P60"
+  }
+ },
+ {
+  "nombre": "aire caliente y altímetro en 1013, ya toca",
+  "nm": 77,
+  "alt": 26500,
+  "gs": 434,
+  "elev": 6978,
+  "margen": 5,
+  "crucero": 26500,
+  "puntos": [
+   {
+    "ft": 18000,
+    "falta": 60,
+    "baja": true,
+    "id": "P60"
+   },
+   {
+    "ft": 7000,
+    "falta": 24,
+    "baja": true,
+    "id": "P24"
+   }
+  ],
+  "alt_real": 28400,
+  "qnh_mb": 1025,
+  "baro_mb": 1013.25,
+  "espera": {
+   "toca": true,
+   "fpm": 1850,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "aire caliente y altímetro en 1013",
+  "nm": 100,
+  "alt": 26500,
+  "gs": 434,
+  "elev": 6978,
+  "margen": 5,
+  "crucero": 26500,
+  "puntos": [
+   {
+    "ft": 18000,
+    "falta": 60,
+    "baja": true,
+    "id": "P60"
+   },
+   {
+    "ft": 7000,
+    "falta": 24,
+    "baja": true,
+    "id": "P24"
+   }
+  ],
+  "alt_real": 28400,
+  "qnh_mb": 1025,
+  "baro_mb": 1013.25,
+  "espera": {
+   "toca": false
+  }
+ },
+ {
+  "nombre": "alto",
+  "nm": 40,
+  "alt": 18000,
+  "gs": 380,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 2500,
+   "estado": "alto"
+  }
+ },
+ {
+  "nombre": "bajo",
+  "nm": 80,
+  "alt": 12000,
+  "gs": 380,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 900,
+   "estado": "bajo"
+  }
+ },
+ {
+  "nombre": "cerca, a 200 nudos",
+  "nm": 15,
+  "alt": 4500,
+  "gs": 200,
+  "elev": 0,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [],
+  "bajando": true,
+  "espera": {
+   "toca": true,
+   "fpm": 1000,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "pesado: más millas para frenar",
+  "nm": 128,
+  "alt": 35000,
+  "gs": 450,
+  "elev": 0,
+  "margen": 12,
+  "crucero": 35000,
+  "puntos": [],
+  "espera": {
+   "toca": true,
+   "fpm": 2050,
+   "estado": "bien"
+  }
+ },
+ {
+  "nombre": "Denver: carta empinada, avisa que llegues despacio",
+  "nm": 22,
+  "alt": 12500,
+  "gs": 260,
+  "elev": 5351,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 11000,
+    "falta": 14.5,
+    "min": 11000,
+    "max": 11000,
+    "baja": true,
+    "id": "DOGGG"
+   },
+   {
+    "ft": 10000,
+    "falta": 11.5,
+    "min": 10000,
+    "baja": true,
+    "id": "MSIMS"
+   },
+   {
+    "ft": 7000,
+    "falta": 5,
+    "min": 7000,
+    "baja": true,
+    "id": "FRONZ"
+   }
+  ],
+  "bajando": true,
+  "final": 320,
+  "espera": {
+   "toca": true,
+   "fpm": 900,
+   "estado": "carta",
+   "por": "DOGGG",
+   "despacio": [
+    "DOGGG",
+    180
+   ]
+  }
+ },
+ {
+  "nombre": "Fráncfort: punto sin altura antes de un mínimo",
+  "nm": 22,
+  "alt": 6000,
+  "gs": 240,
+  "elev": 338,
+  "margen": 5,
+  "crucero": 35000,
+  "puntos": [
+   {
+    "ft": 5500,
+    "falta": 17.9,
+    "baja": true,
+    "id": "DF522"
+   },
+   {
+    "ft": 4000,
+    "falta": 14.4,
+    "min": 4000,
+    "baja": true,
+    "id": "DF580"
+   },
+   {
+    "ft": 4000,
+    "falta": 11.2,
+    "min": 4000,
+    "max": 4000,
+    "baja": true,
+    "id": "DF520"
+   }
+  ],
+  "bajando": true,
+  "final": 324,
+  "espera": {
+   "toca": true,
+   "fpm": 750,
+   "estado": "carta",
+   "por": "DF520"
+  }
+ }
+]

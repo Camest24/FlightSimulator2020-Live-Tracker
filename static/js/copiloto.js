@@ -46,6 +46,9 @@ function copGuia() {
   if (v && v.tod == null && s.on_ground === false) {
     const kt = parseFloat(String(velEnNm(perfilActivo(), nm)).split('-').pop());
     if (isFinite(kt)) g.vel_sug_kt = kt;
+    const b = bajadaAhora(nm);            // el mismo ritmo que dice el menú
+    if (b.fpm >= 100) g.vs_rec = b.fpm;
+    if (b.por) g.vs_por = b.por.id;
   }
   return g;
 }

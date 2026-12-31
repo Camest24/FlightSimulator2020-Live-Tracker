@@ -84,7 +84,7 @@ def test_sin_donde_solo_avisa_como_antes(zonas):
         zonas = _zona(pts[1], 24000)
     elif zonas == "al_reves":
         zonas = _zona(pts[1], 6000, rumbo=180.0)
-    _, _, dichos, pasos = _volar(zonas)
+    _, _, dichos, pasos = _volar(zonas, alt=36500.0)
     assert not any("vueltas en" in x for x in dichos) and not any(p[3] for p in pasos)
     assert any("Vamos altos" in x for x in dichos) and "Vas muy alto" in dichos[-1], dichos
 

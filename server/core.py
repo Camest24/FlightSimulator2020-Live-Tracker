@@ -38,6 +38,7 @@ state = {
     "en_nube": None, "flaps": None, "frenos_aire": None,
     "aleron": None,       # -1 a 1, positivo a la derecha (la palanca, que también mueve el piloto automático)
     "peso_rel": None,     # peso de ahora sobre el máximo: el ala se dobla más con el avión lleno
+    "baro_mb": None,      # en cuánto está puesto el altímetro del avión
     "qnh_mb": None,       # presión al nivel del mar: dice si el juego lleva el clima real (server/cielo.py)
     "gs": None,           # ground speed en nudos
     "ias": None,          # velocidad indicada en nudos

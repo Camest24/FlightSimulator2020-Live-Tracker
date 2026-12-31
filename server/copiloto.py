@@ -487,6 +487,9 @@ def _regimen(h):
     gs = _num(h.get("gs"))
     if h.get("on_ground") or not gs or gs < 60:
         return "Pregúntame cuando estemos volando: depende de la velocidad."
+    rec, por = _num(h.get("vs_rec")), str(h.get("vs_por") or "")[:12]
+    if rec and 0 < rec <= 6000:          # ya bajando: el mismo número del menú, no la regla general
+        return "A unos %s pies por minuto%s." % (_miles(rec), ", por la altura que pide la carta en %s" % por if por else "")
     # Regla de siempre: velocidad sobre el suelo por 5 da la bajada de 3 grados
     return "Para una bajada normal, de 3 grados, a esta velocidad son unos %s pies por minuto." % _miles(round(gs * 5, -2))
 

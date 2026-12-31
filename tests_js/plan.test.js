@@ -30,7 +30,7 @@ test('el papel sale mientras no se firma y después vuelve la pantalla de siempr
 test('las alturas suben, se quedan en crucero y bajan a 3 por 1', () => {
   const c = alturas(cargarApp());
   assert.deepEqual(c.puntos.map(p => p.ft), [34000, 34000, 18000, 7000]);
-  assert.ok(Math.abs(c.tod - 34000 / 300) < 1);
+  assert.ok(Math.abs(c.tod - 34000 / 300 - 5) < 1, 'con las 5 millas para frenar, como el menú en vuelo');
   assert.ok(c.puntos.every(p => !p.mal && !p.tuyo));
   assert.ok(c.puntos[0].kt < 290 && c.puntos[0].kt >= 260, 'a 34.000 pies manda el Mach');
   assert.equal(c.puntos[3].kt, 250);

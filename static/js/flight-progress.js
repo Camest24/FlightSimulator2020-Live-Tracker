@@ -327,35 +327,109 @@ function updateVnav(nmLeft){
     if(s.vs<-300 && nmLeft>6){ pgFila('pg-vnav-row','pg-vnav','Altura','deja de bajar: ya estás a la altura','#fb923c'); return; }
     pgFila('pg-vnav-row','pg-vnav','Altura','ya venís a la altura de llegada',PG_GRIS); return; }
 
-  // Misma cuenta que la tabla de descenso (300 ft por milla + elevación del aeropuerto),
-  // así que la fila y la tabla nunca se contradicen. Redondeada de a 500 ft (no de a 100)
-  // para que no esté bailando todo el tiempo con cada actualización de posición.
-  // CON TOPE en la altura más alta del vuelo: la 3:1 no sabe a qué altura volaste, y en un
-  // salto a 9.000 ft pedía "14.000 ft · vas 5.000 bajo" — subir para después bajar, nada
-  // que ver. Nunca pide más de lo que volaste.
-  const techo=Math.max(s.alt, s.max_alt||0);
-  const t=Math.min(Math.round(altEnNm(nmLeft)/500)*500, Math.round(techo/500)*500);
-  const diff=s.alt-t;
-  // Solo importa ir ALTO (no llegás a bajar a tiempo): ahí sí se dice cuánto y a qué
-  // régimen bajar. Ir un poco bajo no es problema (se nivela y listo), así que no se le
-  // ponen números: "bien" o "algo bajo".
-  // El régimen para corregir ya lo da la fila de abajo ("Bajar a"): acá solo cuánto.
-  if(diff>1000){
-    pgFila('pg-vnav-row','pg-vnav','Vas alto', nf(Math.round(diff/500)*500)+' ft de más · senda '+nf(t)+' ft','#fb923c');
-  }
-  else if(diff<-3000){ pgFila('pg-vnav-row','pg-vnav','Altura', 'algo bajo · mantené '+nf(Math.round(s.alt/500)*500)+' ft',PG_GRIS); }
-  else { pgFila('pg-vnav-row','pg-vnav','Altura', 'bien · senda '+nf(t)+' ft','#4ade80'); }
+  // La senda es la 3:1 de la tabla, redondeada de a 500 ft para que no baile con cada actualización, y con tope en la
+  // altura más alta del vuelo: en un salto a 9.000 ft pedía "14.000 ft · vas 5.000 bajo", subir para después bajar.
+  // Si va alto o bien lo dice `bajadaAhora`, igual que la tabla. El régimen lo da la fila de abajo ("Bajar a").
+  const techo=Math.max(s.alt, s.max_alt||0), r=bajadaAhora(nmLeft);
+  const t=nf(Math.min(Math.round(r.senda/500)*500, Math.round(techo/500)*500));
+  if(r.estado==='alto') pgFila('pg-vnav-row','pg-vnav','Vas alto', r.dif>600 ? nf(Math.round(r.dif/100)*100)+' ft de más · senda '+t+' ft' : r.pideTxt,'#fb923c');
+  else if(r.despacio && (s.ias==null || s.ias>r.despacio.kt+10)) pgFila('pg-vnav-row','pg-vnav','Altura', r.despacio.id+' a '+r.despacio.kt+' kt · luego baja empinado','#fbbf24');
+  else if(r.estado==='carta') pgFila('pg-vnav-row','pg-vnav','Altura', 'bien · '+r.pideTxt,'#4ade80');
+  else if(r.estado==='bajo') pgFila('pg-vnav-row','pg-vnav','Altura', r.fpm>=100 ? 'algo bajo · baja suave' : 'algo bajo · mantén '+nf(Math.round(s.alt/500)*500)+' ft',PG_GRIS);
+  else pgFila('pg-vnav-row','pg-vnav','Altura', 'bien · senda '+t+' ft','#4ade80');
 }
 
-// Cuánto bajar para entregar el avión a 950 ft sobre la pista a 3 NM, en la senda del ILS. Es la misma cuenta
-// del piloto automático (server/piloto.py). Antes apuntaba a 1.500 ft encima de la pista: pedía poco y lo que
-// faltaba quedaba para las últimas millas, a los empujones.
+// ---- La cuenta de la bajada: UNA sola para toda la app ----
+// El menú, la tabla, el copiloto y el piloto automático decían cosas distintas (el usuario, 2026-12-31: «q coordinen y
+// ambos menús digan lo mismo»). Todos preguntan aquí, y server/piloto.py (Guia) hace la misma cuenta: las compara
+// tests/casos_bajada.json, que leen las pruebas de los dos lados. Si cambias una, cambia la otra.
+//
+// Cómo va el altímetro: con aire caliente, a 26.500 el avión iba 1.900 pies más arriba de lo que marcaba. `e` es lo que
+// marca de menos por estar mal puesto, y `b` lo que estira el aire por cada pie sobre la pista.
+function aireDe(s, elev){
+  const alt=s.alt, real=s.alt_real;
+  if(real==null || alt==null || Math.abs(real-alt)>6000) return {real:alt, e:0, b:0};
+  const q=s.qnh_mb, k=s.baro_mb, e=(q>900 && q<1090 && k>900 && k<1090) ? (q-k)*27.3 : 0, sobre=alt+e-elev;
+  return {real:real, e:e, b: sobre>1000 ? Math.max(-.15, Math.min(.2, (real-alt-e)/sobre)) : 0};
+}
+// Las alturas de la carta (o tuyas) que faltan bajando, si el plan está firmado: {id, d: millas hasta ahí, falta: millas de ahí
+// a la pista, marca y techo: lo más bajo y lo más alto que puede mostrar el altímetro, lo, hi: esas alturas de verdad}.
+// Las que solo calculó la app no frenan nada: la bajada del menú siempre llega bien (el usuario, 2026-12-31)
+function finalCarta(){ const r=typeof pilRuta==='function' ? pilRuta() : null; return (r && r.crucero && r.final) || 300; }
+function puntosBajada(nmLeft, a, elev){
+  const r=typeof pilRuta==='function' ? pilRuta() : null;
+  if(!r || !r.crucero) return [];
+  const ps=r.puntos, out=[], falso=a.e<-70 ? Math.ceil(-a.e/100)*100 : 0;
+  const real=m=>{ const q=m+a.e; return q+a.b*Math.max(0,q-elev); };
+  for(let i=ps.length-2, falta=0; i>=0; i--){
+    const p=ps[i]; falta+=haversineNM(p.lat,p.lon,ps[i+1].lat,ps[i+1].lon);
+    const d=nmLeft-falta;
+    if(p.ft==null || !p.baja || d<=0) continue;
+    if(!p.tuyo && !p.min && !p.max) continue;
+    const marca=p.tuyo ? p.ft : p.min ? p.min+falso : null, lo=marca==null ? -Infinity : real(marca);
+    out.unshift({id:p.id, d:d, falta:falta, marca:marca, techo:p.tuyo ? p.ft : p.max, lo:lo,
+      hi: p.tuyo ? lo+100 : p.max ? Math.max(lo, real(p.max-a.e)) : Infinity});
+  }
+  return out;
+}
+// La bajada más pareja que pasa por todos los pasos ([millas, mínimo, máximo]); como tensar una cuerda. Es `pendiente` en piloto.py
+function pendienteBajada(alt, pasos){
+  let lento=0, rapido=Infinity;
+  const pide=Math.max(...pasos.map(p=>(alt-p[2])/Math.max(.5,p[0])));
+  for(const [d0,lo,hi] of pasos){
+    const d=Math.max(.5,d0), minimo=(alt-hi)/d, maximo=Math.max(0,(alt-lo)/d);
+    if(minimo>rapido) return [rapido,pide];
+    if(maximo<lento) return [lento,pide];
+    lento=Math.max(lento,minimo); rapido=Math.min(rapido,maximo);
+  }
+  return [lento>0 ? lento : Math.min(rapido,280), pide];
+}
+// Cuánto bajar para entregar el avión a 950 ft sobre la pista a 3 NM, en la senda del ILS (más si la carta es más empinada). Los topes cerca del suelo
+// son los del piloto automático. Antes apuntaba a 1.500 ft encima de la pista: pedía poco y lo que faltaba quedaba
+// para las últimas millas, a los empujones.
 const VS_POR_ALTURA=[[3000,1200],[5000,1400],[10000,1800],[15000,2200]];
-function vsRecomendado(alt, elev, nm, gs){
-  const sobre=alt-elev, min=(nm>4 ? nm-3 : Math.max(.5,nm))/gs*60;
-  const fpm=Math.round(Math.max(0, nm>4 ? sobre-950 : sobre-50)/min/50)*50;
-  const f=VS_POR_ALTURA.find(x=>sobre<x[0]), tope=Math.max(f?f[1]:2500, Math.min(2500,320*gs/60));   // los 3 grados siempre caben
-  return { fpm:Math.min(fpm,tope), tarde:fpm>tope*1.2 };
+const vsTope=(sobre,gs)=>{ const f=VS_POR_ALTURA.find(x=>sobre<x[0]); return Math.max(f?f[1]:2500, Math.min(2500,320*gs/60)); };   // los 3 grados siempre caben
+// El primer paso desde donde la carta baja tan empinado que yendo rápido no se alcanza, y a cuántos nudos llegar ahí. Es
+// `empinado` en piloto.py: casi todas las llegadas altas de las cartas de verdad se arreglan frenando antes
+function bajadaEmpinada(pasos, elev){
+  for(let i=0;i<pasos.length;i++){
+    const [d,lo]=pasos[i]; if(lo<=elev) continue;
+    for(const [d2,,hi] of pasos.slice(i+1)){
+      if(hi===Infinity || d2-d<1.5) continue;
+      const cae=(lo-hi)/(d2-d); if(cae<=340) continue;
+      const kt=.9*[1,2,3].reduce((s,k)=>s+vsTope(lo-(lo-hi)*k/4-elev,0),0)/3*60/cae;
+      if(kt<(lo-elev<5000?200:240)) return {i:i, kt:Math.max(150,Math.round(kt/10)*10)};
+    }
+  }
+  return null;
+}
+function vsRecomendado(real, elev, nm, gs, puntos, b, final){
+  const entrega=50+3*(final||300), sobre=real-elev, fin=nm>4 ? [nm-3,elev+entrega,elev+entrega] : [Math.max(.5,nm),elev+50,elev+50];
+  const ps=puntos||[], [ritmo,pide]=pendienteBajada(real, ps.map(p=>[p.d,p.lo,p.hi]).concat([fin]));
+  // Una cuarta parte más si no alcanza: mejor recuperar arriba que llegar alto a la final
+  const normal=vsTope(sobre,gs), tope=pide*gs/60>normal && sobre>1500 ? Math.min(2500,normal*1.25) : normal;
+  const e=bajadaEmpinada(ps.map(p=>[p.d,p.lo,p.hi]).concat([fin]), elev), despacio=e && ps[e.i] && ps[e.i].d<15 ? {id:ps[e.i].id, kt:e.kt} : null;
+  const directo=Math.max(0,(real-fin[1])/fin[0]), fpm=Math.round(Math.max(0, real>fin[1]||ps.length ? ritmo : 0)*gs/60/(1+(b||0))/50)*50;
+  // Si la carta no deja bajar directo a la pista se dice cuál punto manda: sin eso el número parecía un error
+  const frena=ritmo<directo*.92, apura=ritmo>directo*1.08;
+  const q=frena ? ps.find(p=>(real-p.lo)/Math.max(.5,p.d)<=ritmo+1) : apura ? ps.find(p=>(real-p.hi)/Math.max(.5,p.d)>=ritmo-1) : null;
+  return { fpm:real<=fin[1] ? 0 : Math.min(fpm,tope), tarde:pide*gs/60>tope*1.15, pide:pide, despacio:despacio, frena:frena, por: q ? {id:q.id, marca:frena ? q.marca : q.techo} : null };
+}
+// Lo que toca ahora mismo, con el avión donde está: {fpm, por, estado, dif}. `estado`: 'alto', 'bajo', 'carta' (manda la
+// altura de un punto) o 'bien'. De aquí sale todo lo que la app dice de la bajada.
+function bajadaAhora(nmLeft){
+  const s=lastState||{}, elev=destElevFt(), a=aireDe(s,elev), r=vsRecomendado(a.real, elev, nmLeft, Math.max(40,lastGs||0), puntosBajada(nmLeft,a,elev), a.b, finalCarta());
+  const fi=finalCarta();
+  r.dif=a.real-(elev+Math.min(300*nmLeft+(fi-300)*15, fi*nmLeft));     // contra la senda 3:1, o la de la carta al final
+  r.senda=s.alt-r.dif;                                 // esa senda, en lo que marca el altímetro
+  // «Alto» y «bajo» salen del ritmo que hace falta y no solo de la diferencia: con el margen para frenar se empieza un
+  // poco por debajo de la senda, y la tabla decía «Nivela» mientras el menú decía «Baja»
+  const apura=r.por && !r.frena;
+  r.estado = (r.dif>600 && (nmLeft<=4 || r.pide>1.1*fi)) || (apura && r.tarde) ? 'alto' : r.por ? 'carta' : r.dif<-1500 && r.pide<200 ? 'bajo' : 'bien';
+  r.pideTxt = r.por ? r.por.id+' pide '+nf(r.por.marca)+' ft' : '';
+  const p=s.piloto;                                    // con el piloto bajando, lo que él puso
+  if(p && p.estado==='sigue' && p.vs<0) r.fpm=-p.vs;
+  return r;
 }
 
 // Régimen de descenso necesario: cuántos pies por minuto hacen falta para llegar a la
@@ -373,12 +447,10 @@ function updateVs(nmLeft){
   if(vn && vn.tod!=null){
     pgFila('pg-vs-row','pg-vs','Bajar en', vn.todMin<1?'ahora':'en '+fmtMin(vn.todMin)+' · '+nf(km(vn.tod))+' km',
       vn.todMin<=3?'#fbbf24':PG_GRIS); return; }
-  // Con el piloto automático bajando se muestra lo que él puso, que además cuenta con las alturas de la carta
-  const p=s.piloto;
-  if(p && p.estado==='sigue' && p.vs<0){ pgFila('pg-vs-row','pg-vs','Bajar a','−'+nf(-p.vs)+' ft/min','#4ade80'); return; }
-  const r=vsRecomendado(s.alt, destElevFt(), nmLeft, lastGs);
-  if(r.fpm<100){ pgFila('pg-vs-row','pg-vs','Bajar a','no hace falta bajar',PG_GRIS); return; }
-  pgFila('pg-vs-row','pg-vs', r.tarde?'Bajar a (vas tarde)':'Bajar a', '−'+nf(r.fpm)+' ft/min', r.tarde?'#fb923c':'#4ade80');
+  const r=bajadaAhora(nmLeft), por=r.por ? ' · '+r.por.id+' '+nf(r.por.marca) : '';
+  if(r.fpm<100){ pgFila('pg-vs-row','pg-vs','Bajar a','no hace falta bajar'+por,PG_GRIS); return; }
+  const ap=s.piloto && s.piloto.estado==='sigue' && s.piloto.vs<0, tarde=r.tarde && !ap;
+  pgFila('pg-vs-row','pg-vs', tarde?'Bajar a (vas tarde)':'Bajar a', '−'+nf(r.fpm)+' ft/min'+por, tarde?'#fb923c':'#4ade80');
 }
 
 // Velocidad recomendada, según la fase del vuelo:
@@ -678,7 +750,11 @@ function calcVnav(nmLeft){
     }
   }
   // T/D: desde la altura más alta entre el techo y la que llevás
-  const desdeDestino=(Math.max(techo,alt)-elevDest)*NM_POR_FT_BAJANDO + margen;
+  // Ya arriba cuenta la altura de verdad (subiendo todavía no se sabe cuánto será), y un «a tantos pies o menos» de la
+  // carta puede obligar a empezar antes. El piloto automático arranca con esta misma cuenta.
+  const aire=enAire && techo-alt<3000 ? aireDe(s,elevDest) : {real:alt,e:0,b:0}, arriba=Math.max(techo,alt)+aire.real-alt;
+  const desdeDestino=Math.max((arriba-elevDest)*NM_POR_FT_BAJANDO + margen,
+    ...puntosBajada(nmLeft,aire,elevDest).filter(q=>isFinite(q.hi)).map(q=>q.falta+(arriba-q.hi)*NM_POR_FT_BAJANDO));
   const adelante=nmLeft-desdeDestino;
   // Si ya venís bajando, el T/D quedó atrás (empezaste antes, o ATC te bajó): manda la
   // senda de descenso. Antes seguía diciendo "Crucero · nivelado / bajar en 1 min".
@@ -837,11 +913,11 @@ function estadoTabla(p,nm,filas){
   if(s.on_ground) return dist+'<div class="td-msg">En tierra. La tabla se sigue sola en cuanto despegues.</div>';
   // En crucero, cuándo bajar ya lo dice la caja "Ahora" (ahoraTabla): acá solo la distancia
   if(nm>filas[0]) return dist;
-  const ideal=altEnNm(nm), dif=s.alt-ideal;
+  const b=bajadaAhora(nm), dif=b.dif, ideal=Math.round(b.senda/100)*100;
   let em;
-  if(dif>600) em='<em class="alto">+'+nf(Math.round(dif/100)*100)+' alto</em>';
-  else if(dif<-1500) em='<em class="bajo">'+nf(Math.round(-dif/100)*100)+' bajo</em>';
-  else em='<em class="ok">en senda</em>';
+  if(b.estado==='alto') em='<em class="alto">'+(dif>600 ? '+'+nf(Math.round(dif/100)*100)+' ' : '')+'alto</em>';
+  else if(b.estado==='bajo') em='<em class="bajo">'+nf(Math.round(-dif/100)*100)+' bajo</em>';
+  else em='<em class="ok">'+(dif<-600 ? 'con margen' : 'en senda')+'</em>';      // se empieza unas millas antes, para frenar
   let h=dist
     +'<div class="td-kv"><span>Deberías</span><b>'+nf(ideal)+' ft</b><em>3:1</em></div>'
     +'<div class="td-kv"><span>Vas</span><b>'+nf(Math.round(s.alt/100)*100)+' ft</b>'+em+'</div>';
@@ -883,10 +959,11 @@ function ahoraTabla(p,nm,filas,vn){
   } else if(nm<1){
     t='En final'; sub='sigue la senda ILS · VAPP '+p.vapp;
   } else {
-    const dif=s.alt-altEnNm(nm);
-    if(dif>600){ t='Baja más rápido'; sub='vas '+nf(Math.round(dif/100)*100)+' ft por encima de la senda'; cls='alto'; }
-    else if(dif<-1500){ t='Nivela un momento'; sub='vas '+nf(Math.round(-dif/100)*100)+' ft por debajo: deja que la senda te alcance'; cls='bajo'; }
-    else { t='Sigue así'; sub='vas en la senda'; }
+    const b=bajadaAhora(nm), dif=b.dif, vs=b.fpm>=100 ? 'a −'+nf(b.fpm)+' ft/min · ' : '';
+    if(b.estado==='alto'){ t='Baja más rápido'; sub=vs+(dif>600 ? 'vas '+nf(Math.round(dif/100)*100)+' ft por encima de la senda' : b.pideTxt); cls='alto'; }
+    else if(b.estado==='carta'){ t='Sigue así'; sub=vs+b.pideTxt; }
+    else if(b.estado==='bajo'){ t=vs ? 'Baja suave' : 'Nivela un momento'; sub=vs+'vas '+nf(Math.round(-dif/100)*100)+' ft por debajo'+(vs ? '' : ': deja que la senda te alcance'); cls='bajo'; }
+    else { t='Sigue así'; sub=vs+'vas en la senda'; }
   }
   return '<div class="td-ahora '+cls+'"><span>Ahora</span><b>'+t+'</b><small>'+sub+'</small></div>';
 }
@@ -939,8 +1016,8 @@ function graficoTabla(nm,filas,vn){
       +'<text class="td-td" x="'+tx+'" y="'+Math.max(10,ty-6)+'" text-anchor="middle">T/D</text>';
   }
   if(enAire){
-    const dif=s.alt-ideal(nm);
-    const col= dif>600 ? '#fb923c' : (dif<-1500 ? '#7dd3fc' : '#4ade80');
+    const como=nm>filas[0] ? 'bien' : bajadaAhora(nm).estado;
+    const col= como==='alto' ? '#fb923c' : (como==='bajo' ? '#7dd3fc' : '#4ade80');
     const ax=x(nm), ay=y(s.alt);
     h+='<line x1="'+ax+'" y1="'+ay+'" x2="'+ax+'" y2="'+(H-bot)+'" stroke="'+col+'" stroke-opacity="0.5" stroke-dasharray="2 3"/>'
       +'<circle cx="'+ax+'" cy="'+ay+'" r="8" fill="'+col+'" fill-opacity="0.22"/>'
