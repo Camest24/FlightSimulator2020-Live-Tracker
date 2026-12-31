@@ -32,3 +32,11 @@ test('un aeropuerto sin aviones parqueados (Cali) también lleva color: sin él 
   const s = require('node:fs').readFileSync(require('node:path').join(__dirname, '../static/vista/aeropuerto.js'), 'utf8');
   assert.deepEqual(A.ocupados({ puestos: [] }), []); assert.ok(s.indexOf('a.av.setColorAt(0,') > 0 && s.indexOf('a.av.setColorAt(0,') < s.indexOf('a.puestos.forEach((p, i)'));
 });
+
+// Con el terreno nuevo solo se carga paisaje2.js: `Paisaje` no existe. armar() lo usaba, fallaba y se reintentaba sin parar, y
+// la vista se quedaba sin pista, sin luces y sin aviones parqueados
+test('el aeropuerto se arma con cualquiera de los dos terrenos', () => {
+  const s = require('node:fs').readFileSync(require.resolve('../static/vista/aeropuerto.js'), 'utf8');
+  assert.ok(!/raiz\.Paisaje\.mercY/.test(s) && /\(raiz\.Paisaje2 \|\| raiz\.Paisaje\)\.mercY/.test(s));
+  assert.equal(typeof require('../static/vista/paisaje2.js').mercY, 'function'); assert.equal(typeof require('../static/vista/paisaje.js').mercY, 'function');
+});

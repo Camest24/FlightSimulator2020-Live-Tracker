@@ -77,10 +77,10 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
  else if(t0<5.5){a=texture2D(letras,Q.xy).r*lejos*.9;b=vec3(.86,.86,.84);}
  else{float r=length(Q.xy);b=mix(hor,asf,.35);b*=1.-.3*smoothstep(.35,.05,r)*g2;a=.8*cerca*smoothstep(1.,.72,r);}
  if(a<.01)discard;float nub=smoothstep(.5,.72,fb(w.xz*.23+sol.xz*2.))*.42*(1.-noche);
- vec3 c=b*(cAmb+cSol*max(sol.y,0.)*1.05*(1.-nub))*(1.-.25*noche);if(t0<1.5||t0>5.5)c+=noche*b*vec3(1.,.8,.55)*.3;if(noche>.02)c+=noche*b*faros(w);
+ vec3 c=b*(cAmb+cSol*max(sol.y,0.)*1.05*(1.-nub))*(1.-.25*noche);if(t0<1.5||t0>5.5)c+=noche*b*vec3(1.,.8,.55)*.3;else c+=noche*b*vec3(1.,.87,.68)*.16;if(noche>.02)c+=noche*b*faros(w);
   gl_FragColor=vec4(niebla(c,d,L,w.y),a*lejos);}` }));
   const LUZ = afuera(new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: Object.assign({ alto: { value: 800 } }, U),
-    vertexShader: 'uniform float alto,noche;attribute vec3 cl;varying vec3 c;varying float a;void main(){vec3 p=position;vec3 w=(modelMatrix*vec4(p,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);p.y+=.0004+.0007*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);float L=max(gl_Position.w,.001);c=cl;a=noche*exp(-L/9.);gl_PointSize=clamp(alto*.0016/L,alto*.0058,alto*.022);}',
+    vertexShader: 'uniform float alto,noche;attribute vec3 cl;varying vec3 c;varying float a;void main(){vec3 p=position;vec3 w=(modelMatrix*vec4(p,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);p.y+=.0004+.0007*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);float L=max(gl_Position.w,.001);c=cl;a=noche*exp(-L/9.)*1.25*mix(1.,exp(-L/1.1),step(cl.r*2.,cl.b));float le=smoothstep(.4,2.2,L);gl_PointSize=clamp(alto*.0022/L,alto*mix(.0085,.0046,le),alto*.03);}',
     fragmentShader: 'varying vec3 c;varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;float k=exp(-r*r*7.)*1.5+exp(-r*r*30.);gl_FragColor=vec4(c*k*a,1.);}' }));
   const AVION = afuera(new T.ShaderMaterial({ side: T.DoubleSide, uniforms: U,
     vertexShader: 'attribute vec3 cl;varying vec3 w,n,c;void main(){vec4 q=instanceMatrix*vec4(position,1.);w=(modelMatrix*q).xyz;n=normalize(mat3(instanceMatrix)*normal);c=cl.r<0.?instanceColor:cl;vec2 k=w.xz-cameraPosition.xz;q.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*q;}',
@@ -128,7 +128,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     a.puestos = ocupados(d); a.av = new T.InstancedMesh(avion, AVION, Math.max(1, a.puestos.length)); a.av.frustumCulled = false; a.av.setColorAt(0, COLAS[0]);      // aunque no haya ninguno parqueado (Cali): sin colores, Three falla y la vista se congelaba
     const m = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0);
     a.puestos.forEach((p, i) => { const e = Math.max(.6, Math.min(1.75, p[3] / 21)) / 1000; m.compose(new T.Vector3(p[0] / 1000, 0, p[1] / 1000), q.setFromAxisAngle(Y, -p[2] * Math.PI / 180), new T.Vector3(e, e, e)); p.m = m.clone(); a.av.setMatrixAt(i, m); a.av.setColorAt(i, COLAS[Math.abs(Math.round(p[0] * 7 + p[1] * 3)) % COLAS.length]); });
-    a.av.count = a.puestos.length; g.add(a.av); a.so = new T.InstancedMesh(avion, SOMBRA, 1); a.so.instanceMatrix = a.av.instanceMatrix; a.so.count = a.av.count; a.so.frustumCulled = false; a.so.renderOrder = 1.5; g.add(a.so); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = raiz.Paisaje.mercY(d.lat); mundo.add(g);
+    a.av.count = a.puestos.length; g.add(a.av); a.so = new T.InstancedMesh(avion, SOMBRA, 1); a.so.instanceMatrix = a.av.instanceMatrix; a.so.count = a.av.count; a.so.frustumCulled = false; a.so.renderOrder = 1.5; g.add(a.so); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = (raiz.Paisaje2 || raiz.Paisaje).mercY(d.lat); mundo.add(g);
   }
   const soltar = a => { hechos.delete(a.id); if (!a.g) return; mundo.remove(a.g); a.piso.geometry.dispose(); a.piso.material.uniforms.letras.value.dispose(); a.piso.material.dispose(); a.lz.geometry.dispose(); a.av.dispose(); };
   const CERO = new T.Matrix4().makeScale(0, 0, 0); let prox = 0;

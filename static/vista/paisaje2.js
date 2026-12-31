@@ -165,7 +165,9 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
     float r=mix(.16,.5,smoothstep(3.,16.,L));float p=exp(-dot(f,f)/(r*r*.28))*step(k,den*.95);vec3 lz=mix(vec3(1.,.66,.3),vec3(1.,.93,.82),step(.72,az(i+2.)));vec3 bl=texture2D(foto,u,4.).rgb;float ca=smoothstep(.0,.2,dot(b-bl,vec3(.4,.45,.15)));vec3 b2=texture2D(foto,u,2.5).rgb;ca*=mix(1.,.16,smoothstep(.42,.62,dot(b2,vec3(.4,.45,.15))));          // un techo blanco grande también es claro en la foto, pero no alumbra: las calles son delgadas y con la foto borrosa se pierden
    
     c+=noche*(lz*p*mix(.25,1.5,ca)+vec3(1.,.64,.3)*den*(ca*.62+.07))*exp(-L/36.)+noche*b*faros(w);}
-   gl_FragColor=vec4(niebla(c,d,L,w.y)*mix(vec3(1.),vec3(.6,.75,.56)*(.8+.4*fb(w.xz*.55)),verde),1.);}`;
+   c=niebla(c,d,L,w.y);          // con manchas grandes y suaves parecía olas: van chicas y encima el grano de las copas
+   if(verde>.01){float gc=fb(w.xz*1.9)*.55+fb(w.xz*7.3)*.45*exp(-L/45.)+.2*(1.-exp(-L/45.));c=mix(c,mix(vec3(dot(c,vec3(.3,.56,.14))),c,.62)*vec3(.62,.72,.52)*(.62+.76*gc),verde);}
+   gl_FragColor=vec4(c,1.);}`;
   const yo = { listo: false, medellin: false, avion: null, O: null, cuadros: 0, bajados: 0, finos: 0 };
   let ver = [], enVuelo = 0, proximo = 0, turno = 0;
 

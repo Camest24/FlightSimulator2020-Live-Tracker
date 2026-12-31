@@ -401,9 +401,21 @@ vL=(modelMatrix*vec4(vL,1.)).xyz;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D det;uniform float flash,tela,desgaste;uniform vec3 costura,dia;uniform vec2 lado;uniform vec4 leer;' + V).replace('#include <color_fragment>', `#include <color_fragment>
 {vec3 dt=texture2D(det,vT>2.5?vD*vec2(9.,.7):vD*(vT>1.5?2.6:vT>.5?(tela>.5?7.2:5.2):4.)).rgb-.5;diffuseColor.rgb*=1.+(vT>2.5?dt.g*.75:vT>1.5?dt.g*.8:vT>.5?${z === 'silla' ? 'mix(dt.b*.18,dt.r*.88+dt.g*.16,tela)' : 'dt.r*.75'}:dt.b*.09);${ZONA[z]}}`)
       // Con el sol rozando la pared, cada punto de la sombra se estira varios centímetros y el borde salía en escalera.
-      // Correr la lectura un poquito distinto en cada píxel lo vuelve penumbra, sin una sola lectura de más
-      .replace('#include <lights_fragment_begin>', z === 'fijo' ? T.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', 'corrida(vDirectionalShadowCoord[ i ])') : '#include <lights_fragment_begin>')
-      .replace('void main() {', 'vec4 corrida(vec4 c){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832,q=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5);return c+vec4(vec2(cos(r),sin(r))*sqrt(q)*.0009*c.w,0.,0.);}\nvoid main() {')
+      // Antes se corría la lectura al azar en cada píxel y el borde salía con grano, como granito. Son nueve lecturas vecinas con
+      // pesos suaves (B-spline): sale liso. Solo en las paredes; las sillas y la gente siguen con cuatro
+      .replace('#include <lights_fragment_begin>', z === 'fijo' ? T.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap', 'penumbra( directionalShadowMap') : '#include <lights_fragment_begin>')
+      .replace('void main() {', `#ifdef USE_SHADOWMAP
+float peso5(float a){float q=a*a,z=5.-2.*a;return a<.5?.598958-.625*q+.25*q*q:a<1.5?(55.+20.*a-120.*q+80.*q*a-16.*q*q)/96.:z*z*z*z/384.;}
+float penumbra(sampler2D m,vec2 tam,float bias,float radio,vec4 c){c.xyz/=c.w;c.z+=bias;vec2 o=abs(c.xy*2.-1.);float w=1.-smoothstep(.9,1.,max(o.x,o.y));if(w<=0.||c.z>1.)return 0.;
+ vec2 q=c.xy*tam,b=(floor(q)+.5)/tam,f=fract(q)-.5,e=1./tam;
+ // Primero el centro y las cuatro esquinas: si dicen lo mismo no hay borde aquí y no hace falta leer más (casi toda la pared)
+ float su=texture2DCompare(m,b,c.z)+texture2DCompare(m,b-2.*e,c.z)+texture2DCompare(m,b+2.*e,c.z)+texture2DCompare(m,b+vec2(-2.,2.)*e,c.z)+texture2DCompare(m,b+vec2(2.,-2.)*e,c.z);
+ if(su<.5)return 0.;if(su>4.5)return w;
+ // En el borde, cinco por cinco con pesos de curva suave: con tres por tres los escalones del mapa se veían como olas
+ su=0.;for(int i=-2;i<=2;i++){float u=peso5(abs(float(i)-f.x));for(int j=-2;j<=2;j++)su+=u*peso5(abs(float(j)-f.y))*texture2DCompare(m,b+vec2(float(i),float(j))*e,c.z);}
+ return w*su;}
+#endif
+void main() {`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(leer.w>.01){float r=length(vL.xz-leer.xy);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.88,.68)*leer.w*(1.-smoothstep(.1,.2+.24*(leer.z-vL.y),r))*step(vL.y,leer.z);}\n' + (z === 'fijo' ? 'totalEmissiveRadiance+=vec3(.75,.86,1.)*flash*.16*smoothstep(1.83,1.98,abs(vP.x)-(' + DX.toFixed(3) + '))*step(vP.y,1.5);{float x=abs(vP.x)-(' + DX.toFixed(3) + ');vec2 q=mix(lado,lado.yx,smoothstep(-.8,.8,vP.x));totalEmissiveRadiance+=diffuseColor.rgb*(dia*(.6+1.35*q.x)*smoothstep(1.857,1.96,x)*step(vP.y,1.75)+vec3(1.,.92,.78)*(q.y*.17*smoothstep(.7,1.75,x)+q.x*.035));}' : '')); }; return m; };
 const FIJAS = [];      // persianas a medio bajar de los demás: {L, z, h}
 const matCab = mate({ side: T.DoubleSide }, 'fijo'), matSilla = mate({}, 'silla'), matSillaF = [1, 2].map(i => mate({}, 'silla', i));
@@ -1107,7 +1119,7 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: OJOS, q
 const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .3, side: T.DoubleSide }));
 const ALA_SWEEP = (ATR ? .04 : (MO.ala[3][2] - MO.ala[0][2]) / (MO.ala[3][0] - MO.ala[0][0])).toFixed(3);
 // La punta pintada y los letreros van con la luz del ala (`luzAla` y el sol al 40 %): con la de la cabina la punta salía blanca pura, y de noche brillaba sola
-const conFlex = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { if (prev) prev(sh); sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.oro = uC.oro; sh.uniforms.solAl = uC.solAl; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float aleteo;varying vec3 nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nnA=normal;{float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;}'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float alaOjo;uniform vec3 luzAla,oro,solAl;varying vec3 nA;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=luzAla;reflectedLight.directDiffuse*=.4;reflectedLight.indirectDiffuse+=diffuseColor.rgb*oro*(.3+.7*abs(dot(normalize(nA),solAl)));').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=alaOjo;\n#include <tonemapping_fragment>'); }; return m; };
+const conFlex = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { if (prev) prev(sh); sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.oro = uC.oro; sh.uniforms.solAl = uC.solAl; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float aleteo;varying vec3 nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nnA=normal;{float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;}'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float alaOjo;uniform vec3 luzAla,oro,solAl;varying vec3 nA;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=luzAla;reflectedLight.directDiffuse*=.4;reflectedLight.indirectDiffuse+=diffuseColor.rgb*oro*(.12+.95*max(dot(normalize(nA)*(gl_FrontFacing?1.:-1.),solAl),0.));').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=alaOjo;\n#include <tonemapping_fragment>'); }; return m; };
 matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.alaOjo = uC.alaOjo; sh.uniforms.flaps = uC.flaps; sh.uniforms.oro = uC.oro; sh.uniforms.solAl = uC.solAl; sh.uniforms.mojada = uC.mojada; sh.uniforms.luzAla = uC.luzAla; sh.uniforms.golpes = uC.golpes; sh.uniforms.timon = uC.timon; sh.uniforms.cHor = U.cHor; sh.uniforms.mReflejo = U.mReflejo; sh.uniforms.noche = U.noche;
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float alaOjo,mReflejo,noche,mojada;uniform vec3 luzAla,cHor,oro,solAl;uniform vec2 golpes;varying vec3 pA,nA;')
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -1116,16 +1128,16 @@ matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.ala
  float ton=(fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453)-.5)*.022;
  float str=(fract(sin(floor(abs(pA.x)*18.)*91.7)*43758.5453)-.5)*.014;
  // Hacia el fuselaje va más oscura (le tapa el cielo) y hacia la punta más clara: pareja, desde las sillas del ala era una hoja en blanco
- diffuseColor.rgb*=(1.+ton*1.5+str-ln*.085)*mix(.8,1.03,smoothstep(1.8,${(MO.nav[0] * .62).toFixed(1)},abs(pA.x)));}
+ diffuseColor.rgb*=(1.+ton*2.8+str*1.5-ln*.17+.022*sin(pg.x*.83+1.7*sin(pg.y*.6)))*mix(.72,1.04,smoothstep(1.8,${(MO.nav[0] * .62).toFixed(1)},abs(pA.x)));}
  diffuseColor.rgb*=1.-.24*mojada;}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 {float lm=dot(diffuseColor.rgb,vec3(.3,.55,.15)),sat=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b)-min(min(diffuseColor.r,diffuseColor.g),diffuseColor.b);
  if(lm>.66&&sat<.06)roughnessFactor=.16;else if(lm<.032)roughnessFactor=.84;
  else if(abs(nA.y)>.6)roughnessFactor=.38+smoothstep(.35,.55,lm)*.08;roughnessFactor=mix(roughnessFactor,.13,mojada*.85);}`)
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));if(mReflejo>.5){vec3 vn=normalize(cameraPosition-pA);float fr=pow(1.-max(dot(normalize(nA),vn),0.),3.)*smoothstep(-.2,.6,nA.y);totalEmissiveRadiance+=pow(max(cHor,0.),vec3(2.2))*fr*(.16-.11*noche+.2*mojada*(1.-noche))+oro*fr*.55;}totalEmissiveRadiance+=diffuseColor.rgb*oro*(.26+.9*smoothstep(-.15,.75,dot(normalize(nA),solAl)));}')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float x=abs(pA.x),ha=max(-nA.x*sign(pA.x),0.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(1.,.06,.03)*golpes.x*(ha*1.3+.22*max(-nA.y,0.)+.05)*exp(-max(x-2.,0.)/4.5)+vec3(.85,.92,1.)*golpes.y*exp(-max(' + MO.nav[0].toFixed(1) + '-x,0.)/1.7));if(mReflejo>.5){vec3 vn=normalize(cameraPosition-pA);float fr=pow(1.-max(dot(normalize(nA),vn),0.),3.)*smoothstep(-.2,.6,nA.y);totalEmissiveRadiance+=pow(max(cHor,0.),vec3(2.2))*fr*(.16-.11*noche+.2*mojada*(1.-noche))+oro*fr*.55;}vec3 nV=normalize(nA)*(gl_FrontFacing?1.:-1.),hV=normalize(pA-cameraPosition);float con=max(dot(hV,solAl),0.);totalEmissiveRadiance+=diffuseColor.rgb*oro*(.1+1.05*smoothstep(-.05,.75,dot(nV,solAl)))+oro*pow(con,4.)*pow(1.-abs(dot(nV,hV)),4.)*.8;}')
     .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance*=luzAla;reflectedLight.directDiffuse*=.4;')
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=.35;')      // entero quemaba media ala en blanco y se comía los paneles
-    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=alaOjo;\n#include <tonemapping_fragment>');      // el oscurecido del 787 lo pone el vidrio, que ahora también va encima del ala
+    .replace('#include <tonemapping_fragment>', '{vec3 hV=normalize(pA-cameraPosition),nV=normalize(nA)*(gl_FrontFacing?1.:-1.);gl_FragColor.rgb*=alaOjo*(1.-.5*min(max(oro.r,oro.g)*2.5,1.)*smoothstep(.35,.92,dot(hV,solAl))*smoothstep(.4,-.05,dot(nV,solAl)));}\n#include <tonemapping_fragment>');      // a contraluz la pieza va oscura y solo el borde se prende. El oscurecido del 787 lo pone el vidrio, que ahora también va encima del ala
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tipo;uniform float aleteo,flaps;uniform vec4 timon;varying vec3 pA,nA;').replace('#include <begin_vertex>', '#include <begin_vertex>\npA=position;nA=normal;float ax=max(abs(position.x)-2.,0.)/' + MO.vuelta.toFixed(1) + ';transformed.y+=aleteo*ax*ax;\nif(tipo<10.){transformed.y-=tipo*flaps;transformed.z+=tipo*flaps*.35;}else if(tipo<20.)transformed.y-=(tipo-10.)*(position.x<0.?timon.x:timon.y)*.4;else{float s=(tipo-20.)*(position.x<0.?timon.z:timon.w);transformed.y+=s*.95;transformed.z-=s*.38;vec3 cv=cameraPosition-transformed;float pa=smoothstep(.0,.12,timon.z+timon.w);vColor*=mix(1.,cv.y-cv.z*.9<0.?2.7:.86,pa);}'); };
 const alas = new T.Group(); cabina.add(alas); const HUB = [4.05, 1.98, -3.35];
 let destello; const fan = [], discos = [];
@@ -1329,7 +1341,7 @@ const TES = 40075.017 / 16384 * Math.cos(6.23 * RAD), CERCA = TES * 16, LX = (47
 const MEJ_DEF = [...(VIVO ? [['nuevo', 'Nubes y terreno nuevos']] : []), ['tono', 'Color de cine afuera'], ['bruma', 'Perspectiva atmosférica'], ['cielo', 'Cielo y horizonte'], ['suelo', 'Terreno y relieve'], ['nubes', 'Nubes con volumen'], ['sombras', 'Sombras de nubes'], ['reflejo', 'Reflejo en el vidrio']];
 const MEJ = {}; for (const [k] of MEJ_DEF) { let on = Q0.get('mejoras') !== '0' && Q0.get('v_' + k) !== '0'; if (!Q0.has('mejoras') && !Q0.has('v_' + k)) try { if (localStorage.getItem('vista-mej-' + k) === '0') on = false; } catch (e) { /* sin memoria */ } MEJ[k] = on; }
 M_TONO.value = MEJ.tono ? 1 : 0;
-const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, astro: { value: new T.Vector3(0, 1, 0) }, umbra: { value: 0 }, conta: { value: 0 }, est: { value: 0 }, rayo: { value: new T.Vector3(1, 0, 0) }, luna: { value: new T.Vector4(0, -1, 0, 0) }, lunaS: { value: new T.Vector3(1, 0, 0) }, ecu: { value: new T.Matrix3() }, faro: { value: new T.Vector4(0, 0, 0, -1) }, luz: { value: new T.Vector4() }, piso: { value: 1.5 }, nubCov: { value: .5 }, nubSom: { value: 0 }, mTono: M_TONO, mBruma: { value: MEJ.bruma ? 1 : 0 }, mCielo: { value: MEJ.cielo ? 1 : 0 }, mSuelo: { value: MEJ.suelo ? 1 : 0 }, mNubes: { value: MEJ.nubes ? 1 : 0 }, mSombras: { value: MEJ.sombras ? 1 : 0 }, mReflejo: { value: MEJ.reflejo ? 1 : 0 } };
+const sol = new T.Vector3(), U = { sol: { value: sol }, cSol: { value: new T.Color() }, cAmb: { value: new T.Color() }, cHor: { value: new T.Color() }, cAlto: { value: new T.Color() }, cHalo: { value: new T.Color() }, cOp: { value: new T.Color() }, gris: { value: 0 }, valle: { value: 0 }, vias: { value: null }, noche: { value: 0 }, bruma: { value: 26 }, altu: { value: 0 }, baja: { value: 0 }, franja: { value: 0 }, t: { value: 0 }, astro: { value: new T.Vector3(0, 1, 0) }, umbra: { value: 0 }, cirro: { value: new T.Vector4(0, 0, 1, 0) }, cirroK: { value: 1 }, conta: { value: 0 }, est: { value: 0 }, rayo: { value: new T.Vector3(1, 0, 0) }, luna: { value: new T.Vector4(0, -1, 0, 0) }, lunaS: { value: new T.Vector3(1, 0, 0) }, ecu: { value: new T.Matrix3() }, faro: { value: new T.Vector4(0, 0, 0, -1) }, luz: { value: new T.Vector4() }, piso: { value: 1.5 }, nubCov: { value: .5 }, nubSom: { value: 0 }, mTono: M_TONO, mBruma: { value: MEJ.bruma ? 1 : 0 }, mCielo: { value: MEJ.cielo ? 1 : 0 }, mSuelo: { value: MEJ.suelo ? 1 : 0 }, mNubes: { value: MEJ.nubes ? 1 : 0 }, mSombras: { value: MEJ.sombras ? 1 : 0 }, mReflejo: { value: MEJ.reflejo ? 1 : 0 } };
 { const l = $('vmej-l'), sync = k => { const u = U['m' + k[0].toUpperCase() + k.slice(1)]; if (u) u.value = MEJ[k] ? 1 : 0; };
   l.innerHTML = MEJ_DEF.map(([k, n]) => '<button data-m="' + k + '" aria-pressed="' + MEJ[k] + '">' + n + '</button>').join('');
   l.onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.m; MEJ[k] = !MEJ[k]; b.setAttribute('aria-pressed', MEJ[k]); sync(k); try { localStorage.setItem('vista-mej-' + k, MEJ[k] ? '1' : '0'); } catch (e2) { /* sin memoria */ }
@@ -1349,7 +1361,7 @@ float fb(vec2 p){return texture2D(ruido,p/32.).r;}
 uniform vec4 faro,luz;
 vec3 faros(vec3 w){vec2 r=w.xz-faro.xy;float a=dot(r,faro.zw),l=abs(r.x*faro.w-r.y*faro.z),q=dot(r,r);if(q>1.)return vec3(0.);
  float at=smoothstep(.004,.05,a)*exp(-pow(l/(.014+max(a,0.)*.3),2.))*exp(-max(a,0.)/.2),ro=smoothstep(.0,.02,a)*exp(-pow(l/(.011+max(a,0.)*.5),2.))*exp(-max(a,0.)/.05);
- return vec3(1.,.95,.84)*(at*luz.x*2.4+ro*luz.y*1.8)+vec3(1.,.07,.04)*luz.z*exp(-q/.0011)*1.5+vec3(.85,.92,1.)*luz.w*exp(-(sqrt(q)-.017)*(sqrt(q)-.017)/.0004)*.8;}
+ return vec3(1.,.95,.84)*(at*luz.x*2.4+ro*luz.y*1.8)+vec3(1.,.07,.04)*luz.z*exp(-q/.0011)*.6+vec3(.85,.92,1.)*luz.w*exp(-(sqrt(q)-.017)*(sqrt(q)-.017)/.0004)*.8;}
 // Con la altura el horizonte baja ('baja', lo que pide la curva de la Tierra), el aire se vuelve una capa
 // delgada y brillante y arriba el azul se oscurece. 'franja': el atardecer. Sus números salen de medir fotos reales (2026-12-31):
 // naranja delgado, amarillo, crema casi gris y de una vez azul. Antes pasaba del naranja al azul por morado, y eso solo se ve
@@ -1389,7 +1401,7 @@ vec3 marea(vec3 c,vec3 d,float mar,float ola){if(mar<.02)return c;float y=clamp(
 const triSol = `float s=dot(d,astro);c=mix(c,max(c*1.15,mix(vec3(1.,.72,.42),vec3(1.25),smoothstep(-.02,.12,d.y+baja))),smoothstep(.99988,.99995,s)*(1.-noche)*smoothstep(-.004,.002,d.y+baja));`;
 {
   const m = afuera(new T.ShaderMaterial({ uniforms: U, side: T.BackSide, depthWrite: false, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.);}',
-    fragmentShader: CIELO + `uniform mat3 ecu;uniform vec4 luna;uniform vec3 lunaS;uniform float est;varying vec3 d;
+    fragmentShader: CIELO + `uniform mat3 ecu;uniform vec4 luna,cirro;uniform float cirroK;uniform vec3 lunaS;uniform float est;varying vec3 d;
     // Las estrellas: el cielo va en seis caras partidas en cuadritos y en unos pocos hay una, redonda y corrida al azar para
     // que no se note la cuadrícula. Muchas débiles, pocas brillantes y de color; y la Vía Láctea, una franja apenas más clara
     vec3 capa(vec3 a,vec2 q,float n,float hay,float lo){vec2 g=q*n,i=floor(g)+a.xy*57.+a.z*113.,f=fract(g);float r=az(i);if(r>hay)return vec3(0.);
@@ -1400,8 +1412,8 @@ const triSol = `float s=dot(d,astro);c=mix(c,max(c*1.15,mix(vec3(1.,.72,.42),vec
      float l=dot(D,vec3(-.8676,-.1981,.456)),ce=.5+.5*dot(D,vec3(-.055,-.8734,-.4839)),nu=fb(q*3.+a.xy*5.),w=exp(-l*l*mix(46.,17.,ce))*(.45+.9*ce*ce),li=1.-conta;
      return capa(a,q,34.,.2,.05)*1.6+capa(a,q+7.3,85.,.16+.34*w,.085)*.62*li+vec3(.62,.68,.9)*w*li*li*(.045+.12*smoothstep(.35,.8,nu))*(1.-.7*smoothstep(.5,.75,fb(q*7.))*exp(-l*l*160.));}
     void main(){vec3 D=normalize(d);vec3 c=cielo(D);{vec3 d=D;${triSol}}
-    vec2 p=D.xz/(max(D.y,.03)+.09);float n=mCielo>.5?fb(p*vec2(.42,2.2)+t*.002)*(.45+.8*fb(p*vec2(1.45,.65)+vec2(3.1,t*.001))):fb(p*vec2(.55,1.9)+t*.002);
-    if(D.y>.03){float k=smoothstep(mCielo>.5?.36:.5,mCielo>.5?.78:.86,n)*smoothstep(.03,.2,D.y)*(.55-.25*altu);vec3 ci=mix(cHor,cSol,.58);if(mCielo>.5)ci=mix(ci,vec3(1.12,.68,.46),franja*.65);c=mix(c,ci*mix(1.,.25,noche),k*(1.-nubSom*.6));
+    vec2 p=D.xz/(max(D.y,.03)+.09);p=vec2(p.x*cirro.z-p.y*cirro.w,p.x*cirro.w+p.y*cirro.z)+cirro.xy;float n=mCielo>.5?fb(p*vec2(.42,2.2)+t*.002)*(.45+.8*fb(p*vec2(1.45,.65)+vec2(3.1,t*.001))):fb(p*vec2(.55,1.9)+t*.002);
+    if(D.y>.03){float k=smoothstep(mCielo>.5?.36:.5,mCielo>.5?.78:.86,n)*smoothstep(.03,.2,D.y)*(.55-.25*altu);vec3 ci=mix(cHor,cSol,.58);if(mCielo>.5)ci=mix(ci,vec3(1.12,.68,.46),franja*.65);c=mix(c,ci*mix(1.,.25,noche),k*(1.-nubSom*.6)*cirroK);
      if(est>.02)c+=estrellas(ecu*D)*est*(1.-.8*conta)*(1.-k)*smoothstep(-.02,mix(.22,.07,altu),D.y+baja*.5);}
     // La luna de esa noche, con la parte prendida mirando al sol. Mide lo que mide en el cielo: medio grado
     if(luna.w>.01){float m=dot(D,luna.xyz);if(m>.9){vec3 o=(D-luna.xyz*m)/.0056;float q=dot(o,o),bo=smoothstep(1.,.8,q);vec3 n=o-luna.xyz*sqrt(max(0.,1.-q));float lu=smoothstep(-.05,.2,dot(n,lunaS));
@@ -1511,7 +1523,7 @@ const AIRE = Aire.crear({ T, U, CIELO, afuera, mundo }), GOLPE = { t: -9, k: 1, 
 // Más allá de lo que alcanza la foto de la sombra, three.js da pleno sol: al caminar se veía media cabina prendida desde la
 // cuarta fila. Dentro del avión lo normal es la sombra: `getShadow` (arriba, en Motor) da sombra por fuera de la foto y se
 // desvanece en su orilla. Estaba como un reemplazo de texto que dejó de encontrar qué reemplazar y nadie se enteró
-const hemi = new T.HemisphereLight(0xffffff, 0x8a8f9a, .8), dir = new T.DirectionalLight(0xffffff, 1.6); dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024); dir.shadow.bias = -.0006; dir.shadow.normalBias = .012; dir.shadow.radius = 2.5;
+const hemi = new T.HemisphereLight(0xffffff, 0x8a8f9a, .8), dir = new T.DirectionalLight(0xffffff, 1.6); dir.castShadow = true; dir.shadow.mapSize.set(2048, 1024); dir.shadow.bias = -.0006; dir.shadow.normalBias = .012; dir.shadow.radius = 2.5;
 Object.assign(dir.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 62 }); cabina.add(hemi, dir, dir.target);
 // Hasta dónde llega la foto, hacia cada lado: sentado, lo cercano y bien fino; de pie, el avión entero si cabe (en un A320
 // cabe), para que nada se prenda ni se apague al ir caminando
@@ -1521,10 +1533,11 @@ const SOL_L = () => (AND.on ? Math.min(16.5, (PRO.popa.zf - PRO.zc) / 2 + .6) * 
 const ajusteSombra = () => { const c = dir.shadow.camera, d = Math.hypot(solAv.x, solAv.z) || 1e-3, w = PARED + (ANCHO ? .48 : .34), lar = SOL_L();
   const rx = Math.abs(solAv.z) / d, rz = Math.abs(solAv.x) / d, y = Math.abs(solAv.y), h = rx * w + rz * lar, v = d * 1.7 + y * (rz * w + rx * lar);
   c.left = -h; c.right = h; c.top = v; c.bottom = -v; c.updateProjectionMatrix(); };
-// La foto mide 1024 sentado (se ve igual que con 2048 y son 25 MB menos) y 2048 caminando, que tiene que cubrir el avión
+// La foto mide 2048 a lo largo del avión y 1024 de alto sentado (con 1024 a lo largo, el borde del sol en el marco salía
+// ondulado; con 2048 en los dos serían 16 MB más y se ve igual), y 2048 por 2048 caminando, que tiene que cubrir el avión
 // entero. Solo se rehace si algo cambió (Luz.sombraVieja)
 let fotoSol = null; const rehacerSombra = () => { const l = AND.on ? 2048 : 1024, s = { x: solAv.x, y: solAv.y, z: solAv.z, cz: dir.target.position.z, l, persi: persi.visible ? persi.position.y : 9 }; if (!Luz.sombraVieja(fotoSol, s)) return; fotoSol = s; R.shadowMap.needsUpdate = true;
-  if (dir.shadow.mapSize.x !== l) { dir.shadow.mapSize.set(l, l); if (dir.shadow.map) { dir.shadow.map.dispose(); dir.shadow.map = null; } } };
+  if (dir.shadow.mapSize.y !== l) { dir.shadow.mapSize.set(2048, l); if (dir.shadow.map) { dir.shadow.map.dispose(); dir.shadow.map = null; } } };
 const HORAS = {
   dia: { az: 300, el: 42, cSol: [1, .97, .9], cAmb: [.36, .41, .47], hor: [.74, .85, .94], alto: [.16, .4, .74], op: [.62, .78, .93], gris: 0, valle: .2, halo: [1, .95, .82], noche: 0, bruma: 34, he: [0xeef3ff, 0xa8a097, .42], ala: .62, claro: .4, di: [0xfff0d8, 3.4], led: 0xfffaf0 },
   tarde: { az: 283, el: 9, cSol: [1.22, .91, .62], cAmb: [.48, .51, .62], op: [.62, .69, .79], gris: .7, valle: .42, hor: [1, .82, .62], alto: [.17, .35, .64], halo: [1, .68, .36], noche: 0, franja: .55, bruma: 31, he: [0xffe8d6, 0x918491, .41], ala: .72, claro: .42, di: [0xffb470, 2.8], led: 0xffddb0 },
@@ -1584,9 +1597,11 @@ let vidTi = null;
   // Dos veces: sobre el paisaje y sobre el ala. Cada punto se pinta una sola vez, lo reparte la plantilla. Sin la segunda, el huequito, el hielo y las gotas se cortaban donde empieza el ala
   const hacerV = ala => afuera(new T.ShaderMaterial({ extensions: { derivatives: true }, uniforms: Object.assign({}, uV, { ala: { value: ala } }), side: T.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: 'attribute float ti;attribute vec2 uh;varying vec3 w;varying vec2 u,vh;varying float vTi;void main(){w=position;u=uv;vh=uh*.5+.5;vTi=ti;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
     fragmentShader: CIELO + `uniform vec3 solA,asi;uniform vec4 rio;uniform vec2 golpes;uniform sampler2D hielo;uniform float helada,blanco,cab,tinte,lluvia,ala;varying vec3 w;varying vec2 u,vh;varying float vTi;${Aire.GOTAS}void main(){vec3 v=normalize(w-cameraPosition);vec3 c=vec3(0.);float a=0.;
-     vec3 r=vec3(-v.x,v.y,v.z);float fr=mix(.05,.075,noche)+.6*pow(1.-abs(v.x),mReflejo>.5?3.4:3.);vec3 re=mix(asi*.8,vec3(.86,.83,.78),smoothstep(-.16,.12,r.y));
+     vec3 r=vec3(-v.x,v.y,v.z);float fr=mix(.05,.12,noche)+.6*pow(1.-abs(v.x),mReflejo>.5?3.4:3.);vec3 re=mix(asi*.8,vec3(.86,.83,.78),smoothstep(-.16,.12,r.y));
      if(r.y>.02){vec3 p=w+r*((2.2-w.y)/r.y);float tl=(abs(p.x)-${LEDS[LEDS.length - 1].toFixed(2)})*mix(10.,2.2,noche);re+=vec3(1.4,1.3,1.15)*mix(1.,.3,noche)*exp(-tl*tl);}          // de noche va ancha y suave: fina parecía una raya en el cielo
      if(mReflejo>.5){float mal=smoothstep(.15,.48,r.y)*smoothstep(.75,.45,r.y);re=mix(re,vec3(.92,.88,.84)*(.45+.35*noche),mal*.42);re*=mix(vec3(.92,.95,1.),vec3(1.06,.94,.82),noche);}
+     // De noche se adivinan los espaldares del otro lado, sin forma exacta: una fila cada 80 cm
+     if(noche>.05){float zz=w.z+r.z/max(abs(r.x),.3)*2.4,es=smoothstep(-.1,.75,cos(zz*7.85))*smoothstep(.1,-.02,r.y);re=mix(re,mix(asi*.55,re,.35),es*noche*.7)*mix(1.,.55+.45*smoothstep(-.02,.1,r.y),noche);}
      float k=fr*cab;c+=re*k;a+=k*mix(.6,.48,mReflejo);
      float s=max(dot(v,solA),0.);c+=cSol*(pow(s,3.)*.03+pow(s,10.)*.07+pow(s,70.)*.06)*(1.-noche);
      // Huellas, arcos del trapo y polvo: solo a contraluz, como en las fotos (hielo.js)
@@ -1601,7 +1616,7 @@ let vidTi = null;
        c+=cSol*br*.55*smoothstep(.955,.998,s)*(1.-noche);}
      vec2 q=(u-vec2(0.,-.68))*vec2(.152,.215);float o=length(q);
      // El hielo nace en el agujerito y se riega al seguir subiendo; con el sol detrás se prende de su color
-     if(helada>.01){float f=min(hi.r,1.)*smoothstep(0.,.25,helada*1.3-o*6.)*.5;vec3 e=cAmb*1.15+cOp*.3+(cSol+cHor*.3)*(1.-noche)*(.2+.4*pow(s,4.))+asi*.25*noche;c=mix(c,e,f);a=mix(a,1.,f);}
+     if(helada>.01){float f=min(hi.r,1.)*smoothstep(0.,.25,helada*1.3-o*6.)*.5;vec3 e=cAmb*1.15+cOp*.3+(cSol+cHor*.3)*(1.-noche)*(.2+.4*pow(s,4.))+asi*.25*noche;f*=1.-.5*ala;e*=1.-.25*ala;c=mix(c,e,f);a=mix(a,1.,f);}
      float hu=smoothstep(.0038,.0027,o);c*=1.-hu*.75;a=mix(a,.7,hu);
      // Dentro de la nube: jirones que pasan rápido, ratos más tupidos y otros en que casi se abre. De noche tus propias
      // luces la prenden desde adentro
@@ -1628,6 +1643,11 @@ function cielo2(dt, d) {
   const a = d.aire || {}, sur = d.lat < 0;
   if ((CIE.t -= dt) <= 0) { CIE.t = 1; const c = Q0.has('metar') ? { raw: Q0.get('metar'), elev: +Q0.get('elev') || 0, fuente: 'metar' } : a.cielo;
     CIE.ver = Generos.delJuego(c, { lat: d.lat, noche: HOY.noche > .5, llueve: ((a.precip | 0) & 12) > 0 }) || CIE.sueltas(suelo.nivel.value || 0); NUB.pedir(CIE.ver.capas, CIE.ver.met, CIE.ver.raw + '@' + Math.round((d.lat || 0) / 2) + ',' + Math.round((d.lon || 0) / 2) + ',' + (d.dia || 0)); }      // con el lugar y el día: el mismo informe en otra ciudad no trae las mismas nubes
+  // Los velos del fondo del cielo también salen del informe, el lugar y el día: antes la misma raya estaba en el mismo sitio en
+  // todos los vuelos. Si el METAR ya trae nubes altas, las dibuja nubes2.js y aquí casi no hay. Al cambiar, se borran y vuelven
+  { const n = Generos.semilla('cirro' + CIE.ver.raw + Math.round((d.lat || 0) / 2) + ',' + Math.round((d.lon || 0) / 2) + ',' + (d.dia || 0)), otro = CIE.cirro !== n, ini = CIE.cirro === undefined, c = U.cirro.value, k = U.cirroK;
+    if (otro && (ini || k.value < .02)) { const g = ((n >>> 20) / 4096 - .5) * 1.5; c.set((n % 1021) / 1021 * 32, (n % 509) / 509 * 32, Math.cos(g), Math.sin(g)); CIE.cirro = n; }
+    const meta = CIE.cirro !== n ? 0 : CIE.ver.capas.some(q => /^(ci|cs|cc|yunque)$/.test(q.g)) ? .2 : mez(.15, 1, (n >>> 7) % 997 / 997); k.value = ini ? meta : k.value + lim(meta - k.value, -dt / 3, dt / 3); }
   // Las nubes corren con el reloj del juego (a x4, cuatro veces más); el cambio de cielo y los relámpagos, con el tuyo
   if (NUB.fundir(dt)) uO = -9; NUB.paso(d.pausado ? 0 : dt * lim(d.ritmo || 1, 1, 6), CIE.ver.met.viento, sur);
   CIE.den = NUB.adentro(V.alt) * (a.nube == null ? 1 : a.nube ? 1 : 0); CIE.osc += (NUB.penumbra(V.pos) - CIE.osc) * (1 - Math.exp(-dt / 1.2)); if (CIE.den > .02) uV.blanco.value = Math.max(uV.blanco.value, CIE.den * .8);
@@ -1639,7 +1659,7 @@ function elAire(dt, t, d) {
   if (y.capa > .02 && !Q0.has('nube')) uV.blanco.value = Math.max(uV.blanco.value, y.capa * suave(.14, .04, Math.abs(V.alt - y.nivel)));
   { const l = uV.lluvia, r = uV.rio.value; l.value = y.lluvia * (d.suelo || (d.agl || 0) < 20000 ? 1 : 0); if (l.value > .01) { const g = Clima.gotas(d.ias == null ? d.gs : d.ias); r.x = (r.x + dt * g.vel) % 4096; r.y = Math.cos(g.ang); r.z = Math.sin(g.ang); r.w = g.pega; } }
   { const l = uV.lluvia.value, q = uC.mojada; q.value += (l - q.value) * (1 - Math.exp(-dt * lim(d.ritmo || 1, 1, 6) / (l > q.value ? 3 : 22))); }      // el ala se moja rápido y se seca de a poco
-  vaporizar(dt, Q0.has('vapor') ? 1 : Clima.vapor(d)); const m = Fisica.mandos(d), k = 1 - Math.exp(-dt * 5), q = uC.timon.value; q.x += (m.izq.ale - q.x) * k; q.y += (m.der.ale - q.y) * k; q.z += (m.izq.spo - q.z) * k; q.w += (m.der.spo - q.w) * k;
+  vaporizar(dt, Q0.has('vapor') ? 1 : Clima.vapor(d), { v: d.pausado ? 0 : (d.gs || d.ias || 0) * .5144, ritmo: lim(d.ritmo || 1, 1, 6), rum: V.rum, ban: (V.ban || 0) * RAD }); const m = Fisica.mandos(d), k = 1 - Math.exp(-dt * 5), q = uC.timon.value; q.x += (m.izq.ale - q.x) * k; q.y += (m.der.ale - q.y) * k; q.z += (m.izq.spo - q.z) * k; q.w += (m.der.spo - q.w) * k;
   // El temblor. En tierra crece con la velocidad; al tocar la pista, un golpe que se asienta solo
   const e = 1 - Math.exp(-dt * 3); VIB.tierra += ((d.suelo ? Math.pow(lim((d.gs || 0) / 140, 0, 1), .8) : 0) - VIB.tierra) * e; VIB.aire += (V.mueve * (d.suelo ? 0 : 1) - VIB.aire) * e; VIB.reversa += (VIB.frena(d, t) - VIB.reversa) * e;
   const b = d.pausado ? null : Fisica.vibra(t, { tierra: VIB.tierra, aire: VIB.aire, reversa: VIB.reversa, golpe: t - GOLPE.t < 1.6 ? { hace: t - GOLPE.t, k: GOLPE.k } : null }), ke = VIB.k * (AND.on ? .55 : lee.meta || mano.fuera ? .5 : 1); for (const n of ['x', 'y', 'ban', 'cab']) VIB[n] = b ? b[n] * ke : 0;

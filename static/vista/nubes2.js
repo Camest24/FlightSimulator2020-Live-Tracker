@@ -20,11 +20,11 @@ const azares = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 
    más chica a la más grande; v: km de lado del cielo que se repite alrededor del avión (las chicas de lejos ni se ven); n: cuántas
    si taparan todo; k: de cuántas piezas; vive: segundos que dura una; junta: en racimos y con claros, como en una tarde de sol */
 const CUERPO = {
-  humilis: { t: [11, 4, 18, 2, 17], b: [5, 11, 19, 16], s: [.3, 1.25], v: 64, n: 3600, k: [1, 3], vive: 1100, junta: 1 },
-  mediocris: { t: [1, 2, 3, 14, 17, 18, 4], b: [2, 3, 4, 11, 16, 18, 5], s: [.6, 3.1], v: 92, n: 2000, k: [2, 4], vive: 1700, junta: 1 },
-  congestus: { t: [0, 6, 13, 14, 15, 1], b: [1, 2, 3, 4, 17, 18, 6, 13], s: [1.1, 3.8], v: 104, n: 620, k: [3, 6], vive: 2600, junta: 1 },
+  humilis: { t: [11, 4, 18, 2, 17], b: [5, 11, 19, 16], s: [.5, 1.85], v: 62, n: 3400, k: [1, 3], vive: 1100, junta: 1 },
+  mediocris: { t: [1, 2, 3, 14, 17, 18, 4], b: [2, 3, 4, 11, 16, 18, 5], s: [1.05, 4.3], v: 84, n: 2000, k: [2, 4], vive: 1700, junta: 1 },
+  congestus: { t: [0, 6, 13, 14, 15, 1], b: [1, 2, 3, 4, 17, 18, 6, 13], s: [1.3, 4.5], v: 98, n: 640, k: [3, 6], vive: 2600, junta: 1 },
   fractus: { t: [5, 19, 16], b: [19, 5], s: [.25, 1], v: 60, n: 560, k: [1, 3], vive: 500 },
-  sc: { t: [9, 10, 12, 17, 3], b: [9, 10, 12], s: [1.2, 2.9], v: 92, n: 620, k: [1, 2], vive: 0 } };
+  sc: { t: [9, 10, 12, 17, 3], b: [9, 10, 12], s: [1.3, 3.5], v: 88, n: 1300, k: [1, 2], vive: 0 } };
 // Las que van en mantos: el modo del dibujo. Un estratocúmulo cerrado lleva las dos cosas: el manto y los panes encima
 const MANTO = { sc: 0, ac: 1, cc: 2, ci: 3, cs: 4, as: 5, st: 6, ns: 7, yunque: 8 };
 // Cuánto sol se pierde por ir debajo
@@ -38,8 +38,8 @@ function sembrar(capa, semilla, vi, encima) {
   const l = [], az = azares(semilla), base = capa.base, de = lista => lista[az() * lista.length | 0], kt = vi ? vi.kt : 0, rumbo = ((vi && vi.de != null ? vi.de : 270) + 180) * Math.PI / 180, ux = Math.sin(rumbo), uz = -Math.cos(rumbo);
   const mete = o => l.push(Object.assign({ y: base, v: 112, giro: az() < .5 ? -1 : 1, q: 0, os: .15, se: az(), ax: mez(.82, 1.3, az()), ay: mez(.78, 1.22, az()), fase: .45, vive: 0 }, o));
   if (capa.g === 'cb') {                               // pocas y enormes, en anillo; si truena sobre la pista, una está casi encima
-    const n = Math.round(mez(4, 9, capa.cubre)), s = (capa.techo - base) / 1.22, a0 = az() * 6.283;
-    for (let i = 0; i < n; i++) { const a = a0 + (i + az() * .6) / n * 6.283, r = encima && !i ? 13 + az() * 4 : 27 + az() * 26, x = Math.cos(a) * r, z = Math.sin(a) * r, e = s * mez(.68, 1.05, az()), joven = i && az() < .3;
+    const n = Math.round(mez(encima ? 7 : 4, 10, capa.cubre)), s = (capa.techo - base) / 1.22, a0 = az() * 6.283;
+    for (let i = 0; i < n; i++) { const a = a0 + (i + az() * .6) / n * 6.283, r = encima ? i ? 21 + az() * 22 : 13 + az() * 4 : 27 + az() * 26, x = Math.cos(a) * r, z = Math.sin(a) * r, e = s * mez(.68, 1.05, az()), joven = i && az() < .3;
       mete({ x, z, s: e * (joven ? .72 : 1), t: joven ? 15 : [7, 8, 20][i % 3], v: 116, os: .75, ax: joven ? 1 : mez(1.25, 1.75, az()), ay: 1, nudo: !joven });
       // Al pie le crecen torres más chicas, unas pegadas y otras sueltas; y si llueve, la cortina de agua va hasta el suelo
       for (let j = 0, m = 5 + az() * 5; j < m; j++) { const b = az() * 6.283, d = e * mez(.3, .95, az()); mete({ x: x + Math.cos(b) * d, z: z + Math.sin(b) * d, y: base + az() * .1, s: mez(1, 3, az() * az()), t: de([0, 6, 1, 2, 13, 14, 15, 3]), v: 116, os: .6 }); }
@@ -47,16 +47,16 @@ function sembrar(capa, semilla, vi, encima) {
     return l;
   }
   const C = CUERPO[capa.g]; if (!C) return l; const V = C.v, n = Math.round(C.n * capa.cubre), calle = 1 + Math.min(2.4, Math.max(0, kt - 6) / 7), focos = Array.from({ length: 26 }, () => [az() * V, az() * V, (3 + az() * 11) * V / 112]), lado = Math.ceil(Math.sqrt(n));
-  const os = capa.g === 'congestus' ? .72 : capa.g === 'fractus' ? .55 : capa.g === 'sc' && capa.cubre > .6 ? .85 : capa.g === 'mediocris' ? .4 : .22, [s0, s1] = C.s, ley = 1 - Math.pow(s0 / s1, 1.2);
+  const os = capa.g === 'congestus' ? .72 : capa.g === 'fractus' ? .55 : capa.g === 'sc' && capa.cubre > .6 ? .85 : capa.g === 'mediocris' ? .26 : .22, [s0, s1] = C.s, ley = 1 - Math.pow(s0 / s1, 1.2);
   for (let i = 0; i < n; i++) { let x, z, centro = 0;
-    if (C.junta && az() > .18 + .5 * capa.cubre) { const f = de(focos), a = az() * 6.283, r = Math.sqrt(-2 * Math.log(1 - az() * .98)) * f[2] * .6, p = Math.cos(a) * r * calle, w = Math.sin(a) * r / Math.sqrt(calle); x = f[0] + ux * p - uz * w; z = f[1] + uz * p + ux * w; centro = Math.max(0, 1 - r / f[2]); }
+    if (C.junta && az() > .34 + .45 * capa.cubre) { const f = de(focos), a = az() * 6.283, r = Math.sqrt(-2 * Math.log(1 - az() * .98)) * f[2] * .8, p = Math.cos(a) * r * calle, w = Math.sin(a) * r / Math.sqrt(calle); x = f[0] + ux * p - uz * w; z = f[1] + uz * p + ux * w; centro = Math.max(0, 1 - r / f[2]); }
     else { x = (i % lado + az()) / lado * V; z = ((i / lado | 0) + az()) / lado * V; }
     // En el medio de los racimos, las más grandes
-    const s = s0 * Math.pow(1 - lim(az() * .82 + centro * .3, 0, .995) * ley, -1 / 1.2), gorda = (s - s0) / (s1 - s0), k = Math.round(mez(C.k[0], C.k[1], lim(gorda * 1.3 + az() * .35, 0, 1))), q = az(), fase = az(), vive = C.vive * mez(.7, 1.5, az()) * (1 + gorda), y = base + az() * .08 * Math.min(1, s), plana = mez(.72, 1.2, az());
+    const s = s0 * Math.pow(1 - lim(az() * .82 + centro * .3, 0, .995) * ley, -1 / 1.2), gorda = (s - s0) / (s1 - s0), k = Math.round(mez(C.k[0], C.k[1], lim(gorda * 1.3 + az() * .35, 0, 1))), q = az(), fase = az(), vive = C.vive * mez(.7, 1.5, az()) * (1 + gorda), y = base + az() * .08 * Math.min(1, s), plana = capa.g === 'sc' ? capa.cubre >= .8 && capa.cubre < .97 ? Math.max(.16, .25 / s) : .6 : mez(.72, 1.2, az());          // el estratocúmulo es chato: alto como un cúmulo tapaba al avión que ya iba por encima
     for (let j = 0; j < k; j++) { const a = az() * 6.283, d = j ? s * mez(.35, .95, az()) : 0; mete({ x: x + Math.cos(a) * d * 1.15, z: z + Math.sin(a) * d * .8, y, s: j ? s * mez(.3, .68, az()) : s * (k > 1 ? .82 : 1), t: de(j ? C.b : C.t), v: V, q, os, ay: plana * mez(.85, 1.15, az()), fase: (fase + (j ? (az() - .5) * .16 : 0) + 1) % 1, vive }); }
     if (capa.lluvia && capa.g === 'congestus' && gorda > .12 && az() < .4) mete({ x, z, y: base + .1, s: s * .4, t: -1, v: V, giro: 1, os: capa.lluvia, ax: 1, ay: 1 }); }
   // Los lomos de un manto cerrado: montículos chicos cerca del avión, que solo se ven desde arriba (os .97)
-  if (capa.g === 'sc' && capa.cubre >= .8) for (let i = 0; i < 961; i++) mete({ x: (i % 31 + az()) / 31 * 34, z: ((i / 31 | 0) + az()) / 31 * 34, y: (capa.lomo ? capa.lomo - .05 : base + .3) + az() * .08, s: mez(.55, 1.9, az() * az()), t: de([9, 10, 12, 17, 3, 2, 18]), v: 34, os: .97, ay: mez(.6, 1, az()) });
+  if (capa.g === 'sc' && capa.cubre >= .8) for (let i = 0; i < 961; i++) mete({ x: (i % 31 + az()) / 31 * 34, z: ((i / 31 | 0) + az()) / 31 * 34, y: (capa.lomo ? capa.lomo - .05 : base + (capa.cubre < .97 ? .05 : .3)) + az() * .08, s: mez(.55, capa.cubre < .97 ? 1.3 : 1.9, az() * az()), t: de([9, 10, 12, 17, 3, 2, 18]), v: 34, os: .97, ay: capa.cubre < .97 ? mez(.18, .32, az()) : mez(.6, 1, az()) });
   return l;
 }
 
@@ -162,19 +162,22 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
          else{float fi=exp(-max(gr,0.)*4.2),le=smoothstep(70.,14.,L);c=som*(.56+.5*mix(.5,fi,le))+luz*mix(.3,fi,le)*.42+luz*pow(co,12.)*fi*.4;}}
         else if(modo<4.5){          // las de arriba. Van en bancos, con cielo limpio en medio; ma: dónde hay banco (0 a 1)
          vec2 vi=normalize(ladea+vec2(1e-4,0.));vi=vec2(vi.x*vira.x-vi.y*vira.y,vi.x*vira.y+vi.y*vira.x);vec2 r=vec2(dot(p,vi),dot(p,vec2(-vi.y,vi.x))*vira.z);if(modo>2.5)r.y+=8.*sin(r.x/31.+sem*40.)+4.5*sin(r.x/13.+r.y/47.+sem*70.)+r.x*.22*sin(r.y/60.+sem*9.);          // el viento de arriba no va derecho: los cirros se curvan y se abren en abanico. Solo se corren de lado: torcidos en los dos sentidos salían remolinos de mármol
-         float ma=texture2D(tela,p/58.+sem*3.).a*.6+texture2D(tela,r/vec2(150.,90.)+sem*5.).a*.4,te=(modo>2.5&&modo<3.5?.66:.71)-cubre*.36,ba=smoothstep(te,te+.11,ma);
+         float ma=texture2D(tela,p/(modo<1.5?37.:58.)+sem*3.).a*.6+texture2D(tela,r/vec2(150.,90.)+sem*5.).a*.4,te=(modo<1.5?.67:modo>2.5&&modo<3.5?.66:.71)-cubre*.36,ba=smoothstep(te,te+.11,ma);
+         // Volando apenas por encima, las fibras del hielo se ven de canto y se abren en abanico: parecían rayos de sol sobre el suelo
+         float ras=arr*smoothstep(3.6,.8,cameraPosition.y-nivel);
          if(modo<1.5){          // altocúmulo: grumos de varios tamaños que se pegan entre sí, con velo en medio (parejos parecían palomitas)
-          vec2 so=normalize(sol.xz+1e-4);float gm=smoothstep(.36,.62,texture2D(tela,p/43.+sem).a),n=mix(texture2D(alta,p/9.+sem).a,texture2D(alta,p.yx/23.+sem).a,gm),n2=mix(texture2D(alta,(p+so*.07)/9.+sem).a,texture2D(alta,(p+so*.16).yx/23.+sem).a,gm),co1=mix(.66,.38,ba);float on=sin(dot(p,vec2(.8,.6))*4.6+texture2D(tela,p/60.+.2).a*16.)*smoothstep(.62,.4,gm);n+=on*.17;n2+=on*.13;a=max(smoothstep(co1,co1+.3,n)*smoothstep(0.,.5,ba),ba*ba*(.42+.34*gm+.1*on));c=arr>.5?som*.6+luz*clamp(.7+(n-n2)*1.6,.3,1.05):som*(1.02-.2*n)+luz*clamp(.46+(n-n2)*.9+(1.-a)*.22,.16,.8);a*=.94;}
+          vec2 so=normalize(sol.xz+1e-4);float gm=smoothstep(.36,.62,texture2D(tela,p/43.+sem).a),n=mix(texture2D(alta,p/9.+sem).a,texture2D(alta,p.yx/23.+sem).a,gm),n2=mix(texture2D(alta,(p+so*.07)/9.+sem).a,texture2D(alta,(p+so*.16).yx/23.+sem).a,gm),co1=mix(.66,.38,ba);float on=sin(dot(p,vec2(.8,.6))*4.6+texture2D(tela,p/60.+.2).a*16.)*smoothstep(.62,.4,gm);n+=on*.17;n2+=on*.13;float ce=exp(-L/3.6);n+=((texture2D(alta,p.yx/3.1+.4).a-.5)*.5+(texture2D(tela,p/1.3+.2).r-.52)*.34*exp(-L/1.6))*ce;          // de cerca, grumos dentro del grumo y menos velo: sin eso eran óvalos lechosos
+          a=max(smoothstep(co1,co1+mix(.3,.2,ce),n)*smoothstep(0.,.5,ba),ba*ba*(.42+.34*gm+.1*on)*(1.-.7*ce));c=arr>.5?som*.6+luz*clamp(.7+(n-n2)*1.6,.3,1.05):som*(1.02-.2*n)+luz*clamp(.46+(n-n2)*.9+(1.-a)*.22,.16,.8);a*=.94;}
          else if(modo<2.5){          // cirrocúmulo: arena finita y ondas, casi transparente y sin sombra
           float n=texture2D(alta,r/12.+sem).b;a=ba*(.1+.62*smoothstep(.36,.78,n))*mix(.75,1.,smoothstep(.4,.6,ma));c=som*.5+luz*.86;}
          else if(modo<3.5){          // cirros: comas y mechones en unas partes, velo peinado en otras
-          float ti=texture2D(tela,p/210.+sem*7.).a,m1=texture2D(alta,r/vec2(58.,52.)+sem).r,m2=texture2D(alta,r/vec2(29.,31.)+sem*2.+.3).r,f=texture2D(alta,r/vec2(41.,38.)+sem).g;
-          a=(m1*1.05+m2*.5*smoothstep(.42,.6,ti))*(.82+.24*f)*mix(.2,1.,ba)+ba*(.05+.09*f)*smoothstep(.6,.4,ti);float f2=texture2D(alta,r/vec2(17.,15.)+sem*3.).g,f3=texture2D(alta,r/vec2(24.,23.)+.6).r;a*=.72+.42*f2;a+=f3*.32*ba;a=1.-exp(-a*a*1.5-a*.45);          // como hielo: el medio denso y la orilla que se desvanece, nunca un borde duro
+          float ti=texture2D(tela,p/210.+sem*7.).a,m1=texture2D(alta,r/vec2(58.,52.)+sem).r,m2=texture2D(alta,r/vec2(29.,31.)+sem*2.+.3).r,f=mix(texture2D(alta,r/vec2(41.,38.)+sem).g,.5,.8*ras);
+          a=(m1*1.05+m2*.5*smoothstep(.42,.6,ti))*(.82+.24*f)*mix(.2,1.,ba)+ba*(.05+.09*f)*smoothstep(.6,.4,ti);float f2=mix(texture2D(alta,r/vec2(17.,15.)+sem*3.).g,.5,.8*ras),f3=texture2D(alta,r/vec2(24.,23.)+.6).r;a*=.72+.42*f2;a+=f3*.32*ba;a=1.-exp(-a*a*1.5-a*.45);          // como hielo: el medio denso y la orilla que se desvanece, nunca un borde duro
           c=som*.5+luz*.95;}
          else{          // cirrostrato: velo parejo y peinado. El hielo dobla la luz 22° y arma el halo alrededor del sol
-          float f=texture2D(alta,r/vec2(60.,40.)+sem).g,o=texture2D(tela,p/140.+sem).a;a=(.26+.3*f*smoothstep(.35,.6,o)+.3*o)*mix(ba,1.,step(.97,cubre));c=mix(som,cOp,.5)*.62+luz*(.42+.2*f);float an=acos(clamp(dot(d,astro),-1.,1.))*57.3;vec3 an3=(an-vec3(21.9,22.35,22.8))/vec3(.55,.7,1.);vec3 ha=exp(-an3*an3)+vec3(.16)*smoothstep(21.6,23.,an)*exp(-(an-22.)*.22);float dv=(1.-noche)*(1.-arr)*step(.97,cubre);c+=ha*.2*dv*cSol;a=clamp(a+dot(ha,vec3(.3))*dv*.35,0.,.95);c+=luz*pow(co,90.)*.6;}
+          float f=mix(texture2D(alta,r/vec2(60.,40.)+sem).g,.5,.8*ras),o=texture2D(tela,p/140.+sem).a;a=(.26+.3*f*smoothstep(.35,.6,o)+.3*o)*mix(ba,1.,step(.97,cubre));c=mix(som,cOp,.5)*.62+luz*(.42+.2*f);float an=acos(clamp(dot(d,astro),-1.,1.))*57.3;vec3 an3=(an-vec3(21.9,22.35,22.8))/vec3(.55,.7,1.);vec3 ha=exp(-an3*an3)+vec3(.16)*smoothstep(21.6,23.,an)*exp(-(an-22.)*.22);float dv=(1.-noche)*(1.-arr)*step(.97,cubre);c+=ha*.2*dv*cSol;a=clamp(a+dot(ha,vec3(.3))*dv*.35,0.,.95);c+=luz*pow(co,90.)*.6;}
          // Desde el suelo hay mucho aire en medio: se ven pálidas y cerca del horizonte se pierden. Subiendo toman cuerpo
-         if(modo>1.5)a*=vira.w*mix(smoothstep(.03,.3,d.y)*mix(.7,1.,smoothstep(1.5,7.,cameraPosition.y)),.8,arr);}
+         if(modo>1.5)a*=vira.w*mix(smoothstep(.03,.3,d.y)*mix(.7,1.,smoothstep(1.5,7.,cameraPosition.y)),.8-.3*ras,arr);}
         else if(modo>7.5){          // el yunque: hielo regado en abanico desde la tormenta. Por debajo es un techo oscuro; lejos se deshilacha y deja ver el cielo
          vec2 q=w.xz-nudo;float r=length(q),g=atan(q.y,q.x)/6.28318,f=mix(.45,texture2D(alta,vec2(r/90.,g)).g,smoothstep(9.,34.,r)*mix(1.,.35,arr)),o=texture2D(tela,p/40.+sem).a,o2=texture2D(tela,p.yx/13.+sem).a,bo=texture2D(tela,p/11.+sem).r;
          float R=mix(36.,66.,texture2D(tela,vec2(g*2.,.3)).a)+(f-.5)*7.+(o2-.5)*14.;R*=mix(1.,.42,smoothstep(0.,1.2,cameraPosition.y-nivel));          // desde encima se ve el yunque de cada tormenta, no un techo sin fin
@@ -184,7 +187,7 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
          float o=texture2D(tela,p/46.+sem).a*.65+texture2D(tela,p/13.+sem).a*.35,os=modo<5.5?0.:modo<6.5?.12:.38;a=modo<5.5?.93+.07*smoothstep(.4,.6,o):1.;if(cubre<.97)a*=smoothstep(.22,.42,o+.12);
          if(arr>.5){float o2=texture2D(tela,(p+normalize(sol.xz+1e-4)*1.6)/46.+sem).a*.65+texture2D(tela,(p+normalize(sol.xz+1e-4)*1.6)/13.+sem).a*.35;c=som*.75+luz*clamp(.72+(o-o2)*1.9,.3,1.05)*.86;}
          else{c=(som*.9+luz*.1+cAmb*.35)*(1.-os)*(.8+.42*o);if(modo<5.5)c+=cHalo*(pow(co,60.)*.75+pow(co,9.)*.2)*(1.-noche);}}          // detrás de un altostrato el sol se ve como por un vidrio esmerilado
-        c=mix(c,vec3(.06,.07,.105)*(modo>.5&&modo<4.5?1.9:1.)+conta*vec3(.05,.035,.02),noche);{vec2 lr=w.xz-chispa.xy;c+=vec3(.62,.7,.95)*chispa.z*exp(-dot(lr,lr)/(chispa.w*chispa.w*2.5))*step(4.5,modo);}a*=smoothstep(.01,.3,L)*(1.-smoothstep(112.,150.,L))*fuerza;if(a<.008)discard;gl_FragColor=vec4(niebla(c,d,L,w.y),a);}` })));
+        c=mix(c,vec3(.06,.07,.105)*(modo>.5&&modo<4.5?1.9:1.)+conta*vec3(.05,.035,.02),noche);{vec2 lr=w.xz-chispa.xy;c+=vec3(.62,.7,.95)*chispa.z*exp(-dot(lr,lr)/(chispa.w*chispa.w*2.5))*step(4.5,modo);}a*=smoothstep(.01,clamp(abs(cameraPosition.y-nivel),.05,.3),L)*(1.-smoothstep(112.,150.,L))*fuerza;if(a<.008)discard;gl_FragColor=vec4(niebla(c,d,L,w.y),a);}` })));
     o.u = u; o.visible = false; o.frustumCulled = false; grupo.add(o); return o; });
 
   const yo = { grupo, lista: false, cuantas: 0, racimos: 1, get visible() { return grupo.visible; }, set visible(v) { grupo.visible = v; } };
@@ -200,7 +203,7 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
   yo.pedir = (l, m, raw) => { const f = Generos.firma(l, m); if (f === puesta) { pide = null; capas.forEach((c, i) => { if (l[i]) { c.techo = l[i].techo; c.lomo = l[i].lomo; } }); return; } pide = { l, m, raw, f }; if (puesta === null) { yo.poner(l, m, raw); puesta = f; pide = null; } };
   // `dt` de verdad, no el del juego. Devuelve true cuando acaba de nacer otro cielo y hay que ordenarlo ya
   yo.fundir = dt => { if (!pide) { fuerza.value = Math.min(1, fuerza.value + dt / 3); return false; } fuerza.value = Math.max(0, fuerza.value - dt / 2.5); if (fuerza.value > 0) return false; yo.poner(pide.l, pide.m, pide.raw); puesta = pide.f; pide = null; return true; };
-  const lomo = c => c.lomo ? c.lomo : c.g === 'sc' ? c.base + .35 : c.techo;
+  const lomo = c => c.lomo ? c.lomo : c.g === 'sc' ? c.base + (c.cubre < .97 ? .12 : .35) : c.techo;
   yo.adentro = alt => { let d = 0; for (const o of mantos) if (o.c && o.u.modo.value !== 1 && o.u.modo.value !== 2 && o.u.modo.value !== 3 && o.u.modo.value !== 4) { const b = o.c.base, t = lomo(o.c); o.u.nivel.value = alt > (b + t) / 2 ? t : b; if (o.c.cubre >= .97) d = Math.max(d, lim((alt - b) / .12 + 1, 0, 1) * lim((t - alt) / .12 + 1, 0, 1)); } return d; };
   yo.correr = (dx, dz) => { for (const n of N) { n.x += dx; n.z += dz; } for (const o of mantos) { o.u.corre.value.x += dx; o.u.corre.value.y += dz; } };
   // El viento: `vi` es {de (grados), kt} de la superficie. Arriba sopla más y gira hacia la derecha (izquierda en el sur)
