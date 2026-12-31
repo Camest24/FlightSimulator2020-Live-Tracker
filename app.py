@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1590,6 +1590,19 @@ def api_planta(icao):
 def _aeropuerto_ventanilla(icao):
     a = cabina._aeropuerto_por_icao(icao)
     return (a["lat"], a["lon"]) if a else None
+
+
+@app.route("/api/sharklet/<avion>/<aerolinea>")
+def api_sharklet(avion, aerolinea):
+    """Qué imágenes de la punta del ala hay para esa aerolínea (server/sharklets.py); {} si no hay."""
+    with lock:
+        titulo = state.get("aircraft")
+    return jsonify(sharklets.de(avion, aerolinea, titulo))
+
+
+@app.route("/api/sharklet/img/<nombre>.png")
+def api_sharklet_img(nombre):
+    return send_from_directory(sharklets.CARPETA, nombre + ".png", max_age=86400 * 30)
 
 
 @app.route("/api/vista/medida", methods=["POST"])

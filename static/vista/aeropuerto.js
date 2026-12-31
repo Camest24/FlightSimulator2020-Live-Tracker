@@ -90,7 +90,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
   // gratis (nada de mapas de sombra). Las piezas se enciman; el esténcil deja pasar solo la primera, o saldría a parches
   const SOMBRA = afuera(new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: Object.assign({ fuerza: { value: 1 } }, U),
     vertexShader: 'uniform vec3 sol;varying vec3 w;void main(){vec4 q=instanceMatrix*vec4(position,1.);q.xz-=sol.xz/max(sol.y,.09)*max(q.y,0.);w=(modelMatrix*vec4(q.x,0.,q.z,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);q.y=.0001+.0008*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*q;}',
-    fragmentShader: CIELO + `uniform float fuerza;varying vec3 w;void main(){float L=length(w-cameraPosition),s=cSol.g*max(sol.y,0.)*1.05;${NIEBLA}gl_FragColor=vec4(cAmb*.12,s/(s+cAmb.g)*fuerza*(1.-noche)*(1.-clamp(h,0.,1.)));}` }));
+    fragmentShader: CIELO + `uniform float fuerza;varying vec3 w;void main(){float L=length(w-cameraPosition),s=cSol.g*max(sol.y,0.)*1.05;${NIEBLA}gl_FragColor=vec4(cAmb*.12,s/(s+cAmb.g)*.86*fuerza*(1.-noche)*(1.-clamp(h,0.,1.)));}` }));
   SOMBRA.stencilRef = 0; SOMBRA.stencilFunc = T.EqualStencilFunc; SOMBRA.stencilZPass = T.InvertStencilOp;      // 0 → 255: distinto de la cabina (1), así lo que sigue se pinta encima
 
   // Un avión de pasajeros sencillo (metros; nariz hacia -z), de unos 500 triángulos

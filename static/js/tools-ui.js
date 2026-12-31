@@ -751,14 +751,25 @@ document.getElementById('resumen-modal').addEventListener('click',e=>{ if(e.targ
   try{ ['movible.left-stack','movible.progress-panel','movible.bottom-center'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
   // El estante se recuerda abierto o cerrado. La primera vez arranca abierto (como en el
   // diseño), así se ve que existe.
-  let abierto=true;
-  try{ abierto=localStorage.getItem('dock.estante')!=='0'; }catch(e){}
+  // Con el mapa angosto (pantalla partida) es al revés: cerrado, porque abierto tapaba más mapa
+  // del que dejaba ver. Cada forma recuerda lo suyo.
+  const angosto=()=>{ const c=panelCaja(); return c.width<=700 && c.height>500; };
+  const leerAbierto=a=>{ try{ return a ? localStorage.getItem('dock.estante.angosto')==='1' : localStorage.getItem('dock.estante')!=='0'; }catch(e){ return !a; } };
+  let forma=angosto(), abierto=leerAbierto(forma);
   function pintar(){ est.classList.toggle('hidden',!abierto); mas.classList.toggle('on',abierto); }
   mas.addEventListener('click',()=>{
     abierto=!abierto; pintar();
-    try{ localStorage.setItem('dock.estante',abierto?'1':'0'); }catch(e){}
+    try{ localStorage.setItem(forma?'dock.estante.angosto':'dock.estante',abierto?'1':'0'); }catch(e){}
   });
   pintar();
+  window.addEventListener('resize',()=>{ if(angosto()===forma) return; forma=!forma; abierto=leerAbierto(forma); pintar(); });
+  // La barra de arriba, angosta, deja a la vista lo de siempre; el resto sale con ⋯ y se guarda al escoger
+  const barra=document.getElementById('toolbar'), bm=document.getElementById('btn-barra-mas');
+  if(barra&&bm){
+    const ver=si=>{ barra.classList.toggle('abierta',si); bm.setAttribute('aria-expanded',si); };
+    bm.addEventListener('click',()=>ver(!barra.classList.contains('abierta')));
+    barra.querySelectorAll('.barra-extra,#btn-ajustes').forEach(b=>b.addEventListener('click',()=>ver(false)));
+  }
   // La brújula, la "P", el zoom y el chip de la ruta se apoyan encima del dock (main.css).
   // Y cada vez que cambia de alto (ruta, estante, gráfico) el avión se recentra en lo que
   // queda de mapa.

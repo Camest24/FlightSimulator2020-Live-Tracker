@@ -91,7 +91,8 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
   const VS = 'attribute vec4 nm;varying vec3 w,n;varying vec2 u;varying float ag;void main(){vec3 p=position;w=(modelMatrix*vec4(p,1.)).xyz;n=nm.xyz;ag=nm.w;u=uv;vec2 q=w.xz-cameraPosition.xz;float c=dot(q,q)/12742.;w.y-=c;p.y-=c;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}';
   const FS = CIELO + `uniform sampler2D foto,vias,ciudad;uniform float gris,kv;uniform vec3 cb,vb;varying vec3 w,n;varying vec2 u;varying float ag;void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,nn=normalize(n);
    vec3 raw=texture2D(foto,u).rgb;vec3 b=mSuelo>.5?pow(max(raw,.0001),vec3(1.06))*1.06:pow(max(raw,.0001),vec3(.8))*1.16+vec3(.012,.008,0.);
-   if(mSuelo>.5){float lum=dot(b,vec3(.3,.55,.15));b=mix(vec3(lum),b,.88);}
+   if(mSuelo>.5){float lum=dot(b,vec3(.3,.55,.15));b=mix(vec3(lum),b,.7);}   // la foto trae el verde más vivo de lo que se ve desde un avión (medido con fotos reales, 2026-12-31)
+  
    float ver=smoothstep(-.03,.045,b.r-b.g);
    b=mix(b,vec3(dot(b,vec3(.3,.55,.15)))*vec3(1.02,1.02,1.04),gris*(.25+.45*ver));
    float det=mSuelo>.5?(fb(w.xz*46.)-.5)*.085*exp(-L/4.5)+(fb(w.xz*340.)-.5)*.14*exp(-L*3.5):(fb(w.xz*42.)-.5)*.07*exp(-L/9.)+(fb(w.xz*700.)-.5)*.13*exp(-L*9.);b+=det;

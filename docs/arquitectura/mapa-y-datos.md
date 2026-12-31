@@ -24,6 +24,8 @@
 
 **Pantalla partida** (2026-12-28, fase 1 de `VistaPasajeros/PROMPT-live-tracker.md`): `static/js/partir.js`. Tres estados en `par.modo`: `mapa` (la cabina queda viva a un cuadro por segundo), `cabina` y `partida`. El mapa y todo lo suyo son el `<body>`, que se achica; el marco de la cabina y `#divisor` cuelgan de `<html>` y no se mueven nunca de ahí (mover un iframe lo recarga). Por eso en `main.css` los anchos de pantalla son `@container` y `cqw`/`cqh` (miden el body), nunca `@media` ni `vw`; y en JS, `panelCaja()` y `pantallaChica()`, nunca `window.innerWidth`. Partida, el mapa va a 20 cuadros (`PAR_MAPA_MS`). `?perf=1` muestra en la cabina los milisegundos por cuadro, esperando a la tarjeta. Se recuerda en localStorage `pantalla.partida`. La página que abre el marco sigue siendo una sola conexión de audio (`venAudio`).
 
+**Mapa angosto y alto** (2026-12-31, el usuario: «se satura un montón la info y se ven más números que el propio mapa»): con el panel del mapa de 700 px o menos y más de 500 de alto (último bloque de `main.css`), arriba queda UNA fila y abajo una tira de 56 px (85 con ruta): altitud, velocidad, rumbo y la ruta en una línea. «•••» trae el tablero entero, con la guía de crucero y de bajar; cada forma recuerda lo suyo (`dock.estante` y `dock.estante.angosto`, que nace cerrado). La barra esconde detrás de «⋯» (`#btn-barra-mas`) solo los `.barra-extra`; centrar, 3D y partir nunca se esconden, y Ajustes solo por debajo de 390 px. Desde 560 px caben todos. La barrita del avión de prueba se vuelve una pastilla que se abre al tocarla.
+
 ## Reglas de las cuatro revisiones
 
 2026-12-24: 44 fallas arregladas, cada una con su prueba. No deshacerlas.

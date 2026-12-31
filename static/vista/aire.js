@@ -33,13 +33,15 @@ const GOTAS = `
 vec4 carril(vec2 p,float ancho,float largo,float corre,float cola){float c=floor(p.y/ancho),h=az(vec2(c,ancho*913.)),y=p.x/largo-corre*(.55+.9*h)+h*7.,i=floor(y),f=fract(y),r=az(vec2(i,c+ancho*77.));if(r>.62)return vec4(0.);
  vec2 q=vec2((f-.8)*largo,(fract(p.y/ancho)-.5-(r-.31)*.7+.12*sin(f*9.+r*20.)*smoothstep(.7,.45,f))*ancho);float g=ancho*(.15+.42*r);
  float cab=smoothstep(g,g*.55,length(q*vec2(mix(1.,.55,cola),1.))),es=step(f,.8)*smoothstep(.8-cola*.75,.8,f)*smoothstep(g*.8,g*.2,abs(q.y))*.45;return vec4(q/g*cab,cab,es);}
+vec4 quieta(vec2 k,float cuantas){vec2 i=floor(k),f=fract(k)-.5-(vec2(az(i+3.),az(i+9.))-.5)*.42;float r=az(i),g=.1+.24*r/cuantas;f.x*=1.+.5*az(i+5.)*smoothstep(-g,g,f.y);float l=length(f)/g;return vec4(f/g,step(r,cuantas)*smoothstep(1.,.72,l),0.);}
 void gotear(vec2 u,float z,inout vec3 c,inout float a){vec2 m=u*vec2(.152,.215)+vec2(floor(z*2.)*.37,0.),p=vec2(m.x*rio.y-m.y*rio.z,m.x*rio.z+m.y*rio.y);
  vec4 g=carril(p,.017,.13,rio.x,1.-rio.w),e=carril(p+vec2(.03,.0085),.011,.09,rio.x*.8,1.-rio.w);
- // Las que ni se mueven: puntitos quietos que quedan pegados cuando el avión está parado
- vec2 k=m*165.,i=floor(k),f=fract(k)-.5;float r=az(i),s=step(r,.3)*smoothstep(.36,.2,length(f-(vec2(az(i+3.),az(i+9.))-.5)*.4))*(.25+.75*rio.w);
- vec2 n=g.xy+e.xy*(1.-g.z)+f*2.*s;float h=clamp(max(max(g.z,e.z),s),0.,1.),es=max(g.w,e.w)*(1.-h);h*=lluvia;es*=lluvia;
- // Una gota es una lentica: muestra el cielo abajo y el suelo arriba, con un brillo en el borde
- float ab=n.x*rio.z-n.y*rio.y;vec3 co=mix(cAlto*.45+cAmb*.25,cOp*1.05+.08,smoothstep(-.7,.8,ab))*(1.-noche*.4)+cSol*.18*smoothstep(.55,.95,ab);
+ // Las que ni se mueven, pegadas cuando el avión está parado: muchas, de todos los tamaños y un poco alargadas hacia abajo,
+ // como en las fotos (antes eran puntitos iguales)
+ vec4 k=quieta(m*190.,.55),k2=quieta(m*vec2(98.,78.)+3.7,.42);k=mix(k,k2,step(.05,k2.z));float s=k.z*(.25+.75*rio.w);
+ vec2 n=g.xy+e.xy*(1.-g.z);float h=clamp(max(max(g.z,e.z),s),0.,1.),es=max(g.w,e.w)*(1.-h);h*=lluvia;es*=lluvia;
+ // Una gota es una lentica: muestra el cielo abajo y el suelo arriba, con el borde oscuro
+ float ab=mix(n.x*rio.z-n.y*rio.y,-k.y,s),bo=length(mix(n,k.xy,s));vec3 co=mix(cAlto*.2+cAmb*.42,cOp*.8+cHor*.3,smoothstep(-.45,.6,ab))*(1.-noche*.4)*(1.-.42*smoothstep(.5,.95,bo))+cSol*.18*smoothstep(.55,.95,ab);
  c=mix(c,co,h*.72);a=mix(a,1.,h*.72);c+=cOp*es*.13;a+=es*.1;}
 `;
 
@@ -92,8 +94,15 @@ function vapor({ T, afuera, U, ala, borde, vuelta, aleteo, encima, vidrio, cabin
 function nublar(h, s) {
   if (!(s > .01)) return h; const r = Object.assign({}, h), L = c => c[0] * .3 + c[1] * .55 + c[2] * .15, me = (a, b) => a.map((v, i) => v + (b[i] - v) * s), g = L(h.hor) * .5 + L(h.op) * .4, gris = [g * .96, g, g * 1.05];
   r.hor = me(h.hor, gris); r.op = me(h.op, gris); r.alto = me(h.alto, gris.map(v => v * .8)); r.cSol = h.cSol.map(v => v * (1 - .93 * s)); const a = L(h.cAmb) + L(h.cSol) * .16; r.cAmb = me(h.cAmb, [a * .97, a, a * 1.04]);
-  r.halo = h.halo.map(v => v * (1 - s)); r.di = [h.di[0], h.di[1] * (1 - .95 * s)]; r.franja = (h.franja || 0) * (1 - s); r.est = (h.est || 0) * (1 - s); r.umbra = (h.umbra || 0) * (1 - s); r.gris = h.gris * (1 - s); r.claro = h.claro * (1 - .3 * s); r.ala = h.ala * (1 - .12 * s); r.he = [...h.he.slice(0, 2), h.he[2] * (1 - .1 * s)]; return r;
+  r.halo = h.halo.map(v => v * (1 - s)); r.di = [h.di[0], h.di[1] * (1 - .98 * suave(.3, .7, s))]; if (h.oro) r.oro = h.oro.map(v => v * (1 - suave(.2, .7, s)));      // debajo de una capa cerrada no entra sol por la ventana, aunque la capa deje pasar algo de luz al suelo
+  r.franja = (h.franja || 0) * (1 - s); r.est = (h.est || 0) * (1 - s); r.umbra = (h.umbra || 0) * (1 - s); r.gris = h.gris * (1 - s); r.claro = h.claro * (1 - .3 * s); r.ala = h.ala * (1 - .12 * s); r.he = [...h.he.slice(0, 2), h.he[2] * (1 - .1 * s)]; return r;
 }
-const API = { crear, vapor, nublar, pausado, GOTAS };
+// El mal tiempo la baja más todavía: con una tormenta encima el cielo queda azul pizarra y solo el horizonte aclara. `som`:
+// cuánto tapan las capas; `osc`: cuánto se come la tormenta (Nubes2.penumbra)
+function tormentoso(h, som, osc) {
+  if (!(osc > .01) && !(som > .01)) return h; const baja = (v, r) => v.map((x, i) => x * (1 + (r[i] - 1) * osc));
+  return Object.assign({}, h, { cAmb: baja(h.cAmb.map(v => v * (1 + .45 * som)), [.62, .66, .72]), hor: baja(h.hor, [.86, .89, .9]), alto: baja(h.alto, [.5, .56, .62]), op: baja(h.op, [.74, .79, .84]), claro: h.claro * (1 - .4 * osc) });
+}
+const API = { crear, vapor, nublar, tormentoso, pausado, GOTAS };
 raiz.Aire = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

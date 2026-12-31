@@ -150,7 +150,8 @@ NOMBRES = {"puerta": "En la puerta", "puerta_auto": "En la puerta, embarcando", 
 # El clima del avión de prueba: cuánto tapa, base y espesor en pies sobre el suelo, lluvia y visibilidad. `None` es «sin dato»,
 # como un avión en un clima escogido a mano: la vista deja sus nubes de siempre
 CLIMAS = {"auto": None, "despejado": ("CAVOK", 0, 0, 0, 60000), "nubes": ("SCT045", 4500, 2500, 0, 40000),
-          "cubierto": ("OVC030", 3000, 5000, 0, 20000), "lluvia": ("OVC020", 2000, 9000, 4, 6000)}
+          "cubierto": ("OVC030", 3000, 5000, 0, 20000), "lluvia": ("OVC020", 2000, 9000, 4, 6000),
+          "tormenta": ("TSRA FEW025CB SCT040 BKN250", 2500, 9000, 4, 9000), "de todo": ("FEW035 SCT120 SCT250", 3500, 2500, 0, 60000)}
 
 
 class AvionPrueba:
@@ -928,7 +929,8 @@ PANEL_JS = r"""
   // Barrita sobre el mapa: arrancar y saltar sin entrar a Ajustes (lo pidió el usuario el 2026-12-23:
   // el botón de volar estaba escondido y el avión se quedaba quieto en la puerta)
   const vst = document.createElement('style'); vst.textContent = `
-  #prb-vuelo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--pila-alto,110px) + 26px);z-index:900;display:flex;align-items:center;gap:4px;
+  #prb-vuelo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--pila-alto,110px) + 26px);z-index:900;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;
+    box-sizing:border-box;width:max-content;max-width:calc(100% - 16px);   /* con la pantalla partida se salía por los dos lados y faltaban botones */
     padding:5px;border-radius:17px;color:var(--text);white-space:nowrap;font-size:13px}
   #prb-vuelo button{border:none;cursor:pointer;height:36px;min-width:36px;padding:0 11px;border-radius:12px;background:transparent;color:inherit;font:600 13px inherit;font-family:inherit}
   #prb-vuelo button.on{background:rgba(56,189,248,.25);color:#7dd3fc}
@@ -937,14 +939,22 @@ PANEL_JS = r"""
   #prb-avion{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--pila-alto,110px) + 80px);z-index:901;display:flex;gap:6px;padding:7px;border-radius:17px;color:var(--text);max-width:94vw}
   #prb-avion[hidden]{display:none} #prb-avion select{height:38px;border:none;border-radius:12px;padding:0 10px;background:rgba(255,255,255,.12);color:inherit;font:600 13px inherit;font-family:inherit;max-width:330px}
   #prb-avion option{color:#111}
-  body.asiento-on #prb-vuelo,body.asiento-on #prb-avion{display:none}`; document.head.appendChild(vst);
+  body.asiento-on #prb-vuelo,body.asiento-on #prb-avion{display:none}
+  #prb-v-mini{display:none}
+  /* Con el mapa angosto tapaba medio mapa: queda una pastilla con el estado y los botones salen al tocarla */
+  @container (max-width:700px){ #prb-v-mini{display:block} #prb-vuelo{bottom:calc(var(--pila-alto,110px) + 14px)}
+    #prb-vuelo:not(.abierta) > :not(#prb-v-mini):not(#prb-v-est){display:none} #prb-vuelo:not(.abierta){padding:0 2px 0 6px} }`; document.head.appendChild(vst);
   const vu = document.createElement('div'); vu.id = 'prb-vuelo'; vu.className = 'glass';
   vu.innerHTML = '<button id="prb-v-av" aria-expanded="false"></button><i></i><span id="prb-v-est"></span>' + B('iniciar','▶ Iniciar vuelo') + '<i></i>' + B('saltar','Ir a la pista','pista') + B('saltar','Ir en vuelo','vuelo') + B('saltar','Ir a aterrizar','final')
-    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚') + '<i></i>' + B('clima','Clima') + B('sorpresa','Sorpresa');
+    + '<i></i>' + [1,4,16,64].map(n => B('velocidad', n + 'x', n)).join('') + B('pausa','❚❚') + '<i></i>' + B('clima','Clima') + B('sorpresa','Sorpresa') + '<button id="prb-v-mas">Más pruebas</button><button id="prb-v-mini" aria-label="Botones de prueba">▾</button>';
   document.body.appendChild(vu); let queja = 0;
   vu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return;
     fetch('/prueba/accion', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accion: b.dataset.a, valor: b.dataset.v})}).then(r => r.json())
       .then(r => { if (r.motivo) { document.getElementById('prb-v-est').textContent = r.motivo; queja = Date.now() + 5000; } pedir(); }).catch(() => {}); });
+  // Los demás botones viven plegados al fondo de Ajustes y el usuario creyó que se habían borrado (2026-12-31): esto lleva directo
+  document.getElementById('prb-v-mini').onclick = e => { const si = vu.classList.toggle('abierta'); e.currentTarget.textContent = si ? '✕' : '▾'; };
+  document.getElementById('prb-v-mas').onclick = () => { if (!abierto()) document.getElementById('aero-btn').click();
+    setTimeout(() => { const i = document.querySelector('#aero-iconos [data-vista="ajustes"]'); if (i && dspPestana !== 'anuncios') i.click(); setTimeout(() => { d.open = true; d.scrollIntoView({ block: 'start' }); }, 250); }, 250); };
   // Cambiar de avión: modelo y librea de tu flota. Vale en tierra y en el aire
   const pa = document.createElement('div'); pa.id = 'prb-avion'; pa.className = 'glass'; pa.hidden = true; pa.innerHTML = '<select aria-label="Modelo"></select><select aria-label="Aerolínea y librea"></select>'; document.body.appendChild(pa);
   const [selT, selL] = pa.querySelectorAll('select'), op = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }; let flota = null;

@@ -39,7 +39,7 @@ def leer_metar(raw, elev_ft, pos=None):
     q, a = re.search(r"\bQ(\d{4})\b", raw), re.search(r"\bA(\d{4})\b", raw)
     v = re.search(r"\b(?:\d{3}|VRB)(\d{2,3})(?:G\d+)?(KT|MPS)\b", raw)
     r = {"raw": raw, "qnh": float(q.group(1)) if q else int(a.group(1)) * 0.338639 if a else None,
-         "viento": int(v.group(1)) * (1.944 if v.group(2) == "MPS" else 1) if v else None, "cubre": None, "base": None, "pos": pos}
+         "viento": int(v.group(1)) * (1.944 if v.group(2) == "MPS" else 1) if v else None, "cubre": None, "base": None, "pos": pos, "elev": elev_ft}
     # Tormenta de verdad: truenos en el aeropuerto o cerca (TS, VCTS) o nubes de tormenta (CB)
     r["tormenta"] = bool(re.search(r"\s[-+]?(?:VC)?TS[A-Z]*\b|\d{3}CB\b", raw))
     capas = [(CUBRE[c], elev_ft + int(h) * 100) for c, h in re.findall(r"\b(FEW|SCT|BKN|OVC)(\d{3})", raw)]
@@ -100,8 +100,12 @@ class Cielo:
 
     def paso(self, est, metar=None):
         """`est`: copia de state; `metar`: lo que da leer_metar. {cubre 0-1, base, techo, fuente} o None. Con tormenta cerca,
-        además `tormenta` y hacia dónde queda (`tormenta_az`): los relámpagos de la vista solo salen con eso."""
+        además `tormenta` y hacia dónde queda (`tormenta_az`): los relámpagos de la vista solo salen con eso. Si el METAR
+        vale, va crudo y con la altura de su pista: qué nube es cada una lo deduce la vista (static/vista/generos.js), y las
+        reglas viven solo allá."""
         r = self._nubes(est, metar)
+        if r and metar and metar["raw"] != self._falso and coincide(est, metar):
+            r = dict(r, raw=metar["raw"], elev=round(metar["elev"] or 0))
         if metar and metar.get("tormenta") and coincide(est, metar):
             r = dict(r or {"cubre": None, "base": None, "techo": None, "fuente": "metar"}, tormenta=True)
             if metar.get("pos") and est.get("lat") is not None and est.get("lon") is not None:

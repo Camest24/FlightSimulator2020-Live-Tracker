@@ -57,3 +57,7 @@ data/api_keys.env
 /Navigraph/
 *.sqlite
 data/lecciones.json
+
+# Sharklets sacados de las liveries (sacar-sharklets.bat): dibujos de otros autores, solo en esta PC
+data/sharklets/
+/sharklets_png/

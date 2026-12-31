@@ -29,7 +29,7 @@ def test_sin_datos_no_inventa():
 
 def test_el_metar_solo_vale_si_el_juego_lleva_el_clima_real():
     m = cielo.leer_metar(OVC, 7000)
-    assert cielo.Cielo().paso(est(7100, agl=100), m) == {"cubre": 1.0, "base": 10000, "techo": 14000, "fuente": "metar"}
+    assert cielo.Cielo().paso(est(7100, agl=100), m) == {"cubre": 1.0, "base": 10000, "techo": 14000, "fuente": "metar", "raw": OVC.split(" RMK")[0], "elev": 7000}
     assert cielo.Cielo().paso(est(7100, qnh_mb=1013.0), m) is None
     assert cielo.Cielo().paso(est(7100, qnh_mb=None), m) is None
     assert cielo.Cielo().paso(est(7100, agl=100, wind_kt=30.0), m) is None
@@ -40,6 +40,14 @@ def test_si_cruza_la_capa_del_metar_sin_tocarla_deja_de_creerle():
     for a in range(7000, 13000, 200):
         r = c.paso(est(a), m)
     assert r is None
+
+
+def test_el_metar_crudo_solo_va_si_vale():
+    # La vista saca de ahí qué nubes son: con un clima escogido a mano serían de mentira
+    m = cielo.leer_metar(OVC, 7000)
+    r = cielo.Cielo().paso(est(7100, agl=100, precip=4), m)
+    assert r["fuente"] == "juego" and r["raw"].startswith("SKRG") and r["elev"] == 7000
+    assert "raw" not in cielo.Cielo().paso(est(7100, precip=4, qnh_mb=1000.0), m)
 
 
 def test_una_nube_suelta_no_es_un_cielo_cubierto_y_una_capa_si():

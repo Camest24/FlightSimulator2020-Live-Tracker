@@ -1964,3 +1964,42 @@ body:has(#ajustes:not(.hidden)) #toolbar, body #search-panel, body #aero-cop, bo
   .pst-lista{ grid-template-columns:minmax(0,1fr); } .pax-cabina-pie{ flex-wrap:wrap; } .pax-cabina-pie span{ flex:1 1 100%; } .pax-cabina-pie .dsp-btn{ flex:1; padding:0 8px; }
   .pst-entrar small{ display:none; }
 }
+
+/* ---- Mapa angosto y alto (2026-12-31, el usuario: «se satura un montón, se ven más números que el propio mapa») ----
+   Los paneles tapaban más de la mitad. Arriba queda UNA fila (la barra y los tres redondos) y abajo una tira con lo que se
+   mira a cada rato; con ••• vuelve el tablero entero. Va al final del archivo: corrige las reglas de 700 px de más arriba */
+#btn-barra-mas{ display:none; font-size:20px; line-height:1; }
+@container (max-width:700px) and (min-height:501px){
+  #toolbar{ align-items:flex-start; }
+  #toolbar .tool-row{ width:calc(100% - 146px); box-sizing:border-box; flex-wrap:wrap; }
+  #toolbar > :not(.tool-row){ align-self:stretch; }
+  #aero-btn, #aero-cop-btn, #aero-mic-btn{ top:12px; width:42px; height:42px; }
+  #aero-btn{ right:8px; } #aero-cop-btn{ right:55px; } #aero-mic-btn{ right:102px; }
+  #aero-globos{ top:68px; } body #aero-cop{ top:68px; max-height:calc(100cqh - 68px - var(--pila-alto,120px) - 20px); }
+  .mapboxgl-ctrl-top-left{ top:60px; } .mapboxgl-ctrl-top-right{ top:58px; }
+  /* La tira. Cerrado el estante, el tablero se queda en altitud, velocidad y rumbo, y la ruta en una línea */
+  #dock-estante.hidden ~ #dock{ padding:5px 5px 5px 16px; border-radius:24px; }
+  #dock-estante.hidden ~ #dock .dk-main{ flex-wrap:nowrap; align-items:center; gap:14px; min-height:0; }
+  #dock-estante.hidden ~ #dock :is(.hero-k, .hero-sub, .dk-guia, .dk-perfil .dk-s, .pf-lugar b){ display:none; }
+  #dock-estante.hidden ~ #dock .dk-main::after{ display:none; }
+  #dock-estante.hidden ~ #dock .dk-hero{ flex:0 0 auto; }
+  #dock-estante.hidden ~ #dock .hero-v{ margin:0; gap:4px; } #dock-estante.hidden ~ #dock .hero-v .n{ font-size:24px; letter-spacing:-1px; }
+  #dock-estante.hidden ~ #dock .dk-rumbo{ order:0; margin:0 0 0 auto; } #dock-estante.hidden ~ #dock .dk-rosa{ width:36px; height:36px; }
+  #dock-estante.hidden ~ #dock .dk-mas{ flex:0 0 44px; width:44px; height:44px; }
+  #dock-estante.hidden ~ #dock .dk-perfil{ grid-template-columns:auto minmax(50px,1fr) auto auto; column-gap:10px; align-items:center; margin:0; padding:3px 10px 1px 0; }
+  #dock-estante.hidden ~ #dock :is(.pf, .dk-end, .pf-aterriza){ grid-row:1; }
+  #dock-estante.hidden ~ #dock .pf-lugar small{ font-size:13px; color:var(--text); }
+  #dock-estante.hidden ~ #dock .pf-aterriza{ grid-column:4; font-size:12.5px; }
+}
+@container (max-width:559px) and (min-height:501px){
+  #btn-barra-mas{ display:flex; order:2; }
+  #toolbar :is(#btn-partir, #btn-ajustes){ order:1; } #toolbar .barra-extra{ order:3; }
+  #toolbar:not(.abierta) .barra-extra{ display:none; }
+  #toolbar.abierta{ z-index:1760; } #toolbar.abierta .tool-btn{ flex:1 1 22%; }
+}
+/* Con la cabina en 70 % quedan cuatro: más chicos no los acierta un dedo */
+@container (max-width:389px) and (min-height:501px){ #toolbar #btn-ajustes{ order:3; } #toolbar:not(.abierta) #btn-ajustes{ display:none; } }
+/* A la mitad sobra sitio en la tira: vuelve lo que sube o baja y la velocidad en km/h */
+@container (min-width:520px) and (max-width:700px) and (min-height:501px){
+  #dock-estante.hidden ~ #dock .dk-hero{ flex-direction:row; align-items:center; gap:12px; } #dock-estante.hidden ~ #dock .dk-hero .hero-sub{ display:block; margin:0; }
+}

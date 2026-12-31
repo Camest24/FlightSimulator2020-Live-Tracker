@@ -60,7 +60,7 @@ function ojo() {
     const ve = (1 - .55 * (1 - s.fuera)) * (1 - .3 * Math.max(s.nube, s.sombra)) + .75 * s.sol * s.fuera * (1 - s.nube); if (a === null) a = ve;
     a += (ve - a) * (1 - Math.exp(-dt / (ve > a ? .9 : 2.6)));
     oscuro = lim(oscuro + (s.dia < .1 && s.prendida < .3 ? dt / 35 : -dt / 2), 0, 1);
-    return { fuera: 1 + (lim(1 + .55 * (1 - a), .74, 1.32) - 1) * s.dia, dentro: 1 + (lim(1 + .42 * (.45 - a), .6, 1.1) - 1) * s.dia + .12 * oscuro, estrellas: .85 + .5 * oscuro };
+    return { fuera: 1 + (lim(1 + .55 * (1 - a), .74, 1.32) - 1) * s.dia, dentro: 1 + (lim(1 + .56 * (.45 - a), .55, 1.1) - 1) * s.dia + .12 * oscuro, estrellas: .85 + .5 * oscuro };
   };
 }
 // Un relámpago lejano: dos o tres destellos seguidos y un rato de calma. Por el reloj de verdad: a x4 no parpadea más

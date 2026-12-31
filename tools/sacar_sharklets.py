@@ -1,0 +1,430 @@
+"""Saca de tus liveries instaladas el dibujo del sharklet (la punta del ala) del A320 y del A330neo.
+
+    sacar-sharklets.bat                      (o: python tools/sacar_sharklets.py [carpeta de addons])
+
+Deja en data/sharklets/ una imagen de 512x512 por lado, ya derecha (izquierda = borde de adelante,
+arriba = la punta), un indice.json y una muestra.jpg para mirarlas todas juntas.
+
+Solo LEE los addons, nunca los toca. Las imágenes son de los autores de cada livery y este repo es
+público: por eso van en data/sharklets/, que está en .gitignore, y no se suben.
+"""
+
+import io
+import json
+import os
+import re
+import struct
+import sys
+import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+from server.libreas import _texto, carpeta_paquetes, leer_cfg  # noqa: E402
+
+ADDONS = r"D:\MSFS_Addons"
+SALIDA = os.path.join(RAIZ, "data", "sharklets")
+AEROLINEAS = os.path.join(RAIZ, "static", "vista", "datos", "aerolineas_3d_plus.json")
+LADO = 512
+
+# Cada avión: su textura, el modelo del que sale la forma y qué parte del modelo es la punta.
+# `eje` es la coordenada que va de la base a la punta: la altura en el A320 (sharklet parado) y lo
+# ancho en el A330neo (punta curva, casi acostada). `zona` es el pedazo de textura que se usa
+# (u0, v0, u1, v1): en el A320 deja por fuera las varillas de descarga y las luces.
+AVIONES = {
+    "a320": {"textura": "A320NEO_AIRFRAME_WINGS_ALBD.PNG.DDS", "modelo": "A320_NEO_LOD01.GLTF",
+             "eje": 1, "desde": 2.10, "xmin": 17.25, "zona": (0.0, 0.655, 0.25, 0.815), "ancho": 4096},
+    "a330neo": {"textura": "A339_AIRFRAME_SHARKLET_ALBD.PNG.DDS", "modelo": "A330NEO_LOD01.GLTF",
+                "eje": 0, "desde": 28.4, "xmin": 28.0, "zona": (0.0, 0.0, 1.0, 1.0), "ancho": 2048},
+}
+
+
+# ----------------------------------------------------------------------------
+# Texturas DDS
+# ----------------------------------------------------------------------------
+
+def leer_zona(ruta, zona, ancho_max):
+    """La franja `zona` de una textura, sin abrirla entera.
+
+    Las de 8192x8192 tardan muchísimo enteras (y las que vienen sin comprimir, minutos: Pillow las
+    abre píxel por píxel). Se lee solo la franja, y de la copia reducida que trae el archivo."""
+    u0, v0, u1, v1 = zona
+    with open(ruta, "rb") as f:
+        cab = bytearray(f.read(148))
+        if cab[:4] != b"DDS ":
+            raise ValueError("no es una textura DDS")
+        alto, ancho = struct.unpack("<II", cab[12:20])
+        copias = max(1, struct.unpack("<I", cab[28:32])[0])
+        tipo = bytes(cab[84:88])
+        if tipo == b"\0\0\0\0":
+            bits, *mascaras = struct.unpack("<4I", cab[88:104])
+            n = bits // 8
+            f0, f1 = int(v0 * alto), int(v1 * alto)
+            f.seek(128 + f0 * ancho * n)
+            paso = max(1, ancho // ancho_max)
+            a = np.frombuffer(f.read((f1 - f0) * ancho * n), np.uint8).reshape(f1 - f0, ancho, n)[::paso, ::paso]
+            canal = {0xff: 0, 0xff00: 1, 0xff0000: 2, 0xff000000: 3}
+            im = Image.fromarray(np.ascontiguousarray(a[..., [canal[m] for m in mascaras]]))
+        else:
+            largo = 148 if tipo == b"DX10" else 128
+            formato = struct.unpack("<I", cab[128:132])[0] if largo == 148 else 0
+            bloque = 8 if tipo == b"DXT1" or formato in (70, 71, 72, 79, 80, 81) else 16
+            pos = largo
+            while ancho > ancho_max and copias > 1:
+                pos += ((ancho + 3) // 4) * ((alto + 3) // 4) * bloque
+                ancho, alto, copias = ancho // 2, alto // 2, copias - 1
+            fila = ((ancho + 3) // 4) * bloque
+            f0, f1 = int(v0 * alto / 4), max(int(v0 * alto / 4) + 1, int(v1 * alto / 4))
+            f.seek(pos + f0 * fila)
+            datos = f.read((f1 - f0) * fila)
+            cab[12:20] = struct.pack("<II", (f1 - f0) * 4, ancho)
+            cab[20:24] = struct.pack("<I", len(datos))
+            cab[28:32] = struct.pack("<I", 1)
+            cab[108:112] = struct.pack("<I", 0x1000)
+            if formato in (72, 75, 78):  # las mismas BC1/2/3 marcadas como sRGB: Pillow no las conoce
+                cab[128:132] = struct.pack("<I", formato - 1)
+            im = Image.open(io.BytesIO(bytes(cab[:largo]) + datos)).convert("RGB")
+    return np.asarray(im.crop((int(u0 * im.width), 0, int(u1 * im.width), im.height)))
+
+
+# ----------------------------------------------------------------------------
+# La forma del sharklet, leída del modelo del avión
+# ----------------------------------------------------------------------------
+
+def _triangulos(ruta, textura):
+    """Triángulos (posición, uv) que usan esa textura en un glTF de MSFS."""
+    with open(ruta, encoding="utf-8") as f:
+        g = json.load(f)
+    with open(os.path.join(os.path.dirname(ruta), g["buffers"][0]["uri"]), "rb") as f:
+        binario = np.frombuffer(f.read(), np.uint8)
+    tipos = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+    cuantos = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+    def leer(i):
+        a = g["accessors"][i]
+        v = g["bufferViews"][a["bufferView"]]
+        t, n = np.dtype(tipos[a["componentType"]]), cuantos[a["type"]]
+        ini = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        r = np.lib.stride_tricks.as_strided(binario[ini:], shape=(a["count"], t.itemsize * n),
+                                            strides=(v.get("byteStride") or t.itemsize * n, 1))
+        return np.ascontiguousarray(r).view(t).reshape(-1, n)
+
+    def usa(m):
+        i = m.get("pbrMetallicRoughness", {}).get("baseColorTexture", {}).get("index")
+        if i is None:
+            return False
+        t = g["textures"][i]
+        img = t["source"] if "source" in t else t["extensions"]["MSFT_texture_dds"]["source"]
+        return os.path.basename(g["images"][img].get("uri", "")).upper() == textura
+
+    materiales = {i for i, m in enumerate(g["materials"]) if usa(m)}
+    padre = {c: i for i, n in enumerate(g["nodes"]) for c in n.get("children", [])}
+
+    def matriz(i):
+        m = np.eye(4)
+        while i is not None:
+            n = g["nodes"][i]
+            x, y, z, w = n.get("rotation", [0, 0, 0, 1])
+            local = np.eye(4)
+            local[:3, :3] = np.array([
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ]) * np.array(n.get("scale", [1, 1, 1]))
+            local[:3, 3] = n.get("translation", [0, 0, 0])
+            m, i = local @ m, padre.get(i)
+        return m
+
+    pos, uvs = [], []
+    for ni, n in enumerate(g["nodes"]):
+        for p in g["meshes"][n["mesh"]]["primitives"] if "mesh" in n else []:
+            if p.get("material") not in materiales:
+                continue
+            extra = p.get("extras", {}).get("ASOBO_primitive", {})
+            po = leer(p["attributes"]["POSITION"]).astype(float)[:, :3]
+            uv = leer(p["attributes"]["TEXCOORD_0"])
+            # MSFS guarda las uv como medio decimal aunque el glTF diga que son enteros cortos.
+            uv = (uv.view("<f2") if uv.dtype.itemsize == 2 else uv).astype(float)
+            ix = leer(p["indices"]).ravel().astype(int)
+            ini = extra.get("StartIndex", 0)
+            tri = ix[ini:ini + extra.get("PrimitiveCount", len(ix) // 3) * 3].reshape(-1, 3)
+            tri = tri + extra.get("BaseVertexIndex", 0)
+            mundo = (matriz(ni) @ np.c_[po, np.ones(len(po))].T).T[:, :3]
+            pos.append(mundo[tri])
+            uvs.append(uv[tri])
+    return np.concatenate(pos), np.concatenate(uvs)
+
+
+def molde(ruta, avion, lado):
+    """uv de cada píxel de la imagen final (LADO x LADO x 2), cara que ve el pasajero.
+
+    lado: 1 = ala izquierda (en MSFS, x positiva), -1 = derecha."""
+    P, U = _triangulos(ruta, avion["textura"])
+    centro, uvc = P.mean(1), U.mean(1)
+    # Los triángulos de MSFS giran al revés que en glTF: la normal de verdad es la contraria.
+    normal = -np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+    u0, v0, u1, v1 = avion["zona"]
+    eje = avion["eje"]
+    t = P[..., eje] * (lado if eje == 0 else 1)
+    sirve = ((centro[:, 0] * lado > avion["xmin"]) & (t.max(1) > avion["desde"])
+             & (normal[:, 1] - normal[:, 0] * lado > 0.05)
+             & (uvc[:, 0] >= u0) & (uvc[:, 0] < u1) & (uvc[:, 1] >= v0) & (uvc[:, 1] < v1))
+    P, U, t = P[sirve], U[sirve], t[sirve]
+    if not len(P):
+        raise ValueError("el modelo no tiene la punta del ala donde se esperaba")
+    z = P[..., 2]
+    # De las piezas encimadas gana la más cercana al pasajero (más adentro y más arriba).
+    cerca = P[..., 1] - P[..., 0] * lado
+    n = 900
+    alto = (t.max() - t) / (t.max() - avion["desde"]) * n
+    largo = (z.max() - z) / (z.max() - z.min()) * n
+    fondo = np.full((n, n), -np.inf)
+    mapa = np.zeros((n, n, 2))
+    for X, Y, uv, d in zip(largo, alto, U, cerca):
+        a, b = int(max(0, X.min())), int(min(n - 1, X.max() + 1))
+        e, f = int(max(0, Y.min())), int(min(n - 1, Y.max() + 1))
+        det = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2])
+        if abs(det) < 1e-9 or a > b or e > f:
+            continue
+        gx, gy = np.meshgrid(np.arange(a, b + 1) + .5, np.arange(e, f + 1) + .5)
+        l0 = ((Y[1] - Y[2]) * (gx - X[2]) + (X[2] - X[1]) * (gy - Y[2])) / det
+        l1 = ((Y[2] - Y[0]) * (gx - X[2]) + (X[0] - X[2]) * (gy - Y[2])) / det
+        l2 = 1 - l0 - l1
+        prof = l0 * d[0] + l1 * d[1] + l2 * d[2]
+        ok = (l0 >= 0) & (l1 >= 0) & (l2 >= 0) & (prof > fondo[e:f + 1, a:b + 1])
+        fondo[e:f + 1, a:b + 1][ok] = prof[ok]
+        mapa[e:f + 1, a:b + 1][ok] = (l0[..., None] * uv[0] + l1[..., None] * uv[1] + l2[..., None] * uv[2])[ok]
+    # Cada fila se estira del borde de adelante al de atrás: así la imagen queda cuadrada y la app
+    # la pega en su ala aunque tenga otra forma.
+    filas = [i for i in range(n) if np.isfinite(fondo[i]).sum() > 3]
+    final = np.zeros((LADO, LADO, 2))
+    for j in range(LADO):
+        i = min(filas, key=lambda k: abs(k - (j + .5) / LADO * n))
+        c = np.flatnonzero(np.isfinite(fondo[i]))
+        q = c[0] + (np.arange(LADO) + .5) / LADO * (c[-1] - c[0])
+        cual = c[np.clip(np.searchsorted(c, q), 0, len(c) - 1)]
+        final[j] = mapa[i, cual]
+    return final
+
+
+def pintar(tex, uv, zona):
+    """La imagen final: a cada píxel del molde, su color de la textura."""
+    u0, v0, u1, v1 = zona
+    h, w = tex.shape[:2]
+    x = np.clip((uv[..., 0] - u0) / (u1 - u0) * w - .5, 0, w - 1.001)
+    y = np.clip((uv[..., 1] - v0) / (v1 - v0) * h - .5, 0, h - 1.001)
+    xi, yi = x.astype(int), y.astype(int)
+    fx, fy = (x - xi)[..., None], (y - yi)[..., None]
+    t = tex.astype(float)
+    xs, ys = np.minimum(xi + 1, w - 1), np.minimum(yi + 1, h - 1)
+    r = (t[yi, xi] * (1 - fx) + t[yi, xs] * fx) * (1 - fy) + (t[ys, xi] * (1 - fx) + t[ys, xs] * fx) * fy
+    return (r + .5).astype(np.uint8)
+
+
+def pintado(im):
+    """Parte de la imagen que tiene color de verdad. Gris, blanco o mugre no cuentan: es la livery
+    que dejó el sharklet liso."""
+    a = im.astype(int)
+    return float((a.max(2) - a.min(2) > 45).mean())
+
+
+# ----------------------------------------------------------------------------
+# De qué aerolínea es cada livery
+# ----------------------------------------------------------------------------
+
+# Colas del nombre que las liveries suelen no poner ("Delta" por delta_air_lines).
+COLAS = ("_air_portugal", "_air_lines", "_airlines", "_airways", "_airline", "_colombia",
+         "_international", "_aviation", "_air")
+# Aerolíneas que la app no tiene y que se confundirían con otra (Virgin America no es Virgin Atlantic).
+APARTE = ("virgin_america",)
+
+
+def normalizar(s):
+    s = unicodedata.normalize("NFD", str(s or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+
+
+def nombres(aerolineas):
+    """{nombre como puede venir en la livery: slug de la app}."""
+    salida = {}
+    for slug in aerolineas:
+        for cola in COLAS:
+            corto = slug[:-len(cola)] if slug.endswith(cola) else ""
+            if len(corto) >= 3:
+                salida.setdefault(corto, slug)
+    salida.update({s: s for s in aerolineas})
+    salida.update({s: s for s in APARTE})
+    return salida
+
+
+def aerolinea(textos, icao, tabla, por_icao):
+    """El slug de la app, o None. Manda el nombre: varias liveries traen el código de otra
+    (THY en una de South African), así que el código es lo último que se mira."""
+    for texto in textos:
+        k = "_" + normalizar(texto) + "_"
+        junto = k.replace("_", "")
+        hay = [n for n in tabla if f"_{n}_" in k or (len(n) > 9 and n.replace("_", "") in junto)]
+        if hay:
+            return tabla[max(hay, key=len)]
+    return por_icao.get((icao or "").strip().upper())
+
+
+# ----------------------------------------------------------------------------
+# Recorrido
+# ----------------------------------------------------------------------------
+
+def recorrer(base):
+    """(texturas, modelos): [(avión, ruta)] y {avión: ruta del modelo}. Solo entra en SimObjects:
+    los escenarios son miles de archivos y no traen aviones."""
+    por_textura = {a["textura"]: n for n, a in AVIONES.items()}
+    por_modelo = {a["modelo"]: n for n, a in AVIONES.items()}
+    texturas, modelos = [], {}
+    for raiz, dirs, archivos in os.walk(base, followlinks=True):
+        partes = [p.lower() for p in os.path.relpath(raiz, base).split(os.sep) if p != "."]
+        if "simobjects" in partes:
+            hondo = len(partes) - partes.index("simobjects")
+            if hondo >= 3:
+                dirs[:] = [d for d in dirs if d.lower().startswith(("texture", "model"))]
+        elif len(partes) >= 1:
+            dirs[:] = [d for d in dirs if d.lower() == "simobjects" or len(partes) < 2]
+        for a in archivos:
+            nombre = a.upper()
+            # Alguna livery vieja la llama sin el .PNG de en medio.
+            if nombre.endswith(".DDS") and not nombre.endswith(".PNG.DDS"):
+                nombre = nombre[:-4] + ".PNG.DDS"
+            if nombre in por_textura:
+                texturas.append((por_textura[nombre], os.path.join(raiz, a)))
+            elif nombre in por_modelo:
+                modelos.setdefault(por_modelo[nombre], os.path.join(raiz, a))
+    return sorted(texturas), modelos
+
+
+def datos_livery(ruta):
+    """(título, atc_airline, icao) del [FLTSIM.N] que usa esa carpeta de textura."""
+    carpeta = os.path.dirname(ruta)
+    propia = os.path.basename(carpeta).lower().partition(".")[2]
+    try:
+        with open(os.path.join(os.path.dirname(carpeta), "aircraft.cfg"), "rb") as f:
+            sec = leer_cfg(_texto(f.read()))
+    except OSError:
+        return "", "", ""
+    libreas = [d for n, d in sec.items() if n.startswith("fltsim.")]
+    d = next((x for x in libreas if x.get("texture", "").lower() == propia), None)
+    if d is None:
+        d = libreas[0] if len(libreas) == 1 else {}
+    return d.get("title", ""), d.get("atc_airline", ""), d.get("icao_airline", "")
+
+
+def paquete(ruta):
+    partes = ruta.split(os.sep)
+    i = next((i for i, p in enumerate(partes) if p.lower() == "simobjects"), 1)
+    return partes[i - 1]
+
+
+def sacar(texturas, modelos, salida=SALIDA):
+    """Saca los sharklets a `salida`. Devuelve (guardados, lisos, fallos)."""
+    with open(AEROLINEAS, encoding="utf-8") as f:
+        datos = json.load(f)
+    tabla = nombres(datos)
+    por_icao = {}
+    for slug, d in datos.items():
+        if d.get("icao"):
+            por_icao.setdefault(d["icao"].upper(), slug)
+    lados = {"izq": 1, "der": -1}
+    moldes, fallos = {}, []
+    for avion in sorted({a for a, _ in texturas}):
+        if avion not in modelos:
+            fallos.append((avion, "no encontré el modelo del avión (" + AVIONES[avion]["modelo"] + ")"))
+            continue
+        try:
+            moldes[avion] = {n: molde(modelos[avion], AVIONES[avion], s) for n, s in lados.items()}
+        except Exception as e:
+            fallos.append((avion, f"no pude leer la forma del ala: {e}"))
+
+    def una(item):
+        avion, ruta = item
+        a = AVIONES[avion]
+        try:
+            tex = leer_zona(ruta, a["zona"], a["ancho"])
+            return item, {n: pintar(tex, m, a["zona"]) for n, m in moldes[avion].items()}, None
+        except Exception as e:  # una livery dañada no tumba las demás
+            return item, None, f"{type(e).__name__}: {e}"
+
+    os.makedirs(salida, exist_ok=True)
+    guardados, lisos, usados = [], [], {}
+    with ThreadPoolExecutor(4) as grupo:
+        for (avion, ruta), caras, error in grupo.map(una, [t for t in texturas if t[0] in moldes]):
+            titulo, atc, icao = datos_livery(ruta)
+            pq = paquete(ruta)
+            if error:
+                fallos.append((pq, error))
+                continue
+            if max(pintado(c) for c in caras.values()) < .05:
+                lisos.append(titulo or pq)
+                continue
+            slug = aerolinea((titulo, atc, pq), icao, tabla, por_icao)
+            nombre = slug or normalizar(titulo or pq)[:40]
+            n = usados[(nombre, avion)] = usados.get((nombre, avion), 0) + 1
+            clave = f"{nombre}__{avion}" + (f"__{n}" if n > 1 else "")
+            archivos = {}
+            for cara, im in caras.items():
+                archivos[cara] = f"{clave}__{cara}.png"
+                Image.fromarray(im).save(os.path.join(salida, archivos[cara]))
+            guardados.append({"aerolinea": nombre, "en_la_app": slug in datos, "avion": avion, "variante": n,
+                              "archivos": archivos, "titulo": titulo, "paquete": pq})
+    with open(os.path.join(salida, "indice.json"), "w", encoding="utf-8") as f:
+        json.dump(guardados, f, ensure_ascii=False, indent=2)
+    muestra(guardados, salida)
+    return guardados, lisos, fallos
+
+
+def muestra(guardados, salida):
+    """Todas juntas en una hoja: a la izquierda el ala izquierda y a la derecha la derecha."""
+    c, col = 150, 5
+    hoja = Image.new("RGB", (col * (2 * c + 16), max(1, -(-len(guardados) // col)) * (c + 26)), (28, 30, 36))
+    d = ImageDraw.Draw(hoja)
+    for i, g in enumerate(guardados):
+        x, y = i % col * (2 * c + 16) + 6, i // col * (c + 26) + 4
+        for k, cara in enumerate(("izq", "der")):
+            with Image.open(os.path.join(salida, g["archivos"][cara])) as im:
+                hoja.paste(im.resize((c, c)), (x + k * (c + 3), y))
+        d.text((x, y + c + 3), f"{g['aerolinea']} {g['avion']}" + (f" #{g['variante']}" if g["variante"] > 1 else ""),
+               fill=(255, 220, 120))
+    hoja.save(os.path.join(salida, "muestra.jpg"), quality=92)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    t0 = time.time()
+    base = sys.argv[1] if len(sys.argv) > 1 else ADDONS
+    if not os.path.isdir(base):
+        paquetes = carpeta_paquetes()
+        base = os.path.join(paquetes, "Community") if paquetes and len(sys.argv) < 2 else base
+    if not os.path.isdir(base):
+        print(f"No existe la carpeta {base}. Pásala así: sacar-sharklets.bat \"X:\\mis addons\"")
+        return 1
+    print(f"Buscando liveries en {base} ...", flush=True)
+    texturas, modelos = recorrer(base)
+    print(f"{len(texturas)} texturas de A320 y A330neo. Sacando los sharklets...", flush=True)
+    if not texturas:
+        return 1
+    guardados, lisos, fallos = sacar(texturas, modelos)
+    print()
+    for g in guardados:
+        nota = "" if g["en_la_app"] else "   (la app no tiene esta aerolínea)"
+        print(f"  [OK] {g['avion']:8} {g['aerolinea']}{nota}")
+    print(f"\n{len(guardados)} con dibujo, {len(lisos)} con el sharklet liso (no hay nada que sacar).")
+    for quien, por_que in fallos:
+        print(f"  [FALLO] {quien}: {por_que}")
+    print(f"Quedaron en {SALIDA}  ({time.time() - t0:.0f} s)")
+    return 0 if guardados else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
