@@ -56,6 +56,63 @@ def test_lee_sin_comprimir(tmp_path):
     assert (s.leer_zona(str(ruta), (0, .5, 1, 1), 2048) == (30, 20, 10)).all()
 
 
+def _livery(base, avion, textura, archivos, modelo="", extra=""):
+    carpeta = base / "paquete" / "SimObjects" / "Airplanes" / avion
+    (carpeta / f"Texture.{textura}").mkdir(parents=True)
+    (carpeta / "aircraft.cfg").write_text(
+        f"[FLTSIM.0]\ntitle={avion}\nmodel={modelo}\ntexture={textura}\n{extra}", encoding="utf-8")
+    for a in archivos:
+        (carpeta / f"Texture.{textura}" / a).write_bytes(b"x")
+
+
+def test_recorrer_escoge_la_forma(tmp_path):
+    cola = "PMDG_NG3_TAIL_ALBD.PNG.dds"
+    _livery(tmp_path, "Copa", "CMP", [cola], "SSW")
+    _livery(tmp_path, "Aerolineas", "ARG", [cola], "BW")
+    _livery(tmp_path, "FAC", "FAC", [cola], "BBJBW")
+    _livery(tmp_path, "Embraer", "klm", ["VCOL_EJ17X_WING_L.PNG.DDS", "VCOL_EJ17X_WING_R.PNG.DDS"])
+    _livery(tmp_path, "Cojo", "xx", ["VCOL_EJ17X_WING_L.PNG.DDS"])          # falta un ala: no sirve
+    suelta = tmp_path / "_respaldo" / "Texture.UA"                           # copia de respaldo: no es un avión
+    suelta.mkdir(parents=True)
+    (suelta / cola).write_bytes(b"x")
+    liveries, _ = s.recorrer(str(tmp_path))
+    hay = sorted((f, s.datos_livery(donde)[0]) for f, _, donde in liveries)
+    assert hay == [("737bw", "Aerolineas"), ("737bw", "FAC"), ("737ssw", "Copa"), ("e170", "Embraer")]
+    embraer = next(c for f, c, _ in liveries if f == "e170")
+    assert embraer["izq"].endswith("_L.PNG.DDS") and embraer["der"].endswith("_R.PNG.DDS")
+
+
+def test_textura_en_una_carpeta_comun(tmp_path):
+    # El pack del A330-900 de Avianca guarda el sharklet en «AVA Base» y sus dos liveries lo nombran
+    for v in ("AVA 2013", "AVA 2023"):
+        _livery(tmp_path, v, "AVA", [])
+        (tmp_path / "paquete" / "SimObjects" / "Airplanes" / v / "Texture.AVA" / "texture.CFG").write_text(
+            "[fltsim]\nfallback.1=..\\..\\AVA Base\n", encoding="utf-8")
+    base = tmp_path / "paquete" / "SimObjects" / "Airplanes" / "AVA Base"
+    base.mkdir()
+    (base / "A339_AIRFRAME_SHARKLET_ALBD.PNG.DDS").write_bytes(b"x")
+    liveries, _ = s.recorrer(str(tmp_path))
+    assert [(f, s.datos_livery(d)[0]) for f, _, d in liveries] == [("a330neo", "AVA 2013"), ("a330neo", "AVA 2023")]
+
+
+def _molde(monkeypatch, varilla):
+    """Punta de 1 x 1 parada (uv = lugar), con o sin una varilla fina que sale del borde de atrás."""
+    def cuadro(y0, y1, z0, z1, u):
+        a, b, c, d = (18., y0, z0), (18., y0, z1), (18., y1, z1), (18., y1, z0)
+        return [(a, c, b), (a, d, c)], [[(u, 0)] * 3] * 2
+    P, U = cuadro(0, 1, 0, 1, .2)
+    if varilla:
+        p, u = cuadro(.5, .51, -1, 0, .9)
+        P, U = P + p, U + u
+    monkeypatch.setattr(s, "_triangulos", lambda *a: (np.array(P, float), np.array(U, float)))
+    return s.molde("x", s._forma("a320", "T", ("M",), 1, 0, 17), 1)
+
+
+def test_la_varilla_no_raya_el_dibujo(monkeypatch):
+    assert np.allclose(_molde(monkeypatch, False)[..., 0], .2)
+    assert np.allclose(_molde(monkeypatch, True)[..., 0], .2)
+
+
 def test_la_mugre_no_cuenta_como_dibujo():
     assert s.pintado(np.full((8, 8, 3), 60, np.uint8)) == 0
     assert s.pintado(np.full((8, 8, 3), (6, 16, 64), np.uint8)) == 1  # el azul oscuro de Delta sí
