@@ -65,6 +65,8 @@ def aislar_datos():
     cabina.CONFIG_FILE = os.path.join(PRUEBA_DIR, "cabina.json")
     simbrief.CONFIG_FILE = os.path.join(PRUEBA_DIR, "simbrief.json")
     fotos.CARPETA = os.path.join(PRUEBA_DIR, "fotos")
+    appmod.repeticion.CARPETA = os.path.join(PRUEBA_DIR, "repeticiones")      # estos vuelos no son de verdad
+    appmod.repeticion.grabador = appmod.repeticion.Grabador()
     # Los guardados de jornada también: sin esto la prueba escribía en data/saves/ de verdad
     permanencia.SAVES_DIR = os.path.join(PRUEBA_DIR, "saves")
     # Perfiles: copia de los de verdad (Camilo, Esteban...); las fotos se leen de data/avatares
@@ -1326,6 +1328,7 @@ def main():
     instalar_rutas(avion)
 
     flight_store.load_current_flight()
+    appmod._retomar_repeticion()
     threading.Thread(target=navdata.load_navdata, daemon=True).start()
     threading.Thread(target=avion.bucle, daemon=True).start()
     threading.Thread(target=appmod.telemetry_loop, daemon=True).start()

@@ -766,6 +766,79 @@ FUEL_FLOW_CADA = 10   # s. ENG_FUEL_FLOW_GPH:n comparte UN Request para todos lo
                       # así que no puede ir "sin esperar": se lee esperando, pero cada 10 s.
 
 
+_rep_cabina_t = {"t": 0.0}
+_rep_lugar = {}
+
+
+def _rep_aeropuerto(lat, lon):
+    """El aeropuerto donde está ese punto, recordado: buscarlo recorre la lista entera y esto corre 4 veces por segundo."""
+    k = (round(lat, 2), round(lon, 2))
+    if k not in _rep_lugar and NAV["ready"]:
+        if len(_rep_lugar) > 50:
+            _rep_lugar.clear()
+        _rep_lugar[k] = nearest_airport(lat, lon, max_nm=5.0)
+    return _rep_lugar.get(k)
+
+
+def _grabar_repeticion():
+    """Un paso de la grabación (server/repeticion.py), liviana y fuera del candado. Lee `state`, que es siempre el avión de
+    verdad: aunque se esté viendo una repetición, este vuelo se sigue grabando."""
+    try:
+        with lock:
+            est = {k: v for k, v in state.items() if k != "route"}
+            salio = route[0][:2] if route else None
+        if repeticion.reproductor.activo and est.get("on_ground") is False:
+            repeticion.reproductor.detener()          # despegó con una repetición abierta: el mapa vuelve al avión
+        ctx, fp = cabina.contexto_vista(), est.get("fplan") or {}
+        # Vuelo libre, sin plan: salió de donde empieza el rastro y llega a donde aterrizó. `completar` toma el aeropuerto
+        # más cercano a donde está ahora, y al llegar el origen pasaba a ser el destino
+        libre = _rep_aeropuerto(*salio) if salio and not ctx.get("origen_icao") and not fp.get("from_icao") else None
+        if libre:
+            ctx.update(origen_icao=libre["icao"], origen=pasaporte.ciudad(libre))
+        ctx = ventanilla.completar(ctx, est, cabina._aeropuerto_por_icao, lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
+        if not ctx.get("destino_icao") and est.get("despegue") and est.get("on_ground") and (est.get("gs") or 0) < 40 \
+                and est.get("lat") is not None:
+            a = _rep_aeropuerto(est["lat"], est["lon"])
+            if a:
+                ctx.update(destino_icao=a["icao"], destino=pasaporte.ciudad(a))
+        cab = fol = None
+        if time.time() - _rep_cabina_t["t"] > (30 if repeticion.grabador.cabina else 5):
+            _rep_cabina_t["t"] = time.time()
+            tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
+            mtow = est.get("ac_mtow_lb")
+            plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
+            cab = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
+            fol = ventanilla.folleto(est, ctx, cabina._aeropuerto_por_icao)
+        with cabina.lock_cabina:
+            anuncios = list(cabina.cabina["anuncios"][-5:])
+        repeticion.grabador.muestrear(est, time.time(), contexto=ctx, cabina=cab, folleto=fol, anuncios=anuncios,
+                                      vuelo=flight_store.ciclo["n"], terminado=vuelo_archivado)
+    except Exception as e:
+        print("Repetición:", e, flush=True)           # callado, el vuelo se perdía sin que nadie supiera
+
+
+def _retomar_repeticion():
+    """Al abrir la app: sigue la grabación que quedó a medias y les pone nombre a los vuelos recuperados."""
+    try:
+        ids = repeticion.grabador.retomar()
+    except Exception as e:
+        print("Repetición:", e, flush=True)
+        return
+
+    def poner_nombres():
+        for _ in range(240):
+            if NAV["ready"]:
+                break
+            time.sleep(0.5)
+        for rid in ids:
+            try:
+                repeticion.nombrar(rid, nearest_airport)
+            except Exception as e:
+                print("Repetición:", e, flush=True)
+    if ids:
+        threading.Thread(target=poner_nombres, daemon=True).start()
+
+
 def telemetry_loop():
     global last_save, sim_aq, sim_events, last_pos_t, fue_al_aire
     global prev_sim_clock, prev_wall_clock, prev_time_source, last_known_sim_rate
@@ -1184,25 +1257,7 @@ def telemetry_loop():
                                              lambda: _leer_ya(aq, "PLANE_TOUCHDOWN_NORMAL_VELOCITY"))
             _revisar_fin_de_vuelo(on_ground, gs)
 
-            # Grabación de repetición (liviana y fuera del candado): nunca corre mientras vemos una repetición
-            if not repeticion.reproductor.activo:
-                try:
-                    with lock:
-                        est_rep = {k: v for k, v in state.items() if k != "route"}
-                    ctx_rep = ventanilla.completar(cabina.contexto_vista(), est_rep, cabina._aeropuerto_por_icao,
-                                                   lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
-                    cab_snap = fol_snap = None
-                    if not repeticion.grabador.cabina or len(repeticion.grabador.cuadros) % 150 == 0:
-                        tipo_r = flota.normalizar_tipo(est_rep.get("ac_icao") or "", est_rep.get("aircraft") or "") or None
-                        mtow_r = est_rep.get("ac_mtow_lb")
-                        plano_r = pasajeros.plano_para(tipo_r, flota.categoria_avion(tipo_r, mtow_r), mtow_r)
-                        cab_snap = ventanilla.cabina(plano_r, cabina.resumen_pasajeros(1 << 60), ctx_rep)
-                        fol_snap = ventanilla.folleto(est_rep, ctx_rep, cabina._aeropuerto_por_icao)
-                    with cabina.lock_cabina:
-                        an_rep = list(cabina.cabina["anuncios"][-5:])
-                    repeticion.grabador.muestrear(est_rep, contexto=ctx_rep, cabina=cab_snap, folleto=fol_snap, anuncios=an_rep)
-                except Exception:
-                    pass
+            _grabar_repeticion()
 
             if time.time() - last_save > 10:
                 save_current_flight(_por_donde_va())
@@ -1694,8 +1749,6 @@ def api_metar():
 
 @app.route("/api/teleport", methods=["POST"])
 def api_teleport():
-    if repeticion.reproductor.activo:
-        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     try:
         lat = float(request.args.get("lat"))
         lon = float(request.args.get("lon"))
@@ -1726,8 +1779,6 @@ def api_teleport():
 @app.route("/api/set_time", methods=["POST"])
 def api_set_time():
     """Hora del sim (beta). Recibe hora/minuto en ZULU (UTC) y los pasa a segundos."""
-    if repeticion.reproductor.activo:
-        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     try:
         hh = int(request.args.get("h"))
         mm = int(request.args.get("m"))
@@ -1760,8 +1811,6 @@ def api_search():
 
 @app.route("/api/gear", methods=["POST"])
 def api_gear():
-    if repeticion.reproductor.activo:
-        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     _gear_down()
     return jsonify({"ok": sim_aq is not None})
 
@@ -1792,13 +1841,25 @@ def trigger_event(name):
 
 @app.route("/api/cmd", methods=["POST"])
 def api_cmd():
-    if repeticion.reproductor.activo:
-        return jsonify({"ok": False, "error": "Modo repetición: no se envían órdenes al simulador."})
     ok, motivo = trigger_event(request.args.get("ev") or "")
     return jsonify({"ok": ok, "error": motivo})
 
 
 # ---- Repetición del vuelo (Fase 5 / IDEA 1) ----
+# Mientras se mira una repetición no se toca nada de esto: ni el avión de verdad, ni el viaje, ni los pasajeros de ahora.
+# Va en un solo sitio para que una ruta nueva de estas quede cuidada sola. Soltar el piloto automático y el copiloto,
+# que contesta hablando, se miran en sus rutas.
+REP_QUIETO = ("/api/cmd", "/api/teleport", "/api/gear", "/api/set_time", "/api/despacho", "/api/jornada", "/api/carrera",
+              "/api/cabina", "/api/anuncio_voz")
+REP_AVISO = "Estás viendo una repetición: sal de ella primero."
+
+
+@app.before_request
+def _repeticion_no_toca():
+    if request.method == "POST" and repeticion.reproductor.activo and request.path.startswith(REP_QUIETO):
+        return jsonify({"ok": False, "error": REP_AVISO, "motivo": REP_AVISO}), 409
+
+
 @app.route("/api/repeticion")
 def api_repeticion():
     return jsonify({
@@ -1822,11 +1883,11 @@ def api_repeticion_guardar():
 def api_repeticion_iniciar():
     d = request.get_json(silent=True) or {}
     rid = str(d.get("id") or request.args.get("id") or "").strip()
-    # Nunca dejar el piloto automático activo mientras se ve una repetición
-    with _piloto_lock:
-        if _piloto.get("s") is not None:
-            _piloto["s"].soltar()
-            _piloto["s"] = None
+    # Volando no: el mapa y las alturas serían de otro vuelo. Antes se abría y le soltaba el piloto automático al avión
+    with lock:
+        volando = state.get("connected") and not state.get("sin_posicion") and state.get("on_ground") is False
+    if volando:
+        return jsonify({"ok": False, "error": "Estás volando. Cuando aterrices puedes ver la repetición."}), 409
     if rid == "muestra":
         return jsonify(repeticion.reproductor.cargar(repeticion.crear_aterrizaje_muestra()))
     rid_limpio = repeticion._id_seguro(rid)
@@ -2884,15 +2945,14 @@ def api_cabina():
     """Anuncios de cabina para el iPad (server/cabina.py). ?desde=<id> devuelve solo los
     nuevos; la página arranca pidiendo sin `desde` y toma ultimo_id para no repetir los
     viejos al recargar."""
-    if repeticion.reproductor.activo:
-        an = repeticion.reproductor.anuncios_pendientes()
-        ult = an[-1]["id"] if an else 900000
-        return jsonify({"fase": "repeticion", "repeticion": True, "ultimo_id": ult, "ahora": time.time(),
-                        "contexto": {}, "anuncios": an, "habla": True})
     try:
         desde = int(request.args.get("desde", "0"))
     except ValueError:
         desde = 0
+    if repeticion.reproductor.activo:
+        ult, an = repeticion.reproductor.anuncios_desde(desde)
+        return _con_turno_de_voz({"fase": "repeticion", "repeticion": True, "ultimo_id": ult, "ahora": time.time(),
+                                  "contexto": {}, "anuncios": an})
     with cabina.lock_cabina:
         # ahora: la edad de cada anuncio se mide con el reloj de la PC, no con el del iPad
         respuesta = {"fase": cabina.cabina["fase"], "ultimo_id": cabina.cabina["ultimo_id"],
@@ -2905,6 +2965,10 @@ def api_cabina():
     except ValueError:
         desde_com = 0
     respuesta["pasajeros"] = cabina.resumen_pasajeros(desde_com)
+    return _con_turno_de_voz(respuesta)
+
+
+def _con_turno_de_voz(respuesta):
     # Con dos pantallas abiertas habla una sola (cabina.turno_de_voz)
     pagina = request.args.get("pagina", "")[:40]
     if pagina:
@@ -3512,10 +3576,10 @@ def _buscar_vueltas(s, puntos, icao):
 def api_piloto():
     """`{prender: true, puntos, crucero}` lo activa (en tierra queda armado), sin `prender` le cambia
     la ruta y `{prender: false}` lo suelta. `{vueltas: false}`: que no dé vueltas para perder altura."""
-    if repeticion.reproductor.activo:
-        return jsonify({"ok": False, "motivo": "En modo repetición no se activa el piloto automático."}), 409
     d = request.get_json(silent=True)
     d = d if isinstance(d, dict) else {}
+    if repeticion.reproductor.activo and d.get("prender") is not False:      # soltarlo se puede siempre
+        return jsonify({"ok": False, "motivo": REP_AVISO}), 409
 
     def no(motivo, codigo=409):
         return jsonify({"ok": False, "motivo": motivo}), codigo
@@ -3574,6 +3638,9 @@ def api_copiloto():
     texto = str(d.get("texto") or "").strip()[:400]
     if not texto:
         return jsonify({"ok": False, "motivo": "Pregúntame algo primero."}), 400
+    if repeticion.reproductor.activo:    # ni órdenes al avión ni datos de un vuelo distinto al que se está viendo
+        dice = "Estamos viendo una repetición. Sal de ella y te ayudo con el avión."
+        return jsonify({"ok": True, "raw": None, "fuente": "control", "intencion": "repeticion", "texto": dice, "voz": dice})
     if vista.pide_mirar(texto):          # solo aquí se toma la foto del juego: cuando él lo pide
         return _copiloto_mira(texto, d.get("charla"))
     pista = copiloto.pista_asignada(texto)
@@ -3953,6 +4020,7 @@ if __name__ == "__main__":
         load_current_flight()
         en_vuelo.ARCHIVO = os.path.join(DATA_DIR, "cabina-en-vuelo.bin")
         relieve.ARCHIVO = os.path.join(DATA_DIR, "relieve.json")
+        _retomar_repeticion()
     threading.Thread(target=(_debug_telemetry_loop if DEBUG_MODE else telemetry_loop), daemon=True).start()
     threading.Thread(target=load_navdata, daemon=True).start()
     # Anuncios de cabina: solo lee `state` una vez por segundo, no toca SimConnect

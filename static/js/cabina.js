@@ -475,6 +475,7 @@ let cabPedirAplicado = 0;
 // El reloj de 2,5 s no larga otro pedido si el anterior sigue en el aire: en Wi-Fi lenta se
 // apilaban y ocupaban las conexiones que necesitan los botones (la app parecía trabada).
 let cabPedirEnCurso = false;
+let cabEnRepeticion = false;
 function cabPedir() {
   const seq = ++cabPedirSeq;
   cabPedirEnCurso = true;
@@ -500,6 +501,14 @@ function cabPedir() {
         cabPedirTurnaround();
       }
       if (typeof paxProcesarDatos === 'function') paxProcesarDatos(d.pasajeros);
+    }
+    // Al entrar o salir de una repetición los números son de otro vuelo: se calla lo que quedaba y, de vuelta, los
+    // anuncios que ya sonaron no se repiten
+    if (!!d.repeticion !== cabEnRepeticion) {
+      cabEnRepeticion = !!d.repeticion;
+      cabCallar();
+      cabUltimoId = cabEnRepeticion ? 0 : d.ultimo_id;
+      if (!cabEnRepeticion) return;
     }
     if (cabUltimoId == null) { cabUltimoId = d.ultimo_id; return; }   // los viejos no
     if (d.ultimo_id < cabUltimoId) cabUltimoId = 0;                    // reinició el server

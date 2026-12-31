@@ -7,6 +7,7 @@ let ven = null;               // {marco, reloj, pintar} mientras está abierta; 
 const VEN_SIN_VISTA = ['avioneta', 'privado', 'carga', 'sin_pasajeros'];
 
 function venSePuede(id) {
+  if (repEstado) return !!id && !!repEstado.silla;      // la cabina es la grabada, no la de los pasajeros de ahora
   const p = paxDatos;
   if (!id || !p || p.sin_pasajeros || !p.asientos || p.asientos[id] == null) return false;
   const c = paxPlanoPara(p);

@@ -68,6 +68,8 @@ function updatePanel(s){
     const bar=document.getElementById('fuel-bar'), fill=document.getElementById('fuel-fill');
     if(s.fuel_capacity){ const pct=Math.max(0,Math.min(100,s.fuel_gal/s.fuel_capacity*100)); bar.style.display='block'; fill.style.width=pct+'%'; fill.style.background=pct<15?'#ef4444':pct<30?'#fb923c':'#4ade80'; }
     else bar.style.display='none'; }
+  // Una repetición de antes no trae el combustible: sin esto quedaba el del avión de ahora
+  else if(s.repeticion){ setOdo('v-fuel','—'); txt('s-fuel',''); txt('s-endur',''); document.getElementById('fuel-bar').style.display='none'; }
   // El botón de luces se prende solo si hay alguna encendida
   if(s.lights){ const L=s.lights, b=document.getElementById('btn-status');
     if(b) b.classList.toggle('on',!!(L.landing||L.taxi||L.beacon||L.strobe||L.nav)); }

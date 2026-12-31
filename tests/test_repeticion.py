@@ -1,8 +1,13 @@
 """Pruebas de Fase 5 / IDEA 1: grabación liviana y reproducción de vuelos (server/repeticion.py)."""
+import json
 import math
+import os
+
+import pytest
 
 import app as appmod
-from server import repeticion
+from server import core, flight_store, repeticion
+from volar import cerrar_y_abrir, guion, jornada, volar
 
 
 def _muestra_base(**extra):
@@ -126,7 +131,173 @@ def test_http_repeticion_aisla_simulador_y_alimenta_cabina_y_mapa(cliente):
         # Anuncios grabados llegan sin llamar a la IA al avanzar el tiempo
         cliente.post("/api/repeticion/control", json={"accion": "ir", "valor": 20})
         cab = cliente.get("/api/cabina").get_json()
-        assert cab["repeticion"] is True
+        assert cab["repeticion"] is True and len(cab["anuncios"]) == 1
     finally:
         cliente.post("/api/repeticion/control", json={"accion": "salir"})
         assert repeticion.reproductor.activo is False
+
+
+# ---------------------------------------------------------------------------
+# Revisión del 2026-12-30: los vuelos se pegaban, se perdían, y la repetición tocaba el avión
+# ---------------------------------------------------------------------------
+def _guardados():
+    if repeticion.grabador.hilo:
+        repeticion.grabador.hilo.join(20)
+    return sorted((r["titulo"], round(r["duracion"])) for r in repeticion.listar(repeticion.grabador.carpeta))
+
+
+def _curso():
+    return os.path.join(repeticion.grabador.carpeta, "_en_curso.jsonl")
+
+
+@pytest.mark.usefixtures("nav_colombia")
+def test_dos_vuelos_seguidos_quedan_en_dos_repeticiones_con_su_nombre(monkeypatch, reloj):
+    jornada("SKRG", "SKBO", "SKCL")
+    volar(monkeypatch, reloj, guion("SKRG", "SKBO"))
+    assert [t for t, _ in _guardados()] == ["SKRG → SKBO"], "se guarda solo al terminar"
+    assert not os.path.exists(_curso()), "el respaldo no sigue creciendo"
+    primero = _guardados()[0]
+    volar(monkeypatch, reloj, guion("SKBO", "SKCL"))
+    assert [t for t, _ in _guardados()] == ["SKBO → SKCL", "SKRG → SKBO"] and primero in _guardados()
+    g = repeticion.grabador
+    assert abs(g.cuadros[0]["lat"] - 4.7016) < 0.05, "el segundo empieza donde salió el segundo"
+    assert g.cuadros[0]["t"] == 0 and g.eventos == [], "los anuncios del primero no pasan al segundo"
+
+
+@pytest.mark.usefixtures("nav_colombia")
+def test_guardar_a_mano_el_que_se_guardo_solo_no_lo_deja_dos_veces(monkeypatch, reloj):
+    jornada("SKRG", "SKBO")
+    volar(monkeypatch, reloj, guion("SKRG", "SKBO"))
+    assert repeticion.grabador.guardar()["ok"] and len(_guardados()) == 1
+    assert not repeticion.listar(repeticion.grabador.carpeta)[0]["auto"], "el que guarda el piloto no se borra solo"
+
+
+@pytest.mark.usefixtures("nav_colombia")
+def test_si_la_app_se_cierra_en_el_aire_sigue_grabando_el_mismo_vuelo(monkeypatch, reloj):
+    jornada("SKRG", "SKBO")
+    pasos = guion("SKRG", "SKBO")
+    volar(monkeypatch, reloj, pasos[:50])
+    antes = len(repeticion.grabador.cuadros)
+    assert antes > 5 and os.path.exists(_curso())
+    cerrar_y_abrir()
+    core.state["elapsed_min"] = 0
+    flight_store.ciclo["n"] = 0
+    monkeypatch.setattr(repeticion, "grabador", repeticion.Grabador())
+    assert repeticion.grabador.retomar() == [] and repeticion.grabador.t_despegue is not None
+    volar(monkeypatch, reloj, pasos[50:])
+    assert [t for t, _ in _guardados()] == ["SKRG → SKBO"], "un solo vuelo, entero"
+    g = repeticion.grabador
+    assert abs(g.cuadros[0]["lat"] - 6.1645) < 0.05 and abs(g.ultimo_val["lat"] - 4.7016) < 0.05
+    ts = [q["t"] for q in g.cuadros]
+    assert ts == sorted(ts)
+
+
+def test_un_respaldo_de_antes_se_separa_y_solo_se_rescata_el_vuelo_completo(tmp_path):
+    carpeta = tmp_path / "viejas"
+    carpeta.mkdir()
+
+    def vuelo(lat, completo):
+        l = [{"lat": lat, "lon": -75.0, "alt": 7000.0, "on_ground": True, "t": 0.0, "kf": 1}, {"on_ground": False, "t": 10.0}]
+        l += [{"lat": round(lat + i * .01, 4), "alt": 9000.0, "t": 10.0 + i} for i in range(1, 100)]
+        return l + ([{"on_ground": True, "t": 120.0}] if completo else [])
+    curso = carpeta / "_en_curso.jsonl"
+    texto = "\n".join(json.dumps(q) for q in vuelo(1.0, False) + vuelo(6.0, True) + vuelo(3.0, False)) + '\n{"lat": 3.1, "t'
+    curso.write_text(texto, encoding="utf-8")
+    g = repeticion.Grabador(carpeta=str(carpeta))
+    ids = g.retomar()
+    assert len(ids) == 1 and not g.cuadros
+    assert not curso.exists() and (carpeta / "_en_curso.viejo.jsonl").read_text(encoding="utf-8") == texto, "no se borra nada"
+    assert repeticion.nombrar(ids[0], lambda la, lo: {"icao": "SK%d" % round(la), "name": "X", "lat": la, "lon": lo}, str(carpeta))
+    assert repeticion.listar(str(carpeta))[0]["titulo"] == "SK6 → SK7"
+    assert g.retomar() == [], "una sola vez"
+
+
+def test_solo_quedan_los_ultimos_guardados_solos(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("autos")
+    for i in range(8):
+        (tmp_path / ("auto_%d_A.rep.json.gz" % (1000 + i))).write_bytes(b"x")
+    (tmp_path / "rep_1_A.rep.json.gz").write_bytes(b"x")
+    repeticion._podar_autos(str(tmp_path))
+    quedan = sorted(os.listdir(tmp_path))
+    assert len(quedan) == repeticion.AUTOS + 1 and "rep_1_A.rep.json.gz" in quedan and "auto_1007_A.rep.json.gz" in quedan
+
+
+def test_la_muestra_no_escribe_en_el_respaldo_del_vuelo():
+    repeticion.crear_aterrizaje_muestra()
+    assert not os.path.exists(_curso())
+
+
+def test_los_anuncios_no_se_gastan_al_pedirlos():
+    rep = repeticion.Reproductor()
+    rep.cargar(repeticion.crear_aterrizaje_muestra(), ahora=0.0)
+    rep.controlar("ir", 16, ahora=0.0)
+    ult, an = rep.anuncios_desde(999999999, ahora=0.0)      # la pantalla de pasajeros, que no los quiere
+    assert an == [] and ult == repeticion.PRIMER_ANUNCIO
+    ult, an = rep.anuncios_desde(0, ahora=0.0)
+    assert len(an) == 1 and an[0]["id"] == ult
+    assert rep.anuncios_desde(ult, ahora=0.0)[1] == [], "a quien ya lo tiene no se le repite"
+    assert len(rep.anuncios_desde(0, ahora=0.0)[1]) == 1, "otra pantalla lo recibe igual"
+    rep.controlar("ir", 170, ahora=0.0)
+    assert [a["texto"][:10] for a in rep.anuncios_desde(0, ahora=0.0)[1]] == ["Bienvenido"], "al saltar no se dice todo lo de en medio"
+
+
+def test_la_repeticion_trae_el_combustible_la_distancia_y_el_tiempo_del_vuelo_grabado():
+    rep = repeticion.Reproductor()
+    rep.cargar(repeticion.crear_aterrizaje_muestra(), ahora=0.0)
+    rep.controlar("ir", 60, ahora=0.0)
+    e = rep.estado(ahora=0.0)
+    assert 1500 < e["fuel_gal"] < 1540 and abs(e["elapsed_min"] - 39) < 0.3 and e["distance_nm"] > 121
+    # Una de antes no los trae: tiempo y distancia salen de ella, y el combustible no se inventa
+    viejo = repeticion.crear_aterrizaje_muestra()
+    for q in viejo["cuadros"]:
+        for k in ("fuel_gal", "fuel_capacity", "endurance_min", "elapsed_min", "distance_nm"):
+            q.pop(k, None)
+    rep.cargar(viejo, ahora=0.0)
+    rep.controlar("ir", 145, ahora=0.0)
+    e = rep.estado(ahora=0.0)
+    assert e["fuel_gal"] is None and abs(e["elapsed_min"] - 145 / 60) < 0.01 and 8 < e["distance_nm"] < 9.5
+
+
+def test_el_rastro_del_mapa_llega_solo_hasta_donde_va():
+    rep = repeticion.Reproductor()
+    rep.cargar(repeticion.crear_aterrizaje_muestra(), ahora=0.0)
+    rep.controlar("pausa", ahora=0.0)
+    rep.controlar("ir", 60, ahora=0.0)
+    ruta = rep.datos_vista()[3]
+    assert ruta and ruta[-1][0] <= rep.estado(ahora=0.0)["lat"] + 1e-6
+
+
+@pytest.fixture
+def mirando(cliente):
+    assert cliente.post("/api/repeticion/iniciar", json={"id": "muestra"}).get_json()["ok"]
+    yield cliente
+    repeticion.reproductor.detener()
+
+
+def test_mirando_una_repeticion_no_se_toca_ni_el_avion_ni_el_viaje(mirando, monkeypatch):
+    monkeypatch.setattr(appmod, "_orden_al_avion", lambda *a: pytest.fail("le dio una orden al avión de verdad"))
+    monkeypatch.setattr(appmod.copiloto, "preguntar_ia", lambda *a: pytest.fail("llamó a la IA"))
+    r = mirando.post("/api/copiloto", json={"texto": "baja a 5000 pies"}).get_json()
+    assert "repetición" in r["texto"]
+    for ruta in ("/api/despacho/cargar", "/api/despacho/cancelar", "/api/cabina/embarcar", "/api/carrera/aceptar",
+                 "/api/jornada/cargar", "/api/set_time?h=1&m=1"):
+        r = mirando.post(ruta, json={})
+        assert r.status_code == 409 and r.get_json()["motivo"] == appmod.REP_AVISO, ruta
+
+
+class _Seguidor:
+    def soltar(self):
+        pytest.fail("le soltó el piloto automático al avión de verdad")
+
+
+def test_volando_no_se_abre_una_repeticion_ni_se_suelta_el_piloto(cliente, monkeypatch):
+    monkeypatch.setitem(appmod._piloto, "s", _Seguidor())
+    core.state.update(connected=True, sin_posicion=False, on_ground=False)
+    r = cliente.post("/api/repeticion/iniciar", json={"id": "muestra"})
+    assert r.status_code == 409 and not repeticion.reproductor.activo
+    core.state["on_ground"] = True                          # en tierra sí, y el piloto armado sigue armado
+    assert cliente.post("/api/repeticion/iniciar", json={"id": "no-existe"}).get_json()["ok"] is False
+    assert cliente.post("/api/repeticion/iniciar", json={"id": "muestra"}).get_json()["ok"] is True
+    core.state["on_ground"] = False
+    appmod._grabar_repeticion()
+    assert not repeticion.reproductor.activo, "despegó: el mapa vuelve al avión de verdad"

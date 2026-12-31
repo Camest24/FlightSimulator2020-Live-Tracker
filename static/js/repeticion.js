@@ -1,6 +1,7 @@
 // ---- Repetición del vuelo (Fase 5 / IDEA 1) ----
 // Graba y reproduce vuelos desde archivos .rep.json.gz en la PC sin tocar el simulador,
-// la carrera ni la IA. La cabina 3D y el mapa consumen exactamente el mismo flujo de datos.
+// la carrera ni la IA. El avión grabado puede no ser el de ahora: la silla la da el servidor (`repEstado.silla`)
+// y la cabina que estaba abierta se cierra al entrar y al salir. La cabina 3D y el mapa consumen exactamente el mismo flujo de datos.
 
 function repFmt(seg) {
   const n = Math.max(0, Math.round(Number(seg) || 0));
@@ -40,6 +41,8 @@ function repActualizarBarra(info) {
   document.querySelectorAll('#rep-barra [data-vel]').forEach(x => {
     x.classList.toggle('on', Number(x.dataset.vel) === Number(repEstado.vel || 1));
   });
+  const bc = document.getElementById('rep-cab');
+  if (bc) bc.hidden = !repEstado.silla || (!!ven && par.modo === 'partida');
   const bd = document.getElementById('rep-des');
   if (bd) bd.hidden = repEstado.t_despegue == null;
 }
@@ -51,7 +54,7 @@ function repControl(accion, valor) {
     body: JSON.stringify({ accion, valor }),
   }).then(r => r.json()).then(d => {
     if (accion === 'salir') {
-      repActualizarBarra(null);
+      repSalir();
       if (typeof showToast === 'function') showToast('Saliste de la repetición.');
       return d;
     }
@@ -60,7 +63,31 @@ function repControl(accion, valor) {
   }).catch(() => null);
 }
 
+// La cabina de otro avión no puede quedar abierta: ni la de ahora al entrar, ni la grabada al salir
+let repSillaAntes = null;
+function repCerrarCabina() {
+  if (!ven) return;
+  if (par.modo === 'cabina') par.modo = 'partida';      // a pantalla completa, venCerrar abriría el panel de pasajeros
+  venCerrar();
+}
+function repSalir() {
+  if (!repEstado) return;
+  repCerrarCabina();
+  repActualizarBarra(null);
+  if (repSillaAntes) par.silla = repSillaAntes.silla;   // tu silla del vuelo de ahora
+  repSillaAntes = null;
+  parGuardar();
+}
+// Partida: la cabina a un lado y, al otro, el mapa con los controles de la repetición
+function repCabina() {
+  if (!repEstado || !repEstado.silla) return;
+  if (ven) return parPoner({ modo: 'partida' });
+  parVuelve = 'partida';
+  venAbrir(repEstado.silla);
+}
+
 function repIniciar(id, enCabina) {
+  if (enCabina) venDespertar();       // el toque es este: después de esperar al servidor ya no cuenta para el sonido
   return fetch('/api/repeticion/iniciar', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -70,12 +97,11 @@ function repIniciar(id, enCabina) {
       if (typeof showToast === 'function') showToast((d && d.error) || 'No pude abrir la repetición.');
       return;
     }
+    repCerrarCabina();
+    if (!repSillaAntes) repSillaAntes = { silla: par.silla };
     repActualizarBarra(d.info);
     if (typeof cerrarHist === 'function') cerrarHist();
-    if (enCabina && typeof venAbrir === 'function') {
-      venAbrir('14A');
-      if (typeof parPoner === 'function') parPoner('partida');
-    }
+    if (enCabina) repCabina();
   }).catch(() => {});
 }
 
@@ -117,17 +143,17 @@ function repPintarLista() {
     html += '</div>';
     html += '<div class="rep-est">' + (g.grabando
       ? `Grabando vuelo actual: <b>${repFmt(g.duracion)}</b> · ${g.cuadros} cuadros`
-      : 'Al volar en MSFS se graba automáticamente en segundo plano (sin afectar rendimiento).') + '</div>';
+      : 'Cada vuelo se graba y se guarda solo al terminar. Quedan los 5 últimos; los que guardes tú no se borran.') + '</div>';
     const lista = d.lista || [];
     if (!lista.length) {
-      html += '<div class="hist-empty">Todavía no has guardado ninguna repetición. Puedes probar el aterrizaje de muestra arriba.</div>';
+      html += '<div class="hist-empty">Todavía no hay repeticiones. Puedes probar el aterrizaje de muestra arriba.</div>';
     } else {
       lista.forEach(r => {
-        const meta = [repFmt(r.duracion), r.tamano_kb + ' KB', r.aircraft || ''].filter(Boolean).join(' · ');
+        const meta = [repFmt(r.duracion), r.tamano_kb + ' KB', r.aircraft || '', r.auto ? 'se guardó solo' : ''].filter(Boolean).join(' · ');
         html += `<div class="rep-item">
           <div class="rep-info"><b>${repEsc(r.titulo)}</b><span>${repEsc(meta)}</span></div>
           <div class="rep-btns">
-            <button type="button" class="rep-b on" data-rep-ver="${repEsc(r.id)}" data-cab="1">Cabina</button>
+            <button type="button" class="rep-b on" data-rep-ver="${repEsc(r.id)}" data-cab="1"${r.cabina ? '' : ' disabled'}>Cabina</button>
             <button type="button" class="rep-b" data-rep-ver="${repEsc(r.id)}" data-cab="0">Mapa</button>
             <button type="button" class="rep-x" data-rep-del="${repEsc(r.id)}" aria-label="Borrar repetición">✕</button>
           </div>
@@ -158,14 +184,13 @@ function repPintarLista() {
       else if (b.dataset.vel) repControl('vel', Number(b.dataset.vel));
       else if (b.id === 'rep-des') repControl('despegue');
       else if (b.id === 'rep-ate') repControl('aterrizaje');
-      else if (b.id === 'rep-cab') {
-        if (typeof venAbrir === 'function') venAbrir('14A');
-        if (typeof parPoner === 'function') parPoner('partida');
-      } else if (b.id === 'rep-sal') repControl('salir');
+      else if (b.id === 'rep-cab') repCabina();
+      else if (b.id === 'rep-sal') repControl('salir');
     });
     const rng = document.getElementById('rep-rng');
     if (rng) {
       rng.addEventListener('pointerdown', () => { repArrastrando = true; });
+      rng.addEventListener('pointercancel', () => { repArrastrando = false; });
       rng.addEventListener('change', () => { repArrastrando = false; repControl('ir', Number(rng.value)); });
       rng.addEventListener('input', () => {
         const tm = document.getElementById('rep-tm');
@@ -177,7 +202,7 @@ function repPintarLista() {
   setInterval(() => {
     if (typeof lastState !== 'undefined' && lastState) {
       if (lastState.repeticion_info) repActualizarBarra(lastState.repeticion_info);
-      else if (repEstado) repActualizarBarra(null);
+      else repSalir();                  // la cerró otra pantalla, o el avión despegó
     }
   }, 400);
 })();

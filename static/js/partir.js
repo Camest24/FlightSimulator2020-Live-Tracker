@@ -62,7 +62,7 @@ function parDesdeMapa() {
 }
 function parAbrir(veces) {
   if (ven) return;
-  if (!paxDatos && veces > 0) { if (veces === 12) paxPedir(); setTimeout(() => parAbrir(veces - 1), 250); return; }
+  if (!paxDatos && !repEstado && veces > 0) { if (veces === 12) paxPedir(); setTimeout(() => parAbrir(veces - 1), 250); return; }
   const id = parSilla();
   if (!id) { venDormir(); aeroAviso('Pantalla partida', 'Todavía no hay cabina que mostrar. Con pasajeros a bordo, toca otra vez.', 6000); return; }
   parVuelve = 'partida';
@@ -70,6 +70,7 @@ function parAbrir(veces) {
 }
 // La última silla que usaste; si ya no va nadie ahí, una de ventana hacia la mitad del avión
 function parSilla() {
+  if (repEstado) return repEstado.silla;
   if (par.silla && venSePuede(par.silla)) return par.silla;
   const ids = Object.keys((paxDatos && paxDatos.asientos) || {}).filter(venSePuede), v = ids.filter(i => /A$/.test(i)), l = v.length ? v : ids;
   return l.sort((a, b) => parseInt(a, 10) - parseInt(b, 10))[Math.floor(l.length / 2)] || null;

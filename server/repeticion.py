@@ -15,7 +15,10 @@ Formato compacto (< 5 MB por hora; típico 0,2–0,8 MB/h):
   cambios lentos.
 - En crucero estable guarda cada ~3 s; en despegue, aproximación y aterrizaje guarda todo.
 - Cada 30 s guarda una foto completa (`kf: 1`) para saltar a cualquier segundo al instante.
-- Vuelca periódicamente a `_en_curso.jsonl` para no perder el vuelo si la app se cierra.
+- Vuelca periódicamente a `_en_curso.jsonl` para no perder el vuelo si la app se cierra; al abrirla de nuevo
+  `Grabador.retomar` lo lee y sigue donde iba. El archivo se borra al terminar cada vuelo (antes crecía para siempre).
+- Un vuelo por grabación: empieza otra cuando la app empieza otro rastro, y el que terminó se guarda solo
+  (`auto_*`, los últimos `AUTOS`). Antes dos vuelos seguidos quedaban pegados con el nombre del segundo.
 - Al guardar comprime en gzip (`data/repeticiones/<id>.rep.json.gz`).
 """
 
@@ -31,7 +34,6 @@ import time
 from server.core import DATA_DIR
 
 CARPETA = os.path.join(DATA_DIR, "repeticiones")
-ARCHIVO_CURSO = os.path.join(CARPETA, "_en_curso.jsonl")
 VERSION = 1
 
 # Umbrales por campo continuo: solo se graba si se apartó más que esto del ÚLTIMO valor guardado
@@ -60,6 +62,11 @@ UMBRAL = {
     "wind_dir": 3.0,
     "visibility_m": 500.0,
     "temp_c": 1.0,
+    "fuel_gal": 3.0,
+    "fuel_capacity": 1.0,
+    "endurance_min": 3.0,
+    "elapsed_min": 0.25,
+    "distance_nm": 0.3,
 }
 
 # Campos discretos: se graban apenas cambian (en reproducción NO se interpolan linealmente)
@@ -67,7 +74,8 @@ DISCRETOS = ("on_ground", "lights", "cinturones", "en_nube", "precip", "pausado"
 
 # Campos que usan interpolación lineal suave entre cuadros
 CONTINUOS = ("lat", "lon", "alt", "alt_real", "agl", "pitch", "bank", "gs", "ias", "vs",
-             "g_force", "aleron", "peso_rel", "local_time", "zulu_time", "wind_kt", "visibility_m", "temp_c")
+             "g_force", "aleron", "peso_rel", "local_time", "zulu_time", "wind_kt", "visibility_m", "temp_c",
+             "fuel_gal", "fuel_capacity", "endurance_min", "elapsed_min", "distance_nm")
 
 # Campos angulares 0..360: interpolación por el camino más corto (359° -> 1° = +2°)
 ANGULARES = ("heading", "wind_dir")
@@ -84,6 +92,11 @@ TRANSICION_CADA_S = 0.5
 DINAMICO_CADA_S = 0.1
 SEGUNDOS_ANTES_ATERRIZAJE = 120.0
 MAX_CUADROS = 120000
+VOLO_S = 60.0                # menos que esto en el aire no es un vuelo: un salto, una prueba
+AUTOS = 5                    # los guardados solos que se conservan; los que guarda el piloto no se tocan
+RUTA_PUNTOS = 600
+PRIMER_ANUNCIO = 900001      # lejos de los números de la cabina de verdad
+ANUNCIO_FRESCO_S = 20.0      # al saltar de un momento a otro no se dicen todos los de en medio
 
 
 def _num(v):
@@ -95,7 +108,8 @@ def _redondear(k, v):
         return v
     if k in ("lat", "lon"):
         return round(float(v), 5)
-    if k in ("pitch", "bank", "heading", "g_force", "flaps", "frenos_aire", "gear_pct", "aleron", "motores", "peso_rel"):
+    if k in ("pitch", "bank", "heading", "g_force", "flaps", "frenos_aire", "gear_pct", "aleron", "motores", "peso_rel",
+             "elapsed_min", "distance_nm"):
         return round(float(v), 2)
     return round(float(v), 1)
 
@@ -156,41 +170,270 @@ def _cambio_significativo(k, nuevo, anterior):
     return abs(float(nuevo) - float(anterior)) >= UMBRAL[k]
 
 
+def _distancia_nm(a_lat, a_lon, b_lat, b_lon):
+    x = math.radians(b_lon - a_lon) * math.cos(math.radians((a_lat + b_lat) / 2.0))
+    return math.hypot(x, math.radians(b_lat - a_lat)) * 3440.065
+
+
+def _hitos(cuadros):
+    """(t_despegue, t_aterrizaje, valores al final) de una lista de cuadros: el primer despegue y el último toque."""
+    acc, tierra, des, ate = {}, None, None, None
+    for c in cuadros:
+        acc.update((k, v) for k, v in c.items() if k not in ("t", "kf"))
+        ahora = bool(acc.get("on_ground"))
+        if tierra is True and not ahora and des is None:
+            des = c["t"]
+        elif tierra is False and ahora:
+            ate = c["t"]
+        tierra = ahora
+    return des, ate, acc
+
+
+def _volo(cuadros, des, ate):
+    if not cuadros:
+        return False
+    if des is None and cuadros[0].get("on_ground") is False:
+        des = 0.0                    # ya iba en el aire al empezar a grabar
+    return des is not None and (ate if ate is not None and ate > des else cuadros[-1]["t"]) - des >= VOLO_S
+
+
+def _rastro(cuadros):
+    """[t, lat, lon, alt] de por dónde pasó, con tope de puntos: el mapa dibuja solo hasta donde va la repetición."""
+    acc, out = {}, []
+    for c in cuadros:
+        acc.update((k, c[k]) for k in ("lat", "lon", "alt") if c.get(k) is not None)
+        if acc.get("lat") is None or acc.get("lon") is None:
+            continue
+        if not out or abs(acc["lat"] - out[-1][1]) > 0.002 or abs(acc["lon"] - out[-1][2]) > 0.002:
+            out.append([c["t"], acc["lat"], acc["lon"], round(acc.get("alt") or 0)])
+    if len(out) > RUTA_PUNTOS:
+        n = len(out) - 1
+        out = [out[round(i * n / (RUTA_PUNTOS - 1))] for i in range(RUTA_PUNTOS)]
+    return out
+
+
+def _escribir(paquete, carpeta):
+    """Comprime el paquete en `<id>.rep.json.gz` y devuelve lo que le interesa a la página."""
+    os.makedirs(carpeta, exist_ok=True)
+    ruta_gz = os.path.join(carpeta, paquete["id"] + ".rep.json.gz")
+    comprimido = gzip.compress(json.dumps(paquete, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), compresslevel=6)
+    tmp = ruta_gz + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(comprimido)
+    os.replace(tmp, ruta_gz)
+    return {"ok": True, "id": paquete["id"], "titulo": paquete["titulo"], "archivo": ruta_gz, "duracion": paquete["duracion"],
+            "cuadros": len(paquete["cuadros"]), "tamano_bytes": len(comprimido), "tamano_kb": round(len(comprimido) / 1024.0, 1)}
+
+
+def _podar_autos(carpeta):
+    autos = sorted(f for f in os.listdir(carpeta) if f.startswith("auto_") and f.endswith(".rep.json.gz"))
+    for f in autos[:-AUTOS]:
+        try:
+            os.remove(os.path.join(carpeta, f))
+        except OSError:
+            pass
+
+
 class Grabador:
     """Graba el vuelo en curso en memoria y vuelca a disco periódicamente para resistir cierres."""
 
-    def __init__(self, carpeta=None):
+    def __init__(self, carpeta=None, respaldo=True):
         self.carpeta = carpeta or CARPETA
+        self.respaldo = respaldo         # la muestra no es un vuelo: escribía en el respaldo del de verdad
         self.lock = threading.Lock()
+        self._anuncios_vistos = set()    # sigue de un vuelo a otro: los últimos del anterior no son de este
+        self.hilo = None
         self.reiniciar()
 
-    def reiniciar(self, borrar_curso=False):
+    def reiniciar(self):
+        self.inicio = None
         self.t0 = None
         self.ultimo_t = -1e9
         self.ultimo_kf = -1e9
         self.ultimo_volcado = 0.0
         self.volcados = 0
+        self.ev_volcados = 0
+        self.falta_cabecera = True
         self.ultimo_val = {}
         self.cuadros = []
         self.eventos = []
-        self.ruta = []
         self.contexto = {}
         self.cabina = None
         self.folleto = None
         self.t_despegue = None
         self.t_aterrizaje = None
         self._estaba_tierra = None
-        self._anuncios_vistos = set()
-        if borrar_curso:
-            p = os.path.join(self.carpeta, "_en_curso.jsonl")
-            try:
-                if os.path.exists(p):
-                    os.remove(p)
-            except OSError:
-                pass
+        self.vuelo = None                # qué rastro de la app se está grabando (flight_store.ciclo["n"])
+        self.cerrado = False             # ya terminó: no se graba el avión parqueado
+        self.tras_archivo = False        # empezó a rodar otro vuelo antes de que la app limpiara el rastro
+        self.auto_id = None
+        self._retomado = False
 
-    def muestrear(self, est, ahora=None, contexto=None, cabina=None, folleto=None, anuncios=None):
-        """Procesa una lectura de telemetría; guarda solo si venció la cadencia y cambió algo."""
+    # ---- De un vuelo a otro ----
+    def _cerrar_sin_lock(self):
+        """Terminó este vuelo: si voló, se guarda solo (en un hilo, que comprimir tarda) y el respaldo sobra."""
+        self.cerrado = True
+        if not self.respaldo:
+            return
+        curso = os.path.join(self.carpeta, "_en_curso.jsonl")
+        paquete = None
+        if _volo(self.cuadros, self.t_despegue, self.t_aterrizaje):
+            self.auto_id = "auto_%d%s" % (int(time.time()), self._sufijo())
+            paquete = self._paquete(self.auto_id, None, list(self.cuadros), list(self.eventos), self.t_despegue, self.t_aterrizaje)
+            paquete["auto"] = True
+            aparte = os.path.join(self.carpeta, "_cerrando_%d.jsonl" % int(time.time() * 1000))
+            self._volcar_pendientes()
+            try:                         # el vuelo siguiente ya puede escribir el suyo mientras este se comprime
+                os.replace(curso, aparte)
+            except OSError:
+                aparte = None
+
+            def guardar():
+                try:
+                    _escribir(paquete, self.carpeta)
+                    _podar_autos(self.carpeta)
+                    if aparte:
+                        os.remove(aparte)
+                except OSError as e:
+                    print("No pude guardar la repetición:", e, flush=True)
+            self.hilo = threading.Thread(target=guardar, daemon=True)
+            self.hilo.start()
+        else:
+            self._borrar(curso)
+
+    @staticmethod
+    def _borrar(ruta):
+        try:
+            os.remove(ruta)
+        except OSError:
+            pass
+
+    def _nuevo_sin_lock(self, vuelo):
+        if self.cuadros and not self.cerrado:
+            self._cerrar_sin_lock()
+        self.reiniciar()
+        self.vuelo = vuelo
+
+    def _de_cual_vuelo(self, est, vuelo, terminado):
+        """¿Esta lectura sigue el vuelo que se graba, empieza otro, o no se graba (False)? Quien sabe si es otro vuelo
+        es la app (`vuelo`, `terminado`), con sus reglas de siempre."""
+        if vuelo is None:
+            return True
+        if self.vuelo is None:
+            self.vuelo = vuelo
+        if self._retomado:
+            self._retomado = False
+            lat, lon = self.ultimo_val.get("lat"), self.ultimo_val.get("lon")
+            if self.t_despegue is None and lat is not None and _distancia_nm(lat, lon, est["lat"], est["lon"]) > 3:
+                self._nuevo_sin_lock(vuelo)
+        nave, antes = est.get("aircraft"), self.contexto.get("aircraft")
+        otra = bool(nave and antes and nave != antes and est.get("on_ground"))
+        # La app limpia el rastro al despegar; este vuelo ya venía grabándose desde que empezó a rodar
+        if otra or (vuelo != self.vuelo and not (self.tras_archivo and not terminado)):
+            self._nuevo_sin_lock(vuelo)
+        self.vuelo = vuelo
+        if not terminado:
+            self.tras_archivo = False
+        elif not self.tras_archivo:
+            if self.cuadros and not self.cerrado:
+                self._cerrar_sin_lock()
+            if est.get("on_ground") is not False and (_num(est.get("gs")) or 0) <= 1:
+                return False
+            self._nuevo_sin_lock(vuelo)
+            self.tras_archivo = True
+        return True
+
+    # ---- Al abrir la app ----
+    def retomar(self):
+        """Lee el respaldo que quedó si la app se cerró en medio del vuelo y sigue grabando ahí. Los respaldos de antes
+        (sin cabecera, con varios vuelos pegados) se separan: los completos se guardan y el archivo queda aparte.
+        Devuelve los ids guardados sin nombre (`nombrar`)."""
+        curso = os.path.join(self.carpeta, "_en_curso.jsonl")
+        with self.lock:
+            sueltos = []
+            for f in (os.listdir(self.carpeta) if os.path.isdir(self.carpeta) else []):
+                if f.startswith("_cerrando_"):       # la app se cerró mientras comprimía
+                    ruta = os.path.join(self.carpeta, f)
+                    sueltos += [(p, ruta) for p in self._leer(ruta)]
+            guardados = []
+            for p, ruta in sueltos:
+                guardados += self._rescatar(p)
+                self._borrar(ruta)
+            partes = self._leer(curso)
+            if not partes:
+                return guardados
+            sigue = partes.pop() if partes[-1]["inicio"] else None
+            for p in partes:
+                guardados += self._rescatar(p)
+            if any(not p["inicio"] for p in partes):
+                viejo = os.path.join(self.carpeta, "_en_curso.viejo.jsonl")
+                if os.path.exists(viejo):
+                    viejo = os.path.join(self.carpeta, "_en_curso.viejo.%d.jsonl" % int(time.time()))
+                os.replace(curso, viejo)
+            if sigue:
+                self.reiniciar()
+                self.inicio, self.cuadros, self.eventos = sigue["inicio"], sigue["cuadros"], sigue["eventos"]
+                self.contexto, self.cabina, self.folleto = sigue["contexto"], sigue["cabina"], sigue["folleto"]
+                self.t_despegue, self.t_aterrizaje, self.ultimo_val = _hitos(self.cuadros)
+                self._estaba_tierra = bool(self.ultimo_val.get("on_ground"))
+                self.ultimo_t = self.cuadros[-1]["t"]
+                self.vuelo, self._retomado = 0, True
+                if partes:                           # el archivo traía más: queda solo el que sigue
+                    self._borrar(curso)
+                    self._volcar_pendientes()
+                else:
+                    self.volcados, self.ev_volcados, self.falta_cabecera = len(self.cuadros), len(self.eventos), False
+            return guardados
+
+    def _rescatar(self, p):
+        des, ate, _ = _hitos(p["cuadros"])
+        # Sin cabecera no se sabe de dónde salió ese pedazo: solo vale si está completo, del despegue al aterrizaje
+        if not _volo(p["cuadros"], des, ate) or (not p["inicio"] and (des is None or ate is None or ate < des)):
+            return []
+        antes = self.contexto, self.cabina, self.folleto
+        self.contexto, self.cabina, self.folleto = p["contexto"], p["cabina"], p["folleto"]
+        rid = "rescatado_%d_%d" % (int(time.time()), len(p["cuadros"]))
+        try:
+            paquete = self._paquete(rid, None if p["contexto"] else "Vuelo recuperado", p["cuadros"], p["eventos"], des, ate)
+            _escribir(paquete, self.carpeta)
+        finally:
+            self.contexto, self.cabina, self.folleto = antes
+        return [] if p["contexto"].get("origen_icao") else [rid]
+
+    @staticmethod
+    def _leer(ruta):
+        """Los vuelos de un respaldo. Cada uno empieza con su cabecera; sin ella (los de antes), cuando el tiempo vuelve atrás."""
+        partes, p, ult = [], None, 0.0
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                for linea in f:
+                    try:
+                        c = json.loads(linea)
+                    except ValueError:
+                        continue                     # la última línea queda cortada si se fue la luz
+                    if not isinstance(c, dict):
+                        continue
+                    v = c.get("vuelo")
+                    nueva = v.get("inicio") != (p or {}).get("inicio") if isinstance(v, dict) else \
+                        "t" in c and (p is None or not p["inicio"] and c["t"] < ult)
+                    if nueva:
+                        p = {"inicio": (v or {}).get("inicio"), "cuadros": [], "eventos": [], "contexto": {}, "cabina": None, "folleto": None}
+                        partes.append(p)
+                    if isinstance(v, dict):
+                        p.update({k: v[k] for k in ("contexto", "cabina", "folleto") if v.get(k)})
+                    elif isinstance(c.get("ev"), dict):
+                        if p:
+                            p["eventos"].append(c["ev"])
+                    elif "t" in c:
+                        p["cuadros"].append(c)
+                        ult = c["t"]
+        except OSError:
+            return []
+        return [x for x in partes if x["cuadros"]]
+
+    def muestrear(self, est, ahora=None, contexto=None, cabina=None, folleto=None, anuncios=None, vuelo=None, terminado=False):
+        """Procesa una lectura de telemetría; guarda solo si venció la cadencia y cambió algo.
+        `vuelo`: el número del rastro de la app; `terminado`: la app ya archivó ese vuelo."""
         if not est or not est.get("connected") or est.get("sin_posicion"):
             return False
         if _num(est.get("lat")) is None or _num(est.get("lon")) is None:
@@ -198,21 +441,25 @@ class Grabador:
         ahora = time.time() if ahora is None else float(ahora)
         d = _extraer(est)
         with self.lock:
-            if len(self.cuadros) >= MAX_CUADROS:
+            if not self._de_cual_vuelo(est, vuelo, terminado) or len(self.cuadros) >= MAX_CUADROS:
                 return False
             if self.t0 is None:
-                self.t0 = ahora
+                # Retomado: el rato con la app cerrada no se cuenta
+                self.t0 = ahora - self.cuadros[-1]["t"] - 1.0 if self.cuadros else ahora
+                self.inicio = self.inicio or int(ahora * 1000)
                 self.ultimo_volcado = ahora
             t = round(max(0.0, ahora - self.t0), 2)
 
             if contexto:
+                if any(contexto.get(k) != self.contexto.get(k) for k in ("origen_icao", "destino_icao", "vuelo")):
+                    self.falta_cabecera = True
                 self.contexto = dict(contexto)
             if est.get("aircraft"):
-                self.contexto.setdefault("aircraft", est.get("aircraft"))
                 self.contexto["aircraft"] = est.get("aircraft")
             if est.get("ac_icao"):
                 self.contexto["ac_icao"] = est.get("ac_icao")
             if cabina and cabina.get("se_puede"):
+                self.falta_cabecera = self.falta_cabecera or not self.cabina
                 self.cabina = cabina
             if folleto:
                 self.folleto = folleto
@@ -266,13 +513,6 @@ class Grabador:
 
             self.cuadros.append(cuadro)
             self.ultimo_t = t
-            if "lat" in cuadro or "lon" in cuadro:
-                lat, lon = self.ultimo_val.get("lat"), self.ultimo_val.get("lon")
-                alt = self.ultimo_val.get("alt") or 0
-                if lat is not None and lon is not None:
-                    if not self.ruta or abs(lat - self.ruta[-1][0]) > 0.002 or abs(lon - self.ruta[-1][1]) > 0.002:
-                        self.ruta.append([lat, lon, round(alt)])
-
             if ahora - self.ultimo_volcado >= VOLCAR_CADA_S:
                 self._volcar_pendientes()
                 self.ultimo_volcado = ahora
@@ -290,15 +530,18 @@ class Grabador:
             self.eventos.append(ev)
 
     def _volcar_pendientes(self):
-        if self.volcados >= len(self.cuadros):
+        if not self.respaldo or self.volcados >= len(self.cuadros):
             return
         try:
             os.makedirs(self.carpeta, exist_ok=True)
-            p = os.path.join(self.carpeta, "_en_curso.jsonl")
-            with open(p, "a", encoding="utf-8") as f:
-                for c in self.cuadros[self.volcados:]:
-                    f.write(json.dumps(c, separators=(",", ":"), ensure_ascii=False) + "\n")
-            self.volcados = len(self.cuadros)
+            lineas = []
+            if self.falta_cabecera:
+                lineas.append({"vuelo": {"inicio": self.inicio, "contexto": self.contexto, "cabina": self.cabina, "folleto": self.folleto}})
+            lineas += self.cuadros[self.volcados:]
+            lineas += [{"ev": e} for e in self.eventos[self.ev_volcados:]]
+            with open(os.path.join(self.carpeta, "_en_curso.jsonl"), "a", encoding="utf-8") as f:
+                f.write("".join(json.dumps(x, separators=(",", ":"), ensure_ascii=False) + "\n" for x in lineas))
+            self.volcados, self.ev_volcados, self.falta_cabecera = len(self.cuadros), len(self.eventos), False
         except OSError:
             pass
 
@@ -355,60 +598,43 @@ class Grabador:
         t_at = round(t_aterrizaje - ini, 2) if t_aterrizaje is not None and t_aterrizaje >= ini else out[-1]["t"]
         return out, evs, None, t_at
 
+    def _sufijo(self):
+        ori = _id_seguro(self.contexto.get("origen_icao") or "")[:4]
+        dst = _id_seguro(self.contexto.get("destino_icao") or "")[:4]
+        return "_%s%s" % (ori or "VLO", "_" + dst if dst else "")
+
+    def _paquete(self, rid, titulo, cuadros, eventos, t_des, t_at, solo_aterrizaje=False):
+        ctx = dict(self.contexto)
+        ori = ctx.get("origen_icao") or ctx.get("origen") or ""
+        dst = ctx.get("destino_icao") or ctx.get("destino") or ""
+        etiqueta = titulo or (("%s → %s" % (ori, dst)) if ori and dst else (ctx.get("aircraft") or "Vuelo grabado"))
+        return {
+            "version": VERSION, "id": rid, "titulo": etiqueta + (" (aterrizaje)" if solo_aterrizaje else ""),
+            "creado": int(time.time()), "solo_aterrizaje": bool(solo_aterrizaje),
+            "duracion": round(cuadros[-1]["t"] if cuadros else 0.0, 2), "t_despegue": t_des, "t_aterrizaje": t_at,
+            "contexto": ctx, "cabina": self.cabina, "folleto": self.folleto, "eventos": eventos, "cuadros": cuadros,
+        }
+
     def guardar(self, id_rep=None, solo_aterrizaje=False, titulo=None):
         """Comprime y guarda la grabación actual en data/repeticiones/<id>.rep.json.gz."""
         with self.lock:
             if len(self.cuadros) < 2:
                 return {"ok": False, "error": "Todavía no hay suficientes datos de vuelo para guardar."}
-            cuadros = [dict(c) for c in self.cuadros]
-            eventos = [dict(e) for e in self.eventos]
+            cuadros, eventos = list(self.cuadros), list(self.eventos)
             t_des, t_at = self.t_despegue, self.t_aterrizaje
             if solo_aterrizaje:
                 cuadros, eventos, t_des, t_at = self._recortar_aterrizaje(cuadros, eventos, t_at)
-            dur = cuadros[-1]["t"] if cuadros else 0.0
-            ctx = dict(self.contexto)
-            ori = ctx.get("origen_icao") or ctx.get("origen") or ""
-            dst = ctx.get("destino_icao") or ctx.get("destino") or ""
-            rid = _id_seguro(id_rep) or ("rep_%d_%s%s" % (int(time.time()), (ori or "VLO")[:4], ("_" + dst[:4]) if dst else ""))
+            rid = _id_seguro(id_rep) or ("rep_%d%s" % (int(time.time()), self._sufijo()))
             if solo_aterrizaje and not rid.endswith("_at"):
                 rid += "_at"
-            etiqueta = titulo or (("%s → %s" % (ori, dst)) if ori and dst else (ctx.get("aircraft") or "Vuelo grabado"))
-            if solo_aterrizaje:
-                etiqueta += " (aterrizaje)"
-            paquete = {
-                "version": VERSION,
-                "id": rid,
-                "titulo": etiqueta,
-                "creado": int(time.time()),
-                "solo_aterrizaje": bool(solo_aterrizaje),
-                "duracion": round(dur, 2),
-                "t_despegue": t_des,
-                "t_aterrizaje": t_at,
-                "contexto": ctx,
-                "cabina": self.cabina,
-                "folleto": self.folleto,
-                "ruta": self.ruta[-600:],
-                "eventos": eventos,
-                "cuadros": cuadros,
-            }
-        os.makedirs(self.carpeta, exist_ok=True)
-        ruta_gz = os.path.join(self.carpeta, rid + ".rep.json.gz")
-        bruto = json.dumps(paquete, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        comprimido = gzip.compress(bruto, compresslevel=6)
-        tmp = ruta_gz + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(comprimido)
-        os.replace(tmp, ruta_gz)
-        return {
-            "ok": True,
-            "id": rid,
-            "titulo": etiqueta,
-            "archivo": ruta_gz,
-            "duracion": paquete["duracion"],
-            "cuadros": len(cuadros),
-            "tamano_bytes": len(comprimido),
-            "tamano_kb": round(len(comprimido) / 1024.0, 1),
-        }
+            paquete = self._paquete(rid, titulo, cuadros, eventos, t_des, t_at, solo_aterrizaje)
+            auto = None if solo_aterrizaje else self.auto_id
+        hecho = _escribir(paquete, self.carpeta)
+        if auto:                                     # el mismo vuelo, que se había guardado solo
+            if self.hilo:
+                self.hilo.join(10)
+            borrar(auto, self.carpeta)
+        return hecho
 
 
 class Reproductor:
@@ -418,6 +644,8 @@ class Reproductor:
         self.lock = threading.Lock()
         self.paquete = None
         self.cuadros = []
+        self.dist = []
+        self.rastro = []
         self.ts = []
         self.kf_ts = []
         self.kf_idx = []
@@ -425,8 +653,6 @@ class Reproductor:
         self.vel = 1.0
         self.pausado = False
         self._ultimo_reloj = None
-        self._ev_idx = 0
-        self._anuncio_id = 900000
 
     @property
     def activo(self):
@@ -443,7 +669,16 @@ class Reproductor:
             if c.get("kf") or i == 0:
                 kf_ts.append(ts[i])
                 kf_idx.append(i)
+        nm, dist, ult = 0.0, [], None
+        for c in cuadros:                    # las grabaciones de antes no traen la distancia: se suma del camino
+            if c.get("lat") is not None or c.get("lon") is not None:
+                p = (c.get("lat", ult[0] if ult else None), c.get("lon", ult[1] if ult else None))
+                if ult and None not in p and None not in ult:
+                    nm += _distancia_nm(*ult, *p)
+                ult = p
+            dist.append(nm)
         with self.lock:
+            self.dist, self.rastro = dist, _rastro(cuadros)
             self.paquete = paquete
             self.cuadros = cuadros
             self.ts = ts
@@ -453,7 +688,6 @@ class Reproductor:
             self.vel = 1.0
             self.pausado = False
             self._ultimo_reloj = time.time() if ahora is None else float(ahora)
-            self._ev_idx = 0
             return {"ok": True, "info": self._info_sin_lock()}
 
     def cargar_archivo(self, ruta_gz, ahora=None):
@@ -503,12 +737,10 @@ class Reproductor:
             elif accion == "seguir":
                 if self.t >= dur - 0.05:
                     self.t = 0.0
-                    self._sincronizar_eventos(0.0)
                 self.pausado = False
             elif accion == "alternar":
                 if self.pausado and self.t >= dur - 0.05:
                     self.t = 0.0
-                    self._sincronizar_eventos(0.0)
                 self.pausado = not self.pausado
             elif accion == "vel":
                 try:
@@ -522,15 +754,12 @@ class Reproductor:
                 except (TypeError, ValueError):
                     nt = 0.0
                 self.t = max(0.0, min(dur, nt))
-                self._sincronizar_eventos(self.t)
             elif accion == "despegue":
                 td = self.paquete.get("t_despegue")
                 self.t = max(0.0, min(dur, (float(td) - 15.0) if td is not None else 0.0))
-                self._sincronizar_eventos(self.t)
             elif accion == "aterrizaje":
                 ta = self.paquete.get("t_aterrizaje")
                 self.t = max(0.0, min(dur, (float(ta) - SEGUNDOS_ANTES_ATERRIZAJE) if ta is not None else max(0.0, dur - SEGUNDOS_ANTES_ATERRIZAJE)))
-                self._sincronizar_eventos(self.t)
             elif accion == "salir":
                 self.paquete = None
                 self.cuadros = []
@@ -539,13 +768,6 @@ class Reproductor:
                 self.kf_idx = []
                 return {"ok": True, "activo": False}
             return {"ok": True, "info": self._info_sin_lock()}
-
-    def _sincronizar_eventos(self, t):
-        evs = self.paquete.get("eventos") or []
-        i = 0
-        while i < len(evs) and float(evs[i].get("t") or 0.0) < t:
-            i += 1
-        self._ev_idx = i
 
     def _reconstruir_en(self, t):
         """Reconstruye (estado_en_i, estado_en_i1, t0, t1) desde el keyframe <= t en O(log N)."""
@@ -585,8 +807,8 @@ class Reproductor:
                 "leido": ahora,
                 "pausado": bool(self.pausado),
                 "sim_rate": self.vel,
-                "aircraft": (self.paquete.get("contexto") or {}).get("aircraft") or "Boeing 787-8",
-                "ac_icao": (self.paquete.get("contexto") or {}).get("ac_icao") or "B788",
+                "aircraft": (self.paquete.get("contexto") or {}).get("aircraft"),
+                "ac_icao": (self.paquete.get("contexto") or {}).get("ac_icao"),
             }
             for k in DISCRETOS + MECANICOS:
                 if k in f0 and k not in ("pausado", "sim_rate"):
@@ -603,35 +825,37 @@ class Reproductor:
                     est[k] = interpolar_angulo(v0, v1, u)
                 elif v0 is not None:
                     est[k] = v0
+            # Una grabación de antes no trae estos: el tiempo y la distancia salen de ella misma; el combustible no se inventa
+            if "elapsed_min" not in est:
+                est["elapsed_min"] = self.t / 60.0
+            if "distance_nm" not in est:
+                est["distance_nm"] = self.dist[max(0, bisect.bisect_right(self.ts, self.t) - 1)]
+            for k in ("fuel_gal", "fuel_capacity", "endurance_min"):
+                est.setdefault(k, None)
             # Campos extra que espera telemetry.js / ventanilla.py
             est["vertical_speed"] = est.get("vs", 0.0)
             est["repeticion_info"] = self._info_sin_lock()
             return est
 
-    def anuncios_pendientes(self, ahora=None):
-        """Entrega los anuncios grabados cuyo instante ya llegó, sin llamar a la IA."""
+    def anuncios_desde(self, desde, ahora=None):
+        """(último id, anuncios nuevos) para quien ya tiene hasta `desde`, sin llamar a la IA. Pedir no los gasta: la app
+        los pide desde varios sitios y el primero se los llevaba, así que la mayoría no sonaba nunca."""
         ahora = time.time() if ahora is None else float(ahora)
         with self.lock:
             if self.paquete is None:
-                return []
+                return 0, []
             self._avanzar_sin_lock(ahora)
-            evs = self.paquete.get("eventos") or []
-            out = []
-            while self._ev_idx < len(evs) and float(evs[self._ev_idx].get("t") or 0.0) <= self.t:
-                e = evs[self._ev_idx]
-                self._ev_idx += 1
-                if e.get("tipo") == "anuncio":
-                    self._anuncio_id += 1
-                    out.append({
-                        "id": self._anuncio_id,
-                        "t": ahora,
-                        "quien": e.get("quien") or "tripulacion",
-                        "texto": e.get("texto") or "",
-                        "campana": e.get("campana"),
-                        "voz": e.get("voz") or "es-MX",
-                        "fase": e.get("fase"),
-                    })
-            return out
+            ult, out = PRIMER_ANUNCIO - 1, []
+            for i, e in enumerate(self.paquete.get("eventos") or []):
+                t = float(e.get("t") or 0.0)
+                if t > self.t:
+                    continue
+                ult = max(ult, PRIMER_ANUNCIO + i)
+                if e.get("tipo") == "anuncio" and PRIMER_ANUNCIO + i > desde and t > self.t - ANUNCIO_FRESCO_S * self.vel:
+                    out.append({"id": PRIMER_ANUNCIO + i, "t": ahora, "quien": e.get("quien") or "tripulacion",
+                                "texto": e.get("texto") or "", "campana": e.get("campana"), "voz": e.get("voz") or "es-MX",
+                                "fase": e.get("fase")})
+            return ult, out
 
     def datos_vista(self):
         with self.lock:
@@ -641,8 +865,18 @@ class Reproductor:
                 dict(self.paquete.get("contexto") or {}),
                 self.paquete.get("cabina"),
                 self.paquete.get("folleto"),
-                list(self.paquete.get("ruta") or []),
+                [p[1:] for p in self.rastro if p[0] <= self.t],
             )
+
+    def _silla(self):
+        """La ventana de la mitad del avión grabado: la del vuelo de ahora puede no existir allá."""
+        cab = self.paquete.get("cabina") or {}
+        if not cab.get("se_puede"):
+            return None
+        ids = [g[0] for g in cab.get("gente") or []]
+        ids = [i for i in ids if i.endswith("A")] or ids
+        ids.sort(key=lambda i: int(re.sub(r"\D", "", i) or 0))
+        return ids[len(ids) // 2] if ids else None
 
     def _info_sin_lock(self):
         if self.paquete is None:
@@ -652,6 +886,7 @@ class Reproductor:
             "activo": True,
             "id": self.paquete.get("id"),
             "titulo": self.paquete.get("titulo") or "Repetición",
+            "silla": self._silla(),
             "t": round(self.t, 1),
             "duracion": round(dur, 1),
             "vel": self.vel,
@@ -689,6 +924,8 @@ def listar(carpeta=None):
                 "creado": p.get("creado") or int(os.path.getmtime(ruta)),
                 "duracion": p.get("duracion") or 0,
                 "solo_aterrizaje": bool(p.get("solo_aterrizaje")),
+                "auto": bool(p.get("auto")),
+                "cabina": bool((p.get("cabina") or {}).get("se_puede")),
                 "tamano_kb": round(tam / 1024.0, 1),
                 "cuadros": len(p.get("cuadros") or []),
                 "aircraft": (p.get("contexto") or {}).get("aircraft"),
@@ -713,9 +950,24 @@ def borrar(id_rep, carpeta=None):
     return False
 
 
+def nombrar(id_rep, lugar, carpeta=None):
+    """A un vuelo recuperado sin nombre le pone de dónde salió y adónde llegó. `lugar(lat, lon)` da el aeropuerto."""
+    carpeta = carpeta or CARPETA
+    with gzip.open(os.path.join(carpeta, _id_seguro(id_rep) + ".rep.json.gz"), "rt", encoding="utf-8") as f:
+        p = json.load(f)
+    rastro = _rastro(p["cuadros"])
+    a, b = (lugar(q[1], q[2]) for q in (rastro[0], rastro[-1]))
+    if not a or not b:
+        return False
+    p["contexto"].update(origen_icao=a["icao"], origen=a.get("city") or a.get("name"),
+                         destino_icao=b["icao"], destino=b.get("city") or b.get("name"), destino_pos=[b["lat"], b["lon"]])
+    p["titulo"] = "%s → %s" % (a["icao"], b["icao"])
+    return _escribir(p, carpeta)["ok"]
+
+
 def crear_aterrizaje_muestra():
     """Genera una repetición de muestra realista de 3 min (aproximación y aterrizaje en SKRG) para probar sin MSFS."""
-    g = Grabador(carpeta=CARPETA)
+    g = Grabador(respaldo=False)
     # Aproximación final a pista 01 de SKRG (6.1645, -75.4231, elev 7025 ft) desde el sur
     t0 = 1000.0
     ctx = {
@@ -764,13 +1016,15 @@ def crear_aterrizaje_muestra():
             "cinturones": True, "local_time": 16 * 3600 + 25 * 60 + sec, "zulu_time": 21 * 3600 + 25 * 60 + sec,
             "zulu_dia": 360, "zulu_anio": 2026, "wind_kt": 8.0, "wind_dir": 20.0, "visibility_m": 18000.0,
             "en_nube": False, "precip": 0.0, "temp_c": 18.0, "pausado": False, "sim_rate": 1.0,
+            "fuel_gal": 1540.0 - sec * 0.18, "fuel_capacity": 6275.0, "endurance_min": 118.0 - sec / 60.0,
+            "elapsed_min": 38.0 + sec / 60.0, "distance_nm": 121.0 + 8.7 * u,
             "aircraft": ctx["aircraft"], "ac_icao": ctx["ac_icao"],
         }, ahora=t0 + sec, contexto=ctx, cabina=cab, folleto=fol, anuncios=anuncios)
     return {
         "version": VERSION, "id": "muestra_skrg", "titulo": "Muestra · Aterrizaje en SKRG (Medellín)",
         "creado": int(time.time()), "solo_aterrizaje": True, "duracion": 180.0,
         "t_despegue": None, "t_aterrizaje": 145.0, "contexto": ctx, "cabina": cab, "folleto": fol,
-        "ruta": g.ruta, "eventos": g.eventos, "cuadros": g.cuadros,
+        "eventos": g.eventos, "cuadros": g.cuadros,
     }
 
 

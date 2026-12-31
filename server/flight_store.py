@@ -34,7 +34,7 @@ reanudado = {}        # por dónde iba el vuelo cuando se cerró la app; lo gast
 # Lo del vuelo en curso que la página no necesita (por eso no va en `state`):
 #   avion     con qué avión se vuela. Al guardar el vuelo ya puede haber otro cargado, o ninguno
 #   extra_nm  millas que la suma del rastro no ve: huecos de verdad y lo que se pierde al adelgazarlo
-ciclo = {"avion": None, "extra_nm": 0.0}
+ciclo = {"avion": None, "extra_nm": 0.0, "n": 0}     # n: cuántas veces empezó otro rastro (lo mira la repetición)
 AVION = ("aircraft", "atc_id", "ac_icao", "ac_mtow_lb", "atc_airline")
 
 
@@ -102,7 +102,7 @@ def rastro_a_cero():
     """Con `lock` tomado: el rastro y las cuentas del vuelo empiezan de nuevo."""
     route.clear()
     state.update(distance_nm=0.0, max_alt=0, flight_start=time.time(), elapsed_min=0)
-    ciclo.update(avion=None, extra_nm=0.0)
+    ciclo.update(avion=None, extra_nm=0.0, n=ciclo["n"] + 1)
 
 
 def sumar_punto(lat, lon, alt):
