@@ -5,25 +5,24 @@ const assert = require('node:assert/strict');
 const { cargarApp } = require('./entorno');
 
 const A_BORDO = `paxDatos = { asientos: { '14C': 3 }, nombres: { '14C': 'Ana <i>' }, humor: 70 }; paxPlanoPara = () => ({ familia: 'narrowbody', zonas: [] });
-  __abiertos = 0; __cerrados = 0; abrirDespacho = () => { __abiertos += 1; }; cerrarDespacho = () => { __cerrados += 1; };`;
+  __abiertos = 0; __cerrados = 0; abrirDespacho = () => { __abiertos += 1; }; cerrarDespacho = () => { __cerrados += 1; }; aeroPestana = () => {};`;
 
 test('solo hay vista donde va alguien y el avión tiene cabina', () => {
   const { js } = cargarApp(); js(A_BORDO);
-  assert.match(js(`venBoton('14C')`), /data-ven="14C"/);
-  assert.equal(js(`venBoton('1A')`), '');
-  js(`paxPlanoPara = () => ({ familia: 'avioneta' })`); assert.equal(js(`venBoton('14C')`), '');
-  js(`paxPlanoPara = () => ({ familia: 'narrowbody' }); paxDatos.sin_pasajeros = true`); assert.equal(js(`venBoton('14C')`), '');
+  assert.equal(js(`venSePuede('14C')`), true); assert.equal(js(`venSePuede('1A')`), false);
+  js(`paxPlanoPara = () => ({ familia: 'avioneta' })`); assert.equal(js(`venSePuede('14C')`), false);
+  js(`paxPlanoPara = () => ({ familia: 'narrowbody' }); paxDatos.sin_pasajeros = true`); assert.equal(js(`venSePuede('14C')`), false);
 });
 
-test('abre una sola vez, detiene el mapa y al salir vuelve al avión', () => {
-  const { js } = cargarApp(); js(A_BORDO);
+test('abre una sola vez, detiene el mapa y al salir vuelve a la Cabina', () => {
+  const { js } = cargarApp(); js(A_BORDO + `__pest = ''; aeroPestana = p => { __pest = p; };`);
   js(`venAbrir('14C'); venAbrir('14C')`);
   assert.equal(js('!!ven'), true); assert.equal(js('__cerrados'), 1);
   assert.match(js('ven.marco.src'), /\?vivo&silla=14C$/);
   js(`__movio = 0; meMarker = { setLngLat() { __movio += 1; }, setRotation() {} }; buf.push({ lng: -75, lat: 6, hdg: 0, t: 0 }); followMode = false; planeFramePaso(5000)`);
   assert.equal(js('__movio'), 0);
   js('venCerrar(); venCerrar()');
-  assert.equal(js('ven'), null); assert.equal(js('__abiertos'), 1);
+  assert.equal(js('ven'), null); assert.equal(js('__abiertos'), 1); assert.equal(js('__pest'), 'cabina'); assert.equal(js('paxAsiento'), '14C');
   js('planeFramePaso(5100)'); assert.equal(js('__movio'), 1);
 });
 
@@ -72,4 +71,12 @@ test('tapado por la vista el mapa no se dibuja, llegue lo que llegue, y al salir
   js('venCerrar()'); assert.equal(js('__pinta'), 1, 'al salir');
   js('map.triggerRepaint()'); assert.equal(js('__pinta'), 2, 'y sigue como siempre');
   js(`venAbrir('14C'); venCerrar(); map.triggerRepaint()`); assert.equal(js('__pinta'), 4, 'también la segunda vez');
+});
+
+test('cambiar de puesto desde adentro no recarga la vista y la app se acuerda', () => {
+  const { js } = cargarApp(); js(A_BORDO); js(`paxDatos.asientos['3A'] = 0; paxDatos.nombres['3A'] = 'Leo Paz'; venAbrir('14C')`);
+  const src = js('ven.marco.src');
+  js(`__m = null; ven.marco.contentWindow = { postMessage: m => { __m = m; } }; venCambio('3A')`);
+  assert.equal(js('ven.marco.src'), src); assert.equal(js('ven.silla'), '3A'); assert.equal(js('par.silla'), '3A'); assert.equal(js('__m.quien'), 'Leo Paz');
+  js(`venCambio('99Z')`); assert.equal(js('par.silla'), '3A', 'donde no va nadie, nada');
 });

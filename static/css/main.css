@@ -1011,10 +1011,7 @@
 .pax-pines{ margin-top:14px; }
 
 /* Mapa de asientos de la pestaña Pasajeros (paxHtmlAsientos en pasajeros.js) */
-.pax-mapa{ margin-top:12px; }
-/* El avión va vertical, a lo ancho del panel, y se desliza hacia abajo (sin zoom de pellizco) */
-.pax-visor-marco{ position:relative; }
-.pax-visor{ position:relative; height:460px; max-height:460px; overflow:hidden; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; border-radius:12px; } .pax-visor:active{ cursor:grabbing; }
+.pax-visor{ position:relative; height:100%; overflow:hidden; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; border-radius:12px; } .pax-visor:active{ cursor:grabbing; }
 .plan-flota.pax-zoom{ top:auto; bottom:8px; right:8px; } .plan-flota.pax-zoom button{ min-height:34px; min-width:38px; padding:0; font-size:17px; }
 .pax-avion{ position:absolute; left:0; top:0; width:100%; height:auto; display:block; transform-origin:0 0; will-change:transform; }
 .pax-bandera{ width:18px; height:12px; border-radius:2px; vertical-align:-1px; margin:0 5px; box-shadow:0 0 0 1px rgba(255,255,255,0.18); }
@@ -1022,13 +1019,10 @@
 .pax-ocupado.dijo{ stroke:#fff; stroke-width:1; }
 .pax-ocupado.bajo{ opacity:0.32; }
 .pax-ocupado.bajo.sel{ opacity:0.92; }
-.pax-ocupado.sel{ stroke:#fff; stroke-width:2.4; }
+.pax-ocupado.sel{ fill:#fff; stroke:#38bdf8; stroke-width:4; }
 .pax-ocupado.habla{ animation:pax-habla 1.2s ease-in-out infinite; }
 @keyframes pax-habla{ 50%{ opacity:0.35; } }
-.pax-asiento-info{ font-size:13px; color:var(--text-dim); margin-top:6px; min-height:18px; }
-.pax-asiento-info b{ color:var(--text); }
 .pax-asiento-perfil{ font-size:12px; color:var(--amber); margin:2px 0 3px; }
-.pax-asiento-demo{ font-size:12px; color:var(--text-dim); margin:0 0 3px; }
 .pax-asiento-mem{ font-size:11.5px; color:#7dd3fc; margin:0 0 3px; }
 
 /* Reputación por aerolínea (pestaña Carrera, Fase 5) */
@@ -1147,7 +1141,6 @@
 #aero-modal .pax-humor i{ margin-top:12px; }
 #aero-modal .pax-carga{ background:none; padding:0; margin:0 0 10px; }
 #aero-modal .pax-puntaje{ padding:14px 16px; }
-.pax-mapa{ margin-top:0; }
 
 .pax-pines{ margin-top:14px; padding-top:14px; border-top:1px solid var(--row-border); }
 
@@ -1309,10 +1302,6 @@
 .cab-voz-fila .dsp-chip{ flex:none; }
 .pax-pais{ font-size:12px; color:var(--text-dim); margin:0 6px 0 4px; }
 #aero-modal .dsp-tiempos{ grid-template-columns:1fr; }
-/* En vuelo (2026-12-21): cabina | datos, lado a lado; el visor se ajusta al alto que queda */
-.pax-vuelo-grid{ display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; align-items:start; }
-.pax-vuelo-grid > .aero-sec, .pax-vuelo-datos > .aero-sec{ margin-bottom:12px; }
-.pax-vuelo-grid .pax-visor{ max-height:calc(100cqh - var(--dock-alto, 114px) - 330px); min-height:220px; }
 
 /* Ventanita del aeropuerto (aptPopupHTML en telemetry.js, 2026-12-21): foto ancha arriba,
    elevación y pistas como números grandes, botones de ruta discretos de un solo color. Los
@@ -1832,11 +1821,6 @@ html.arrastrando #ven-marco{ pointer-events:none; }
 
 body.ventanilla-on #map{ visibility:hidden; }
 body.ventanilla-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#aero-cop,#legend,#sim-estado-pill,#search-panel,#wp-barra){ display:none !important; }
-#ven-menu{ position:fixed; z-index:2300; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px 12px; border-radius:18px; color:var(--text); animation:aero-entra .16s ease-out; }
-#ven-menu small{ font-size:12px; color:var(--text-dim); white-space:nowrap; }
-#ven-menu small:empty{ display:none; }
-.ven-ver{ min-height:36px; padding:0 16px; border:1px solid rgba(255,255,255,.16); border-radius:18px; background:rgba(255,255,255,.1); color:var(--text); font:600 13px inherit; font-family:inherit; cursor:pointer; touch-action:manipulation; }
-.pax-asiento-info .ven-ver{ display:block; margin-top:9px; }
 
 /* ---- Todo en su sitio en pantalla partida (2026-12-28, revisado menú por menú) ---- */
 /* Un menú abierto va por encima de los avisos: antes le caían encima y tapaban sus botones */
@@ -1887,13 +1871,6 @@ body:has(#ajustes:not(.hidden)) #toolbar, body #search-panel, body #aero-cop, bo
   .dsp-tipos-viaje{ grid-template-columns:repeat(2,minmax(0,1fr)); }
   #aero-modal .dsp-form{ flex-wrap:wrap; } #aero-modal .dsp-form .dsp-campo{ flex:1 1 calc(50% - 5px); }
   .dsp-hub-bar .dsp-btn{ flex:1 1 auto; }
-  /* En vuelo: ánimo y puntaje lado a lado, los botones a lo ancho y la cabina debajo */
-  .pax-vuelo-grid{ grid-template-columns:minmax(0,1fr); }
-  .pax-vuelo-datos{ order:-1; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .pax-vuelo-datos > *{ grid-column:1 / -1; margin:0 !important; }
-  .pax-vuelo-datos > .pax-humor, .pax-vuelo-datos > .pax-puntaje{ grid-column:auto; }
-  .pax-vuelo-datos .pax-cifra b{ font-size:22px; white-space:nowrap; }
-  .pax-vuelo-grid .pax-visor{ max-height:52cqh; }
 }
 @container (max-width:560px){
   .hist-item{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:4px 12px; } .hist-route{ white-space:nowrap; } .hist-toque{ grid-column:2; grid-row:2; justify-self:start; }
@@ -1941,3 +1918,49 @@ body:has(#ajustes:not(.hidden)) #toolbar, body #search-panel, body #aero-cop, bo
 .rep-b:disabled{ opacity:.42; cursor:default; }
 .rep-x{ min-width:34px; min-height:34px; border:0; border-radius:10px; background:rgba(239,68,68,.16); color:#fca5a5; font-weight:700; cursor:pointer; }
 @container (max-width:440px){ #rep-barra{ padding:8px 10px; } .rep-b{ min-height:32px; padding:0 8px; font-size:11.5px; } }
+
+/* Cabina (2026-12-30, puestos.js). En cada momento, una tarjeta con el avión acostado y dos botones */
+.pista-caja.hidden{ display:none; }
+.pax-tira-b{ display:block; width:100%; padding:0; border:0; background:none; cursor:pointer; touch-action:manipulation; }
+.pax-tira{ display:block; width:100%; height:auto; max-height:104px; }
+.pax-cabina-pie{ display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13.5px; color:var(--text-dim); }
+.pax-cabina-pie span{ flex:1; min-width:0; white-space:nowrap; } .pax-cabina-pie b{ font-size:20px; color:var(--text); }
+.pax-cabina-pie .dsp-btn{ flex:none; color:var(--text); background:rgba(255,255,255,.1); } .pax-cabina-pie .dsp-prim{ background:rgba(255,255,255,.93); color:#0f172a; }
+.pax-vuelo-datos{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+.pax-vuelo-datos > *{ margin:0 !important; } .pax-vuelo-datos .pax-cifra b{ font-size:22px; white-space:nowrap; }
+.pax-vuelo-datos > .pax-servicio{ grid-column:1 / -1; }
+
+/* La pantalla Cabina: el avión a la izquierda; a la derecha el total, quién escogiste y la lista. Nada se va de la pantalla */
+#aero-modal .aero-card.ancha{ width:min(94cqw,980px); height:100%; }
+#aero-modal .aero-card.ancha .aero-cuerpo, #aero-modal .aero-card.ancha .aero-contenido{ min-height:0; }
+#aero-modal #aero-p-cabina{ overflow:hidden; }
+.pst{ height:100%; display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1fr); grid-template-rows:auto auto auto minmax(0,1fr) auto; column-gap:16px; }
+.pst-avion{ grid-row:1 / -1; position:relative; min-height:0; border-radius:16px; background:rgba(255,255,255,.035); overflow:hidden; }
+.plan-flota.pax-zoom [data-pax-todo]{ font-size:13px; padding:0 12px; }
+.pst-total{ display:flex; align-items:baseline; gap:6px; margin-bottom:10px; font-size:14px; color:var(--text-dim); }
+.pst-total b{ font-size:26px; line-height:1; color:var(--text); } .pst-total em{ margin-left:auto; font-style:normal; font-weight:700; }
+#aero-modal .pst-ficha{ margin-bottom:12px; padding:14px; }
+.pst-quien{ display:flex; gap:11px; min-width:0; } .pst-quien > i{ flex:none; width:12px; height:12px; margin-top:4px; border-radius:50%; } .pst-quien > div{ min-width:0; font-size:13px; color:var(--text-dim); }
+.pst-quien .pax-asiento-cab{ font-size:15.5px; color:var(--text); } .pst-quien .pax-asiento-det{ margin-top:2px; line-height:1.4; }
+.dsp-btn.pst-entrar{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:50px; margin-top:12px; border-radius:15px; background:rgba(255,255,255,.94); color:#0f172a; font-size:16px; touch-action:manipulation; }
+.pst-entrar small{ font-size:13px; font-weight:500; opacity:.7; }
+.pst-ficha .dsp-nota{ margin:10px 0 0; }
+.pst-filtros{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.pst-filtros .dsp-chip{ min-height:36px; padding:0 12px; border-radius:18px; } .pst-filtros .dsp-chip small{ margin-left:6px; font-size:12px; opacity:.6; } .pst-filtros .dsp-chip.on{ background:rgba(255,255,255,.92); color:#0f172a; }
+.pst-lista{ min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; display:grid; grid-template-columns:1fr 1fr; gap:6px; align-content:start; }
+.pst-fila{ display:flex; align-items:center; gap:9px; min-width:0; min-height:48px; padding:5px 11px; border:1px solid transparent; border-radius:13px; background:rgba(255,255,255,.045); color:var(--text); font-family:inherit; text-align:left; cursor:pointer; touch-action:manipulation; }
+.pst-fila.on{ background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.4); } .pst-fila.bajo{ opacity:.5; }
+.pst-fila i{ flex:none; width:9px; height:9px; border-radius:50%; } .pst-fila b{ flex:none; min-width:31px; font-size:14px; }
+.pst-fila span, .pst-fila small{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .pst-fila span{ flex:1; font-size:13.5px; } .pst-fila small{ display:block; font-size:12px; color:var(--text-dim); }
+.pst > .ven-juego{ margin-top:8px; font-size:12px; color:var(--text-dim); } .pst > .ven-juego:empty{ display:none; }
+/* Angosta (partida o el iPad parado): se baja con el dedo; arriba quedan pegados el pasajero y su botón */
+@container (max-width:700px){
+  #aero-modal #aero-p-cabina{ overflow-y:auto; padding-top:0; }
+  .pst{ height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:none; }
+  .pst-total{ margin:12px 0 10px; } .pst-ficha{ position:sticky; top:0; z-index:3; background:#1b2430 !important; }
+  .pst-avion{ grid-row:auto; order:1; height:44cqh; margin-bottom:12px; } .pst-filtros{ order:2; } .pst-lista{ order:3; overflow:visible; } .pst > .ven-juego{ order:4; }
+}
+@container (max-width:470px){
+  .pst-lista{ grid-template-columns:minmax(0,1fr); } .pax-cabina-pie{ flex-wrap:wrap; } .pax-cabina-pie span{ flex:1 1 100%; } .pax-cabina-pie .dsp-btn{ flex:1; padding:0 8px; }
+  .pst-entrar small{ display:none; }
+}

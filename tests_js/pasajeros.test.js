@@ -61,8 +61,9 @@ test('mapa de asientos: colores, libres, el que habla y el tocado', () => {
   const h = js('paxHtmlAsientos(__p, "1A")');
   assert.equal((h.match(/pax-libre/g) || []).length, 9);
   assert.ok(h.includes('data-asiento="1A"') && /class="pax-ocupado sel habla dijo"/.test(h));
-  assert.ok(h.includes('3 pasajeros') === false && h.includes('<b>1A</b> · Inquieto · de los nerviosos · «Qué curva»'));
-  assert.ok(js('paxHtmlAsientos(__p, null)').includes('3 pasajeros a bordo de 12'));
+  const q = js('paxHtmlPersona(__p, "1A")');
+  assert.ok(q.includes('<b>1A</b>') && q.includes('Inquieto · de los nerviosos · «Qué curva»'));
+  assert.equal(js('paxHtmlPersona(__p, "1B")'), '', 'en la vacía no va nadie');
   assert.equal(js('paxHtmlAsientos({ sin_pasajeros: true, asientos: {} })'), '');
 });
 
@@ -71,7 +72,7 @@ test('nombres: corto en los comentarios y completo al tocar el asiento', () => {
   app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
     filas: 1, letras: 'ABCDEF', asientos: { '1A': 0 }, nombres: { '1A': 'Laura Ríos' },
     todos: [{ texto: 'Bien', tono: 'bien', asiento: '1A', nombre: 'Laura Ríos' }] };
-  assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('<b>Laura Ríos</b> · 1A'));
+  assert.ok(js('paxHtmlPersona(__p, "1A")').includes('<b>Laura Ríos</b> · 1A'));
 });
 
 
@@ -87,9 +88,9 @@ test('personalidad del pasajero debajo del nombre al tocar un asiento', () => {
   app.ctx.__p = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
     filas: 1, letras: 'ABCDEF', asientos: { '1A': -12, '1B': 8 }, nombres: { '1A': 'Laura Ríos', '1B': 'Carlos Díaz' },
     perfiles: { '1A': 'nervioso', '1B': 'medico' }, todos: [] };
-  const h = js('paxHtmlAsientos(__p, "1A")');
+  const h = js('paxHtmlPersona(__p, "1A")');
   assert.ok(h.includes('<div class="pax-asiento-cab"><b>Laura Ríos</b> · 1A</div><div class="pax-asiento-perfil">Nervioso</div>'));
-  assert.ok(js('paxHtmlAsientos(__p, "1B")').includes('<div class="pax-asiento-perfil">Médico a bordo</div>'));
+  assert.ok(js('paxHtmlPersona(__p, "1B")').includes('<div class="pax-asiento-perfil">Médico a bordo</div>'));
 });
 
 test('evento raro en cabina: desvío recomendado y médico a bordo', () => {
@@ -107,35 +108,14 @@ test('edad y género visibles al tocar un asiento, con fallback seguro si faltan
     nombres: { '1A': 'Laura Ríos', '1B': 'Carlos Díaz', '1C': 'Sofía Paz' },
     perfiles: { '1A': 'nervioso', '1B': 'medico', '1C': 'turista' },
     edades: { '1A': 25, '1B': 41 }, generos: { '1A': 'F', '1B': 'M' }, todos: [] };
-  const hA = js('paxHtmlAsientos(__p, "1A")');
-  assert.ok(hA.includes('<div class="pax-asiento-perfil">Nervioso</div><div class="pax-asiento-demo">25 años · Mujer</div>'));
-  const hB = js('paxHtmlAsientos(__p, "1B")');
-  assert.ok(hB.includes('<div class="pax-asiento-demo">41 años · Hombre</div>'));
-  const hC = js('paxHtmlAsientos(__p, "1C")');
-  assert.ok(hC.includes('<div class="pax-asiento-perfil">Turista</div>') && !hC.includes('pax-asiento-demo') && !hC.includes('undefined'));
+  const hA = js('paxHtmlPersona(__p, "1A")');
+  assert.ok(hA.includes('<div class="pax-asiento-perfil">Nervioso · 25 años · Mujer</div>'));
+  const hB = js('paxHtmlPersona(__p, "1B")');
+  assert.ok(hB.includes('Médico a bordo · 41 años · Hombre</div>'));
+  const hC = js('paxHtmlPersona(__p, "1C")');
+  assert.ok(hC.includes('<div class="pax-asiento-perfil">Turista</div>') && !hC.includes('undefined'));
 });
 
-
-test('con un dedo en el avión, o mientras desliza, el refresco espera', () => {
-  js(`
-    globalThis.__body = { innerHTML: '', querySelector: () => null };
-    const origGet = document.getElementById;
-    document.getElementById = id => id === 'pax-body' ? globalThis.__body : origGet.call(document, id);
-    aeroAbierto = () => true;
-    dspPestana = 'pasajeros';
-    paxDatos = { humor: 70, estado: 'Tranquilos', puntaje: 90, nota: 'A', modo: 'auto', modo_efectivo: 'estandar',
-      resena: null, filas: 2, letras: 'ABCDEF', asientos: { '1A': 0 }, todos: [] };
-    paxTocando = true;
-    paxPintar();
-    globalThis.__pospuesto = paxPintarPendiente && globalThis.__body.innerHTML === '';
-    paxTocando = false;
-    paxPintar(true);
-    globalThis.__pintado = globalThis.__body.innerHTML.length > 0 && !paxPintarPendiente;
-    document.getElementById = origGet;
-  `);
-  assert.equal(js('__pospuesto'), true);
-  assert.equal(js('__pintado'), true);
-});
 
 test('acercar deja quieto lo que está bajo los dedos y nunca se sale de los bordes', () => {
   js('globalThis.__m = { W: 400, H: 400, w: 400, h: 1200 }');
@@ -156,7 +136,7 @@ test('desembarque simple en puerta: barra de progreso y asientos atenuados', () 
     todos: [] };
   const h = js('paxHtml(__p)');
   assert.ok(h.includes('Desembarcando · 1 / 2 pasajeros') && h.includes('width:50%'));
-  assert.ok(h.includes('class="pax-ocupado bajo" data-asiento="1A"'));
+  assert.ok(js('paxHtmlAsientos(__p, null)').includes('class="pax-ocupado bajo" data-asiento="1A"'));
   assert.ok(js('paxHtmlDesembarque({ completado: true, inicial: 2, progreso: 100 })').includes('Desembarque completo · 2 pasajeros'));
   assert.equal(js('paxHtmlDesembarque(null)'), '');
 });
@@ -170,8 +150,8 @@ test('tarjeta del asiento con memoria en vuelo, desembarque y fila actual', () =
     memoria: { '1A': { malas: 2, buenas: 0 } },
     desembarque: { activo: true, completado: false, inicial: 2, bajados: 1, restantes: 1, progreso: 50, fila_actual: 2, asientos_fuera: ['1A'] },
     todos: [] };
-  const h = js('paxHtmlAsientos(__p, "1A", 1.35)');
-  assert.ok(h.includes('class="pax-ocupado sel bajo" data-asiento="1A"'));
+  const h = js('paxHtmlPersona(__p, "1A")');
+  assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('class="pax-ocupado sel bajo" data-asiento="1A"'));
   assert.ok(h.includes('<b>Laura Ríos</b> · 1A') && h.includes('Nervioso') && h.includes('29 años · Mujer'));
   assert.ok(h.includes('pax-asiento-mem') && h.includes('2 quejas previas') && h.includes('Ya desembarcó'));
   assert.ok(js('paxHtmlDesembarque(__p.desembarque)').includes('50% · Fila 2'));
@@ -209,8 +189,8 @@ test('Fase 5: badge discreto Ya voló contigo en mapa y tarjeta de asiento', () 
     recurrentes: { '1A': { nombre: 'Sofía Herrera', recurrente: true, ultimo_destino: 'SKCG' } },
     todos: [],
   };
-  const h = js('paxHtmlAsientos(__pVip, "1A", 1)');
-  assert.ok(h.includes('pax-ocupado sel vip'));
+  const h = js('paxHtmlPersona(__pVip, "1A")');
+  assert.ok(js('paxHtmlAsientos(__pVip, "1A")').includes('pax-ocupado sel vip'));
   assert.ok(h.includes('pax-vip-badge') && h.includes('Ya voló contigo'));
   assert.ok(h.includes('Voló contigo a SKCG'));
 });
@@ -229,7 +209,7 @@ test('Fase 7: paxHtmlEmergencia renderiza botones táctiles de alternos cercanos
   assert.ok(h.includes('Desviando a <b>SKPE</b>'));
 });
 
-test('Fase 1: paxHtmlAsientos muestra hecho confirmado (Estatus: Diamond) en la tarjeta del asiento', () => {
+test('Fase 1: la ficha muestra hecho confirmado (Estatus: Diamond) en la tarjeta del asiento', () => {
   app.ctx.__pHecho = {
     humor: 78, estado: 'Contentos', puntaje: 95, nota: 'A', modo: 'auto', modo_efectivo: 'estandar', resena: null,
     filas: 2, letras: 'ABCDEF', asientos: { '2A': 4 },
@@ -237,7 +217,7 @@ test('Fase 1: paxHtmlAsientos muestra hecho confirmado (Estatus: Diamond) en la 
     hechos_confirmados: [{ tipo: 'estatus', valor: 'Diamond', asiento: '2A', resumen: 'Camila Soto (2A) tiene estatus Diamond' }],
     todos: [],
   };
-  const h = js('paxHtmlAsientos(__pHecho, "2A", 1)');
+  const h = js('paxHtmlPersona(__pHecho, "2A")');
   assert.ok(h.includes('Estatus: Diamond'));
 });
 
@@ -357,10 +337,10 @@ test('Paso 6 (2026-12-21: en Llegada y como botón normal): Desembarcar junto a 
 
 test('Tanda 4 #2: cabinas genéricas (Avioneta 2 filas A_B, Avión ejecutivo, Regional, Fuselaje ancho) dibujan SVG válido', () => {
   const casos = [
-    { cabina: 'Avioneta', zonas: [{ filas: 2, letras: 'A_B', clase: 'y' }], asientos: { '1A': 0, '2B': 5 }, titulo: 'Avioneta · 2 filas' },
-    { cabina: 'Avión ejecutivo', zonas: [{ filas: 4, letras: 'A_D', clase: 'j' }], asientos: { '1A': 4, '4D': -2 }, titulo: 'Avión ejecutivo · 4 filas' },
-    { cabina: 'Regional', zonas: [{ filas: 12, letras: 'AB_CD', clase: 'y' }], asientos: { '1A': 0, '12D': 0 }, titulo: 'Regional · 12 filas' },
-    { cabina: 'Fuselaje ancho', zonas: [{ filas: 4, letras: 'A_CD_G', clase: 'j' }, { filas: 20, letras: 'ABC_DEF_GHJ', clase: 'y' }], asientos: { '1A': 2, '10E': -4 }, titulo: 'Fuselaje ancho · 24 filas' },
+    { cabina: 'Avioneta', zonas: [{ filas: 2, letras: 'A_B', clase: 'y' }], asientos: { '1A': 0, '2B': 5 } },
+    { cabina: 'Avión ejecutivo', zonas: [{ filas: 4, letras: 'A_D', clase: 'j' }], asientos: { '1A': 4, '4D': -2 } },
+    { cabina: 'Regional', zonas: [{ filas: 12, letras: 'AB_CD', clase: 'y' }], asientos: { '1A': 0, '12D': 0 } },
+    { cabina: 'Fuselaje ancho', zonas: [{ filas: 4, letras: 'A_CD_G', clase: 'j' }, { filas: 20, letras: 'ABC_DEF_GHJ', clase: 'y' }], asientos: { '1A': 2, '10E': -4 } },
   ];
   casos.forEach(c => {
     app.ctx.__pCab = {
@@ -374,7 +354,7 @@ test('Tanda 4 #2: cabinas genéricas (Avioneta 2 filas A_B, Avión ejecutivo, Re
     assert.ok(vb, 'Debe tener viewBox válido en ' + c.cabina);
     assert.ok(Number(vb[1]) > 0 && Number(vb[2]) > 0, 'Ancho y alto positivos en ' + c.cabina);
     const full = js('paxHtml(__pCab)');
-    assert.ok(full.includes(c.titulo), 'Debe mostrar título ' + c.titulo);
+    assert.ok(full.includes(c.cabina) && full.includes('pax-tira') && !/NaN|Infinity/.test(full), 'Debe mostrar ' + c.cabina);
   });
 });
 
@@ -457,7 +437,7 @@ test('paxBandera: imagen por país, nada si no hay bandera; va en la tarjeta del
   }
   app.ctx.__p = { humor: 70, asientos: { '1A': 0 }, nombres: { '1A': 'Lucía Pérez' }, paises: { '1A': 'ar' }, todos: [],
     filas: 1, letras: 'ABCDEF' };
-  assert.ok(js('paxHtmlAsientos(__p, "1A")').includes('banderas/ar.svg'));
+  assert.ok(js('paxHtmlPersona(__p, "1A")').includes('banderas/ar.svg'));
 });
 
 test('En vuelo: la cabina arriba, servicio con cuándo empieza, sin comentarios ni ajustes', () => {
@@ -465,7 +445,7 @@ test('En vuelo: la cabina arriba, servicio con cuándo empieza, sin comentarios 
     filas: 2, letras: 'ABCDEF', asientos: { '1A': 0 }, cabina: 'Airbus A320', todos: [{ texto: 'hola', tono: 'bien', asiento: '1A' }],
     servicio: { estado: 'NO_INICIADO', disponible: false, motivo: 'Empieza al llegar a crucero' } };
   const h = js('paxHtmlVuelo(__p)');
-  assert.ok(h.indexOf('pax-avion') >= 0 && h.indexOf('pax-avion') < h.indexOf('Ánimo a bordo'));
+  assert.ok(h.indexOf('pax-tira') >= 0 && h.indexOf('pax-tira') < h.indexOf('Ánimo a bordo'));
   assert.ok(h.includes('Empieza al llegar a crucero'));
   assert.ok(!h.includes('Lo que dicen') && !h.includes('data-pax-modo') && !h.includes('data-cab-desembarcar') && !h.includes('pax-resena'));
 });

@@ -284,6 +284,7 @@
       <div class="aero-titulo" id="aero-titulo">Modo aerolínea</div>
       <div id="aero-piloto"></div>
       <div id="aero-iconos">
+        <button type="button" class="aero-ico" data-acc="pestana" data-p="cabina" data-vista="cabina" title="Cabina" aria-label="Cabina y pasajeros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h2.2a1.6 1.6 0 0 1 1.6 1.3l1.5 8.2h4.6a2 2 0 0 1 2 2v2.5H9.3a2 2 0 0 1-2-1.6L5.3 5.5A1.7 1.7 0 0 1 7 3.5z"/><path d="M12 9.5h4.5M10 17.5V21M17.5 17.5V21"/></svg></button>
         <button type="button" class="aero-ico" data-acc="pestana" data-p="viaje" data-vista="viaje" title="Viaje" aria-label="Viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z"/><path d="m10.3 13.7 4-4"/></svg></button>
         <button type="button" class="aero-ico" data-acc="pestana" data-p="hoja" data-vista="hoja" title="Hoja de servicio" aria-label="Hoja de servicio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3h6v1.5M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/></svg></button>
         <button type="button" class="aero-ico" data-acc="pestana" data-p="metar" data-vista="metar" title="METAR" aria-label="METAR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10.2a4.3 4.3 0 0 0 .6-8.55A6 6 0 0 0 6.3 11.2 3.7 3.7 0 0 0 7 18.5z"/></svg></button>
@@ -305,6 +306,8 @@
         <!-- Sellos y globo de países (pasaporte.js) -->
         <div id="aero-p-pasaporte" class="aero-panel hidden"></div>
         <div id="pax-body" class="aero-panel hidden"></div>
+        <!-- El avión, la lista de pasajeros y el botón para entrar (puestos.js) -->
+        <div id="aero-p-cabina" class="aero-panel hidden"></div>
         <div id="cab-body" class="aero-panel hidden">
           <!-- Ajustes de los pasajeros: exigencia, perfil y pines (paxHtmlAjustes en pasajeros.js) -->
           <div id="pax-ajustes" class="aero-sec"></div>
@@ -492,6 +495,7 @@
   </div>
 </div>
 <script src="/static/js/partir.js"></script>
+<script src="/static/js/puestos.js"></script>
 <script src="/static/js/repeticion.js"></script>
 </body>
 </html>

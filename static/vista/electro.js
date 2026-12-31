@@ -187,6 +187,8 @@ function crear({ nVentanas = 24, idxMia = 0, semilla = 7, vel = 'rapido', inicia
     get modoTripu() { return modoTripu; },
     get cambio() { return cambio; },
     limpiarCambio() { cambio = false; },
+    // Cambiaste de pasajero: la ventana que nadie más toca es la nueva
+    mudar(i) { idxMia = lim(i | 0, 0, n - 1); },
     meta,
     val,
     nivelDe(i) { return meta[lim(i | 0, 0, n - 1)]; },

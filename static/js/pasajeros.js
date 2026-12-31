@@ -34,7 +34,7 @@ function aeroQuitarPines() {
 }
 
 let paxUltimoCom = null;       // null = no mostrar los comentarios viejos al cargar
-let paxAsiento = null;         // asiento tocado en el mapa de la cabina
+let paxAsiento = null;         // pasajero escogido en la pantalla Cabina (puestos.js)
 let paxTocando = false;        // dedo sobre .pax-visor, o el avión todavía deslizando: pospone el refresco
 let paxPintarPendiente = false;
 let paxResenaVista = null;     // puntaje+humor de la reseña ya avisada
@@ -252,60 +252,58 @@ function paxSvgCabina(c, p, elegido) {
   const orden = a.tipo === 'alta' ? (cola + fus + body + '<g opacity=".55" pointer-events="none">' + alas + '</g>' + mot) : (alas + mot + cola + fus + body);
   return '<svg class="pax-avion" viewBox="0 0 ' + anchoTot + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' + defs + orden + '</svg>';
 }
+// El avión con sus asientos, para mover y acercar. Lo que se sabe del pasajero va aparte (paxHtmlPersona): antes
+// salía debajo, en lugar del total, y ya no había cómo volver a ver cuántos iban
 function paxHtmlAsientos(p, elegido) {
   if (!p || !p.asientos || p.sin_pasajeros) return '';
-  const ultimo = {};
-  (p.todos || []).forEach(c => { if (c.asiento) ultimo[c.asiento] = c; });
-  const fuera = {};
-  ((p.desembarque && p.desembarque.asientos_fuera) || []).forEach(a => { fuera[a] = true; });
-  const total = paxTotalZonas(paxZonas(p));
-  const h = '<div class="pax-visor-marco"><div class="pax-visor">' + paxSvgCabina(paxPlanoPara(p), p, elegido) + '</div>'
-    + '<div class="plan-flota pax-zoom"><button type="button" data-pax-zoom="0.6" aria-label="Alejar">−</button><button type="button" data-pax-zoom="1.7" aria-label="Acercar">+</button></div></div>';
-  const n = Object.keys(p.asientos).length;
-  let info = n + ' pasajeros a bordo de ' + total + '. Toca un asiento, o mantenlo pulsado para ver su ventana.';
-  if (elegido && p.asientos[elegido] != null) {
-    const humor = Math.max(0, Math.min(100, p.humor + p.asientos[elegido]));
-    const car = p.asientos[elegido];
-    const nom = p.nombres && p.nombres[elegido];
-    const perf = p.perfiles && p.perfiles[elegido];
-    const edad = p.edades && p.edades[elegido];
-    const etiq = edad < 13 ? 'Va con su familia' : perf ? (PAX_PERFILES[perf] || perf) : '';
-    const gen = p.generos && p.generos[elegido];
-    const demo = [edad != null ? (edad + ' años') : '', gen ? (PAX_GENEROS[gen] || gen) : ''].filter(Boolean).join(' · ');
-    const mem = p.memoria && p.memoria[elegido];
-    const esEv = p.evento_raro && p.evento_raro.asiento === elegido;
-    const memPartes = [];
-    if (esEv) memPartes.push('Incidente en este vuelo');
-    else if (mem && ((mem.malas || 0) + (mem.buenas || 0) > 0)) {
-      if (mem.malas) memPartes.push(mem.malas + (mem.malas === 1 ? ' queja previa' : ' quejas previas'));
-      if (mem.buenas) memPartes.push(mem.buenas + (mem.buenas === 1 ? ' reacción positiva' : ' reacciones positivas'));
-    }
-    const rec = p.recurrentes && p.recurrentes[elegido];
-    if (p.especial && (p.especial.asientos || []).includes(elegido)) memPartes.push(p.especial.etiqueta);
-    if (rec && rec.ultimo_destino) memPartes.push('Voló contigo a ' + (rec.ultimo_destino_ciudad || rec.ultimo_destino));
-    const hechosAs = (p.hechos_confirmados || []).filter(hc => hc && hc.asiento === elegido && hc.valor);
-    hechosAs.forEach(hc => {
-      memPartes.push((hc.tipo === 'estatus' ? 'Estatus: ' : '') + hc.valor);
-    });
-    if (fuera[elegido]) memPartes.push('Ya desembarcó');
-    const memTxt = memPartes.join(' · ');
-    const vipBadge = rec ? '<span class="pax-vip-badge">Ya voló contigo</span>' : '';
-    const cab = '<b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(elegido) : paxEsc(elegido) + '</b>')
-      + paxBandera(p.paises && p.paises[elegido], true) + vipBadge;
-    const det = paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
-      + (ultimo[elegido] ? ' · «' + paxEsc(ultimo[elegido].texto) + '»' : ' · no ha dicho nada');
-    if (etiq || demo || memTxt) {
-      info = '<div class="pax-asiento-cab">' + cab + '</div>'
-        + (etiq ? '<div class="pax-asiento-perfil">' + paxEsc(etiq) + '</div>' : '')
-        + (demo ? '<div class="pax-asiento-demo">' + paxEsc(demo) + '</div>' : '')
-        + (memTxt ? '<div class="pax-asiento-mem">' + paxEsc(memTxt) + '</div>' : '')
-        + '<div class="pax-asiento-det">' + det + '</div>';
-    } else {
-      info = cab + ' · ' + det;
-    }
+  return '<div class="pax-visor">' + paxSvgCabina(paxPlanoPara(p), p, elegido) + '</div>'
+    + '<div class="plan-flota pax-zoom"><button type="button" data-pax-todo="1">Todo</button><button type="button" data-pax-zoom="0.6" aria-label="Alejar">−</button><button type="button" data-pax-zoom="1.7" aria-label="Acercar">+</button></div>';
+}
+function paxHumorDe(p, id) { return Math.max(0, Math.min(100, (Number(p.humor) || 0) + (Number(p.asientos[id]) || 0))); }
+function paxUltimoDe(p, id) { return (p.todos || []).filter(c => c.asiento === id).pop() || null; }
+function paxHtmlPersona(p, id) {
+  if (!p || !p.asientos || p.asientos[id] == null) return '';
+  const humor = paxHumorDe(p, id), car = p.asientos[id], nom = p.nombres && p.nombres[id];
+  const perf = p.perfiles && p.perfiles[id], edad = p.edades && p.edades[id], gen = p.generos && p.generos[id];
+  const etiq = edad < 13 ? 'Va con su familia' : perf ? (PAX_PERFILES[perf] || perf) : '';
+  const demo = [edad != null ? (edad + ' años') : '', gen ? (PAX_GENEROS[gen] || gen) : ''].filter(Boolean).join(' · ');
+  const mem = p.memoria && p.memoria[id], rec = p.recurrentes && p.recurrentes[id], partes = [];
+  if (p.evento_raro && p.evento_raro.asiento === id) partes.push('Incidente en este vuelo');
+  else if (mem) {
+    if (mem.malas) partes.push(mem.malas + (mem.malas === 1 ? ' queja previa' : ' quejas previas'));
+    if (mem.buenas) partes.push(mem.buenas + (mem.buenas === 1 ? ' reacción positiva' : ' reacciones positivas'));
   }
-  const ver = elegido && typeof venBoton === 'function' ? venBoton(elegido) : '';
-  return '<div class="pax-mapa">' + h + '<div class="pax-asiento-info">' + info + ver + '</div></div>';
+  if (p.especial && (p.especial.asientos || []).includes(id)) partes.push(p.especial.etiqueta);
+  if (rec && rec.ultimo_destino) partes.push('Voló contigo a ' + (rec.ultimo_destino_ciudad || rec.ultimo_destino));
+  (p.hechos_confirmados || []).filter(hc => hc && hc.asiento === id && hc.valor).forEach(hc => {
+    partes.push((hc.tipo === 'estatus' ? 'Estatus: ' : '') + hc.valor);
+  });
+  if (((p.desembarque && p.desembarque.asientos_fuera) || []).includes(id)) partes.push('Ya desembarcó');
+  const dijo = paxUltimoDe(p, id);
+  return '<div class="pax-asiento-cab"><b>' + (nom ? paxEsc(nom) + '</b> · ' + paxEsc(id) : paxEsc(id) + '</b>')
+    + paxBandera(p.paises && p.paises[id], true) + (rec ? '<span class="pax-vip-badge">Ya voló contigo</span>' : '') + '</div>'
+    + (etiq || demo ? '<div class="pax-asiento-perfil">' + paxEsc([etiq, demo].filter(Boolean).join(' · ')) + '</div>' : '')
+    + (partes.length ? '<div class="pax-asiento-mem">' + paxEsc(partes.join(' · ')) + '</div>' : '')
+    + '<div class="pax-asiento-det">' + paxEsc(paxEstadoDe(humor)) + (car <= -10 ? ' · de los nerviosos' : car >= 10 ? ' · de los relajados' : '')
+    + (dijo ? ' · «' + paxEsc(dijo.texto) + '»' : ' · no ha dicho nada') + '</div>';
+}
+// Tira del avión acostado (nariz a la izquierda, la A abajo): el ánimo de todos de un vistazo, en la tarjeta de cada momento
+function paxSvgTira(p) {
+  const zonas = paxZonas(p), abajo = zonas.filter(z => !z.desde), arriba = zonas.filter(z => z.desde), as = p.asientos || {}, fuera = new Set((p.desembarque && p.desembarque.asientos_fuera) || []);
+  const peso = z => (z.clase === 'j' ? 1.45 : z.clase === 'w' ? 1.2 : 1), largo = l => l.reduce((a, z) => a + z.filas * peso(z), 0) + (l.length - 1) * .6;
+  const u = Math.min(30, 616 / Math.max(1, largo(abajo.length ? abajo : arriba))), AL = 62;
+  let r = '';
+  const piso = (l, x, y, alto) => { let f = 0; l.forEach(z => {
+    const blo = String(z.letras).split('_'), n = blo.join('').length, t = alto / (n + (blo.length - 1) * .8), w = u * peso(z);
+    for (let i = 0; i < z.filas; i++) { f++; let yy = y + alto; blo.forEach((b, k) => { if (k) yy -= t * .8; b.split('').forEach(q => { yy -= t; const id = (z.desde ? z.desde + i : f) + q;
+      r += '<rect x="' + (x + w * .1).toFixed(1) + '" y="' + (yy + t * .1).toFixed(1) + '" width="' + (w * .8).toFixed(1) + '" height="' + (t * .8).toFixed(1) + '" rx="1.6" '
+        + (as[id] == null ? 'fill="rgba(255,255,255,.1)"' : 'fill="' + paxColor(paxHumorDe(p, id)) + '"' + (fuera.has(id) ? ' opacity=".3"' : '')) + '/>'; }); }); x += w; }
+    x += u * .6; }); return x; };
+  const y0 = arriba.length ? 42 : 7, fin = piso(abajo, 52, y0 + 5, AL) + 2, H = y0 + AL + 17;
+  if (arriba.length) piso(arriba, 60, 6, 30);
+  const y1 = y0, y2 = y0 + AL + 10, m = (y1 + y2) / 2;
+  return '<svg class="pax-tira" viewBox="0 0 ' + (fin + 34).toFixed(0) + ' ' + H + '" aria-hidden="true"><path d="M4 ' + m + ' C8 ' + (y1 + 9) + ',30 ' + y1 + ',52 ' + y1 + ' H' + (fin - 4) + ' C' + (fin + 14) + ' ' + y1 + ',' + (fin + 30) + ' ' + (m - 9) + ',' + (fin + 30) + ' ' + m
+    + ' C' + (fin + 30) + ' ' + (m + 9) + ',' + (fin + 14) + ' ' + y2 + ',' + (fin - 4) + ' ' + y2 + ' H52 C30 ' + y2 + ',8 ' + (y2 - 9) + ',4 ' + m + ' Z" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.2)"/>' + r + '</svg>';
 }
 // ---- Mover y acercar el avión (2026-12-22) ----
 // Antes lo movía el navegador: al soltar el dedo seguía deslizando, llegaban datos nuevos, se rehacía el
@@ -356,7 +354,7 @@ function paxVisorParar() { paxCuadro += 1; }
 function paxVisorQuieto() {
   paxVisorAplicar(true);
   paxTocando = false;
-  if (paxPintarPendiente) paxPintar(true); else paxPintarCabinaAntes();
+  if (paxPintarPendiente) paxPintar();
 }
 // Lo lleva hasta donde diga paso(t en ms); termina cuando devuelve false
 function paxVisorAnimar(paso) {
@@ -390,7 +388,10 @@ function paxVisorSoltar(vx, vy) {
 function paxVisorIr(k, px, py) {
   const m = paxVisorMedidas(paxVisorEl());
   if (!m) return;
-  const de = paxVista, a = paxVisorAcercar(de, m, k, px == null ? m.W / 2 : px, py == null ? m.H / 2 : py);
+  paxVisorHacia(paxVisorAcercar(paxVista, m, k, px == null ? m.W / 2 : px, py == null ? m.H / 2 : py));
+}
+function paxVisorHacia(a) {
+  const de = paxVista;
   paxVisorAnimar(t => {
     const p = Math.min(1, t / 220), s = 1 - Math.pow(1 - p, 3), z = de.z * Math.pow(a.z / de.z, s), q = a.z === de.z ? s : (z - de.z) / (a.z - de.z);
     paxVista = { z: z, x: de.x + (a.x - de.x) * q, y: de.y + (a.y - de.y) * q };
@@ -711,16 +712,21 @@ function paxHtmlPuntaje(p) {
     + p.puntaje + ' · ' + paxEsc(p.nota) + '</b><small>Suavidad, horario y procedimientos</small></div></div>';
 }
 
+// La tarjeta de la cabina en cada momento: el ánimo de todos y dos botones. Lo demás está en su pantalla (puestos.js)
 function paxHtmlCabinaSec(p) {
   if (!p.asientos) return '';
-  const totalFilas = paxZonas(p).reduce((a, z) => a + (Number(z.filas) || 0), 0);
-  return '<div class="aero-sec pax-cabina-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + ' · ' + totalFilas
-    + (totalFilas === 1 ? ' fila' : ' filas') + '</em></div>' + paxHtmlAsientos(p, paxAsiento) + '</div>';
+  const id = typeof parSilla === 'function' ? parSilla() : null, n = Object.keys(p.asientos).length;
+  return '<div class="aero-sec pax-cabina-sec"><div class="aero-sec-t">Cabina<em>' + paxEsc(p.cabina || 'A320') + '</em></div>'
+    + '<button type="button" class="pax-tira-b" data-cabina="1" aria-label="Ver la cabina">' + paxSvgTira(p) + '</button>'
+    + '<div class="pax-cabina-pie"><span><b>' + n + '</b> de ' + paxTotalZonas(paxZonas(p)) + ' a bordo</span>'
+    + '<button type="button" class="dsp-btn" data-cabina="1">Ver pasajeros</button>'
+    + (id ? '<button type="button" class="dsp-btn dsp-prim" data-ven="' + paxEsc(id) + '">Entrar al avión</button>' : '') + '</div></div>';
 }
 
 function paxHtmlVuelo(p) {
   if (!p) return '<div class="hist-empty">Cargando…</div>';
-  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + (typeof planHtmlVuelo === 'function' ? planHtmlVuelo() : '') + (typeof tieHtml === 'function' ? tieHtml('llegada') : '');
+  let h = paxHtmlEmergencia(p) + paxHtmlEventoRaro(p.evento_raro) + (typeof planHtmlVuelo === 'function' ? planHtmlVuelo() : '');
+  const llegar = typeof tieHtml === 'function' ? tieHtml('llegada') : '';
   if (p.tramo_encadenado > 0 || (p.numero_tramo && p.numero_tramo >= 2)) {
     const numT = p.numero_tramo || (p.tramo_encadenado + 1);
     const fatPct = p.nivel_fatiga != null ? Math.round(Math.max(0, Math.min(1, p.nivel_fatiga)) * 100) : null;
@@ -747,16 +753,15 @@ function paxHtmlVuelo(p) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
   }
   if (p.sin_pasajeros) {
-    return h + paxHtmlDesvio(p) + '<div class="aero-2col"><div class="aero-sec">' + paxHtmlCarga(p) + '</div>' + paxHtmlPuntaje(p) + '</div>';
+    return h + llegar + paxHtmlDesvio(p) + '<div class="aero-2col"><div class="aero-sec">' + paxHtmlCarga(p) + '</div>' + paxHtmlPuntaje(p) + '</div>';
   }
-  // La cabina a la izquierda y ánimo, puntaje y servicio en columna a la derecha: todo a la
-  // vista sin bajar (2026-12-21; abajo quedaban fuera de la pantalla del iPad)
-  // Cerrado es un botón en el hueco de la columna derecha; abierto, la lista va arriba a lo ancho
+  // Primero la cabina: antes iba debajo de la llegada y del piloto, y el avión quedaba cortado al fondo (2026-12-30)
+  h += paxHtmlCabinaSec(p);
+  // Cerrado es un botón más; abierto, la lista va a lo ancho
   if (paxDesv.abierto) h += paxHtmlDesvio(p);
-  const datos = paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio) + (paxDesv.abierto ? '' : paxHtmlDesvio(p)) + (typeof asiBoton === 'function' ? asiBoton() : '');
-  const cab = paxHtmlCabinaSec(p);
-  return h + (cab ? '<div class="pax-vuelo-grid">' + cab + '<div class="pax-vuelo-datos">' + datos + '</div></div>'
-    : '<div class="aero-3col">' + datos + '</div>');
+  h += '<div class="pax-vuelo-datos">' + paxHtmlAnimo(p) + paxHtmlPuntaje(p) + paxHtmlServicio(p.servicio) + (paxDesv.abierto ? '' : paxHtmlDesvio(p))
+    + (typeof asiBoton === 'function' ? asiBoton() : '') + '</div>';
+  return h + llegar;
 }
 
 // Llegada: la reseña en tarjetas (lo mejor y lo peor), el desembarque con un botón normal (antes
@@ -845,16 +850,10 @@ function paxPintar(forzar) {
   if (dspPestana === 'anuncios') paxPintarAjustes();
   const body = document.getElementById('pax-body');
   if (body && aeroAbierto() && dspPestana === 'pasajeros') {
-    // Con los dedos en el avión, o mientras desliza, el refresco espera
-    if (paxTocando && !forzar) {
-      paxPintarPendiente = true;
-    } else {
-      paxPintarPendiente = false;
-      // Cada 2,5 s llegan datos nuevos, pero casi siempre la cabina sale igual: rehacer el
-      // SVG de 180 asientos igual costaba y cortaba el toque. Solo si cambió algo (o si otro
-      // pintó encima de #pax-body mientras tanto).
-      const html = paxHtml(paxDatos);
-      if (!forzar && body.__paxHtml === html && body.firstElementChild && body.firstElementChild === body.__paxNodo) return paxPintarResto();
+    // Cada 2,5 s llegan datos nuevos, pero casi siempre sale igual, y rehacerlo cortaba el toque. Solo si
+    // cambió algo (o si otro pintó encima de #pax-body mientras tanto).
+    const html = paxHtml(paxDatos);
+    if (forzar || body.__paxHtml !== html || !body.firstElementChild || body.firstElementChild !== body.__paxNodo) {
       body.innerHTML = html;
       body.__paxHtml = html; body.__paxNodo = body.firstElementChild;
     }
@@ -864,6 +863,7 @@ function paxPintar(forzar) {
 // Lo que se actualiza siempre, se haya rehecho o no la cabina del panel
 function paxPintarResto() {
   paxPintarCabinaAntes();
+  if (typeof pstPintar === 'function') pstPintar();
   const punto = document.getElementById('pax-punto');
   if (punto && paxDatos) {
     punto.style.background = paxDatos.sin_pasajeros ? 'transparent' : paxColor(paxDatos.humor);
@@ -874,7 +874,7 @@ function paxPintarResto() {
 // refresca solo ese recuadro, para ver el embarque sin rehacer el resto del panel.
 function paxPintarCabinaAntes() {
   const db = document.getElementById('desp-body');
-  if (!db || !paxDatos || paxTocando || !aeroAbierto() || dspPestana !== 'viaje') return;
+  if (!db || !paxDatos || !aeroAbierto() || dspPestana !== 'viaje') return;
   const sec = db.querySelector('.pax-cabina-sec');
   if (!sec) return;
   const html = paxDatos.sin_pasajeros ? '' : paxHtmlCabinaSec(paxDatos);
@@ -1055,14 +1055,6 @@ function paxDesviarAlterno(icao, motivo) {
   const body = document.getElementById('pax-body');
   if (!body) return;
   document.addEventListener('aero-pestana', e => { if (e.detail === 'pasajeros') { paxPintar(); paxPedir(); } });
-  // La cabina de "Antes de salir" está en #desp-body: ahí también se toca un asiento
-  const db = document.getElementById('desp-body');
-  if (db) {
-    db.addEventListener('click', e => {
-      const as = e.target.closest && e.target.closest('.pax-cabina-sec [data-asiento]');
-      if (as) { paxAsiento = as.dataset.asiento === paxAsiento ? null : as.dataset.asiento; paxPintar(); }
-    });
-  }
   const alTocar = e => {
     if (e.target.closest && e.target.closest('[data-siguiente-tramo]')) { aeroPestana('viaje'); return; }
     const m = e.target.closest && e.target.closest('[data-pax-modo]');
@@ -1112,8 +1104,6 @@ function paxDesviarAlterno(icao, motivo) {
         }).finally(() => { srvBtn.disabled = false; });
       return;
     }
-    const as = e.target.closest && e.target.closest('[data-asiento]');
-    if (as) { paxAsiento = as.dataset.asiento === paxAsiento ? null : as.dataset.asiento; paxPintar(); }
     if (e.target.closest && e.target.closest('[data-pax-pines]')) {
       aeroPines = !aeroPines;
       try { localStorage.setItem('aero.pines', aeroPines ? '1' : '0'); } catch (err) {}

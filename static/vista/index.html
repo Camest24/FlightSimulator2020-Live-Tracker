@@ -32,13 +32,23 @@ body.sindifuso .v{-webkit-backdrop-filter:none;backdrop-filter:none}
 #cred{position:fixed;left:50%;transform:translateX(-50%);bottom:2px;font-size:13px;opacity:.6;white-space:nowrap;display:none;text-shadow:0 1px 3px #000}
 body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body.limpio #info{display:none}
 #vuelo{position:fixed;left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:8px;align-items:center;transition:opacity .35s,transform .35s;z-index:3}
-#vuelo[hidden]{display:none}#vuelo button{flex:none;min-width:44px;height:40px;padding:0 13px;font-size:15px}
-#hud{flex:1;min-width:0;height:40px;display:flex;align-items:center;gap:20px;padding:0 18px;border-radius:20px;overflow:hidden;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
-#hud b{font-weight:650}#hud span{opacity:.72}#hud .der{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
-#luces{position:fixed;top:calc(58px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;gap:4px;padding:5px;z-index:3}#luces[hidden]{display:none}
+#vuelo[hidden],#mas[hidden],#mas [hidden],#puestos[hidden]{display:none}#vuelo button{flex:none;min-width:44px;height:44px;padding:0 13px;font-size:15px;border-radius:22px;touch-action:manipulation}
+/* Un solo dato a la vista: cuánto falta y a dónde. Al tocarlo salen altura, velocidad y hora de llegada */
+#vuelo #hud{flex:0 1 auto;min-width:0;margin-right:auto;display:flex;align-items:center;gap:16px;padding:0 18px;overflow:hidden;white-space:nowrap;font-size:14.5px;font-weight:400;font-variant-numeric:tabular-nums}
+#hud>div{flex:none}#hud>.der{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}#hud b{font-weight:650}#hud span{opacity:.72}#hud .rep{color:#ffcf8a}
+#vuelo #vsilla{display:flex;align-items:center;gap:7px;padding:0 15px 0 12px}
+#mas{position:fixed;top:calc(62px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(330px,calc(100vw - 20px));padding:8px;z-index:4;display:flex;flex-wrap:wrap;gap:7px;border-radius:24px}
+#mas button{flex:1 1 30%;min-height:74px;padding:8px 4px;border-radius:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:13px;touch-action:manipulation}#mas i{height:20px}
+/* Cambiar de pasajero sin salir: el avión con sus sillas, para bajar con el dedo */
+#puestos{position:fixed;top:calc(62px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(var(--pu-an,320px),calc(100vw - 20px));max-height:calc(100vh - 76px - env(safe-area-inset-top));padding:12px;z-index:4;display:flex;flex-direction:column;gap:9px;border-radius:24px}
+#pu-cab{display:flex;align-items:center;gap:10px}#pu-cab b{flex:1;min-width:0;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:3px}#pu-cab button{flex:none;min-height:38px;padding:0 15px;border-radius:19px;font-size:14px}
+#pu-lista::-webkit-scrollbar{width:5px}#pu-lista::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:3px}#pu-lista{min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:grid;gap:4px}#pu-lista p{margin:8px 0 2px;text-align:center;font-size:12.5px;opacity:.65}
+.pu-f{display:flex;gap:4px;align-items:center}.pu-f span{flex:0 0 24px;text-align:center;font-size:12px;opacity:.6;font-variant-numeric:tabular-nums}
+#puestos .pu-f button{flex:1 1 0;min-width:0;min-height:0;height:40px;padding:0;border-radius:10px 10px 6px 6px;background:rgba(255,255,255,.17);font-size:13px;touch-action:pan-y}#puestos .pu-f button:disabled{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13);color:transparent;cursor:default}#puestos .pu-f button.on{background:#f4f7fb;color:#14202f}
+#luces{position:fixed;top:calc(62px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;gap:4px;padding:5px;z-index:3}#luces[hidden]{display:none}
 #luces button{height:40px;min-height:0;padding:0 13px;font-size:14px;flex:none;display:flex;align-items:center;gap:8px;background:transparent}#luces button::before{content:'';width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22)}
 #luces button.on::before{background:var(--c);box-shadow:0 0 9px 1px var(--c)}#luces button.on{background:rgba(255,255,255,.14);color:inherit}#luces button:disabled{opacity:.5}
-#ajus{position:fixed;top:calc(58px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(300px,92vw);max-height:calc(100vh - 76px);overflow-y:auto;padding:12px 14px;z-index:3;display:grid;gap:10px;font-size:14px}#ajus[hidden]{display:none}
+#ajus{position:fixed;top:calc(62px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:min(300px,92vw);max-height:calc(100vh - 76px);overflow-y:auto;padding:12px 14px;z-index:3;display:grid;gap:10px;font-size:14px}#ajus[hidden]{display:none}
 #ajus details{border-top:1px solid rgba(255,255,255,.12);padding-top:8px}#ajus summary{cursor:pointer;font-weight:600;padding:4px 2px;list-style:none;display:flex;justify-content:space-between;align-items:center}#ajus summary::-webkit-details-marker{display:none}#ajus summary::after{content:'▾';opacity:.7;transition:transform .2s}#ajus details[open] summary::after{transform:rotate(180deg)}#vmej-l{display:grid;gap:6px;margin-top:8px}#vmej-l button{min-height:36px;font-size:13px}
 #ajus label{display:flex;align-items:center;gap:12px}#ajus input{flex:1;min-width:0;height:32px;touch-action:auto;accent-color:#f4f7fb}#ajus button{min-height:42px;text-align:left;padding:0 14px;display:flex;justify-content:space-between;align-items:center}#ajus button::after{content:'No'}#ajus button[aria-pressed=true]::after{content:'Sí'}
 #pista{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;padding:10px 18px;font-size:14px;text-align:center;z-index:3;transition:opacity .6s;pointer-events:none}
@@ -52,8 +62,8 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #palanca{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;z-index:3;touch-action:none;display:grid;place-items:center}#palanca i{width:52px;height:52px;border-radius:50%;background:rgba(244,247,251,.82);box-shadow:0 3px 12px rgba(0,0,0,.3)}#palanca[hidden],#pasos[hidden],#dice[hidden]{display:none}
 #pasos{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:min(92vw,calc(100vw - 330px));z-index:3}#pasos button{flex:none;min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;background:rgba(16,26,40,.62);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
 #dice{position:fixed;left:0;top:0;max-width:240px;padding:8px 14px;border-radius:18px;background:rgba(250,251,253,.93);color:#17212e;font-size:15px;line-height:1.25;z-index:2;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.28);width:max-content}
-#negro{position:fixed;inset:0;background:#0b1017;z-index:6;opacity:0;pointer-events:none;transition:opacity .55s;display:grid;place-items:center;font-size:18px;text-align:center;padding:30px}#negro.on{opacity:1}body.apie #vtinte{display:none}@media(max-width:760px){#pasos{max-width:calc(100vw - 180px);left:auto;right:12px;transform:none;justify-content:flex-end}}
-#vson svg,#vfoto svg,#vpartir svg,#vcel svg{display:block}#vuelo #vfoto,#vuelo #vson,#vuelo #vpartir,#vuelo #vcel{padding:0 12px}#vpartir[hidden]{display:none}#vcel{position:relative}#vcel-n{position:absolute;top:4px;right:5px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ff4b4b;color:#fff;font:700 10px/16px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}#vcel-n[hidden]{display:none}#perf{position:fixed;left:8px;bottom:8px;z-index:9;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.72);font:600 13px ui-monospace,monospace;white-space:pre;pointer-events:none}
+#negro{position:fixed;inset:0;background:#0b1017;z-index:6;opacity:0;pointer-events:none;transition:opacity .55s;display:grid;place-items:center;font-size:18px;text-align:center;padding:30px}#negro.on{opacity:1}body.apie #vtinte,body.apie #vsilla{display:none}@media(max-width:760px){#pasos{max-width:calc(100vw - 180px);left:auto;right:12px;transform:none;justify-content:flex-end}}
+#vuelo svg,#mas svg{display:block}#vuelo #vcel,#vuelo #vmas{padding:0 12px}#vcel{position:relative}#vcel-n{position:absolute;top:4px;right:5px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ff4b4b;color:#fff;font:700 10px/16px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}#vcel-n[hidden]{display:none}#perf{position:fixed;left:8px;bottom:8px;z-index:9;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.72);font:600 13px ui-monospace,monospace;white-space:pre;pointer-events:none}
 /* Celular en la silla (Fase 7): interfaz web encima de la cabina, 0 ms cuando está guardado */
 #celular{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:min(336px,calc(100vw - 24px));height:min(580px,calc(100vh - 82px));z-index:5;display:flex;flex-direction:column;border-radius:28px;background:rgba(13,18,28,.95);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border:2px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.62);overflow:hidden;color:#f2f5fa;font:14px/1.35 -apple-system,system-ui,sans-serif;transform:translateY(112%);opacity:0;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .2s;touch-action:auto}
 #celular.on{transform:translateY(0);opacity:1}#celular[hidden]{display:none !important}
@@ -93,22 +103,20 @@ body.limpio #abajo,body.limpio #arr,body.midiendo #abajo,body.midiendo #arr,body
 #ajus #vfiltros{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#ajus #vfiltros button{min-height:0;height:54px;padding:0 0 5px;display:flex;align-items:flex-end;justify-content:center;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);border-radius:12px;background:var(--f);border:2px solid transparent}#ajus #vfiltros button::after{content:none}#ajus #vfiltros button[aria-pressed=true]{border-color:#f4f7fb}
 #destello{position:fixed;inset:0;background:#fff;z-index:8;pointer-events:none;animation:destello .45s ease-out forwards}@keyframes destello{from{opacity:.85}to{opacity:0}}
 #tomada{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));width:172px;padding:6px 6px 8px;z-index:4;font-size:12.5px;text-align:center;transition:opacity .5s}#tomada img{display:block;width:100%;border-radius:9px;margin-bottom:6px}@media(max-width:760px){#luces{left:10px;right:10px;flex-wrap:wrap}}
-body.vivo.limpio #luces,body.vivo.limpio #ajus{display:none}
+body.vivo.limpio #luces,body.vivo.limpio #ajus,body.vivo.limpio #mas,body.vivo.limpio #puestos{display:none}
 body.vivo #info,body.vivo #arr,body.vivo #abajo,body.vivo #ver{display:none}body.vivo.limpio #vuelo{opacity:0;transform:translateY(-14px);pointer-events:none}
-/* En pantalla partida la barra tiene menos de 900: Levantarme y Luces quedan en su dibujo y el dato de la silla cabe entero */
-#vandar svg,#vluces svg{display:none}@media(max-width:900px){#vuelo #vandar,#vuelo #vluces{padding:0 12px}#vandar svg,#vluces svg{display:block}#vandar span,#vluces span{display:none}#hud{gap:14px;padding:0 14px}#hud .sobra{display:none}}
-@media(max-width:760px){#hud{gap:12px;padding:0 13px;font-size:13px}#hud .sobra{display:none}}
-@media(min-width:601px) and (max-width:720px){#hud .der span{display:none}}
-@media(max-width:600px){#vuelo{flex-wrap:wrap}#salir{margin-right:auto}#hud{order:9;flex:1 1 100%}#luces,#ajus{top:calc(106px + env(safe-area-inset-top))}#tomada{top:calc(108px + env(safe-area-inset-top))}}
-@media(max-width:420px){#hud{justify-content:space-between}#hud .der{margin-left:0;flex:none}#hud .der span{display:none}}
-@media(max-width:350px){#vuelo{column-gap:4px}#vuelo button,#vuelo #vandar,#vuelo #vluces,#vuelo #vfoto,#vuelo #vcel,#vuelo #vson,#vuelo #vpartir{min-width:40px;padding:0 9px}#hud{gap:8px;padding:0 10px;font-size:12.5px}#hud .llega span{display:none}}
+/* Partida y muy angosta: primero se va el destino; el número de la silla cabe siempre */
+@media(max-width:420px){#vuelo{gap:6px}#vuelo #hud{padding:0 13px;gap:11px;font-size:14px}#hud:not(.todo)>.der:not(:first-child){display:none}#vuelo #vsilla{padding:0 11px 0 9px;gap:5px}}
+@media(max-width:700px){#vuelo #hud.todo{order:9;flex:1 1 100%;margin:0;justify-content:space-between}#vuelo:has(#hud.todo){flex-wrap:wrap}#vuelo:has(#hud.todo) #salir{margin-right:auto}}
 body.limpio #cred{display:block;bottom:calc(6px + env(safe-area-inset-bottom))}
 @media(min-width:760px){#abajo{flex-flow:row wrap}#abajo .f{flex:1 1 48%}}
 </style>
 </head>
 <body>
 <div id="info" class="v"><b id="i-alt">–</b><b id="i-ban">–</b><span id="i-fps">– cuadros/s</span></div>
-<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><div class="v" id="hud"></div><button id="vandar" class="v" aria-label="Levantarme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.4" r="1.9"/><path d="M9 21l2.4-6.2L9.6 12l1-4.2 3 .4 1.6 3 2.8 1M10.6 7.8L7.6 9.400 7 12.6M13 14.6l2 2.4.8 4"/></svg><span>Levantarme</span></button><button id="vtinte" class="v" hidden></button><button id="vluces" class="v" aria-expanded="false" aria-controls="luces" aria-label="Luces"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 17h5M10 20.5h4M8.8 14.2a5.8 5.8 0 1 1 6.4 0c-.5.4-.7.9-.7 1.5V17h-5v-1.3c0-.6-.2-1.1-.7-1.5z"/></svg><span>Luces</span></button><button id="vpartir" class="v" aria-label="Partir la pantalla: cabina y mapa" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg></button><button id="vcel" class="v" aria-label="Sacar el celular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.4"/><line x1="10.5" y1="18" x2="13.5" y2="18"/></svg><i id="vcel-n" hidden></i></button><button id="vfoto" class="v" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg></button><button id="vson" class="v" aria-expanded="false" aria-controls="ajus" aria-label="Sonido e imagen"></button></div>
+<div id="vuelo" hidden><button id="salir" class="v" aria-label="Salir de la vista">✕</button><button class="v" id="hud" aria-expanded="false" aria-label="Datos del vuelo"></button><button id="vsilla" class="v" aria-expanded="false" aria-controls="puestos" aria-label="Cambiar de pasajero"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h2.2a1.6 1.6 0 0 1 1.6 1.3l1.5 8.2h4.6a2 2 0 0 1 2 2v2.5H9.3a2 2 0 0 1-2-1.6L5.3 5.5A1.7 1.7 0 0 1 7 3.5z"/><path d="M10 17.5V21M17.5 17.5V21"/></svg><b></b></button><button id="vcel" class="v" aria-label="Sacar el celular"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.4"/><line x1="10.5" y1="18" x2="13.5" y2="18"/></svg><i id="vcel-n" hidden></i></button><button id="vmas" class="v" aria-expanded="false" aria-controls="mas" aria-label="Más opciones"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+<div id="mas" class="v" hidden><button id="vandar" aria-label="Levantarme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.4" r="1.9"/><path d="M9 21l2.4-6.2L9.6 12l1-4.2 3 .4 1.6 3 2.8 1M10.6 7.8L7.6 9.400 7 12.6M13 14.6l2 2.4.8 4"/></svg><span>Levantarme</span></button><button id="vfoto" aria-label="Tomar una foto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.6h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.4" r="3.6"/></svg><span>Foto</span></button><button id="vluces" aria-expanded="false" aria-controls="luces" aria-label="Luces"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 17h5M10 20.5h4M8.8 14.2a5.8 5.8 0 1 1 6.4 0c-.5.4-.7.9-.7 1.5V17h-5v-1.3c0-.6-.2-1.1-.7-1.5z"/></svg><span>Luces</span></button><button id="vtinte" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="5"/><path d="M6.5 12h11"/></svg><span></span></button><button id="vpartir" aria-label="Partir la pantalla: cabina y mapa" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg><span>Partir pantalla</span></button><button id="vson" aria-expanded="false" aria-controls="ajus"><i id="vson-i"></i><span>Sonido e imagen</span></button></div>
+<div id="puestos" class="v" hidden><div id="pu-cab"><b id="pu-quien"></b><button id="pu-azar">Al azar</button></div><div id="pu-lista"></div></div>
 <div id="celular" hidden role="dialog" aria-label="Celular">
   <div id="cel-bar"><b id="cel-hora">10:00</b><span id="cel-sen" class="ok">4G</span><button type="button" id="cel-avion">✈ Avión</button><button type="button" id="cel-cerrar" aria-label="Guardar celular">✕</button></div>
   <div id="cel-cuerpo"></div>
@@ -183,7 +191,7 @@ const LIBREAS_BD = await fetch('datos/aerolineas_3d_plus.json').then(r => (r.ok 
 const VIVO = Q0.has('vivo'), pedir = (cab = '') => fetch('/api/ventanilla' + cab, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
 const CFG = VIVO ? await pedir('?cabina=1') : null, CAB = CFG && CFG.cabina;
 const decir = o => { if (parent !== window) parent.postMessage(Object.assign({ de: 'ventanilla' }, o), location.origin); };
-{ const b = $('vpartir'); if (b && VIVO && parent !== window) { b.hidden = false; b.onclick = () => decir({ que: 'partir' }); } }
+{ const b = $('vpartir'); if (b && VIVO && parent !== window) { b.hidden = false; b.onclick = () => { panel(); decir({ que: 'partir' }); }; } }
 const salir = () => (parent !== window ? decir({ que: 'cerrar' }) : location.replace('/vista'));
 if (VIVO) { document.body.classList.add('vivo'); $('vuelo').hidden = false; $('salir').onclick = salir; $('paso').textContent = 'Preparando tu ventana…';
   if (!CAB || !CFG.hay || !CAB.se_puede) { $('paso').textContent = !CFG ? 'No hay conexión con la app.' : !CFG.hay ? 'Todavía no hay un vuelo en el simulador.' : 'Este avión todavía no tiene vista de pasajero.'; $('carga').style.pointerEvents = 'none'; return; } }
@@ -397,6 +405,7 @@ vL=(modelMatrix*vec4(vL,1.)).xyz;`);
       .replace('#include <lights_fragment_begin>', z === 'fijo' ? T.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', 'corrida(vDirectionalShadowCoord[ i ])') : '#include <lights_fragment_begin>')
       .replace('void main() {', 'vec4 corrida(vec4 c){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832,q=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5);return c+vec4(vec2(cos(r),sin(r))*sqrt(q)*.0009*c.w,0.,0.);}\nvoid main() {')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(leer.w>.01){float r=length(vL.xz-leer.xy);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.88,.68)*leer.w*(1.-smoothstep(.1,.2+.24*(leer.z-vL.y),r))*step(vL.y,leer.z);}\n' + (z === 'fijo' ? 'totalEmissiveRadiance+=vec3(.75,.86,1.)*flash*.16*smoothstep(1.83,1.98,abs(vP.x)-(' + DX.toFixed(3) + '))*step(vP.y,1.5);{float x=abs(vP.x)-(' + DX.toFixed(3) + ');vec2 q=mix(lado,lado.yx,smoothstep(-.8,.8,vP.x));totalEmissiveRadiance+=diffuseColor.rgb*(dia*(.85+1.5*q.x)*smoothstep(1.857,1.95,x)*step(vP.y,1.75)+vec3(1.,.92,.78)*(q.y*.17*smoothstep(.7,1.75,x)+q.x*.035));}' : '')); }; return m; };
+const FIJAS = [];      // persianas a medio bajar de los demás: {L, z, h}
 const matCab = mate({ side: T.DoubleSide }, 'fijo'), matSilla = mate({}, 'silla'), matSillaF = [1, 2].map(i => mate({}, 'silla', i));
 let quita = '', ponerPiso, ponerSillas, ponerAla; // Los maleteros van parejos, sin mirar las filas; las puertas de emergencia de los grandes, en el espacio de su fila
 const TRAMOS = []; for (let z = ZF(1) - .4; z < Z1 - .3; z += PASO * 2) TRAMOS.push([z, Math.min(Z1 - .02, z + PASO * 2)]);
@@ -406,7 +415,7 @@ const CALLES = Pasillo.calles({ pasillos: PASILLOS, pared: PARED - .14, muros: [
  const cambiar = (m, g) => { m.geometry.dispose(); m.geometry = g; };
 const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
 {
-  const est = [], CL = CAR.pared, CP = CAR.bajo, OS = '#9b9a97', CM = CAR.maletero;
+  FIJAS.length = 0; const est = [], CL = CAR.pared, CP = CAR.bajo, OS = '#9b9a97', CM = CAR.maletero;
   // Banda de ventanas, plana, con los huecos
   const banda = new T.Shape(); banda.moveTo(-Z1, BAJO); banda.lineTo(-Z0, BAJO); banda.lineTo(-Z0, ARR); banda.lineTo(-Z1, ARR); banda.closePath();
   // Rectángulo de puntas redondas: once puntos por punta. El radio es lo que más distingue la ventana de un avión de la de otro
@@ -428,7 +437,7 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc }));
     const emb = tejido(an.map(a => sup(a[0] * WX, a[1] * WH).map(p => [L * (PARED + a[2]), p[1] + VY, p[0]])), true, L < 0);
     zs.forEach(z => {
       est.push(pieza(emb.clone(), '#efece6', M(0, 0, z)), pieza(goma.clone(), '#26282c', M(0, 0, z)));
-      const cd = cae[zs.indexOf(z)][L > 0 ? 1 : 0]; if (!MO.dientes || MO.persiana) est.push(pieza(new T.BoxGeometry(.012, .07 + cd, .27 * WX), '#d8d5ce', M(L * (PARED + .075), VY + .2 * WH + .046 - cd / 2, z)));   // persiana
+      const cd = cae[zs.indexOf(z)][L > 0 ? 1 : 0]; if (!MO.dientes || MO.persiana) est.push(pieza(new T.BoxGeometry(.012, .07, .27 * WX), '#d8d5ce', M(L * (PARED + .075), VY + .2 * WH + .046, z))); if (cd && MO.persiana) FIJAS.push({ L, z, h: cd });   // persiana
       // Botón electrocrómico físico bajo cada ventana del 787 (sin persiana): aro plateado, botón táctil y división arriba/abajo
       if (E.avion === '787') {
         const yb = VY - .272 * WH - .027, xb = L * (PARED - .003);
@@ -1012,7 +1021,7 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: OJOS, q
     else if (paso_ === 'para' || paso_ === 'baja') b.push(['silla', 'Volver a mi silla']);
     const h = b.map(([k, t]) => '<button data-k="' + k + '">' + t + '</button>').join(''); if (h !== ult) { ult = h; $('pasos').innerHTML = h; } $('pasos').hidden = !b.length; $('palanca').hidden = AND.modo !== 'libre'; const v = $('vandar'); v.hidden = AND.on; { const w = AND.baja() ? 'Bajarme' : 'Levantarme'; v.lastElementChild.textContent = w; v.setAttribute('aria-label', w); } document.body.classList.toggle('apie', AND.on); };
   AND.baja = () => !!(CAB && D().suelo && CAB.fuera && CAB.fuera.length) || Q0.has('baja'); AND.barra = barra;
-  $('vandar').onclick = () => AND.pararse(AND.baja());
+  $('vandar').onclick = () => { panel(); AND.pararse(AND.baja()); };
   $('pasos').onclick = async e => { const b = e.target.closest('button'), k = b && b.dataset.k; if (k === 'silla') { if (Q0.has('mia') && AND.modo === 'libre') otroPiso(1); else AND.sentarse(); } if (k === 'bano') { if (gente.bano && !enBano()) return aviso('Está ocupado.'); proa.meta.bano = 1 - proa.meta.bano; if (proa.meta.bano) proa.meta.mando = 0; son('puerta'); } if (k === 'atras') { const b = cercaAtras(); if (b) entraAtras(b); } if (k === 'sale' && AND.atras) saleAtras(); if (k === 'andar') { AND.toco = performance.now() / 1000; libre('tripu'); guardar(); } if (k === 'manos') son('agua'); if (k === 'descarga') son('descarga'); if (k === 'mando') { proa.meta.mando = 1 - proa.meta.mando; son('puerta'); } if (k === 'puerta') { proa.meta.puerta = AND.abre = 1 - proa.meta.puerta; son('puerta'); } if (k === 'agua') { AND.lleva = true; son('vaso'); aviso('Llévalo a la fila ' + AND.llama.p.id + '.'); }
     if (k === 'suban') { b.disabled = true; const r = await fetch('/api/cabina/embarcar', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r && r.ok) { CAB.puede_embarcar = false; aviso('Avisaste a la puerta de embarque: ya vienen.'); } else { b.disabled = false; aviso(r && r.motivo || 'No hay conexión con la app.'); } } barra(); };
   // La palanca, para el dedo izquierdo; en el computador, las flechas o WASD
@@ -1046,7 +1055,7 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: OJOS, q
     { // Con alguien del avión entrando o saliendo, la puerta del baño se abre sola; contigo adentro se arma tu reflejo
       const w = f.l.find(q => q.bano), en = AND.modo === 'libre' && enBano(), ce = w && Math.abs(w.r - (PASILLOS[w.pasillo] + PRO.pa)) < 1.1; if (gente.bano && !en) proa.meta.bano = ce ? 1 : 0; else if (!en && proa.meta.bano && !(AND.modo === 'libre' && Math.hypot(AND.x + PRO.pa, AND.z - B_.z) < 1.2)) proa.meta.bano = 0;
       if (en !== !!AND.dentro) { AND.dentro = en; const y = gente.yo, hx = c => '#' + c.clone().convertLinearToSRGB().getHexString(); proa.verme(!en ? null : { ropa: AND.quien === 'tripu' ? '#232838' : hx(y.c[0]), piel: hx(y.c[1]), pelo: hx(y.c[2]), cual: Math.min(5, y.pelo || 0), bufanda: AND.quien === 'tripu' ? aero().marca : null }); AND.toca = t + 45; } if (en) { proa.mirarme(AND.x, AND.z, C.y); if (!proa.meta.bano && t > AND.toca && !quieto()) { AND.toca = t + 80; son('toc'); aviso('Tocan la puerta: hay alguien esperando.'); } } }
-    proa.recibe.visible = proa.A.puerta > .3 && (PRO.escalera !== 'baja' || hayFila && enTierra); proa.paso(dt, t, d, AND.on, !!(gente.bano && gente.bano.t), AND.z < Z0 + 2.5, !!AND.dentro, !AND.on && ZF(silla().f) < Z0 + 7);
+    proa.recibe.visible = proa.A.puerta > .3 && (PRO.escalera !== 'baja' || hayFila && enTierra); proa.paso(dt, t, d, AND.on, !!(gente.bano && gente.bano.t), AND.z < Z0 + 2.5, !!AND.dentro, !AND.on && ZF(silla().f) < Z0 + 7 && !(PRO.escalera === 'baja' && silla().lado < 0));      // arriba en el 747 la escalera va por fuera de la pared izquierda: desde esas ventanas tapaba el cielo
     if (AND.on) {
       let x, z, y = 1.62, gi = null, k = 1 - Math.exp(-dt * 7); const ax = AND.x, az = AND.z;
       if (AND.modo === 'fila') { const q = AND.q, s = f.sitio(q), u = silla(), en = suave(.1, 1, q.lado); x = mez(u.x + (u.lado ? u.lado * -.05 : .13), s.x, en); z = s.z - .05; y = mez(OJOS, 1.62, suave(0, .7, q.lado)) + (s.afuera > .15 ? proa.piso(s.x) : 0); if (q.lado > .4) gi = s.gira; if (AND.va === 'para' && q.lado === 1) { f.sacar(q); AND.x = x; AND.z = z; libre('pie'); } if (AND.va === 'baja' && s.x < -PARED + .5) despedir(); else { AND.x += (x - AND.x) * k; AND.z += (z - AND.z) * k; } }
@@ -1550,6 +1559,11 @@ const persi = new T.Mesh(unir([(() => { const g = cojin(.3, .47, .008, .02, .003
 // Cambiar de aerolínea: sillas, piso, ala, logo y luces; las paredes son las mismas del avión
 const logos = {}; function ponerAero() { const A = aero(), q = E.aero; ponerSillas(); ponerPiso(); ponerAla(); gente.tripu.vestir(); uV.asi.value.copy(col(A.asi || A.cuero)); graf.pintar(logos[q]); if (A.letrero) letrero.pintar(logos[q]); puntaTex.pintar(logos[q]); ponerHora();
   if (A.logo && !logos[q]) { const i = new Image(); i.onload = () => { logos[q] = i; if (E.aero === q) { graf.pintar(i); if (A.letrero) letrero.pintar(i); puntaTex.pintar(i); mano.alDia(); if (IFE) IFE.repintar(); } }; i.src = LOGOS + A.logo; } }
+// Las que bajaron los demás van en una sola malla aparte: al cambiar de pasajero, la de tu ventana pasa a ser la tuya (se
+// arrastra) y la que dejas queda como la dejaste
+const fijas = new T.InstancedMesh(pieza(new T.BoxGeometry(.012, 1, .27 * WX), '#d8d5ce', M(0, -.5, 0)), matCab, VENT.length * 2); fijas.frustumCulled = false; fijas.receiveShadow = true; fijas.renderOrder = 3; cabina.add(fijas);
+const ponerFijas = () => { fijas.count = 0; for (const q of FIJAS) if (q.h > .01) fijas.setMatrixAt(fijas.count++, M(q.L * (PARED + .075), VY + .2 * WH + .03, q.z, 0, 0, 0, [1, q.h, 1])); fijas.instanceMatrix.needsUpdate = true; }; ponerFijas();
+const miFija = crear => { const L = silla().lado, z = ventana(); let q = L && FIJAS.find(f => f.L === L && f.z === z); if (!q && L && crear) FIJAS.push(q = { L, z, h: 0 }); return q || null; };
 const ventana = () => { const z = ZF(silla().f) - .2; return VENT.reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); };
 const ponerPersi = () => { persi.visible = !!silla().lado && !!MO.persiana; persi.scale.set(1, WH, WX); persi.rotation.y = silla().lado > 0 ? Math.PI : 0; persi.position.set((silla().lado || -1) * (PARED + .082), VY + .2 * WH - persi.baja, ventana()); };
 const enVentana = e => { const v = new T.Vector3(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position), k = ((silla().lado || -1) * (PARED + .07) - cam.position.x) / v.x; return k > 0 && k < 9 ? { y: cam.position.y + v.y * k, z: cam.position.z + v.z * k } : null; };
@@ -1602,34 +1616,39 @@ function leerVivo(t, dt) {
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }
 const reloj = s => { const m = Math.round(s / 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+let hudTodo = false;
 function pintarHud() {
   const d = TU.d, j = Object.assign({}, d.viaje, TU.viaje), n = [], mins = j.min != null ? (j.min < 60 ? j.min + ' min' : Math.floor(j.min / 60) + ' h ' + String(j.min % 60).padStart(2, '0')) : null, dato = (x, y, c) => n.push('<div' + (c ? ' class="' + c + '"' : '') + '><b>' + x + '</b>' + (y ? ' <span>' + y + '</span>' : '') + '</div>');
   const lim0 = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
-  if (d.repeticion) dato('REPETICIÓN', '', 'rep');
-  if (d.alt_cabina != null && !d.suelo) dato(miles(d.alt_cabina), 'ft'); else if (d.suelo) dato('En tierra', '');
-  if (d.gs != null) dato(Math.round(d.gs * 1.852), 'km/h'); if (mins && !d.suelo) { dato(mins, 'para llegar', 'llega'); if (d.hora != null) dato((/^\d+:\d\d/.exec(j.llega || '') || [reloj(d.hora + j.min * 60)])[0], 'llegada', 'sobra'); }
-  if (performance.now() / 1000 - TU.viejo > 4) dato('Sin señal', 'esperando al simulador'); else if (d.pausado) dato('En pausa', '');
-  n.push('<div class="der"><b>' + lim0(E.silla) + '</b> <span>' + lim0(j.destino ? 'a ' + j.destino : CAB.nombre || '') + (TU.real ? '' : ' · bajando el paisaje') + '</span></div>'); $('hud').innerHTML = n.join('');
+  if (d.repeticion) dato('Repetición', '', 'rep');
+  if (performance.now() / 1000 - TU.viejo > 4) dato('Sin señal', ''); else if (d.pausado) dato('En pausa', ''); else if (d.suelo) dato('En tierra', ''); else if (mins) dato(mins, '');
+  n.push('<div class="der"><span>' + lim0(!TU.real ? 'Trayendo el paisaje…' : j.destino ? 'a ' + j.destino : CAB.nombre || 'En vuelo') + '</span></div>');
+  if (hudTodo) { if (d.alt_cabina != null && !d.suelo) dato(miles(d.alt_cabina), 'ft'); if (d.gs != null) dato(Math.round(d.gs * 1.852), 'km/h'); if (mins && !d.suelo && d.hora != null) dato('Llegas', (/^\d+:\d\d/.exec(j.llega || '') || [reloj(d.hora + j.min * 60)])[0]); }
+  const h = n.join(''); if (h !== pintarHud.ult) $('hud').innerHTML = pintarHud.ult = h; $('hud').classList.toggle('todo', hudTodo);
+  $('vsilla').lastElementChild.textContent = E.silla;
 }
+// Una ventanita a la vez: abrir una cierra las otras, y un toque en la cabina las cierra todas
+const PANELES = { mas: 'vmas', luces: 'vluces', ajus: 'vson', puestos: 'vsilla' };
+const panel = que => { const abre = que && $(que).hidden, av = $('pista'); let habia = false; if (abre && av && !av.classList.contains('ofrece')) av.remove(); for (const k in PANELES) { habia = habia || !$(k).hidden; $(k).hidden = !(abre && k === que); $(PANELES[k]).setAttribute('aria-expanded', !!abre && k === que); } return habia; };
 if (VIVO) {
-  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { AHORRO.guardada = e.data.modo === 'mapa'; TU.viaje = e.data.viaje || null; TU.hablan = !!e.data.hablan; TU.anuncia = !!e.data.anuncio; if (IFE) { IFE.hablan(!!e.data.anuncio); TUBO.callar(!!e.data.anuncio); } } });      // la pantalla se detiene solo con un anuncio de la tripulación, no cuando habla un pasajero
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.para === 'ventanilla') { AHORRO.guardada = e.data.modo === 'mapa'; TU.viaje = e.data.viaje || null; TU.quien = e.data.quien || ''; TU.hablan = !!e.data.hablan; TU.anuncia = !!e.data.anuncio; if (IFE) { IFE.hablan(!!e.data.anuncio); TUBO.callar(!!e.data.anuncio); } } });      // la pantalla se detiene solo con un anuncio de la tripulación, no cuando habla un pasajero
   let nv = 0;
   // Un pedido a la vez: con mala red no se apilan. La gente se revisa cada 5 s (se van bajando al llegar)
   // Las cinco luces del menú de la app, con los mismos eventos. Se marca prendida solo cuando el avión lo confirma
   const LUCES = [['landing', 'Aterrizaje', 'LANDING_LIGHTS_TOGGLE', '#fff3cf'], ['taxi', 'Taxi', 'TOGGLE_TAXI_LIGHTS', '#ffe2a0'], ['beacon', 'Beacon', 'TOGGLE_BEACON_LIGHTS', '#ff4a3d'], ['strobe', 'Strobe', 'STROBES_TOGGLE', '#dff0ff'], ['nav', 'Navegación', 'TOGGLE_NAV_LIGHTS', '#58e08a']];
   $('luces').innerHTML = LUCES.map(l => '<button data-l="' + l[0] + '" data-ev="' + l[2] + '" style="--c:' + l[3] + '">' + l[1] + '</button>').join('');
   TU.luces = () => { const e = TU.d.luces || {}; $('luces').querySelectorAll('button').forEach(b => { const s = !!e[b.dataset.l]; b.classList.toggle('on', s); b.setAttribute('aria-pressed', s); }); };
-  $('vluces').onclick = () => { const p = $('luces'); $('ajus').hidden = true; p.hidden = !p.hidden; $('vluces').setAttribute('aria-expanded', !p.hidden); TU.luces(); };
+  $('vluces').onclick = () => { panel('luces'); TU.luces(); }; $('vmas').onclick = () => panel('mas'); $('hud').onclick = () => { hudTodo = !hudTodo; $('hud').setAttribute('aria-expanded', hudTodo); pintarHud(); };
   $('luces').onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; b.disabled = true; const r = await fetch('/api/cmd?ev=' + b.dataset.ev, { method: 'POST' }).then(r => (r.ok ? r.json() : null)).catch(() => null); setTimeout(() => { b.disabled = false; TU.luces(); }, r && r.ok ? 1100 : 0); if (!r || !r.ok) { const n = b.textContent; b.textContent = 'No respondió'; setTimeout(() => { b.textContent = n; }, 1800); } };
   // Sonido. El navegador solo lo deja empezar con un toque: el de «Ver vista» en la app lo deja despierto (ventanilla.js,
   // `venAudio`). Antes el primer toque en el botón lo prendía y lo apagaba a la vez, y quedaba apagado para siempre
   const recuerda = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* sin memoria */ } return null; };
   let au = null, son = null, vol = +(recuerda('vista-volumen') || 50), prest = false; try { au = parent !== window && parent.venAudio || null; prest = !!au; } catch (e) { au = null; }
-  const icono = () => { $('vson').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' + (vol ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="m16 9 5 6m0-6-5 6"/>') + '</svg>'; }; icono();
+  const icono = () => { $('vson-i').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' + (vol ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="m16 9 5 6m0-6-5 6"/>') + '</svg>'; }; icono();
   const despertar = () => { try { if (!au) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; au = new A(); } if (!son) son = Sonido.crear(au, au.destination, 'audio/'); if (au.state !== 'running') au.resume().catch(() => {}); } catch (e) { au = son = null; } };
   for (const n of ['pointerup', 'touchend', 'click']) document.addEventListener(n, despertar); despertar();
   $('vol').value = vol; $('vol').oninput = () => { vol = +$('vol').value; recuerda('vista-volumen', vol); icono(); };
-  $('vson').onclick = () => { const p = $('ajus'); p.hidden = !p.hidden; $('vson').setAttribute('aria-expanded', !p.hidden); $('luces').hidden = true; };
+  $('vson').onclick = () => panel('ajus');
   document.addEventListener('visibilitychange', () => { if (au && !prest) document.hidden ? au.suspend() : au.resume().catch(() => {}); });
   const asustar = Sonido.nervios(), caen = Detalles.mascaras(), alBano = Detalles.paseo(), llegando = Detalles.llegada();
   DET = Detalles.crear({ T, U, CIELO, afuera, mundo, cabina, marca, avion: aerop.avion, sillas: [...LUGAR.values()].map(u => ({ x: SILLAS[u.s], z: ZF(u.f) - .3 })), techo: PANEL[0][1], lado: () => silla().lado });
@@ -1649,6 +1668,26 @@ if (VIVO) {
   const anotar = () => { if (!puesto) return; const m = sillas.mio; MEM.guardar(E.silla, { mesa: m.meta, plato: m.sirven ? m.plato : null, queda: m.queda, servido: m.servido, recl: m.recl ? 1 : 0, persi: +persi.baja.toFixed(3), tinte: EL ? EL.nivelDe(miVentIdx()) : 0, tintes: EL ? EL.serializar(miVentIdx()).mapa : null, luz: AJ.luz, molestar: AJ.molestar, brillo: AJ.brillo, paso: SERV.paso, zoom: +zoom.toFixed(2), y: +C.ty.toFixed(3), p: +C.tp.toFixed(3), asoma: asoma.meta, pan: IFE ? IFE.vista : null, mapa: IFE ? IFE.modo : null, juego: mano.juego }); };
   const recordar = () => { const r = MEM.leer(E.silla), m = sillas.mio; if (r.servido === undefined) return; if (r.juego) mano.juego = r.juego; m.servido = r.servido; m.queda = r.queda; if (r.plato) { m.plato = r.plato; m.sirven = true; cambiar(m.miTaza, sillas.servir(r.plato.cosas, r.queda)); } m.meta = m.u = r.mesa ? 1 : 0; if (r.recl && !TU.d.suelo && !(TU.d.agl < 8000)) { sillas.reclinar(1); RECL = 1; } persi.baja = r.persi || 0; ponerPersi(); if (EL) { if (r.tintes) for (const [k, v] of Object.entries(r.tintes)) EL.fijar(+k, v, true); if (r.tinte != null) EL.fijar(miVentIdx(), r.tinte, true); syncElectro(true); } AJ.luz = !!r.luz; AJ.molestar = !!r.molestar; AJ.brillo = r.brillo || 1; SERV.paso = r.paso || ''; zoom = r.zoom || 1; C.ty = r.y; C.tp = r.p; if (r.asoma) asoma.meta = asoma.u = 1;
     if (r.pan && sillas.hayPan() && ['mapa', 'inicio', 'destino', 'apagada', 'comida', 'juegos', 'silla'].includes(r.pan)) { ponerIfe(); IFE.vista = r.pan; if (r.mapa && r.pan === 'mapa') IFE.mapa = r.mapa; } };
+  // Cambiar de pasajero sin salir ni recargar (2026-12-30, lo pidió el usuario). Se baja el telón, tu puesto queda como estaba
+  // y te sientas en el otro con lo que tenías ahí. El otro piso del 747 es otra cabina: esa sí se arma de nuevo
+  let mudando = false; const telon = si => { $('negro').textContent = ''; $('negro').classList.toggle('on', si); };
+  const mudarse = async id => {
+    if (mudando || id === E.silla || AND.on || !(CAB.gente || []).some(g => g[0] === id)) return; mudando = true; panel(); telon(true); await new Promise(f => setTimeout(f, 560));
+    if (!LUGAR.has(id)) { decir({ que: 'silla', id }); const u = new URL(location.href); u.searchParams.set('silla', id); u.searchParams.delete('mia'); return location.replace(u); }
+    anotar(); puesto = false; if (lee.meta) acercar(0); lee.u = asoma.u = asoma.meta = 0; if (mano.fuera) { mano.guardar(); mano.u = 0; } sillas.reclinar(0); RECL = 0; gente.viene = null;
+    { const q = miFija(true); if (q) q.h = persi.baja; } E.silla = id; const q = miFija(); persi.baja = 0; if (q) q.h = 0; ponerFijas(); /* la tuya arranca abierta, como al entrar; si la habías bajado la pone `recordar` */
+    AJ.luz = AJ.molestar = AJ.llamar = false; AJ.brillo = 1; zoom = 1; SERV.paso = ''; if (IFE) IFE.vista = 'mapa'; if (EL) EL.mudar(miVentIdx());
+    gente.poner(); ponerPersi(); mirada(); recordar(); C.y = C.ty; C.p = C.tp; puesto = true; servicio(TU.d.comida || null); if (sillas.mio.meta) sillas.mio.u = 1; if (EL) syncElectro(true); ponerHora();
+    TU.quien = ''; decir({ que: 'silla', id }); pintarHud(); setTimeout(() => { telon(false); mudando = false; }, 260);
+  };
+  R.mudarse = mudarse; $('pu-azar').onclick = () => { const l = libresDe(); mudarse(l[Math.floor(Math.random() * l.length)]); };
+  const libresDe = () => { const f = new Set(CAB.fuera || []); return (CAB.gente || []).map(g => g[0]).filter(a => a !== E.silla && !f.has(a)); };
+  $('vsilla').onclick = () => { panel('puestos'); if ($('puestos').hidden) return; const van = new Set(libresDe()), dos = new Set(CAB.zonas.map(z => !!z.desde)).size > 1; let f = 0, clase = null, h = '';
+    for (const z of CAB.zonas) { const t = (dos ? (z.desde ? 'Piso de arriba · ' : 'Piso principal · ') : '') + ({ j: 'Ejecutiva', w: 'Premium' }[z.clase] || 'Económica'); if (t !== clase) h += '<p>' + t + '</p>'; clase = t;
+      for (let i = 0; i < z.filas; i++) { if (!z.desde) f++; const n = z.desde ? z.desde + i : f; let puso = false; h += '<div class="pu-f">' + [...z.letras].map(l => { if (l === '_') { const r = puso ? '' : n; puso = true; return '<span>' + r + '</span>'; } const id = n + l, yo = id === E.silla; return '<button data-a="' + id + '" aria-label="Asiento ' + id + '"' + (yo ? ' class="on" aria-current="true"' : van.has(id) ? '' : ' disabled') + '>' + l + '</button>'; }).join('') + '</div>'; } }
+    const l = $('pu-lista'); l.innerHTML = h; $('puestos').style.setProperty('--pu-an', Math.max(290, Math.max(...CAB.zonas.map(z => z.letras.replace(/_/g, '').length * 42 + z.letras.split('_').length * 26)) + 24) + 'px'); $('pu-quien').textContent = TU.quien ? 'Vas como ' + TU.quien : 'Estás en la ' + E.silla;
+    const yo = l.querySelector('.on'); if (yo) l.scrollTop = yo.offsetTop - l.offsetTop - l.clientHeight / 2 + 20; };
+  $('pu-lista').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) b.classList.contains('on') ? panel() : mudarse(b.dataset.a); };
   setInterval(anotar, 1000);        // solo después de recordar: si no, el puesto recién abierto pisaba lo guardado
   // En el iPad cada vista cerrada dejaba su memoria de video tomada hasta que Safari quisiera: a la quinta entrada iba peor
   window.addEventListener('pagehide', e => { anotar(); if (!e.persisted) { try { R.dispose(); R.forceContextLoss(); } catch (x) { /* ya estaba suelto */ } } });
@@ -1787,7 +1826,7 @@ const ventIdx = (lado, z) => (lado > 0 ? VENT.length : 0) + Math.max(0, VENT.ind
 const miVentIdx = () => ventIdx(silla().lado || -1, ventana());
 let EL = null, elLeds = null;
 const EL_C_ON = new T.Color('#4cc9ff'), EL_C_0 = new T.Color('#c8def5'), EL_C_OFF = new T.Color('#1c222b'), EL_C_BLOQ = new T.Color('#f5a623'), EL_C_BLOQ0 = new T.Color('#302414');
-const elBtnTxt = () => { if (!EL) return; const s = EL.nombreDe(miVentIdx()); $('tinte').textContent = $('vtinte').textContent = s; };
+const elBtnTxt = () => { if (!EL) return; const s = EL.nombreDe(miVentIdx()); $('tinte').textContent = $('vtinte').lastElementChild.textContent = s; };
 function syncElectro(forzar) {
   if (!EL || (!EL.cambio && !forzar)) return;
   EL.limpiarCambio();
@@ -1875,6 +1914,7 @@ li.addEventListener('pointerdown', e => { if (tq) clearTimeout(tq.largo); tq = d
 li.addEventListener('pointermove', e => { if (tq && Math.hypot(e.clientX - tq.x, e.clientY - tq.y) > 8) { clearTimeout(tq.largo); tq = null; } });
 li.addEventListener('pointercancel', () => { if (tq) clearTimeout(tq.largo); tq = null; });
 li.addEventListener('pointerup', e => { const q = tq; tq = null; if (!q) return; clearTimeout(q.largo); if (performance.now() - q.t > 400) return;
+  if (panel()) return;
   const arriba = () => !(lee.meta || lee.u > .3) && !mano.fuera && asoma.u < .3 && MAL.toque(cam, e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
   if (AND.on) { if (!AND.toque(e.clientX, e.clientY) && !arriba()) document.body.classList.toggle('limpio'); return; }
   const que = asoma.u < .3 ? sillas.toque(e.clientX, e.clientY) : null; if (lee.meta) { if (que === 'pantalla' && sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); else if (que !== 'pantalla') acercar(0); return; } if (mano.fuera) return mano.guardar(); if (que === 'reclinar') return sillas.reclinar(); if (que === 'hoja') return mano.sacar(); if (que === 'revista') return mano.sacar(1); if (que === 'mesa') { if (comer(sillas.punto)) return; sillas.mio.meta = 1 - sillas.mio.meta; return; } if (que === 'pantalla') { ponerIfe(); if (sillas.uv) IFE.toque(sillas.uv.x, 1 - sillas.uv.y); return; }      // se usa desde la silla; dejándola pulsada te acercas
@@ -2028,7 +2068,7 @@ function filtrar() { const q = FILTROS[FIL.cual], u = matFil.uniforms; if (!q.g 
 // ---- Fotos: lo que se ve, con su filtro y sin letreros. Se toma en el mismo cuadro que se pinta (después el navegador
 // lo borra) y va al álbum del piloto (Pasaporte → Fotos) y a la galería del celular
 const FOTO = { pide: false, desdeCel: false };
-$('vfoto').onclick = () => { if (FOTO.pide || $('destello')) return; FOTO.pide = true; FOTO.desdeCel = false; $('ajus').hidden = $('luces').hidden = true; };      // sale con toda la nitidez aunque la vista vaya con menos (`afinar`)
+$('vfoto').onclick = () => { if (FOTO.pide || $('destello')) return; FOTO.pide = true; FOTO.desdeCel = false; panel(); };      // sale con toda la nitidez aunque la vista vaya con menos (`afinar`)
 function fotografiar() {
   if (!FOTO.pide) return; const desdeCel = FOTO.desdeCel; FOTO.pide = FOTO.desdeCel = false; const d = document.createElement('div'); d.id = 'destello'; d.onanimationend = () => d.remove(); setTimeout(() => d.remove(), 900); document.body.append(d); TU_SUENA('foto');
   R.domElement.toBlob(async b => {
@@ -2145,7 +2185,7 @@ const CEL = (() => {
     if (t) tab = t;
     abierto = true;
     el.hidden = false;
-    $('ajus').hidden = $('luces').hidden = true;
+    panel();
     pintar();
     requestAnimationFrame(() => el.classList.add('on'));
   }
