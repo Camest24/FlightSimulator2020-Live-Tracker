@@ -3,7 +3,8 @@
    La foto satelital sirve desde el aire, pero parado en la plataforma es una mancha. Aquí se dibuja encima
    lo que el juego sabe de ese aeropuerto (server/planos.py, `planta`): pavimento, pistas con sus marcas y
    números, líneas de rodaje, puntos de espera, luces de noche y aviones parqueados en los puestos.
-   Los aviones parqueados son de adorno: el juego no dice cuáles hay.
+   Los aviones parqueados son de adorno: el juego no dice cuáles hay. Los edificios sí son los reales, con su contorno de
+   OpenStreetMap (server/edificios.py); la altura que el mapa no trae se calcula por el tipo.
 
    Para que no cueste: todo el piso es UNA malla y las marcas las pinta la tarjeta; de lejos se desvanece y
    queda la foto; solo existen los dos aeropuertos más cercanos y nada a más de 7 km. */
@@ -50,6 +51,22 @@ function luces(d, tope = 9000) {
     for (let i = 0; i < n && l.length < tope; i++) for (const s of [-1, 1]) { const k = L * (i + .5) / n; l.push([c[0] + ux * k + uz * h * s, c[1] + uz * k - ux * h * s, AZ]); } }
   return l;
 }
+// Los edificios, en una sola malla: `l` es [[tipo, alto, [x, z, ...]], ...] en metros. Cada punto lleva `q`: en las paredes,
+// metros a lo largo y hacia arriba; en los techos, dónde está. Después el alto, y el tipo con la semilla de su color (+100: techo)
+const GENERAL = 0, TERMINAL = 1, HANGAR = 2, TORRE = 3, VIVERO = 4, HUNDE = 9;
+function armarEdificios(l, triangular) {
+  const P = [], N = [], Q = [], I = [], v = (x, y, z, n, q) => { P.push(x / 1000, y / 1000, z / 1000); N.push(...n); Q.push(...q); return P.length / 3 - 1; };
+  for (const [tipo, H, c] of l) {
+    let pts = []; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]); if (pts.length < 3) continue;
+    let ar = 0; pts.forEach((p, i) => { const s = pts[(i + 1) % pts.length]; ar += p[0] * s[1] - s[0] * p[1]; }); if (ar < 0) pts.reverse();
+    const id = tipo * 2 + Math.abs(Math.sin(pts[0][0] * 1.37 + pts[0][1] * 2.11) * 4375.85) % 1 * .98; let u = 0;
+    pts.forEach((p, i) => { const s = pts[(i + 1) % pts.length], dx = s[0] - p[0], dz = s[1] - p[1], L = Math.hypot(dx, dz); if (L < .05) return; const n = [dz / L, 0, -dx / L];
+      // Las paredes siguen bajo tierra: donde el piso no es del todo plano no pueden quedar en el aire
+      const a = v(p[0], -HUNDE, p[1], n, [u, -HUNDE, H, id]), b = v(s[0], -HUNDE, s[1], n, [u + L, -HUNDE, H, id]), d = v(s[0], H, s[1], n, [u + L, H, H, id]), e = v(p[0], H, p[1], n, [u, H, H, id]); I.push(a, d, b, a, e, d); u += L; });
+    const o = P.length / 3; for (const p of pts) v(p[0], H, p[1], [0, 1, 0], [p[0], p[1], H, id + 100]); for (const f of triangular(pts)) I.push(o + f[0], o + f[1], o + f[2]);
+  }
+  return { P, N, Q, I };
+}
 // Qué puestos salen ocupados: siempre los mismos por aeropuerto, y nunca los de avioneta
 const ocupados = d => d.puestos.filter((p, i) => p[3] >= 14 && (Math.abs(Math.sin(p[0] * 12.99 + p[1] * 78.23 + i) * 43758.5) % 1) < (p[4] ? .6 : .3));
 
@@ -93,6 +110,25 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     fragmentShader: CIELO + `uniform float fuerza;varying vec3 w;void main(){float L=length(w-cameraPosition),s=cSol.g*max(sol.y,0.)*1.05;${NIEBLA}gl_FragColor=vec4(cAmb*.12,s/(s+cAmb.g)*.86*fuerza*(1.-noche)*(1.-clamp(h,0.,1.)));}` }));
   SOMBRA.stencilRef = 0; SOMBRA.stencilFunc = T.EqualStencilFunc; SOMBRA.stencilZPass = T.InvertStencilOp;      // 0 → 255: distinto de la cabina (1), así lo que sigue se pinta encima
 
+  // Los edificios. La terminal es de vidrio y refleja el cielo; de noche se prenden las ventanas
+  const EDIF = afuera(new T.ShaderMaterial({ side: T.DoubleSide, extensions: { derivatives: true }, uniforms: U,
+    vertexShader: 'attribute vec4 q;varying vec3 w,n;varying vec4 Q;void main(){vec4 p=vec4(position,1.);Q=q;n=normal;w=(modelMatrix*p).xyz;vec2 k=w.xz-cameraPosition.xz;p.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*p;}',
+    fragmentShader: CIELO + `varying vec3 w,n;varying vec4 Q;
+float ra(float x,float a,float b,float f){return clamp((x-a)/f+.5,0.,1.)*clamp((b-x)/f+.5,0.,1.);}
+void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);if(dot(N,d)>0.)N=-N;float te=step(100.,Q.w),k=Q.w-100.*te,ti=floor(k*.5),se=k-2.*ti,H=Q.z;vec3 b;float vi=0.,lu=0.;
+ if(te>.5){float g=fb(Q.xy*.12+se*9.),r=1.-smoothstep(.2,2.,max(fwidth(Q.x),fwidth(Q.y)));b=ti>3.5?vec3(.74,.76,.74):ti>.5?vec3(.68,.7,.72):se>.72?vec3(.5,.33,.25):mix(vec3(.5,.5,.49),vec3(.72,.71,.68),fract(se*7.3));b*=(.8+.36*g)*(1.-.13*r*ra(fract(Q.x/7.)*7.,0.,.3,max(fwidth(Q.x),.02)));}
+ else{float x=Q.x,y=Q.y,f=max(fwidth(x),.02),g=max(fwidth(y),.02),de=1.-smoothstep(.8,2.6,max(f,g));b=se<.4?vec3(.74,.72,.67):se<.75?vec3(.66,.63,.58):vec3(.8,.8,.79);
+  if(ti<.5){float pi=floor(y/3.4),c=ra(fract(x/3.2)*3.2,.7,2.5,f)*ra(y-pi*3.4,1.,2.4,g);vi=mix(.23,c,de)*step(0.,y)*step(y,H-.9)*step(5.5,H);lu=mix(.35,step(.62,az(vec2(floor(x/3.2),pi)+se*40.)),de);}
+  else if(ti<1.5){b=vec3(.78,.79,.8);float m=1.-ra(fract(x/2.6)*2.6,0.,.16,f),s=1.-ra(fract(y/4.6)*4.6,0.,.5,g);vi=ra(y,.5,H-1.7,g)*mix(.82,m*s,de);lu=(.22+.4*az(vec2(floor(x/7.8),floor(y/4.6)))+.12*az(vec2(floor(x/2.6),2.)))*(.75+.5*fract(y/4.6));}
+  else if(ti<2.5){b=vec3(.64,.67,.7)*(1.-.12*de*(1.-smoothstep(.1,.5,f))*step(.5,fract(x/.9)));float p=ra(fract(x/16.+se)*16.,1.,15.,f)*ra(y,-9.,H*.72,g);b=mix(b,vec3(.47,.5,.54)*(1.-.18*de*ra(fract(x/3.5)*3.5,0.,.18,f)),p);b=mix(b,mix(vec3(.13,.27,.47),vec3(.5,.13,.12),step(.6,se)),ra(y,H-1.5,H-.5,g)*step(.35,se));}
+  else if(ti<3.5){b=vec3(.75,.75,.73);vi=ra(y,H-5.5,H-1.2,g);lu=.25;}
+  else{b=vec3(.76,.79,.77);}
+  b*=.72+.28*smoothstep(-.5,3.5,y);}
+ vec3 c=b*(cAmb*(1.1+.35*N.y)+cSol*max(dot(N,sol),0.)*.95)*(1.-.35*noche)+noche*b*vec3(1.,.78,.5)*(te>.5?.03:.2*exp(-max(Q.y,0.)/7.));
+ if(vi>.01){vec3 r=reflect(d,N);r.y=abs(r.y)+.02;vec3 gl=mix(vec3(.05,.07,.085)*(.3+.7*cAmb),cielo(normalize(r)),.24+.6*pow(1.-abs(dot(N,d)),3.));gl+=vec3(1.,.82,.55)*lu*noche*.8;c=mix(c,gl,vi*.94);}
+ gl_FragColor=vec4(niebla(c,d,L,w.y),1.);}` }));
+  const SOMBRA_ED = SOMBRA.clone(); SOMBRA_ED.uniforms = SOMBRA.uniforms; SOMBRA_ED.vertexShader = SOMBRA.vertexShader.replace('instanceMatrix*vec4(position,1.)', 'vec4(position,1.)');
+
   // Un avión de pasajeros sencillo (metros; nariz hacia -z), de unos 500 triángulos
   const avion = (() => {
     const P = [], N = [], C = [], pon = (g, col, m) => { if (m) g.applyMatrix4(m); const q = g.index ? g.toNonIndexed() : g; P.push(...q.attributes.position.array); N.push(...q.attributes.normal.array); for (let i = 0; i < q.attributes.position.count; i++) C.push(...col); };
@@ -130,7 +166,11 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     a.puestos.forEach((p, i) => { const e = Math.max(.6, Math.min(1.75, p[3] / 21)) / 1000; m.compose(new T.Vector3(p[0] / 1000, 0, p[1] / 1000), q.setFromAxisAngle(Y, -p[2] * Math.PI / 180), new T.Vector3(e, e, e)); p.m = m.clone(); a.av.setMatrixAt(i, m); a.av.setColorAt(i, COLAS[Math.abs(Math.round(p[0] * 7 + p[1] * 3)) % COLAS.length]); });
     a.av.count = a.puestos.length; g.add(a.av); a.so = new T.InstancedMesh(avion, SOMBRA, 1); a.so.instanceMatrix = a.av.instanceMatrix; a.so.count = a.av.count; a.so.frustumCulled = false; a.so.renderOrder = 1.5; g.add(a.so); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = (raiz.Paisaje2 || raiz.Paisaje).mercY(d.lat); mundo.add(g);
   }
-  const soltar = a => { hechos.delete(a.id); if (!a.g) return; mundo.remove(a.g); a.piso.geometry.dispose(); a.piso.material.uniforms.letras.value.dispose(); a.piso.material.dispose(); a.lz.geometry.dispose(); a.av.dispose(); };
+  // Llegan aparte: la primera vez que se va a un aeropuerto el servidor los baja y puede demorarse. Si no se pudo, prueba otra vez
+  const pedirEdificios = (a, veces = 3) => fetch('/api/edificios/' + encodeURIComponent(a.id)).then(r => (r.ok ? r.json() : null)).catch(() => null).then(l => { if (hechos.get(a.id) !== a) return; if (!l) { if (veces > 1) setTimeout(() => hechos.get(a.id) === a && pedirEdificios(a, veces - 1), 95000); return; } if (!l.length) return;
+    const s = armarEdificios(l, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), [])), e = new T.BufferGeometry(); e.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); e.setAttribute('normal', new T.Float32BufferAttribute(s.N, 3)); e.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); e.setIndex(s.I);
+    a.ed = new T.Mesh(e, EDIF); a.ed.frustumCulled = false; a.es = new T.Mesh(e, SOMBRA_ED); a.es.frustumCulled = false; a.es.renderOrder = 1.5; a.es.visible = false; a.g.add(a.ed, a.es); yo.edificios = l.length; });
+  const soltar = a => { hechos.delete(a.id); if (!a.g) return; if (a.ed) a.ed.geometry.dispose(); mundo.remove(a.g); a.piso.geometry.dispose(); a.piso.material.uniforms.letras.value.dispose(); a.piso.material.dispose(); a.lz.geometry.dispose(); a.av.dispose(); };
   const CERO = new T.Matrix4().makeScale(0, 0, 0); let prox = 0;
 
   // `lista`: aeropuertos con su distancia (paisaje.aeropuertos). `O`: el origen de ahora
@@ -138,15 +178,15 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
     for (const a of hechos.values()) if (a.g) a.g.position.set((a.mx - O.x) * O.esc, a.alt, (a.mz - O.z) * O.esc);
     if (ahora < prox) return; prox = ahora + 400; LUZ.uniforms.alto.value = raiz.innerHeight * Math.min(raiz.devicePixelRatio || 1, 2);
     for (const q of lista.filter(q => q.d < CERCA && q.id && agl < 3).slice(0, 2)) if (!hechos.has(q.id)) { const a = { id: q.id, alt: q.alt, d: q.d }; hechos.set(q.id, a);
-      fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) armar(a, d); }).catch(() => hechos.delete(q.id)); }
+      fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) { armar(a, d); pedirEdificios(a); } }).catch(() => hechos.delete(q.id)); }
     yo.hay = 0;
     for (const a of [...hechos.values()]) { const q = lista.find(l => l.id === a.id); if (!q || q.d > SUELTA) { soltar(a); continue; } if (!a.g) continue; yo.hay++;
-      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03;
+      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03; if (a.es) a.es.visible = q.d < 4 && U.noche.value < .95;
       // El puesto donde te metes queda libre
       const px = x - a.g.position.x, pz = z - a.g.position.z; a.puestos.forEach((p, i) => { if (!p.fuera && agl < .1 && Math.hypot(p.m.elements[12] - px, p.m.elements[14] - pz) < .034) { p.fuera = true; a.av.setMatrixAt(i, CERO); a.av.instanceMatrix.needsUpdate = true; } }); }
   };
   return yo;
 }
-const API = { crear, armarPiso, luces, ocupados };
+const API = { crear, armarPiso, armarEdificios, luces, ocupados };
 raiz.Aeropuerto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

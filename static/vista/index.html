@@ -203,6 +203,8 @@ const CASAS = {
   satena: { fijoExt: 1, nombre: 'SATENA', logo: '9R.png', marca: '#0d2d6c', cuero: '#22314d', motor: '#ebeff3', ala: '#b6bec6', sinLetrero: 1 },
   viva_air: { fijoExt: 1, nombre: 'Viva Air', logo: 'VH.png', marca: '#e8b600', cuero: '#2b2c31', motor: '#f0be00', ala: '#f0be00', puntaDis: 'viva_air', sinLetrero: 1 },
   aces: { fijoExt: 1, nombre: 'ACES', marca: '#187a42', cuero: '#24362d', motor: '#ebeff3', ala: '#187a42', aros: [['#187a42', -1.42, -1.28], ['#e5b324', -1.28, -1.2]], puntaDis: 'aces', sinLetrero: 1 },
+  // Copa: solo la punta del ala, copiada del 737-800 del simulador (HP-1539CMP). Lo demás sigue saliendo del JSON
+  copa: { puntaDis: 'copa' },
   sam: { fijoExt: 1, nombre: 'SAM', marca: '#0d4a8f', cuero: '#21334d', motor: '#0d4a8f', ala: '#0d4a8f', puntaDis: 'sam', sinLetrero: 1 } };
 const CON_PANTALLA = ['delta', 'united', 'aeromexico', 'air_canada', 'turkish_airlines', 'emirates', 'qatar_airlines', 'jetblue'];
 // Enriquecemos Avianca, LATAM y JetSMART con mood lighting y uniformes Plus sin pisar su exterior de fotos reales
@@ -615,6 +617,8 @@ const puntaTex = (() => { const tela = document.createElement('canvas'); tela.wi
     } else if (d === 'sam') {
       x.fillStyle = '#0d4a8f'; x.fillRect(0, 0, 512, 512);
       x.save(); x.translate(275, 240); x.rotate(-.18); x.fillStyle = '#f4f6f8'; x.font = '800 74px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SAM', 0, 20); x.restore();
+    } else if (d === 'copa') {          // azul marino, una rayita dorada y la base blanca
+      x.fillStyle = '#e4e7ec'; x.fillRect(0, 0, 512, 512); x.fillStyle = '#17236f'; x.fillRect(0, 0, 512, 268); x.fillStyle = '#c08a4a'; x.fillRect(0, 268, 512, 13);
     } else if (pat === 'bicolor') {
       x.fillStyle = A.ala; x.fillRect(0, 0, 512, 512);
       x.fillStyle = sec; x.beginPath(); x.moveTo(0, 0); x.lineTo(512, 0); x.lineTo(512, 175); x.lineTo(0, 125); x.closePath(); x.fill();
@@ -1199,7 +1203,9 @@ let destello; const fan = [], discos = [];
     const mas = GRANDE && !MO.curva ? Array.from({ length: Math.ceil((SE[4][0] - SE[0][0]) / .8) - 1 }, (_, i) => SE[0][0] + (i + 1) * .8).filter(x => SE.every(q => Math.abs(q[0] - x) > .05)) : [];
     const cortes = [...SE.slice(0, NP + 1), ...[FLAP, FLAP + .04, ALE[0], ALE[0] + .04, ALE[1] - .04, ALE[1], ...mas].map(x => { let i = 0; while (i < NP - 1 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]); return SE[i].map((k, n) => mez(k, SE[i + 1][n], t)); })].sort((a, b) => a[0] - b[0]);
     const hacer = l => l.map(([x, y, z, c, v]) => PF.map(([u, h]) => [L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c])), sec = hacer(SE), g = [];
-    const pl = tejido(hacer(cortes), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(cortes.flatMap(e => PF.map(([u]) => u > .75 ? (e[0] < FLAP + .02 ? (u - .72) * e[3] * .62 : e[0] > ALE[0] + .02 && e[0] < ALE[1] - .02 ? 10 + (u - .72) * e[3] : 0) : 0)), 1)); g.push(pieza(pl, '#b6bec6', null, false)); if (NP < SE.length - 1) g.push(pieza(tejido(sec.slice(4), true, L < 0), MO.punta && !real() ? aero().ala : '#b6bec6', null, false, 0));
+    const pl = tejido(hacer(cortes), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(cortes.flatMap(e => PF.map(([u]) => u > .75 ? (e[0] < FLAP + .02 ? (u - .72) * e[3] * .62 : e[0] > ALE[0] + .02 && e[0] < ALE[1] - .02 ? 10 + (u - .72) * e[3] : 0) : 0)), 1)); g.push(pieza(pl, '#b6bec6', null, false)); if (NP < SE.length - 1) g.push(pieza(tejido(sec.slice(4), true, L < 0), MO.punta && !real() ? (aero().puntaDis === 'copa' ? '#e4e7ec' : aero().ala) : '#b6bec6', null, false, 0));
+    // La aletica de abajo (punta partida) de los 737 de Copa: baja hacia afuera y hacia atrás, y desde adentro se asoma por detrás
+    if (E.avion === '737' && aero().puntaDis === 'copa') g.push(pieza(tejido([[16.62, 1.16, 4.62, 1], [16.95, .62, 5.02, .74], [17.24, .1, 5.42, .46], [17.36, -.08, 5.66, .16]].map(([x, y, z, c]) => PF.map(([u, h]) => [L * (x + h * c * .85), y + h * c * .5, z + u * c])), true, L < 0), '#e4e7ec', null, false, 0));
     if (ATR) return g.concat(turbohelice(L));
     // Ala limpia y fiel a fotos reales: caja central Corogard satinada, borde de ataque metálico, cortes profundos de spoilers/flaps,
     // ligera pátina aerodinámica en el borde delantero del flap, canoas en cuña con punta roja/gris y mechas traseras
@@ -1384,7 +1390,8 @@ vec3 hondo(vec3 c,vec3 d){return mix(c,cOp*vec3(.7,.75,.86),min(franja*1.25,.84)
 // El aire limpio también tiñe: dispersa el azul, y entre el avión y el suelo hay kilómetros de él. Sin esto el suelo de Colombia
 // salía verde fuerte (tono 175) y en las fotos reales y en el simulador es azul grisáceo (217). Es la dispersión de Rayleigh
 // (cuánto aire hay de aquí al punto, que se acaba cada 8 km de alto) más un poco de polvo parejo; se suma como luz, no como pintura
-vec3 aire(vec3 c,float L,float wy){float y0=max(cameraPosition.y,0.),y1=max(wy,0.),a=exp(-y0/8.),b=exp(-y1/8.),dy=y0-y1,m=min(L,70.)*(abs(dy)<.05?a:8.*(b-a)/dy);
+vec3 aire(vec3 c,float L,float wy){float y0=max(cameraPosition.y,0.),y1=max(wy,0.),a=exp(-y0/8.),b=exp(-y1/8.),dy=y0-y1,m=min(L,70.)*(abs(dy)<.05?a:8.*(b-a)/dy)+2.3*(1.-exp(-L/4.))*b*smoothstep(8.4,5.,y0);          // lo último: la calima pegada al suelo; sin ella, entre 9.000 y 15.000 pies salía más negro que en el simulador
+
  vec3 tr=exp(-m*vec3(.0138,.0162,.0242)),lu=mix(cOp,vec3(dot(cOp,vec3(.3,.55,.15))),.4)*vec3(1.01,.975,1.04);return pow(max(pow(max(c,0.),vec3(2.2))*tr+pow(lu,vec3(2.2))*(1.-tr),0.),vec3(.4545));}
 vec3 niebla(vec3 c,vec3 d,float L,float wy){if(mBruma>.5)c=aire(c,L,wy);float borde=smoothstep(38.,56.,L);vec3 outC;
  if(mBruma<.5){float h=max(1.-exp(-pow(L/bruma,1.35)),smoothstep(40.,56.,L));outC=mix(c,hondo(cielo(d),d),clamp(h,0.,1.));}
@@ -1479,7 +1486,7 @@ const suelo = VIVO && (() => {
 const NUEVO = !!VIVO && MEJ.nuevo; if (NUEVO) Object.assign(U, { sombras: { value: null }, zona: { value: new T.Vector4(0, 0, 1 / 80, 0) }, media: { value: 0 }, hasta: { value: 0 }, hora: { value: new T.Vector3(1, 1, 1) } });
 if (VIVO) for (const f of [...(NUEVO ? ['generos.js', 'paisaje2.js', 'nubes2.js'] : ['paisaje.js']), 'aeropuerto.js', 'sonido.js', 'detalles.js']) await new Promise((si, no) => { const e = document.createElement('script'); e.src = f; e.onload = si; e.onerror = () => no(new Error('el paisaje')); document.head.append(e); });
 const CIELO2 = NUEVO ? Paisaje2.neblina(CIELO) : CIELO; if (NUEVO) { camM.far = 420; camM.updateProjectionMatrix(); }
-const paisaje = VIVO && (NUEVO ? Paisaje2 : Paisaje).crear({ T, U, CIELO: CIELO2, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }), aerop = VIVO && Aeropuerto.crear({ T, U, CIELO: CIELO2, afuera, mundo }), NUB = NUEVO && Nubes2.crear({ T, U, CIELO: CIELO2, afuera, mundo, render: R }); let vecinos = [], vecT = 0, DET = null; if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA';
+const paisaje = VIVO && (NUEVO ? Paisaje2 : Paisaje).crear({ T, U, CIELO: CIELO2, afuera, mundo, anis: Math.min(8, R.capabilities.getMaxAnisotropy()) }), aerop = VIVO && Aeropuerto.crear({ T, U, CIELO: CIELO2, afuera, mundo }), NUB = NUEVO && Nubes2.crear({ T, U, CIELO: CIELO2, afuera, mundo, render: R }); let vecinos = [], vecT = 0, DET = null; if (VIVO) $('cred').textContent = 'Imagen: Esri, Maxar · Relieve: Mapzen · Luces: NASA · Edificios: OpenStreetMap';
 
 // Nubes: atlas 2×2 de 4 formas orgánicas en dos pisos (cúmulos bajos + altocúmulos dispersos), con fase Henyey-Greenstein (borde plateado)
 let nubes; const NB = [], VUELTA = 96;

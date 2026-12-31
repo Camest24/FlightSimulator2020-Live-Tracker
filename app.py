@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -1588,6 +1588,13 @@ def api_planta(icao):
     """Pistas, losas, calles y puestos de un aeropuerto, para dibujarlo de cerca en la vista de pasajero."""
     r = planos.planta(icao)
     return (jsonify(r), 200) if r else ("", 404)
+
+
+@app.route("/api/edificios/<icao>")
+def api_edificios(icao):
+    """Los edificios de un aeropuerto (OpenStreetMap). Va aparte de la planta: la primera vez se bajan y pueden tardar."""
+    r = edificios.de_aeropuerto(icao)
+    return (jsonify(r), 200) if r is not None else ("", 404)
 
 
 def _aeropuerto_ventanilla(icao):

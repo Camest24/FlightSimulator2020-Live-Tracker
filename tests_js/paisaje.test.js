@@ -55,3 +55,11 @@ test('los aeropuertos quedan planos, se unen suave con el terreno y no tapan el 
   const mar = P.aplanar(new Float32Array(n * n).fill(-.02), z, x, y, [{ ...pista, alt: .003 }]); assert.ok(mar[16 * n + 16] > 0); assert.ok(mar[0] < 0);
   const lejos = new Float32Array(n * n).fill(2); assert.ok(P.aplanar(lejos, z, x + 40, y, [pista]).every(v => v === 2));
 });
+
+// Vuelo MPTO-SKRG, 2026-12-31: en los paralelos enteros el dato trae una o dos filas a -6.000 m y quedaba un hueco en el suelo
+test('una zanja o un muro de una o dos filas se repara; un cañón y un pico de verdad no se tocan', () => {
+  const P2 = require('../static/vista/paisaje2.js'), base = (x, y) => 2000 + x * 3 + y * 2, llano = () => Float32Array.from({ length: 65536 }, (_, i) => base(i % 256, i >> 8));
+  for (const filas of [[100], [100, 101], [0], [255]]) for (const m of [-6078, 9000]) for (const parada of [false, true]) { const h = llano(); for (const f of filas) for (let j = 0; j < 256; j++) h[parada ? j * 256 + f : f * 256 + j] = m; P2.sinRayas(h, 60);
+    for (let i = 0; i < 65536; i++) assert.ok(Math.abs(h[i] - base(i % 256, i >> 8)) < 20, filas + ' ' + m + ' ' + h[i]); }
+  const c = llano(); for (let j = 0; j < 256; j++) for (let k = -6; k <= 6; k++) c[(120 + k) * 256 + j] -= 900 - Math.abs(k) * 130; const antes = c.slice(); P2.sinRayas(c, 200); assert.deepEqual(c, antes);
+});

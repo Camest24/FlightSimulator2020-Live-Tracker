@@ -115,7 +115,9 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
       if(agua>.5){p1=uv;w=vec3(o.x,0.,o.z)+R*(uv.x-.5)*2.*a.w;w.y=mix(piso-cu-.2,a.y-cu,uv.y);w.xz-=vec2(.1,.04)*(1.-uv.y)*(a.y-piso)*2.;k=0.;c1=c2=s1=s2=vec4(0.);cerca=smoothstep(1.,3.,L/a.w);}
       else{float e1=degrees(asin(clamp(-D.y,-1.,1.))),v=e1<10.?0.:1.;k=v<.5?clamp((e1+18.)/28.,0.,1.):clamp((e1-10.)/32.,0.,1.);int i=int(b.x*3.+v+.5);c1=caja[i];c2=caja[i+1];s1=sitio[i];s2=sitio[i+1];
        // El rectángulo va holgado: adentro la forma se deforma. Se estira desde la base y arriba el viento la ladea
-       p1=mix(min(c1.xy,c2.xy)-.1,max(c1.zw,c2.zw)+.1,uv);float al=(p1.y+.42)*esc.y;w=o+(R*(p1.x*gi*esc.x+dot(ladea,R.xz)*max(al,0.))+V*(al-.42))*a.w*1.08;cerca=smoothstep(.3,.9,L/a.w);}
+       p1=mix(min(c1.xy,c2.xy)-.1,max(c1.zw,c2.zw)+.1,uv);float ar=clamp(-D.y,0.,1.),pl=ar/(ar+.5*sqrt(1.-ar*ar)),al=(p1.y+.42)*mix(min(esc.y,esc.x*1.2),esc.x*.92,pl);          // desde arriba se le ve el ancho, no lo alta que es: las chatas salían como agujas y las altas, chorreando
+       if(os>.96)ve*=1.-smoothstep(.4,.65,ar);          // los lomos del manto solo se notan de refilón: de frente ya tiene su propio relieve
+       w=o+(R*(p1.x*gi*esc.x+dot(ladea,R.xz)*max(al,0.))+V*(al-.42))*a.w*1.08;cerca=smoothstep(.3,.9,L/a.w);}
       gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     fragmentShader: CIELO + `uniform sampler2D lamina;uniform float tv;uniform vec4 chispa;varying vec2 p1,ej;varying vec3 w;varying vec4 z;varying float k,cerca,os,agua,ve;varying vec4 c1,c2,s1,s2;
      vec4 saca(vec2 p,vec4 c,vec4 s){vec2 f=(p-c.xy)/(c.zw-c.xy);vec4 r=texture2D(lamina,mix(s.xy,s.zw,f));vec2 d=step(vec2(0.),f)*step(f,vec2(1.));r.a*=d.x*d.y;return r;}
@@ -123,9 +125,9 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
       if(agua>.5){float f=fb(vec2(p1.x*7.+ej.x*3.,p1.y*.9+t*.25))*.6+fb(vec2(p1.x*21.,p1.y*1.7+t*.5+5.))*.4,a=smoothstep(.0,.28,p1.x)*smoothstep(1.,.72,p1.x)*smoothstep(1.,.86,p1.y)*mix(.5,1.,smoothstep(.25,.7,f))*(.6+.35*p1.y)*mix(.6,1.,os)*cerca*ve;if(a<.01)discard;
        gl_FragColor=vec4(niebla(mix(som*.72,cSol*.25,.12)*(1.-.8*noche)+vec3(.3,.34,.42)*ra*.5,d,L,w.y),a);return;}
       // Cada una con su forma: un ruido grande la tuerce entera (la base casi no: es plana) y uno chico le hierve los bordes
-      vec2 se=vec2(z.x*31.,z.x*57.+9.);float firme=smoothstep(-.46,-.12,p1.y);
+      vec2 se=vec2(z.x*31.,z.x*57.+9.);float firme=smoothstep(-.5,.4,p1.y);          // (franja ancha: en una angosta la base se estiraba hacia abajo, como chorreando)
       // (con senos y no con el ruido: sus puntas finas la peinaban como pelo)
-      vec2 hi=p1+.085*vec2(sin(p1.y*2.9+se.x)+.55*sin(p1.x*4.3+se.y)+.16*sin(p1.y*8.3+se.y),sin(p1.x*2.6+se.y*1.3)+.5*sin(p1.y*4.1+se.x*1.7)+.16*sin(p1.x*7.7+se.x))*vec2(mix(.4,1.,firme),firme)+(vec2(fb(p1*7.+vec2(tv*.021,ej.x*2.)+se),fb(p1*7.+vec2(ej.y*2.+4.,-tv*.017)+se))-.5)*.055;
+      vec2 hi=p1+.085*vec2(sin(p1.y*2.9+se.x)+.55*sin(p1.x*4.3+se.y)+.16*sin(p1.y*8.3+se.y),sin(p1.x*2.6+se.y*1.3)+.5*sin(p1.y*4.1+se.x*1.7)+.16*sin(p1.x*7.7+se.x))*vec2(mix(.4,1.,firme),firme)+(vec2(fb(p1*3.+vec2(tv*.009,ej.x)+se),fb(p1*3.+vec2(ej.y+4.,-tv*.0073)+se))-.5)*.04;          // ruido ancho y suave: el apretado corría los puntos más de lo que hay entre ellos y salían hilos
       vec4 m1=saca(hi,c1,s1),m2=saca(hi,c2,s2);float a=mix(m1.a,m2.a,k);if(a<.006)discard;float eq=max(z.y,1.-cerca);          // la que queda pegada a la cámara se deshilacha, no se vuelve un vidrio gris
       // Al nacer y al morir se carcome con ruido; las de vida quieta traen apenas unos mordiscos
       float co1=fb(p1*3.1+se*1.7+tv*.0025)*.62+fb(p1*7.+se)*.38,co2=max(eq,(.1+.2*fract(z.x*7.))*(1.-z.w))*1.08-.08;a*=smoothstep(co2-.16,co2+.16,co1+a*.2)*(1.-eq*eq*eq);a*=mix(a,1.,smoothstep(.15,.75,a));if(a<.006)discard;
@@ -225,7 +227,7 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
   const zona = { value: new T.Vector4(0, 0, 1 / 80, 0) }, mapa = new T.WebGLRenderTarget(512, 512, { depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false }), plano = new T.Scene(), ojo = new T.Camera();
   { const x = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { lleva: { value: lleva }, tv, fuerza, zona, sol: U.sol, piso: U.piso, ruido: U.ruido },
     vertexShader: VIDA + `uniform vec4 zona;uniform vec3 sol;uniform float piso,fuerza;varying vec2 p;varying float f,se;void main(){vida();vec2 lv=lleva[int(floor(b.w*.5)+.5)],c=a.xz+lv-sol.xz/max(sol.y,.2)*max(a.y-piso,0.);p=position.xy*2.;se=e.x;f=(1.-er)*b.z*fuerza*step(-.5,b.x)*step(b.w-2.*floor(b.w*.5),.96);vec2 q=c+p*a.w*vec2(esc.x,.75)*.92;gl_Position=vec4((q-zona.xy)*zona.z*2.,0.,1.);}`,
-    fragmentShader: `uniform sampler2D ruido;varying vec2 p;varying float f,se;void main(){float r=length(p)+(texture2D(ruido,(p*2.+se*40.)/32.).r-.5)*.9;gl_FragColor=vec4(1.,1.,1.,smoothstep(.95,.45,r)*f);}` })); x.frustumCulled = false; x.renderOrder = 1; plano.add(x); }
+    fragmentShader: `uniform sampler2D ruido;varying vec2 p;varying float f,se;void main(){float r=length(p)+(texture2D(ruido,(p*2.+se*40.)/32.).r-.5)*.9;gl_FragColor=vec4(1.,1.,1.,smoothstep(.86,.6,r)*f);}` })); x.frustumCulled = false; x.renderOrder = 1; plano.add(x); }
   // Un estratocúmulo roto deja pasar el sol por los huecos: en el suelo se ven las manchas de luz, y son las mismas del manto
   const roto = { tela: { value: tela.texture }, corre: { value: new T.Vector2() }, cubre: { value: 0 }, sem: { value: 0 }, alza: { value: 0 }, zona, sol: U.sol }, hueco = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: roto, vertexShader: 'varying vec2 u;void main(){u=position.xy*.5;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: 'uniform sampler2D tela;uniform vec4 zona;uniform vec3 sol;uniform vec2 corre;uniform float cubre,sem,alza;varying vec2 u;void main(){vec2 p=zona.xy+u/zona.z+sol.xz/max(sol.y,.2)*alza-corre;float h=texture2D(tela,p/30.+sem).r*.72+texture2D(tela,p.yx/71.+sem*2.).r*.4,um=mix(.86,.34,smoothstep(.2,1.,cubre));gl_FragColor=vec4(1.,1.,1.,smoothstep(-.02,.14,h-um)*.96);}' })); hueco.frustumCulled = false; plano.add(hueco);

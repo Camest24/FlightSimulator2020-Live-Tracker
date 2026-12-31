@@ -95,6 +95,8 @@ def datos_temporales(tmp_path, monkeypatch):
     permanencia.reiniciar_permanencia()
     monkeypatch.setattr(appmod.destinos, "CARPETA", str(d / "destinos"))
     monkeypatch.setattr(appmod.destinos, "_pedidas", {})
+    monkeypatch.setattr(appmod.edificios, "CARPETA", str(d / "edificios"))
+    monkeypatch.setattr(appmod.edificios, "_fallo", {})
     monkeypatch.setattr(appmod.youtube, "ARCHIVO", str(d / "youtube.json"))
     monkeypatch.setattr(appmod.fotos, "CARPETA", str(d / "fotos"))
     monkeypatch.setattr(appmod.spotify, "ARCHIVO", str(d / "spotify.json"))

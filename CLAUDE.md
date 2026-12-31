@@ -46,7 +46,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 | despacho, carrera, perfiles, cabina (`puestos.js`), fases, crucero, pasajeros, charla, pasaporte, avión, METAR, imprevistos, especiales | `docs/arquitectura/aerolinea.md` |
 | `copiloto.py`, `control.py`, `pmdg.py`, `voz.py`, `vista.py`, `lecciones.py`, `cabina.js` (voz y micrófono) | `docs/arquitectura/copiloto.md` |
 | `plan_vuelo.py`, `piloto.py`, `vueltas.py`, `lnm.py`, `tierra.py`, `relieve.py`, `simbrief.py`, `cargar_*.py`, `plan.js`, `tierra.js` | `docs/arquitectura/plan-y-piloto.md` |
-| `static/vista/`, `ventanilla`, `cielo`, `ondas`, `cine`, `youtube`, `spotify`, `destinos`, `fotos`, `planos` | `docs/arquitectura/vista.md` |
+| `static/vista/`, `ventanilla`, `edificios`, `cielo`, `ondas`, `cine`, `youtube`, `spotify`, `destinos`, `fotos`, `planos` | `docs/arquitectura/vista.md` |
 | ramas viejas, etapas, la otra PC, cámara de torre | `docs/arquitectura/historia.md` |
 
 Al agregar o cambiar algo, el detalle se escribe en ese archivo. Aquí solo entra una regla de una línea, y solo si vale para todo el proyecto.

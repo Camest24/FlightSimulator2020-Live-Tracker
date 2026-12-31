@@ -40,3 +40,12 @@ test('el aeropuerto se arma con cualquiera de los dos terrenos', () => {
   assert.ok(!/raiz\.Paisaje\.mercY/.test(s) && /\(raiz\.Paisaje2 \|\| raiz\.Paisaje\)\.mercY/.test(s));
   assert.equal(typeof require('../static/vista/paisaje2.js').mercY, 'function'); assert.equal(typeof require('../static/vista/paisaje.js').mercY, 'function');
 });
+
+test('los edificios: paredes hacia afuera, cimientos bajo tierra y un techo por edificio', () => {
+  const { armarEdificios } = require('../static/vista/aeropuerto.js'), abanico = p => p.slice(2).map((_, i) => [0, i + 1, i + 2]);
+  const caja = [0, 0, 40, 0, 40, 20, 0, 20], alreves = [0, 20, 40, 20, 40, 0, 0, 0];
+  for (const c of [caja, alreves]) { const s = armarEdificios([[1, 13, c]], abanico); assert.equal(s.I.length, 4 * 6 + 2 * 3);
+    for (let i = 0; i < 16; i++) { const x = s.P[i * 3] * 1000 - 20, z = s.P[i * 3 + 2] * 1000 - 10; assert.ok(x * s.N[i * 3] + z * s.N[i * 3 + 2] > 0); assert.equal(s.N[i * 3 + 1], 0); }
+    const y = s.P.filter((_, i) => i % 3 === 1); assert.ok(Math.min(...y) < 0); assert.ok(Math.abs(Math.max(...y) - .013) < 1e-9); }
+  const dos = armarEdificios([[0, 6, caja], [2, 9, caja], [0, 5, [1, 1]]], abanico); assert.equal(dos.P.length, 2 * 20 * 3); assert.ok(dos.I.every(i => i < 40));
+});

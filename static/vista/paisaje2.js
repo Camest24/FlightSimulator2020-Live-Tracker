@@ -68,10 +68,24 @@ function sinSueltos(h, c) {
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const k = y * 256 + x, v = o[k]; if (Math.abs(v - o[y * 256 + (x ? x - 1 : 1)]) < tope && Math.abs(v - o[(y ? y - 1 : 1) * 256 + x]) < tope) continue; let n = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if ((i || j) && x + i >= 0 && x + i < 256 && y + j >= 0 && y + j < 256) q[n++] = o[(y + j) * 256 + x + i]; const l = q.subarray(0, n).sort(), m = l[n >> 1]; if (v > l[n - 1] + tope || v < l[0] - tope || Math.abs(v - m) > tope && (v >= l[n - 2] || v <= l[1])) h[k] = m; }
   return h;
 }
+// Donde se unen dos mapas (los paralelos enteros) vienen a veces una o dos filas de puntos a miles de metros bajo el mar. Llegando a
+// Rionegro, en 6° norte, `suavizar` regaba esa zanja por el cuadro entero y en la ventana quedaba un hueco por el que se veía el cielo
+// (2026-12-31). Una zanja o un muro así de angosto no existe: toma la altura de los dos lados. `tope`: metros
+function sinRayas(h, tope) {
+  const o = h.slice();
+  for (const [paso, otro] of [[256, 1], [1, 256]]) for (let i = 0; i < 256; i++) {
+    const k = i * paso, a1 = i ? k - paso : -1, a2 = i > 1 ? k - 2 * paso : a1, b1 = i < 255 ? k + paso : -1, b2 = i < 254 ? k + 2 * paso : b1, A1 = a1 < 0 ? b1 : a1, A2 = a1 < 0 ? b2 : a2, B1 = b1 < 0 ? a1 : b1, B2 = b1 < 0 ? a2 : b2;
+    for (let j = 0; j < 256; j++) { const q = j * otro, v = o[k + q]; if (Math.abs(v - o[A1 + q]) < tope && Math.abs(v - o[B1 + q]) < tope) continue;
+      let x = Math.max(o[A1 + q], o[A2 + q]), y = Math.max(o[B1 + q], o[B2 + q]); if (v > x - tope || v > y - tope) { x = Math.min(o[A1 + q], o[A2 + q]); y = Math.min(o[B1 + q], o[B2 + q]); if (v < x + tope || v < y + tope) continue; }
+      if (h[k + q] === v) h[k + q] = (x + y) / 2; }
+  }
+  return h;
+}
 // Alturas de un mosaico (km). En la costa trae puntos dañados: un «cerro» pegado a un hueco bajo el mar
 // (igual que en plan.js y server/relieve.py). El fondo del mar queda negativo: así se sabe qué es agua.
-function leerAlturas(d) {
+function leerAlturas(d, c) {
   const h = new Float32Array(65536); for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+  sinRayas(h, Math.max(60, 4000 * (c || 0)));
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const v = h[y * 256 + x]; if (v < 400) continue; let b = v; for (let j = -3; j <= 3; j += 3) for (let i = -3; i <= 3; i += 3) b = Math.min(b, h[lim(y + j, 0, 255) * 256 + lim(x + i, 0, 255)]); if (b < -45) h[y * 256 + x] = 0; }
   for (let i = 0; i < 65536; i++) h[i] /= 1000; return h;
 }
@@ -150,15 +164,15 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
    float mar=smoothstep(.6,.98,q.b),lago=(1.-mar)*smoothstep(.9975,.9998,nn.y)*smoothstep(.0,.05,b.b-b.r)*smoothstep(.34,.14,max(b.r,b.g))*.8,agua=max(mar,lago);
    b=mix(b,mix(b,vec3(.02,.09,.16),.62),mar);b*=1.-.3*mar*smoothstep(.25,.95,-d.y);
    float cla=dot(b,vec3(.3,.56,.14)),gri=1.-smoothstep(.06,.16,max(max(b.r,b.g),b.b)-min(min(b.r,b.g),b.b));
-   b+=vec3(.115,.125,.085)*smoothstep(.3,.06,cla)*exp(-L*.9)*(1.-agua)*(1.-noche);          // de cerca y de día el pasto no es negro: muchas fotos vienen subexpuestas (Cartagena)
+   b+=vec3(.115,.125,.085)*smoothstep(.3,.06,cla)*exp(-L*.9)*(1.-agua)*(1.-noche);b+=vec3(.062,.06,.036)*smoothstep(.42,.1,cla)*(1.-exp(-L*.9))*exp(-L/9.)*(1.-agua)*(1.-noche);          // de cerca y de día el pasto no es negro: muchas fotos vienen subexpuestas (Cartagena)
    // La selva plana es tan oscura que desde crucero el azul del aire la tapaba y parecía mar. Al final se le baja el azul (aclararle el verde la volvía mar turquesa)
    // Solo donde todo alrededor es selva: lo mide esSelva y es un valor parejo. Por punto o por cuadro, la sabana de Bogotá y el Magdalena salían a parches
    float verde=selva*smoothstep(0.,.05,b.g-b.r)*smoothstep(4.,13.,L)*smoothstep(95.,30.,L)*(1.-agua)*(1.-noche);
    vec3 plano=cAmb+cSol*pl,luzA=cAmb*mix(.95,1.05,nn.y)+cSol*mix(dif,pl,agua)*(1.-nub);
    vec3 c=b*pow(luzA/plano,vec3(mix(.62,.2,smoothstep(.2,.55,sol.y))))*(zona.w>.01?hora:min(vec3(1.),plano*vec3(1.04,1.,1.)));          // con el sol alto la foto ya trae sus sombras; con el sol bajo manda la ladera
-   // La foto se tomó con sol. A la sombra de una nube solo llega la luz del cielo: menos, fría y sin lado, así que el color se
-   // apaga, se junta y baja; donde pega el sol queda la foto tal cual
-   if(tapa>.004){vec3 so=mix(vec3(dot(c,vec3(.3,.56,.14))),c,.6);so=mix(so,vec3(.36,.385,.39),.28)*vec3(.84,.88,.93);c=mix(c,so,tapa);}
+   // La foto se tomó con sol. A la sombra de una nube solo llega la luz del cielo, menos y más fría: se multiplica. Antes se
+   // mezclaba con un gris fijo y en vez de sombra parecía un vidrio ahumado encima del suelo (vuelo MPTO-SKRG del 2026-12-31)
+   c*=mix(vec3(1.),vec3(.56,.62,.72),tapa);
    c*=mix(vec3(1.),vec3(.42,.45,.52),smoothstep(.5,.78,cla)*gri*smoothstep(.3,.06,sol.y)*(1.-noche)*smoothstep(4.3,3.5,w.y));          // las nubes que ya venían en la foto: con el sol bajo se quedaban blancas entre las rosadas. La nieve de los picos no se toca
    c+=cSol*(1.-tapa)*pow(max(dot(reflect(d,vec3(0.,1.,0.)),sol),0.),60.)*agua*.5*(.6+fb(w.xz*42.))*(1.-noche*.6);c=marea(c,d,max(mar*.8,lago*.4),fb(w.xz*42.)*exp(-L/6.)+.5*(1.-exp(-L/6.)));
    if(noche>.02){float lu=texture2D(ciudad,cb.xy+u*cb.z).r*(1.-mar);c*=1.-.25*noche;float den=smoothstep(.03,.75,lu);vec2 g=w.xz*26.,i=floor(g),f=fract(g)-.5-(vec2(az(i),az(i+9.))-.5)*.6;float k=az(i+4.);
@@ -178,7 +192,7 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
   const reciente = (m, k, tope) => { const v = m.get(k); if (v) { m.delete(k); m.set(k, v); } else while (m.size > tope) m.delete(m.keys().next().value); return v; };
   const puntos = async b => { try { const d = await leerPNG(await b.arrayBuffer()); if (d) return d; } catch (e) { /* un navegador viejo: por el lienzo */ }
     const im = await imagen(b); lx.drawImage(im, 0, 0); if (im.close) im.close(); return lx.getImageData(0, 0, 256, 256).data; };
-  const pedirAltura = k => { let p = reciente(alturas, k, 90); if (!p) { p = traer(ALTO + k + '.png').then(async b => { if (!b) return new Float32Array(65536); const [z, , y] = k.split('/').map(Number), l = lado14(z), c = l * escala((y + .5) * l) / 256; return suavizar(sinSueltos(leerAlturas(await puntos(b)), c), c); }); p.catch(() => alturas.delete(k)); alturas.set(k, p); } return p; };
+  const pedirAltura = k => { let p = reciente(alturas, k, 90); if (!p) { p = traer(ALTO + k + '.png').then(async b => { if (!b) return new Float32Array(65536); const [z, , y] = k.split('/').map(Number), l = lado14(z), c = l * escala((y + .5) * l) / 256; return suavizar(sinSueltos(leerAlturas(await puntos(b), c), c), c); }); p.catch(() => alturas.delete(k)); alturas.set(k, p); } return p; };
   // Los aeropuertos llegan por cuadros de zoom 8. Si el servidor no contesta, se pregunta de nuevo con el siguiente
   const planosDe = (x, y) => { const k = x + '/' + y; let p = planos.get(k); if (!p) { p = fetch('/api/planos/' + k).then(r => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then(l => l.map(([ft, c, id]) => ({ id, alt: ft * .0003048, p: c.map(([la, lo]) => [(lo + 180) / 360 * 16384, mercY(la)]) }))).catch(() => { planos.delete(k); return []; }); p.then(l => { p.lista = l; }); planos.set(k, p); } return p; };
   const luzDe = k => { let t = luces.get(k); if (!t) { t = { value: negro }; luces.set(k, t); bajar('/api/noche/ciudad/' + k + '.png').then(im => { if (!im) { luces.delete(k); return; } const x = new T.Texture(im); x.flipY = false; x.generateMipmaps = false; x.minFilter = T.LinearFilter; x.needsUpdate = true; t.value = x; }).catch(() => luces.delete(k)); } return t; };
@@ -258,6 +272,6 @@ function neblina(c) {
   cambia('1.-exp(-L*avgD/max(bruma,.6))', '(1.-exp(-L*avgD/max(bruma,.6)))*smoothstep(0.,min(42.,max(bruma,.6)*1.1),L)');      // con lluvia o poca visibilidad la bruma empieza cerca
   return c;
 }
-const API = { neblina, crear, elegir, raices, distancia, leerAlturas, leerPNG, sinSueltos, suavizar, rejilla, alturaEn, alContorno, aplanar, mercY, escala, RADIO, ZR, N };
+const API = { neblina, crear, elegir, raices, distancia, leerAlturas, leerPNG, sinSueltos, sinRayas, suavizar, rejilla, alturaEn, alContorno, aplanar, mercY, escala, RADIO, ZR, N };
 raiz.Paisaje2 = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
