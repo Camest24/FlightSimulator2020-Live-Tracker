@@ -467,6 +467,11 @@ class Estandar:
         v = copiloto._num(self.m.leer("AUTOPILOT_HEADING_LOCK"))
         return None if v is None else bool(v)
 
+    def vertical(self):
+        """En qué modo va la altura: "vs", "flc" (cambio de nivel), "" (ninguno: nivelado) o None si no se alcanza a ver."""
+        vs, flc = self._num("AUTOPILOT_VERTICAL_HOLD"), self._num("AUTOPILOT_FLIGHT_LEVEL_CHANGE")
+        return "vs" if vs else "flc" if flc else None if vs is None or flc is None else ""
+
     def se_mueve(self):
         """¿Quedó en un modo que persigue la altura? Los aviones chicos no tienen FLC."""
         return bool(copiloto._num(self.m.leer("AUTOPILOT_FLIGHT_LEVEL_CHANGE"))
@@ -504,6 +509,10 @@ class FlyByWire(Estandar):
         v = copiloto._num(self.m.leer("L:A32NX_FMA_LATERAL_MODE"))
         return None if v is None else int(v) in (10, 11)          # HDG y TRACK
 
+    def vertical(self):
+        v = self._num("L:A32NX_FMA_VERTICAL_MODE")
+        return None if v is None else {12: "flc", 13: "flc", 14: "vs", 15: "vs"}.get(int(v), "")      # OP CLB, OP DES, V/S, FPA
+
     def se_mueve(self):
         return True
 
@@ -535,6 +544,10 @@ class Pmdg737(Estandar):
     def sigue_rumbo(self):
         d = self.m.pmdg()
         return bool(d["hdg_sel"]) if d and d.get("hdg_sel") is not None else None
+
+    def vertical(self):
+        d = _leer_bien(self.m.pmdg, 2)
+        return None if not d or not d["con_corriente"] else "vs" if d.get("vs_luz") else "flc" if d.get("lvl_chg") else ""
 
     def valores(self, o):
         if "alt" in o:

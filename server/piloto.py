@@ -170,6 +170,7 @@ class Guia:
         self.margen = None           # millas para frenar: las manda la página, y con ellas el menú dice cuándo bajar
         self.final = 300.0           # pies por milla de la final: 3 grados, o lo que pida la carta (la manda la página)
         self.alturas = True          # False cuando el piloto toca la altura: queda suya
+        self.escalones, self.subidos = [], set()     # [(millas que faltan, altura)]: en un vuelo largo se sube otra vez al ir más liviano
         self.poner_ruta(puntos, crucero, h)
 
     def poner_ruta(self, puntos, crucero, h):
@@ -486,9 +487,18 @@ class Guia:
             return None
         # Subiendo frenan las alturas que puso el piloto a mano y los «a tantos pies o menos» de la carta: las
         # demás son lo que se calculó. Un techo que ya se pasó no cuenta: no se baja para volver a subir
+        crucero = self.crucero
+        for falta, ft in self.escalones:
+            if faltan[-1] <= falta and ft > crucero and h["alt"] > self.crucero - 300:     # solo si ya llegó al crucero de antes
+                if ft - 2000 > h["alt"] + 300:
+                    break                                # de a un escalón: el de 39.000 espera a que llegue a 37.000
+                crucero = ft
+        if crucero > self.crucero and crucero not in self.subidos and h["alt"] < crucero - 300:
+            self.subidos.add(crucero)
+            self.aviso = "Ya gastamos combustible y vamos más livianos: subo a %s." % control.copiloto._alt(crucero)
         topes = [q["ft"] for _, q in quedan if q["tuyo"] and not q["baja"]]
         topes += [q["max"] for _, q in quedan if q.get("max") and not q["baja"] and not q["tuyo"] and q["max"] > h["alt"] - 200]
-        obj = int(round(min(topes + [self.crucero]) / 100.0) * 100)
+        obj = int(round(min(topes + [crucero]) / 100.0) * 100)
         return {"alt": obj, "vs": self._ritmo_subida(h, obj)} if obj > h["alt"] + 200 else None
 
     def _toca_bajar(self, alt, elev, falta, pasos, pide, a_la_pista):
@@ -526,6 +536,10 @@ class Guia:
                 self.sube, self.n_sube = None, -30
         return self.sube
 
+    def subir_con_ritmo(self, h):
+        """El avión no tiene cambio de nivel, o no lo toma: se sube con V/S, a algo que cualquiera alcanza."""
+        self.sube, self.vel_max, self.n_cae, self.subio = 1500 if h["alt"] < 20000 else 1000, h.get("ias") or 0.0, 0, True
+
     def altimetro(self, h):
         """El aviso de que el altímetro está mal puesto, llegando. Es lo que diría un copiloto al pasar la transición."""
         real, e, _ = self.aire(h)
@@ -541,6 +555,18 @@ class Guia:
             return None
         llega = h["alt"] + max(0.0, h.get("vs") or 0) * d * 60 / max(80.0, h.get("gs") or 0)
         return q if llega < q["min"] - 200 else None
+
+    def consejo(self, h):
+        """(clave, texto) de lo que hace fallar una llegada y solo puede arreglar el que vuela: el tiempo acelerado y no frenar.
+        En las pruebas con el juego malo, casi todas las llegadas torcidas o altas eran de estas."""
+        falta, ias, x = self._faltan((h["lat"], h["lon"]))[-1], h.get("ias"), h.get("sim_rate") or 1
+        if self.vuelta or not NM_SUELTA + 1 < falta < 30:
+            return None
+        if x > 1.5:
+            return "x4", "Faltan %d millas y vamos a %gx. Pon el tiempo normal para la aproximación, o los giros salen anchos." % (falta, x)
+        if ias and (falta < 14 and ias > 225 or falta < 9 and ias > 195):
+            return "rapido", "Vamos a %d nudos y faltan %d millas. Frena a unos 180, con flaps, o llegamos altos y nos pasamos del eje." % (ias, falta)
+        return None
 
     def llegando(self, h):
         """¿Ya es del piloto? Cerca de la pista, o pasado el último punto."""
@@ -565,6 +591,13 @@ LEER_CADA = 3.0              # s: leer el panel frena la telemetría unos cuadro
 GRACIA = 6.0                 # s para que el avión muestre lo que se le mandó
 SIN_DATOS_S = 15.0           # s sin conexión antes de soltar la ruta: reconectar tarda más de 3
 CIEGO_S = 12.0               # s sin ver el panel
+# El juego pierde botones y contesta tarde. Antes se creía que el avión siempre hacía caso: con un solo botón perdido
+# seguía nivelado a 37.000 hasta la pista, o se tomaba por tuyo lo que nadie había movido (2026-12-31)
+REENVIO_S, INSISTE = 2.5, 3  # s sin verlo en el panel antes de mandarlo otra vez, y cuántas veces
+PANEL_S = 1.5                # s que puede tardar el panel en mostrar el botón que se acaba de oprimir
+QUIETA_S, FUGA_S = 8.0, 3.0  # s sin moverse hacia la altura pedida, y s alejándose de ella
+FLOJOS = ("gs", "vs", "ias", "alt_real", "qnh_mb", "baro_mb", "magvar", "sim_rate", "heading", "bank", "agl")
+FLOJO_S = 10.0               # s que vale la última lectura buena cuando llega vacía
 QUIETO_S = 2.0               # s en el mismo punto: el juego está congelado. Menos es una posición que llegó repetida
 QUEDA = " El avión se queda con el rumbo y la altura que llevaba."
 
@@ -595,6 +628,14 @@ class Seguidor:
         self.falta = {}              # modos que no se tocaron porque no se vio en cuál estaba
         self.pos, self.dicho = None, set()
         self.adelanto = 8.0          # se ajusta solo con lo que se incline este avión
+        self.buenos = {}             # {dato: (última lectura buena, cuándo)}
+        self.tomo = set()            # lo último que se mandó y ya se vio en el panel
+        self.enviado, self.insiste = {}, {}      # cuándo se mandó por última vez, y cuántas veces se repitió
+        self.ultimo, self.base = {}, {}          # lo último que mostró el panel, y todo lo que puede mostrar si lo último se perdió
+        self.t = 0.0                 # la hora de esta vuelta
+        self.vs_iba = 0.0            # el ritmo que llevaba al oprimir V/S
+        self.vs_suave, self.t_mal, self.t_anda, self.n_mal = None, None, None, 0      # si se mueve hacia la altura pedida
+        self.t_ap2, self.t_lado, self.n_lado = None, 0.0, 0      # segundo intento de prender el piloto, y del modo rumbo
 
     def _acabar(self, texto):
         self.fin, self.estado = True, "fin"
@@ -606,7 +647,19 @@ class Seguidor:
         self.dicho.add(k)
         return texto
 
+    def _completo(self, h, t):
+        """Una lectura vacía suelta vale lo que valía hace un momento: sin la velocidad pedía bajar a 500 pies por
+        minuto, y sin la diferencia con el norte magnético giraba varios grados."""
+        h = dict(h)
+        for k in FLOJOS:
+            if h.get(k) is not None:
+                self.buenos[k] = (h[k], t)
+            elif k in self.buenos and (t - self.buenos[k][1] < FLOJO_S or k in ("magvar", "sim_rate")):
+                h[k] = self.buenos[k][0]
+        return h
+
     def paso(self, h, t):
+        h, self.t = self._completo(h, t), t
         if not h.get("connected") or h.get("sin_posicion") or h.get("lat") is None or h.get("alt") is None:
             # En segundos y no en vueltas: a 4x se dan cuatro por segundo, y soltaba la ruta antes de poder reconectar
             self.t_sin = t if self.t_sin is None else self.t_sin
@@ -640,10 +693,13 @@ class Seguidor:
         aviso = self._vigilar(h, t)
         if self.fin or (self.estado == "enganchando" and self.t_ap is not None):
             return aviso
+        aviso = self._moverse(h, t) or aviso
         return self._mandar(h, t) or aviso
 
     def _correr(self, s):
         """El juego estuvo quieto `s` segundos: ese rato no le cuenta al avión para contestar."""
+        self.enviado = {k: c + s for k, c in self.enviado.items()}
+        self.t_mal = None
         self.puesto = {k: (v, c + s) for k, (v, c) in self.puesto.items()}
         self.viejos = {k: [(v, c + s) for v, c in x] for k, x in self.viejos.items()}
         self.t_ap = None if self.t_ap is None else self.t_ap + s
@@ -681,7 +737,8 @@ class Seguidor:
         self.estado, self.t_ap, self.t_leer, self.t_visto = "enganchando", None, t, t
         if not panel["ap"]:
             self.f.piloto(True, panel)
-            self.t_ap = t
+            self.t_ap = self.t_ap2 = t
+        self.ultimo = {k: panel[k] for k in ("rumbo", "alt", "vs") if panel.get(k) is not None}
         return None
 
     def _vigilar(self, h, t):
@@ -692,6 +749,8 @@ class Seguidor:
             cada = .9
         elif self.vacio or any(self.raro.get(k) for k in ("ap", "modo", "rumbo", "alt", "vs")):
             cada = 0                              # algo se vio raro: se confirma en la vuelta siguiente
+        elif any(k in self.puesto and k in self.ultimo and k not in self.tomo for k in ("rumbo", "alt", "vs")):
+            cada = .9                             # falta ver que lo haya tomado
         else:
             cada = LEER_CADA / min(2, max(1, h.get("sim_rate") or 1))
         cambia, ritmo = self._toca_altura(t)
@@ -709,7 +768,10 @@ class Seguidor:
         if self.t_ap is not None:                 # esperando que prenda
             if panel["ap"]:
                 self.t_ap = None
-            elif panel["ap"] is False and t - self.t_ap > GRACIA:
+            elif panel["ap"] is False and t - self.t_ap2 > REENVIO_S and t - self.t_ap < GRACIA + 2:
+                self.f.piloto(True, panel)            # se acaba de ver apagado: el botón se perdió
+                self.t_ap2 = t
+            elif panel["ap"] is False and t - self.t_ap > GRACIA + 2 and t - self.t_ap2 > REENVIO_S:
                 return self._acabar("No puedo controlar este avión: le pedí el piloto automático y no lo puso.")
             return None
         if self._raro("ap", panel["ap"] is False):
@@ -718,6 +780,15 @@ class Seguidor:
             sigue = self.f.sigue_rumbo()          # solo se juzga si antes se le vio el modo rumbo puesto
             if sigue:
                 self.visto.add("modo")
+                self.n_lado = 0
+            elif "modo" not in self.visto and t - self.t_lado > REENVIO_S and (sigue is False or self._no_gira(h)):
+                # Nunca se le ha visto el modo rumbo: el botón se perdió, y el avión sigue derecho sin hacerle caso a la perilla
+                self.t_lado, self.n_lado = t, self.n_lado + 1
+                if self.n_lado > INSISTE + 1:
+                    return self._es_tuyo("El avión no me toma el modo de rumbo")
+                self._modos({"rumbo": self.puesto["rumbo"][0]})
+            if sigue is False and t - self.t_lado < GRACIA:
+                self.visto.discard("modo")            # lo acabamos de oprimir nosotros, y el botón prende y apaga
             if self._raro("modo", sigue is False and "modo" in self.visto):
                 return self._es_tuyo("Cambiaste el modo del piloto automático")
         va_a = self.puesto.get("alt", (None,))[0]
@@ -730,29 +801,132 @@ class Seguidor:
                 return dice
         return None
 
+    def _no_gira(self, h):
+        nariz, b = h.get("heading"), h.get("bank")
+        return (nariz is not None and b is not None and abs(b) < 3
+                and abs(_giro(nariz - (h.get("magvar") or 0), self.puesto["rumbo"][0])) > 15)
+
     def _juzgar(self, k, hay, t):
-        """¿El panel muestra lo que se le puso? Si no, o el avión no obedece o lo movió el piloto."""
+        """¿El panel muestra lo que se le puso? Si no, o el mensaje se perdió, o el avión no obedece, o lo movió el piloto.
+
+        Se perdió si todavía muestra lo de antes: ahí se insiste. Si muestra algo que nadie le mandó, fue el piloto."""
         if k not in self.puesto or hay is None:
             return None
         self.mirado.add(k)
+        if self.ultimo.get(k) != hay:             # el panel se movió: el avión está contestando
+            self.insiste[k], self.enviado[k] = 0, max(self.enviado.get(k, t), t - 1)
+        self.ultimo[k] = hay
         quiero, cuando = self.puesto[k]
         self.viejos[k] = [x for x in self.viejos[k] if t - x[1] <= GRACIA]
-        if any(control._quedo(k, v, hay) for v in [quiero] + [x[0] for x in self.viejos[k]]):
+        if control._quedo(k, quiero, hay):
             self.visto.add(k)
             self.raro[k] = 0
-        elif self._raro(k, k in self.visto or t - cuando > GRACIA):
+            if k != "vs" or t - self.enviado.get(k, t) > PANEL_S:      # recién oprimido V/S todavía muestra lo de antes
+                self.tomo.add(k)
+                self.insiste[k], self.base[k] = 0, []
+            return None
+        if any(control._quedo(k, x[0], hay) for x in self.viejos[k]):
+            self.visto.add(k)
+        perdido = list(self.base.get(k, ()))
+        if k == "vs":                             # al oprimir V/S se abre con el ritmo que llevaba el avión: ese no lo puso nadie
+            perdido += [0, self.vs_suave or 0] + [self.vs_iba + d for d in (-200, -100, 0, 100, 200)]
+        if k not in self.tomo and any(control._quedo(k, v, hay) for v in perdido):
+            self.raro[k] = 0
+            return self._insistir(k, t) if t - self.enviado.get(k, t) >= REENVIO_S else None
+        if any(control._quedo(k, x[0], hay) for x in self.viejos[k]):      # lectura atrasada
+            self.raro[k] = 0
+            return None
+        if self._raro(k, k in self.visto or t - cuando > GRACIA):
             if k == "vs":
                 self.puesto.pop("vs")
                 if k not in self.visto:           # hay aviones que no muestran el V/S: no es que no obedezcan
                     return None
+                if self.f.vertical() in ("", None):         # se salió de V/S: nadie giró el ritmo, y si para lo ve `_moverse`
+                    return None
                 self.vs_tuyo = self.puesto.get("alt", (None,))[0]
                 return "Cambiaste el ritmo: queda tuyo hasta la próxima altura."
             if k not in self.visto:
-                return self._acabar("No puedo controlar este avión: le mandé %s y no hizo caso."
-                                    % ("el rumbo" if k == "rumbo" else "la altura"))
+                return self._sordo(k)
             if k == "rumbo":
                 return self._es_tuyo("Moviste el rumbo")
             return self._altura_tuya("Cambiaste la altura: queda tuya. Yo sigo con el rumbo.")
+        return None
+
+    def _sordo(self, k):
+        if k == "alt" and self.vs:                # ya va bajando (o subiendo) y ninguna altura lo frena: se deja nivelado
+            self._modos({"vs": 0})
+        return self._acabar("No puedo controlar este avión: le mandé %s y no hizo caso." % ("el rumbo" if k == "rumbo" else "la altura"))
+
+    def _insistir(self, k, t):
+        """El panel sigue mostrando lo de antes: se manda otra vez, y si ni así, se dice."""
+        self.insiste[k] = self.insiste.get(k, 0) + 1
+        self.enviado[k] = t
+        v = self.puesto[k][0]
+        if self.insiste[k] <= INSISTE:
+            if k == "vs":
+                self._modos({"vs": v})
+            else:
+                self.f.valores({k: v})
+            return None
+        self.insiste[k] = 0
+        if k == "vs":                             # que se mueva lo cuida `_moverse`
+            self.puesto.pop("vs")
+            return None
+        if k not in self.visto:
+            return self._sordo(k)
+        if k == "rumbo":
+            return self._es_tuyo("El avión no me toma el rumbo")
+        dice = self._altura_tuya("El avión no me toma la altura, así que lo dejo nivelado: ponla tú. Yo sigo con el rumbo.")
+        self._modos({"vs": 0})                    # bajando sin una altura que lo frene, no
+        return dice
+
+    def _moverse(self, h, t):
+        """¿El avión va hacia la altura que se le puso? Lo que muestra el panel no basta: con el botón perdido la perilla
+        queda perfecta y el avión sigue nivelado. Se insiste, y si no se puede se avisa."""
+        va, vs = self.puesto.get("alt"), h.get("vs")
+        if vs is None or not va or not self.g.alturas or self.vs_tuyo == va[0] or self.raro.get("alt") or (
+                "alt" in self.ultimo and "alt" not in self.tomo):
+            self.t_mal = None
+            return None
+        self.vs_suave = vs if self.vs_suave is None else self.vs_suave + .4 * (vs - self.vs_suave)      # la turbulencia no cuenta
+        falta = va[0] - h["alt"]
+        hacia = math.copysign(1, falta) * self.vs_suave
+        fuga = abs(falta) > 150 and hacia < -250
+        if not fuga and (abs(falta) < 500 or hacia > 150):
+            self.t_mal = None
+            if hacia > 400:                       # con menos puede ser la turbulencia
+                self.t_anda = (self.t_anda[0] if self.t_anda else t, t)
+                if t - self.t_anda[0] > QUIETA_S:
+                    self.n_mal = 0
+            return None
+        self.t_mal = t if self.t_mal is None else self.t_mal
+        desde = max(self.t_mal, self.enviado.get("alt", 0))
+        if t - desde < (FUGA_S if fuga else QUIETA_S):
+            return None
+        anduvo, self.t_mal = self.t_anda is not None and self.t_anda[1] - self.t_anda[0] > QUIETA_S and t - self.t_anda[1] < 3 * QUIETA_S, None
+        modo = self.f.vertical()
+        if modo is None or (modo == "flc" and not fuga):          # en cambio de nivel espera a recuperar velocidad
+            return None
+        baja = falta < 0
+        if fuga and (not self.v or self.v["alt"] != va[0]):       # se pasó de largo y ya no hay a dónde ir: se nivela
+            self.vs, self.t_vs = 0, t
+            self._modos({"vs": 0})
+            self._anotar("vs", 0, t)
+            return None
+        if modo == "" and anduvo:
+            return self._altura_tuya("Paraste la %s: la altura queda tuya. Yo sigo con el rumbo." % ("bajada" if baja else "subida"))
+        self.n_mal, self.t_anda = self.n_mal + 1, None
+        if self.n_mal > INSISTE:
+            return self._altura_tuya("Le pedí al avión %s y no lo hace. Hazlo tú con sus botones: yo sigo con el rumbo." % ("bajar" if baja else "subir"))
+        if self.vs is None and self.n_mal > 1 and not baja:       # hay aviones sin cambio de nivel: se sube con ritmo fijo
+            self.g.subir_con_ritmo(h)
+            self.vs, self.t_vs = self.g.sube, t
+        if self.vs is None:
+            self._modos({"mover": True})
+        else:
+            self._modos({"vs": self.vs})
+            self._anotar("vs", self.vs, t)
+        self.enviado["alt"] = t
         return None
 
     def _perilla(self, h, quiero):
@@ -790,7 +964,7 @@ class Seguidor:
     def _es_tuyo(self, que):
         self.tuyo.add("rumbo")
         self.g.alturas, self.g.vuelta = False, None
-        for x in (self.puesto, self.raro, self.falta):
+        for x in (self.puesto, self.raro, self.falta, self.tomo, self.base, self.insiste):
             x.clear()
         return que + ": queda tuyo y ya no cambio la altura. Toca «Volver a la ruta» cuando quieras que siga."
 
@@ -822,6 +996,9 @@ class Seguidor:
     def _modos(self, o):
         """Si no se alcanza a ver en qué modo está el avión, ese botón no se toca: se repite en la vuelta siguiente."""
         k = "lado" if "rumbo" in o else "alto"
+        if "vs" in o:                             # al oprimir V/S el panel se abre con el ritmo que llevaba, no con el pedido
+            self.vs_iba, self.enviado["vs"] = self.buenos.get("vs", (0.0,))[0], self.t
+            self.tomo.discard("vs")
         if self.f.modos(o, None) is False:
             self.falta[k] = o
         else:
@@ -833,6 +1010,14 @@ class Seguidor:
             self.viejos[k].append((ya[0], t))
         # Hasta que obedezca la primera vez no se renueva la espera: un avión sordo pasaría por bueno
         self.puesto[k] = (v, t if ya is None or k in self.visto else ya[1])
+        if ya is None or k in self.tomo or k == "vs":        # girando se manda a cada rato: la espera cuenta desde el primero que no contestó
+            self.enviado[k] = t
+        if ya is None or ya[0] != v:
+            self.base[k] = [] if k in self.tomo else self.base.get(k, [])[-20:]
+            self.base[k] += [x for x in (self.ultimo.get(k), ya and ya[0]) if x is not None]
+            self.tomo.discard(k)
+            if k == "alt":
+                self.t_anda = None                # si para antes de haber salido, no lo paró nadie: el botón se perdió
 
     def _raro(self, k, pasa, veces=2):
         self.raro[k] = self.raro.get(k, 0) + 1 if pasa else 0
@@ -860,6 +1045,7 @@ class Seguidor:
             self._anotar("rumbo", rumbo, t)
             if ya is None:
                 self._modos({"rumbo": rumbo})
+                self.t_lado = t
         if self.g.alturas and self.g.terreno(h):
             alto = int(math.ceil(h["alt"] / 100.0) * 100)
             self.f.valores({"alt": alto})
@@ -903,6 +1089,9 @@ class Seguidor:
                                                    % v["frena"])
                 if v.get("alto"):
                     aviso = self._una_vez("alto", "Vamos altos para la pista: saca frenos de aire y ayúdame.") or aviso
+        c = None if aviso else self.g.consejo(h)
+        if c:
+            aviso = self._una_vez(*c)
         cuenta, self.g.aviso = self.g.aviso, None
         return cuenta or aviso
 

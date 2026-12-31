@@ -3584,14 +3584,31 @@ def _paso_piloto(t=None):
             _control_lock.release()
 
 
+def _soltar_por_falla(veces):
+    """Algo se rompe en cada vuelta: el avión seguía solo con lo último que se le puso, y la página decía «siguiendo la ruta»."""
+    if veces < 5:
+        return veces
+    with _piloto_lock:
+        s = _piloto["s"]
+        if s is not None:
+            s.fin, s.estado = True, "fin"
+            with lock:
+                h = {"lat": state.get("lat"), "lon": state.get("lon")}
+            _publicar_piloto("Tuve una falla y solté la ruta. El avión se queda con el rumbo y la altura que llevaba: tómalo tú.", h)
+    return 0
+
+
 def _bucle_piloto():
+    fallas = 0
     while True:
         # Con el tiempo acelerado se piensa más seguido: a 16x, un segundo son 16 de vuelo
         time.sleep(1 / max(1, min(4, state.get("sim_rate") or 1)))
         try:
             _paso_piloto()
+            fallas = 0
         except Exception as e:
-            print("Piloto automático:", e)
+            print("Piloto automático:", e, flush=True)
+            fallas = _soltar_por_falla(fallas + 1)
 
 
 def _buscar_vueltas(s, puntos, icao):
@@ -3607,6 +3624,12 @@ def _buscar_vueltas(s, puntos, icao):
             # Del primer punto no se sabe por dónde se llega (lo de atrás ya se voló): vale lo que se miró antes
             s.g.zonas = {**{k: x for k, x in s.g.zonas.items() if k == (puntos[0]["lat"], puntos[0]["lon"])}, **z}
     threading.Thread(target=buscar, daemon=True).start()
+
+
+def _escalones(destino):
+    """Las subidas por escalones del evento que se está volando (server/eventos.py), si va a ese destino."""
+    t = plan_vuelo.tramo_actual(despacho.cargar()) or {}
+    return [tuple(x) for x in t.get("escalones") or ()] if destino and t.get("destino") == destino else []
 
 
 @app.route("/api/piloto", methods=["POST"])
@@ -3663,6 +3686,7 @@ def api_piloto():
             _piloto["mando"] = _Mando()
         _piloto["s"] = s = piloto.Seguidor(puntos, cru, h, _piloto["mando"], s.g.hechos if s else ())
         s.g.margen, s.g.final = mar, fi
+        s.g.escalones = _escalones(icao)
         _buscar_vueltas(s, puntos, icao)
         with lock:
             state["piloto"] = None

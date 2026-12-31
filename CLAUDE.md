@@ -11,6 +11,7 @@ python app.py                    # app real, lee telemetría por SimConnect (o i
 python app.py --debug            # avión estático en SKRG, nunca toca SimConnect (iniciar-debug.bat)
 python tools/demo_medellin.py    # vuelo falso completo SKRG -> KMIA en ~13 min, con reloader (iniciar-demo.bat)
 python tools/prueba_cabina.py    # modo aerolínea sin MSFS: avión de prueba con botones, datos en data/prueba/ (iniciar-prueba.bat)
+python tools/volar_malcriado.py [n] [mal]  # n vuelos del piloto automático en un avión que pierde botones (mal: 0 a 1)
 python tools/medir_telemetria.py [ref]   # telemetry_loop actual vs otro commit, con SimConnect falso
 python -m pytest                 # pruebas del servidor (pip install -r requirements-dev.txt)
 node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat corre las dos
