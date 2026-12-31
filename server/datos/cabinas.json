@@ -421,8 +421,8 @@
   },
   "alas": {
    "tipo": "baja",
-   "desde_fila": 12,
-   "hasta_fila": 27
+   "desde_fila": 16,
+   "hasta_fila": 34
   },
   "motores": {
    "donde": "ala",
@@ -432,19 +432,24 @@
   "zonas": [
    {
     "clase": "j",
-    "filas": 7,
-    "letras": "A_DG_K"
+    "filas": 4,
+    "letras": "AC_DG_HK"
    },
    {
     "clase": "y",
-    "filas": 33,
+    "filas": 38,
     "letras": "AC_DEFG_HK"
+   },
+   {
+    "clase": "y",
+    "filas": 7,
+    "letras": "AC_DEF_HK"
    }
   ],
   "salidas": [
    "proa",
-   8,
-   26,
+   11,
+   33,
    "popa"
   ],
   "servicios": [
@@ -460,22 +465,22 @@
    },
    {
     "tipo": "wc",
-    "donde": "entre:7",
+    "donde": "entre:4",
     "lado": "izq"
    },
    {
     "tipo": "wc",
-    "donde": "entre:7",
+    "donde": "entre:4",
     "lado": "der"
    },
    {
     "tipo": "wc",
-    "donde": "entre:26",
+    "donde": "entre:33",
     "lado": "izq"
    },
    {
     "tipo": "wc",
-    "donde": "entre:26",
+    "donde": "entre:33",
     "lado": "der"
    },
    {
@@ -485,7 +490,7 @@
    }
   ],
   "pasajeros": true,
-  "nota": "Supuesta: Avianca nunca ha volado el A330-900. Dos clases como su 787, sin premium economy (292 asientos: 28 business + 264 económica)"
+  "nota": "377 asientos, el total que anunció Avianca en marzo de 2026. El reparto es supuesto, porque no publicó el plano: 24 business sencillas en 2-2-2 (dice que lleva Business Class Américas) + 353 económica, con las últimas 7 filas en 2-3-2 porque la cola se angosta"
  },
  "A343": {
   "nombre": "Airbus A340-300",

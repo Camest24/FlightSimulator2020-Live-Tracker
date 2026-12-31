@@ -1,0 +1,667 @@
+{
+ "_nota": "Eventos especiales (server/eventos.py): vuelos que pide el piloto, con pasajeros y carga a su gusto. pasajeros: cuántos, o la parte del avión si es menor que 1. desde/hasta: fabrica, base, aqui (donde está el avión) o vacío. gente: igual que en especiales.json, para cuando va alguien. copiloto: lo que te dice cuando no va nadie. fabricas: dónde entrega cada fabricante. alcance_vacio: lo que llega un avión sin pasajeros y con los tanques llenos, si es mucho más que con pasajeros. escalas: aeropuertos donde paran los traslados largos. preferido: el tipo que ofrece la entrega en esa aerolínea (Avianca anunció en marzo de 2026 sus dos primeros A330-900).",
+ "eventos": {
+  "entrega": {
+   "icono": "🏭",
+   "nombre": "Recién salido de fábrica",
+   "corto": "Recién salido de fábrica",
+   "detalle": "Vuelo de entrega: recoges un avión nuevo en la fábrica y lo llevas a la base de la aerolínea. Va casi vacío, así que sube más de lo normal.",
+   "pasajeros": 0,
+   "carga_t": 1.0,
+   "carga": "Repuestos y documentos del avión",
+   "vuelo": 900,
+   "desde": "fabrica",
+   "hasta": "base",
+   "gente": {
+    "etiqueta": "Invitado",
+    "grupo_txt": "invitados",
+    "grupo": 0.5,
+    "mezcla": {
+     "fanatico": 6,
+     "ejecutivo": 1.5,
+     "impaciente": 0.2,
+     "familia": 0.1
+    },
+    "humor": 8,
+    "frases": {
+     "es": {
+      "tierra": [
+       "Huele a nuevo. Todavía hay plástico en la pantalla de mi silla.",
+       "Hoy se firmaron los papeles: ya es nuestro."
+      ],
+      "crucero": [
+       "Nadie se había sentado aquí antes. Voy a estrenar la bandeja.",
+       "Lo vi en la línea de montaje, y ahora voy adentro."
+      ],
+      "llegada": [
+       "Bienvenido a casa, avión. ¡Buen viaje, capitán!",
+       "Ojalá lo reciban con el arco de agua."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "It smells brand new. My screen still has the plastic on.",
+       "The papers were signed today: it's ours."
+      ],
+      "crucero": [
+       "Nobody ever sat here before me.",
+       "I saw it on the assembly line, and now I'm inside it."
+      ],
+      "llegada": [
+       "Welcome home, airplane. Lovely flight, captain!",
+       "I hope they greet us with a water salute."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Bienvenidos al primer viaje de este avión con nosotros. Recién salió de la fábrica y hoy lo llevamos a casa[, a {destino}]. Gracias por acompañarnos.",
+     "en": "Welcome to this aircraft's first trip with us. It's fresh from the factory and today we're taking it home[ to {destino}]. Thank you for joining us."
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "Avión nuevo y papeles firmados. Vacío como va, la subida va a ser rápida: cuida la velocidad.",
+     "crucero": "Todo estable, y ni una luz encendida. Es temprano para los aplausos, pero este avión salió bueno.",
+     "llegada": "Ya está en casa. El próximo que lo vuele va con pasajeros."
+    },
+    "en": {
+     "salida": "Brand new airplane, papers signed. It's empty, so she'll climb fast: watch the speed.",
+     "crucero": "Everything steady and not one light on. She came out good.",
+     "llegada": "She's home. The next crew will carry passengers."
+    }
+   },
+   "nivel_ancho": 350,
+   "escalones": true
+  },
+  "inaugural": {
+   "icono": "🎀",
+   "nombre": "Bautizo de ruta",
+   "corto": "Bautizo de ruta",
+   "detalle": "La aerolínea estrena la ruta: avión casi lleno, prensa y directivos, cinta y foto en la puerta.",
+   "pasajeros": 0.95,
+   "carga_t": 1.5,
+   "carga": "Maletas y prensa",
+   "vuelo": 1,
+   "desde": "aqui",
+   "hasta": "",
+   "gente": {
+    "etiqueta": "Prensa",
+    "grupo_txt": "de la prensa",
+    "grupo": 0.2,
+    "mezcla": {
+     "fanatico": 5,
+     "turista": 1.6,
+     "ejecutivo": 1.5
+    },
+    "humor": 6,
+    "frases": {
+     "es": {
+      "tierra": [
+       "Cortaron la cinta en la puerta y casi me la llevo de recuerdo.",
+       "Vengo a hacer la nota del primer vuelo."
+      ],
+      "crucero": [
+       "Guarden el pasabordo: el del primer vuelo no se repite.",
+       "Los directivos ya brindaron dos veces."
+      ],
+      "llegada": [
+       "¡Estrenada la ruta! Foto con el avión, por favor.",
+       "Si nos mojan con el arco de agua, lo grabo."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "They cut the ribbon at the gate and I nearly kept a piece.",
+       "I'm covering the first flight."
+      ],
+      "crucero": [
+       "Keep your boarding pass: there's only one first flight.",
+       "The executives already made two toasts."
+      ],
+      "llegada": [
+       "Route opened! A picture with the plane, please.",
+       "If we get the water salute, I'm filming it."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Hoy estrenamos esta ruta[ a {destino}], y ustedes son los primeros en volarla. Gracias por ser parte de este día.",
+     "en": "Today we open this route[ to {destino}], and you are the first to fly it. Thank you for being part of it."
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "Hoy nos graba todo el mundo.",
+     "crucero": "Los de prensa van felices.",
+     "llegada": "Ruta estrenada."
+    },
+    "en": {
+     "salida": "Everyone's filming us today.",
+     "crucero": "The press looks happy back there.",
+     "llegada": "Route opened."
+    }
+   }
+  },
+  "despedida": {
+   "icono": "👋",
+   "nombre": "Último aterrizaje",
+   "corto": "Último aterrizaje",
+   "detalle": "Este avión hace su último vuelo con pasajeros. Van fanáticos de la aviación y gente que trabajó años en él.",
+   "pasajeros": 0.85,
+   "carga_t": 1.0,
+   "carga": "Maletas",
+   "vuelo": 9999,
+   "desde": "aqui",
+   "hasta": "base",
+   "gente": {
+    "etiqueta": "Fanático",
+    "grupo_txt": "fanáticos del avión",
+    "grupo": 0.5,
+    "mezcla": {
+     "fanatico": 12,
+     "turista": 0.5,
+     "impaciente": 0.3
+    },
+    "humor": 5,
+    "frases": {
+     "es": {
+      "tierra": [
+       "Compré el pasaje apenas supe que era el último.",
+       "Trabajé quince años en este avión. Hoy vengo de paseo."
+      ],
+      "crucero": [
+       "Escuchen esos motores: así ya no los hacen.",
+       "Voy a pedir que me firmen el pasabordo todos."
+      ],
+      "llegada": [
+       "No quiero bajarme.",
+       "Gracias por todos los kilómetros, viejo."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "I bought the ticket the minute I heard it was the last one.",
+       "I worked on this plane for fifteen years. Today I'm just along for the ride."
+      ],
+      "crucero": [
+       "Listen to those engines.",
+       "I'm getting everyone to sign my boarding pass."
+      ],
+      "llegada": [
+       "I don't want to get off.",
+       "Thank you for all the miles, old friend."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Hoy este avión hace su último vuelo con pasajeros. Gracias por venir a despedirlo[ camino a {destino}].",
+     "en": "Today this aircraft makes its last passenger flight. Thank you for coming to say goodbye[ on the way to {destino}]."
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "Su último vuelo. Hagámoslo bonito.",
+     "crucero": "Cuántas historias tendrá este avión.",
+     "llegada": "Motores apagados. Se ganó el descanso."
+    },
+    "en": {
+     "salida": "Its last flight. Let's make it a good one.",
+     "crucero": "Imagine the stories this plane could tell.",
+     "llegada": "Engines off. It earned the rest."
+    }
+   }
+  },
+  "humanitario": {
+   "icono": "🩹",
+   "nombre": "Misión esperanza",
+   "corto": "Misión esperanza",
+   "detalle": "Llevas ayuda después de un desastre: medicinas, agua, plantas eléctricas y un grupo de médicos y rescatistas.",
+   "pasajeros": 24,
+   "carga_t": 12.0,
+   "carga": "Medicinas, agua y equipos de rescate",
+   "vuelo": 9500,
+   "desde": "aqui",
+   "hasta": "",
+   "gente": {
+    "etiqueta": "Rescatista",
+    "grupo_txt": "médicos y rescatistas",
+    "grupo": 0.8,
+    "mezcla": {
+     "ejecutivo": 0.3,
+     "turista": 0.1,
+     "chistoso": 0.3,
+     "nervioso": 0.4
+    },
+    "humor": 0,
+    "frases": {
+     "es": {
+      "tierra": [
+       "Cada hora cuenta. Gracias por salir hoy, capitán.",
+       "En la bodega van las vacunas y los filtros de agua."
+      ],
+      "crucero": [
+       "Estamos repartiendo los equipos para salir apenas abran la puerta.",
+       "Trato de dormir: allá no se va a poder."
+      ],
+      "llegada": [
+       "Ya nos esperan los camiones. Gracias, capitán.",
+       "Llegó la ayuda."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "Every hour counts. Thank you for flying today, captain.",
+       "Vaccines and water filters are in the hold."
+      ],
+      "crucero": [
+       "We're splitting into teams so we can go as soon as the door opens.",
+       "I'm trying to sleep: there won't be time later."
+      ],
+      "llegada": [
+       "The trucks are waiting. Thank you, captain.",
+       "Help has arrived."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Gracias a los médicos y rescatistas que vuelan hoy con nosotros[ a {destino}]. Los vamos a llevar lo más rápido y tranquilo que podamos.",
+     "en": "Thank you to the doctors and rescuers flying with us today[ to {destino}]. We'll get you there as quickly and smoothly as we can."
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "Va pesado abajo. Ya hay camiones esperando esta carga.",
+     "crucero": "Buen ritmo. Allá cuentan con nosotros.",
+     "llegada": "Llegó la ayuda. Buen trabajo."
+    },
+    "en": {
+     "salida": "It's heavy down there. Trucks are waiting for this load.",
+     "crucero": "Good pace. They're counting on us.",
+     "llegada": "Help has arrived. Good job."
+    }
+   }
+  },
+  "repatriacion": {
+   "icono": "🏠",
+   "nombre": "Por fin en casa",
+   "corto": "Por fin en casa",
+   "detalle": "Un vuelo para traer de vuelta a gente que se quedó varada lejos de su país. Avión lleno y muchas ganas de llegar.",
+   "pasajeros": 0.97,
+   "carga_t": 3.0,
+   "carga": "Maletas",
+   "vuelo": 9100,
+   "desde": "aqui",
+   "hasta": "base",
+   "gente": {
+    "etiqueta": "De regreso",
+    "grupo_txt": "de regreso a casa",
+    "grupo": 0.7,
+    "mezcla": {
+     "familia": 2.5,
+     "nervioso": 1.5,
+     "turista": 0.5
+    },
+    "humor": 2,
+    "frases": {
+     "es": {
+      "tierra": [
+       "Llevábamos nueve días durmiendo en el aeropuerto.",
+       "Cuando dijeron nuestro nombre, lloré."
+      ],
+      "crucero": [
+       "Mi mamá no cree que ya voy en el avión.",
+       "Lo primero que voy a comer es un desayuno de mi casa."
+      ],
+      "llegada": [
+       "¡Estamos en casa! Gracias, capitán.",
+       "Un aplauso para la tripulación que vino por nosotros."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "We'd been sleeping at the airport for nine days.",
+       "I cried when they called our names."
+      ],
+      "crucero": [
+       "My mum can't believe I'm on the plane.",
+       "First thing I'll have is breakfast at home."
+      ],
+      "llegada": [
+       "We're home! Thank you, captain.",
+       "A big hand for the crew who came for us."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Sabemos que la espera fue larga. Vinimos por ustedes, y hoy vuelven a casa.[ Próxima parada: {destino}.]",
+     "en": "We know it was a long wait. We came for you, and today you're going home.[ Next stop: {destino}.]"
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "Van todos. Vamos a llevarlos a casa.",
+     "crucero": "Ya duermen casi todos allá atrás.",
+     "llegada": "En casa. Esto es lo mejor del trabajo."
+    },
+    "en": {
+     "salida": "Everyone's on board. Let's take them home.",
+     "crucero": "Most of them are asleep back there.",
+     "llegada": "Home. This is the best part of the job."
+    }
+   }
+  },
+  "equipo": {
+   "icono": "🏆",
+   "nombre": "Rumbo a la final",
+   "corto": "Rumbo a la final",
+   "detalle": "Llevas a un equipo con sus técnicos y dos toneladas de equipaje. Mitad del avión vacío y todos quieren llegar descansados.",
+   "pasajeros": 52,
+   "carga_t": 2.0,
+   "carga": "Uniformes, balones y equipo médico",
+   "vuelo": 1910,
+   "desde": "aqui",
+   "hasta": "",
+   "gente": {
+    "etiqueta": "Del equipo",
+    "grupo_txt": "del equipo",
+    "grupo": 0.65,
+    "mezcla": {
+     "durmiente": 2.5,
+     "chistoso": 2.5,
+     "ejecutivo": 0.3,
+     "familia": 0.05
+    },
+    "humor": 5,
+    "frases": {
+     "es": {
+      "tierra": [
+       "El profe pidió silencio, pero ya empezó la música.",
+       "Nos tocó sillas de sobra para estirar las piernas."
+      ],
+      "crucero": [
+       "Estamos viendo los videos del rival.",
+       "El que pierda a las cartas carga los balones."
+      ],
+      "llegada": [
+       "Capitán, si ganamos, el regreso también es con usted.",
+       "¡Llegamos! Ahora sí, a jugar."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "The coach asked for silence, but the music already started.",
+       "Plenty of seats to stretch our legs."
+      ],
+      "crucero": [
+       "We're watching videos of the other side.",
+       "Whoever loses at cards carries the balls."
+      ],
+      "llegada": [
+       "Captain, if we win, you fly us back.",
+       "We're here! Time to play."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Es un honor llevar hoy al equipo[ a {destino}]. Descansen, que nosotros nos encargamos del viaje. ¡Mucha suerte!",
+     "en": "It's an honour to fly the team today[ to {destino}]. Get some rest, we'll take care of the trip. Good luck!"
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "Hoy hay que llevarlos suave.",
+     "crucero": "Van dormidos. Que siga así.",
+     "llegada": "Entregados y descansados. Que ganen."
+    },
+    "en": {
+     "salida": "Let's keep it smooth for them today.",
+     "crucero": "They're asleep. Keep it that way.",
+     "llegada": "Delivered and rested. I hope they win."
+    }
+   }
+  },
+  "oficial": {
+   "icono": "🎖️",
+   "nombre": "Vuelo de Estado",
+   "corto": "Vuelo de Estado",
+   "detalle": "Una delegación del gobierno viaja a una reunión, con prensa y seguridad. Lo que importa es llegar a la hora.",
+   "pasajeros": 40,
+   "carga_t": 1.0,
+   "carga": "Maletas y equipo de la delegación",
+   "vuelo": 1810,
+   "desde": "aqui",
+   "hasta": "",
+   "gente": {
+    "etiqueta": "Delegación",
+    "grupo_txt": "de la delegación",
+    "grupo": 0.6,
+    "mezcla": {
+     "ejecutivo": 5,
+     "impaciente": 1.6,
+     "familia": 0.05,
+     "turista": 0.2,
+     "chistoso": 0.4
+    },
+    "humor": 0,
+    "frases": {
+     "es": {
+      "tierra": [
+       "La reunión empieza una hora después de aterrizar.",
+       "Seguridad ya revisó el avión dos veces."
+      ],
+      "crucero": [
+       "Estamos corrigiendo el discurso. Van siete versiones.",
+       "La prensa quiere una foto en la cabina."
+      ],
+      "llegada": [
+       "Puntuales. Se lo voy a decir al ministro.",
+       "Los carros ya están al pie del avión."
+      ]
+     },
+     "en": {
+      "tierra": [
+       "The meeting starts an hour after we land.",
+       "Security already checked the plane twice."
+      ],
+      "crucero": [
+       "We're editing the speech. Version seven.",
+       "The press wants a picture in the cockpit."
+      ],
+      "llegada": [
+       "On time. I'll tell the minister.",
+       "The cars are waiting next to the plane."
+      ]
+     }
+    },
+    "anuncio": {
+     "es": "Bienvenida a bordo la delegación que viaja hoy[ a {destino}]. Tenemos previsto llegar a la hora.",
+     "en": "A warm welcome to the delegation travelling today[ to {destino}]. We expect to arrive on time."
+    }
+   },
+   "copiloto": {
+    "es": {
+     "salida": "A la hora y sin sobresaltos: eso es todo lo que piden.",
+     "crucero": "Vamos bien de tiempo.",
+     "llegada": "Delegación entregada."
+    },
+    "en": {
+     "salida": "On time and smooth: that's all they ask.",
+     "crucero": "We're good on time.",
+     "llegada": "Delegation delivered."
+    }
+   }
+  }
+ },
+ "fabricas": {
+  "A310": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A319": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A320": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A20N": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A03N": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A321": {
+   "icao": "EDHI",
+   "nombre": "Hamburgo"
+  },
+  "A332": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A333": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A339": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A343": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A346": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A359": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A35K": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "A388": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "AT46": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "AT76": {
+   "icao": "LFBO",
+   "nombre": "Toulouse"
+  },
+  "B737": {
+   "icao": "KBFI",
+   "nombre": "Seattle"
+  },
+  "B738": {
+   "icao": "KBFI",
+   "nombre": "Seattle"
+  },
+  "B744": {
+   "icao": "KPAE",
+   "nombre": "Everett"
+  },
+  "B748": {
+   "icao": "KPAE",
+   "nombre": "Everett"
+  },
+  "B77W": {
+   "icao": "KPAE",
+   "nombre": "Everett"
+  },
+  "B788": {
+   "icao": "KCHS",
+   "nombre": "Charleston"
+  },
+  "B789": {
+   "icao": "KCHS",
+   "nombre": "Charleston"
+  },
+  "B78X": {
+   "icao": "KCHS",
+   "nombre": "Charleston"
+  },
+  "E170": {
+   "icao": "SBSJ",
+   "nombre": "São José dos Campos"
+  },
+  "E175": {
+   "icao": "SBSJ",
+   "nombre": "São José dos Campos"
+  },
+  "B350": {
+   "icao": "KBEC",
+   "nombre": "Wichita"
+  },
+  "C25C": {
+   "icao": "KICT",
+   "nombre": "Wichita"
+  },
+  "PC12": {
+   "icao": "LSZC",
+   "nombre": "Stans"
+  },
+  "GLF6": {
+   "icao": "KSAV",
+   "nombre": "Savannah"
+  }
+ },
+ "preferido": {
+  "avianca": "A339"
+ },
+ "alcance_vacio": {
+  "AT46": 1500,
+  "AT76": 1500
+ },
+ "escalas": [
+  "BIKF",
+  "BGSF",
+  "CYYT",
+  "CYQX",
+  "CYYR",
+  "LPLA",
+  "LPAZ",
+  "GVAC",
+  "GCLP",
+  "SBNT",
+  "SBRF",
+  "TBPB",
+  "TJSJ",
+  "KBGR",
+  "EINN",
+  "LPPT",
+  "CYHZ",
+  "PHNL",
+  "PANC",
+  "UHPP",
+  "OMDB",
+  "VTBS",
+  "VIDP",
+  "HECA",
+  "RJAA",
+  "PGUM",
+  "NZAA",
+  "KMIA",
+  "KDFW",
+  "MMUN",
+  "MPTO",
+  "SKBO",
+  "SBEG",
+  "SBGR",
+  "FAOR",
+  "HKJK",
+  "DNMM",
+  "VHHH",
+  "WSSS",
+  "OPKC",
+  "UTTT"
+ ]
+}

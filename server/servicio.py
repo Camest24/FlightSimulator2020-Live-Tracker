@@ -259,7 +259,7 @@ def hoja(historial, ultimos=12, perfil=None, primero=None):
                       "origen": v.get("from_icao"), "destino": v.get("to_icao"),
                       "min": v.get("flight_min"), "fpm": v.get("landing_fpm"),
                       "a_tiempo": d.get("a_tiempo"), "retraso_min": d.get("retraso_min"),
-                      "desviado": bool(d.get("desviado")),
+                      "desviado": bool(d.get("desviado")), "evento": d.get("evento"),
                       "estrellas": (v.get("cabina") or {}).get("estrellas"),
                       "nota": (v.get("cabina") or {}).get("nota")})
 

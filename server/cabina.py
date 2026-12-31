@@ -20,7 +20,7 @@ import threading
 import time
 import unicodedata
 
-from server import charla, core, crucero, despacho, especiales, flota, navdata, pasajeros, plan_vuelo, tierra
+from server import charla, core, crucero, despacho, especiales, eventos, flota, navdata, pasajeros, plan_vuelo, tierra
 from server.fases import ALT_DE_CRUCERO, DetectorFases
 
 # Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
@@ -30,6 +30,13 @@ ANUNCIOS_FILE = os.path.join(os.path.dirname(__file__), "datos", "anuncios.json"
 COMANDOS_VOZ_FILE = os.path.join(os.path.dirname(__file__), "datos", "comandos_voz.txt")
 with open(ANUNCIOS_FILE, encoding="utf-8") as _f:
     TEXTOS = json.load(_f)
+# Los textos de los eventos viven con cada evento: el anuncio del capitán y, sin pasajeros, lo que dice el copiloto
+for _k, _e in eventos.CATALOGO.items():
+    for _clave, _quien in [("especial_evento_" + _k, "capitan")] + [("evento_%s_%s" % (_k, m), "copiloto") for m in eventos.MOMENTOS]:
+        TEXTOS["quien"][_clave], TEXTOS["campana"][_clave] = _quien, 0
+        for _idioma in ("es", "en"):
+            TEXTOS[_idioma][_clave] = {"*": [_e["gente"]["anuncio"][_idioma] if _quien == "capitan"
+                                             else eventos.dice_copiloto(_k, _clave.rsplit("_", 1)[1], _idioma)]}
 
 # Audio propio por aerolínea (Fase 4.4): data/audio/<slug>/<clave>.mp3, y variantes
 # <clave>_2.mp3, <clave>_3.mp3... que se turnan. Fuera del repo (derechos de las grabaciones).
@@ -313,7 +320,7 @@ def contexto(estado_sim, est_despacho=None):
                    callsign=v.get("callsign") or t.get("vuelo"),
                    llegada=hora_txt(t.get("sta")), nm=t.get("nm"),
                    sta=t.get("sta"), tipo=v.get("tipo"), carga=t.get("carga"),
-                   tipo_viaje=v.get("tipo_viaje"), espero_conexion=t.get("espero_conexion"),
+                   tipo_viaje=v.get("tipo_viaje"), pax_evento=t.get("pax_evento"), espero_conexion=t.get("espero_conexion"),
                    motivo_asignacion=t.get("motivo_asignacion") or v.get("motivo_asignacion"),
                    equipo_tipico=t.get("equipo_tipico"),
                    tipo_ruta_catalogo=t.get("tipo_ruta_catalogo"),
@@ -362,6 +369,8 @@ def contexto(estado_sim, est_despacho=None):
         ctx["estilo"] = "carga"     # un 747 de carga no lleva pasajeros, sea de quien sea
     if ctx.get("tipo_viaje") == "carga":
         ctx["estilo"] = "carga"     # viaje de carga (2026-12-21): sin pasajeros, con manifiesto
+    if ctx.get("tipo_viaje") == "evento" and not ctx.get("pax_evento"):
+        ctx["estilo"] = "carga"     # una entrega, por ejemplo: solo va la tripulación
     pais = info.get("pais", "CO")
     if ctx["idioma"] == "es":
         ctx["voz"] = "es-ES" if pais == "ES" else "es-MX"   # Mónica / Paulina en el iPad
@@ -510,7 +519,7 @@ def seleccionar_variante_anuncio(fase, ctx=None, estado_pax=None, memoria=None, 
 def armar(clave, ctx, rotacion=None):
     """Texto del anuncio `clave` para este contexto, o None si no corresponde (aerolínea
     de carga: no hay pasajeros). Va rotando entre las variantes que sirven."""
-    if ctx.get("estilo") == "carga":
+    if ctx.get("estilo") == "carga" and not str(clave).startswith("evento_"):     # esos los dice el copiloto
         return None
     if ctx.get("usar_variantes"):
         v = seleccionar_variante_anuncio(clave, ctx)
@@ -910,6 +919,8 @@ def vuelo_especial(estado_sim, est_despacho, ctx=None):
     if (ctx.get("estilo") == "carga" or despacho.avion_ajeno(est_despacho["viaje"], estado_sim)
             or pasajeros.PLANOS.get(ctx.get("tipo") or "", {}).get("pasajeros") is False):
         return None
+    if est_despacho["viaje"].get("tipo_viaje") == "evento":      # la gente es la del evento, y no se sortea otra cosa
+        return especiales.armar("evento_" + est_despacho["viaje"]["evento"], ctx.get("destino"))
     semilla = "%s|%s|%s" % (est_despacho.get("dia"), despacho.clave_viaje(est_despacho), est_despacho.get("tramo", 0))
     clave = (semilla, estado_sim.get("zulu_dia"), ctx.get("destino_icao"))
     if _especial["clave"] != clave:
@@ -922,6 +933,26 @@ def vuelo_especial(estado_sim, est_despacho, ctx=None):
             semilla, estado_sim.get("zulu_dia"), bool(a) and a == b, ctx.get("destino_icao"), ctx.get("destino"),
             {s["icao"] for s in sellos}))
     return _especial["valor"]
+
+
+_evento_dicho = set()            # {"viaje|momento"}: lo que el copiloto ya comentó del evento
+
+
+def _dice_el_copiloto(eventos_fase, est, ctx):
+    """En una entrega no va nadie y no hay anuncios: el copiloto comenta la salida, el crucero
+    y la llegada del viaje entero, sin repetirse en las escalas técnicas."""
+    if ctx.get("tipo_viaje") != "evento" or ctx.get("pax_evento") or ctx.get("estilo") != "carga":
+        return []
+    v, i, claves = est["viaje"], est.get("tramo", 0), []
+    for e in eventos_fase:
+        momento = {"rodaje_salida": "salida", "crucero": "crucero", "llegada": "llegada"}.get(e.get("fase")) if e["evento"] == "fase" else None
+        if not momento or i != (len(v["tramos"]) - 1 if momento == "llegada" else 0):
+            continue
+        marca = "%s|%s|%s" % (est.get("dia"), despacho.clave_viaje(est), momento)
+        if marca not in _evento_dicho:
+            _evento_dicho.add(marca)
+            claves.append("evento_%s_%s" % (v["evento"], momento))
+    return claves
 
 
 def _toca_bienvenida(est_despacho):
@@ -1005,6 +1036,7 @@ def procesar(muestra, t, est_despacho=None):
     a_bordo = _est_a_bordo(est_despacho)
     ctx = contexto(muestra, a_bordo)
     ctx["especial"] = vuelo_especial(muestra, a_bordo, ctx)
+    claves += _dice_el_copiloto(eventos, a_bordo, ctx)
     vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
     # Los comentarios quedan en _pasajeros.comentarios; la página los pide por /api/cabina.
     # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
@@ -1532,7 +1564,7 @@ def obtener_turnaround(estado_sim=None, est_despacho=None):
     with lock_cabina:
         cont = _pasajeros.calcular_contabilidad_turnaround(
             modo_jornada=modo_j, origen_icao=orig_sig,
-            destino_siguiente=dest_sig, dist_nm_siguiente=dist_sig,
+            destino_siguiente=dest_sig, dist_nm_siguiente=dist_sig, misma_gente=v.get("tipo_viaje") == "evento",
         )
         perfil = _pasajeros.perfil_vuelo
 

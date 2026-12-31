@@ -163,8 +163,10 @@ function paxSvgCabina(c, p, elegido) {
     }
   }
   zonas.forEach((z, zi) => {
-    if (zi > 0) y += 8;
-    if (!chico && (zonas.length > 1 || zi === 0)) {
+    // Las filas angostas de la cola son otra zona, pero la misma clase: sin segundo letrero
+    const nueva = zi === 0 || zonas[zi - 1].clase !== z.clase;
+    if (zi > 0 && (nueva || chico)) y += 8;
+    if (!chico && nueva) {
       body += txt(cx, y, { j: 'BUSINESS', w: 'PREMIUM', y: 'ECONÓMICA' }[z.clase] || '', 8, z.clase === 'j' ? 'rgba(251,191,36,0.75)' : 'rgba(255,255,255,0.4)');
       y += 10;
     }
@@ -559,6 +561,7 @@ function paxHtmlEventoRaro(ev) {
 function paxHtmlCarga(p) {
   const c = p.carga;
   if (!c) return '<div class="aero-sec-t">Carga a bordo</div><div class="pax-vacio">Vuelo de carga: no hay pasajeros a bordo.</div>';
+  if (!c.kg) return '<div class="aero-sec-t">A bordo</div><div class="pax-carga"><b>' + paxEsc(c.nombre) + '</b><span>Solo va la tripulación</span></div>';
   const t = (c.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 });
   const flags = [c.fragil ? 'frágil: cuidado con los golpes' : '', c.perecedero ? 'perecedera: no llegues tarde' : ''].filter(Boolean);
   const color = p.puntaje >= 95 ? '#4ade80' : p.puntaje >= 80 ? '#a3e635' : p.puntaje >= 60 ? '#fbbf24' : '#ef4444';
@@ -748,7 +751,7 @@ function paxHtmlVuelo(p) {
     h += '<div class="pax-escala-badge">⏱️ Escala cumplida · +' + Math.round(p.ultima_escala_min) + ' min</div>';
   }
   if (p.especial) h += '<div class="pax-especial">' + paxEsc(p.especial.icono) + ' ' + paxEsc(p.especial.titulo)
-    + ((p.especial.asientos || []).length ? ' <small>' + p.especial.asientos.length + ' hinchas, con borde blanco</small>' : '') + '</div>';
+    + ((p.especial.asientos || []).length ? ' <small>' + p.especial.asientos.length + ' ' + paxEsc(p.especial.grupo_txt || 'hinchas') + ', con borde blanco</small>' : '') + '</div>';
   if (p.modo_relax_crucero) {
     h += '<div class="pax-relax-badge">😌 Crucero relax' + (p.modo_nocturno_silencio ? ' · 🌙 Silencio nocturno' : '') + '</div>';
   }

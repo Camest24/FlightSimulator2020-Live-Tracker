@@ -34,7 +34,7 @@ def pedido(est, d):
     p = plan_vuelo.del_tramo(plan_vuelo.tramo_actual(est))
     if not d or not p.get("firmado") or not (p.get("valores") or {}).get("tot"):
         return None
-    return {"comb_kg": p["valores"]["tot"], "carga_kg": d["carga_kg"], "pax": d.get("pax"), "zfw_kg": p["valores"].get("zfw") or d["vacio_kg"] + d["carga_kg"]}
+    return {"comb_kg": p["valores"]["tot"], "carga_kg": d["carga_kg"], "pax": 0 if d.get("sin_gente") else d.get("pax"), "zfw_kg": p["valores"].get("zfw") or d["vacio_kg"] + d["carga_kg"]}
 
 
 def por_que_no(est, s, solo=False):
@@ -49,7 +49,9 @@ def por_que_no(est, s, solo=False):
     if hay is None or _NEO.get(hay, hay) != _NEO.get(v.get("tipo"), v.get("tipo")) or despacho.avion_ajeno(v, s):
         return "El avión que tienes cargado no es el del plan."
     if solo:
-        ap = despacho.aeropuerto(plan_vuelo.tramo_actual(est)["origen"])
+        t = plan_vuelo.tramo_actual(est)
+        # Los de fábrica (Seattle, Hamburgo) no están en las redes, pero el tramo trae dónde quedan
+        ap = despacho.aeropuerto(t["origen"]) or ({"lat": t["origen_lat"], "lon": t["origen_lon"]} if t.get("origen_lat") is not None else None)
         if ap is None or despacho.distancia_nm(ap, s) > NM_ORIGEN:
             return "El avión no está en el aeropuerto de salida."
     return None

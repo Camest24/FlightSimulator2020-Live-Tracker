@@ -22,7 +22,9 @@ let dspAlcance = '';          // '' = todos, 'nacional' o 'internacional' (idea 
 let dspOrigen = '';           // origen elegido explícitamente (p. ej. "Usar como origen" en mapa)
 let dspDestino = '';          // destino opcional elegido desde el mapa de red de rutas
 let dspCancelarArmado = false;  // "Cancelar viaje" pide un segundo toque (sin confirm())
-let dspTipoViaje = 'aerolinea';  // ¿Qué vuelas hoy?: aerolinea | charter | carga | libre (2026-12-21)
+let dspTipoViaje = 'aerolinea';  // ¿Qué vuelas hoy?: aerolinea | charter | carga | evento | libre (2026-12-21)
+// Evento especial (server/eventos.py): cuál, y lo que cambiaste a mano. Lo que no tocas sale de sus valores
+let dspEvento = { clave: 'entrega', mio: {} };
 let dspPestana = 'viaje';     // contenido que se pinta: viaje | pasajeros | anuncios | hoja | carrera | prueba
 let dspHoja = null;           // última respuesta de /api/servicio
 let dspUltimoError = null;    // último motivo de error en Viaje (persiste al cambiar a Viaje tras fallo del Hub)
@@ -70,7 +72,7 @@ try {
   dspTipo = localStorage.getItem('dsp-tipo') || '';
   // Al recargar volvía a Aerolínea sin que se notara y el viaje salía a un destino al azar
   const tv = localStorage.getItem('dsp-tipo-viaje');
-  if (['charter', 'carga', 'libre'].includes(tv)) dspTipoViaje = tv;
+  if (['charter', 'carga', 'evento', 'libre'].includes(tv)) dspTipoViaje = tv;
 } catch (e) { /* sin almacenamiento: se usan los valores por defecto */ }
 
 // ---- Logos de aerolínea (static/logos, /api/logos): en la página van en vez del nombre
@@ -191,6 +193,10 @@ function dspHtmlTurnaroundEnViaje(est) {
   }
   return '';
 }
+// "Repuestos · 1 t"; sin peso, solo el nombre ("Avión vacío")
+function dspTxtCarga(c, sep) {
+  return dspEsc(c.nombre) + (c.kg ? sep + (c.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t' : '');
+}
 // El viaje del día (icono Viaje): avión y librea arriba, y los tramos en la tarjeta "Tu día"
 function dspHtmlViaje(est, avionAjeno) { return dspHtmlViajeDia(est, avionAjeno); }
 function dspHtmlViajeDia(est, avionAjeno) {
@@ -231,7 +237,7 @@ function dspHtmlViajeDia(est, avionAjeno) {
       + '<span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(t.vuelo) + ' · ' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</span>'
       + '<span class="dsp-t-sub">' + dspEsc(t.origen_nombre) + ' → ' + dspEsc(t.destino_nombre) + ' · '
       + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min)
-      + (t.carga ? ' · 📦 ' + dspEsc(t.carga.nombre) + ' ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t' : '')
+      + (t.carga ? ' · 📦 ' + dspTxtCarga(t.carga, ' ') : '')
       + '</span></span>'
       + '<span class="dsp-t-hora">' + (hecho ? dspPuntualidad(t)
         : '<b>' + dspHora(t.std) + '</b><span>llega ' + dspHora(t.sta) + '</span>') + '</span>'
@@ -384,7 +390,7 @@ function dspHtmlPausado(est) {
   for (let p = est.pausado, i = 0; p; p = p.antes, i++) {
     const t = p.viaje.tramos[p.tramo];
     h += '<div class="dsp-plan-sugerido"><span>En pausa: tu viaje de ' + (p.viaje.tipo_viaje === 'carga' ? 'carga de ' : '')
-      + dspEsc(p.viaje.aerolinea_nombre || '') + '. Sigue <b>' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</b></span>'
+      + dspEsc(p.viaje.aerolinea_nombre || '') + (p.viaje.evento_nombre ? ' (' + dspEsc(p.viaje.evento_nombre.toLowerCase()) + ')' : '') + '. Sigue <b>' + dspEsc(t.origen) + ' → ' + dspEsc(t.destino) + '</b></span>'
       + '<button type="button" class="dsp-btn dsp-sec" data-acc="seguir-viaje" data-cual="' + i + '">Seguir ese viaje</button></div>';
   }
   return h;
@@ -415,6 +421,7 @@ function dspHtmlSugerencias(d) {
 // vuelas hoy?". Sin "Escuchar" (no servía) ni cancelar (está en el icono Viaje).
 const DSP_TIPOS_VIAJE = [['aerolinea', 'Aerolínea', 'Lo que te asigne tu aerolínea'],
   ['charter', 'Chárter', 'Tú eliges el destino'], ['carga', 'Carga', 'Sin pasajeros, con manifiesto'],
+  ['evento', 'Eventos', 'Entregas y vuelos especiales'],
   ['libre', 'Libre', 'Sin viaje ni aerolínea']];
 const DSP_TIPO_DIA = { corto: 'Día corto', tipico: 'Día típico', pesado: 'Día pesado', ida_vuelta: 'Ida y vuelta',
   largo_radio: 'Largo radio' };
@@ -443,14 +450,15 @@ function dspHtmlAntes(d, avionAjeno, error) {
       + '<div class="dsp-antes-ruta"><div><b>' + dspEsc(t.origen) + '</b><small>' + dspEsc(t.origen_nombre || '') + '</small><em>sale ' + dspHora(t.std) + '</em></div>'
       + '<div class="dsp-antes-linea"><span>' + dspEsc(t.vuelo) + '</span><i></i><small>' + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</small></div>'
       + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'
-      + (t.carga ? '<div class="dsp-nota">📦 ' + dspEsc(t.carga.nombre) + ' · ' + (t.carga.kg / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' t</div>' : '')
+      + (t.carga || t.pax_evento ? '<div class="dsp-nota">' + [t.pax_evento ? '👥 ' + t.pax_evento + ' pasajeros' : '', t.carga ? '📦 ' + dspTxtCarga(t.carga, ' · ') : '',
+        t.crucero_ft ? 'Crucero FL' + t.crucero_ft / 100 + (t.escalones || []).map(x => ' → ' + x[1] / 100).join('') : ''].filter(Boolean).join(' · ') + '</div>' : '')
       + planHtmlCarga(t)
       + (planCargadoDe(t) || (t.plan && t.plan.firmado && routeTarget) ? pilHtml() : '')
       + '<div class="dsp-acciones"><button type="button" class="dsp-btn dsp-sec" data-acc="ruta">' + (planConRuta(t) ? 'Ver mi ruta en el mapa' : 'Trazar ruta a ' + dspEsc(t.destino)) + '</button>'
       + '<button type="button" class="dsp-btn dsp-prim" data-acc="pestana" data-p="plan">'
       + (t.plan && t.plan.firmado && t.plan.par === t.origen + '-' + t.destino ? 'Ver el plan firmado' : 'Preparar el vuelo') + '</button>' + dspHtmlAdelantar(d) + dspHtmlOtraCosa(est) + '</div>'
       + '</div>' + (typeof tieHtml === 'function' ? tieHtml('salida') : '');
-    const linea = [DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
+    const linea = [v.evento_nombre || DSP_TIPO_DIA[v.tipo_dia] || (v.tramos.length > 1 ? 'Día normal' : 'Vuelo rápido'),
       'Tramo ' + (actual + 1) + ' de ' + v.tramos.length];
     if (v.pernocta) linea.push('Duermes fuera de base');
     h += '<div class="aero-sec"><div class="aero-sec-t">Tu día<em>' + dspEsc(linea.join(' · ')) + '</em></div><div class="dsp-tramos">';
@@ -476,7 +484,57 @@ function dspHtmlElegir(d) {
     return h + '<div class="aero-sec"><p class="dsp-nota">Vuela lo que quieras: sin viaje, sin aerolínea y sin que el plan de MSFS arme nada solo.</p>'
       + (d.vuelo_libre ? '' : '<button type="button" class="dsp-btn dsp-prim" data-acc="entrar-vuelo-libre">Volar libre</button>') + '</div>';
   }
-  return h + dspHtmlForm(d, dspTipoViaje);
+  return h + (dspTipoViaje === 'evento' && d.eventos ? dspHtmlEvento(d) : dspHtmlForm(d, dspTipoViaje));
+}
+
+// ---- Eventos especiales (2026-12-31): entrega de un avión nuevo, inaugural... ----
+// Todo llega lleno con lo normal de ese evento; lo que cambies manda hasta que elijas otro.
+function dspEventoValores(d) {
+  const x = d.eventos, e = x.lista.find(q => q.clave === dspEvento.clave) || x.lista[0], mio = dspEvento.mio;
+  const aeros = d.flota.aerolineas, a = aeros.find(q => q.slug === dspAerolinea)
+    || aeros.find(q => q.slug === ((d.perfil && d.perfil.aerolinea) || (d.estado || {}).aerolinea)) || aeros[0];
+  const tipos = (a.tipos || []).map(t => t.tipo);
+  let tipo = tipos.includes(dspTipo) ? dspTipo : '';
+  if (!tipo && e.clave === 'entrega') tipo = tipos.includes(x.preferido[a.slug]) ? x.preferido[a.slug] : tipos[0] || '';
+  if (!tipo) tipo = tipos[0] || '';
+  const fab = x.fabricas[tipo], base = x.bases[a.slug] || '', caben = x.asientos[tipo + '/' + a.slug] || x.asientos[tipo] || 0;
+  const lugar = k => k === 'fabrica' ? (fab ? fab.icao : '') : k === 'base' ? base : k === 'aqui' || !k ? '' : k;
+  const aqui = d.posicion_detectada || (d.estado || {}).posicion || '';
+  const o = (n, v) => (mio[n] != null ? mio[n] : v == null ? '' : String(v));
+  const pax = e.pasajeros > 0 && e.pasajeros < 1 ? Math.round(caben * e.pasajeros) : Math.min(e.pasajeros, caben || e.pasajeros);
+  const desde = o('desde', e.desde === 'fabrica' ? lugar('fabrica') : aqui);
+  let hasta = lugar(e.hasta);
+  if (hasta === desde) hasta = '';
+  return { e: e, a: a, tipo: tipo, fab: fab, caben: caben, desde: desde, hasta: o('hasta', hasta), vuelo: o('vuelo', e.vuelo), pax: o('pax', pax),
+    carga: o('carga', e.carga_t), nivel: o('nivel', e.nivel_ancho && x.anchos.includes(tipo) ? e.nivel_ancho : '') };
+}
+function dspHtmlEvento(d) {
+  const x = d.eventos, v = dspEventoValores(d), est = d.estado || {}, activo = est.viaje && (est.tramo || 0) < est.viaje.tramos.length;
+  let h = '<div class="aero-sec"><div class="dsp-eventos">' + x.lista.map(q => '<button type="button" class="dsp-tipo-viaje' + (q === v.e ? ' on' : '')
+    + '" data-acc="evento" data-evento="' + dspEsc(q.clave) + '"><b><i>' + q.icono + '</i>' + dspEsc(q.corto) + '</b></button>').join('') + '</div></div>';
+  const cas = (n, tit, val, mas) => '<label class="dsp-campo"><span>' + tit + '</span><input data-ev="' + n + '" autocomplete="off" autocorrect="off" spellcheck="false" value="' + dspEsc(val) + '"' + mas + '></label>';
+  const icao = ' maxlength="4" autocapitalize="characters" placeholder="ICAO"', num = (m, p) => ' inputmode="' + (m || 'numeric') + '" maxlength="5"' + (p ? ' placeholder="' + p + '"' : '');
+  let separado = false;
+  const ops = d.flota.aerolineas.map(a => {
+    const raya = !a.red && !separado ? '<option disabled>── sin red de rutas ──</option>' : '';
+    if (!a.red) separado = true;
+    return raya + '<option value="' + dspEsc(a.slug) + '"' + (a === v.a ? ' selected' : '') + '>' + dspEsc(a.nombre) + '</option>';
+  }).join('');
+  const nota = v.e.detalle + (v.e.clave === 'entrega' && v.fab && v.desde === v.fab.icao ? ' Este se entrega en ' + v.fab.nombre + ': carga el juego en ' + v.fab.icao + '.' : '');
+  h += '<div class="aero-sec"><div class="aero-sec-t">' + dspEsc(v.e.nombre) + (d.hora_sim != null ? '<em>Hora del sim ' + dspHora(d.hora_sim) + '</em>' : '') + '</div>'
+    + '<p class="dsp-ev-nota">' + dspEsc(nota) + '</p>'
+    + '<div class="dsp-form"><label class="dsp-campo"><span>Aerolínea</span><select id="dsp-aero">' + ops + '</select></label>'
+    + '<label class="dsp-campo"><span>Avión</span><select id="dsp-tipo">' + (v.a.tipos || []).map(t => '<option value="' + dspEsc(t.tipo) + '"' + (t.tipo === v.tipo ? ' selected' : '') + '>' + dspEsc(t.nombre) + '</option>').join('') + '</select></label></div>'
+    + '<div class="dsp-form dsp-ev-datos">' + cas('desde', 'Sale de', v.desde, icao) + cas('hasta', 'Llega a', v.hasta, icao) + cas('vuelo', 'Vuelo', v.vuelo, num())
+    + cas('pax', 'Pasajeros <i>máx. ' + v.caben + '</i>', v.pax, num()) + cas('carga', 'Carga (t)', String(v.carga).replace('.', ','), num('decimal')) + cas('nivel', 'Nivel (FL)', v.nivel, num('', 'Auto')) + '</div>'
+    + '<button type="button" class="dsp-btn dsp-prim dsp-asignar" data-acc="armar-evento">' + (activo ? 'Armar este vuelo y dejar el otro en pausa' : 'Armar el vuelo') + '</button></div>';
+  return h;
+}
+function dspPedirEvento(btn) {
+  const v = dspEventoValores(dspDatos), t = s => String(s == null ? '' : s).trim(), n = s => (t(s) === '' ? null : t(s).replace(',', '.'));
+  if (!t(v.hasta)) { dspPintar('Escribe a dónde llega.'); return; }
+  dspPedir('/api/despacho/asignar', { aerolinea: v.a.slug, tipo: v.tipo || null, posicion: t(v.desde).toUpperCase(), destino: t(v.hasta).toUpperCase(), tipo_viaje: 'evento',
+    evento: { clave: v.e.clave, pasajeros: n(v.pax), carga_t: n(v.carga), vuelo: n(v.vuelo), nivel: n(v.nivel) } }, btn).then(d => { if (d && d.ok) dspEvento.mio = {}; });
 }
 
 // "Ver ruta" de un tramo: la línea en el mapa (capa aero-tramo, aparte de la ruta del usuario).
@@ -579,7 +637,7 @@ function dspHtmlHoja(h) {
       : v.a_tiempo == null ? '' : v.a_tiempo ? '<b class="dsp-bien">a tiempo</b>' : '<b class="dsp-mal">+' + v.retraso_min + ' min</b>';
     const toque = v.fpm != null ? '<span style="color:' + calificarAterrizaje(v.fpm).color + '">' + v.fpm + ' ft/min</span>' : '';
     html += '<div class="dsp-tramo"><span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(v.vuelo) + ' · '
-      + dspEsc(v.origen || '?') + ' → ' + dspEsc(v.destino || '?') + '</span><span class="dsp-t-sub">'
+      + dspEsc(v.origen || '?') + ' → ' + dspEsc(v.destino || '?') + '</span><span class="dsp-t-sub">' + (v.evento ? dspEsc(v.evento) + ' · ' : '')
       + dspEsc(dspFecha(v.fecha)) + (v.aerolinea ? ' · ' + aeroLogo(null, v.aerolinea) : '') + (v.min ? ' · ' + dspDuracion(Math.round(v.min)) : '')
       + '</span></span><span class="dsp-t-hora">' + punt + toque
       + (v.estrellas ? '<span style="color:#fbbf24">' + '★'.repeat(v.estrellas) + ' ' + dspEsc(v.nota || '') + '</span>' : '')
@@ -909,6 +967,11 @@ function dspAccion(btn) {
     dspTipoViaje = btn.dataset.tipoViaje || 'aerolinea';
     try { localStorage.setItem('dsp-tipo-viaje', dspTipoViaje); } catch (e) {}
     dspPintar();
+  } else if (acc === 'evento') {
+    dspEvento = { clave: btn.dataset.evento, mio: {} };
+    dspPintar(null);
+  } else if (acc === 'armar-evento') {
+    dspPedirEvento(btn);
   } else if (acc === 'entrar-vuelo-libre') {
     dspCambiarVueloLibre(true);
   } else if (acc === 'salir-vuelo-libre') {
@@ -1038,6 +1101,8 @@ function dspAccion(btn) {
     if (e.target.id === 'dsp-tipo') {
       dspTipo = e.target.value;
       try { localStorage.setItem('dsp-tipo', dspTipo); } catch (err) {}
+      // Otro avión es otra fábrica y otros asientos
+      if (document.querySelector('#desp-body [data-ev]')) { delete dspEvento.mio.desde; delete dspEvento.mio.pax; dspPintar(); }
       return;
     }
     if (e.target.id !== 'dsp-aero' || !dspDatos || !dspDatos.flota) return;
@@ -1046,12 +1111,15 @@ function dspAccion(btn) {
     const lg = document.getElementById('dsp-aero-logo');
     if (lg) lg.innerHTML = aeroLogo(dspAerolinea, e.target.selectedOptions[0] && e.target.selectedOptions[0].textContent);
     try { localStorage.setItem('dsp-aerolinea', dspAerolinea); localStorage.setItem('dsp-tipo', ''); } catch (err) {}
+    if (document.querySelector('#desp-body [data-ev]')) { dspEvento.mio = {}; dspPintar(); return; }
     const st = document.getElementById('dsp-tipo');
     if (st) st.innerHTML = dspOpcionesTipo(dspDatos.flota.aerolineas.find(a => a.slug === e.target.value));
     dspActualizarPrevalidacion();
   });
   if (modal) modal.addEventListener('input', e => {
-    if (e.target.id === 'dsp-dest') {
+    if (e.target.dataset && e.target.dataset.ev) {
+      dspEvento.mio[e.target.dataset.ev] = e.target.value;
+    } else if (e.target.id === 'dsp-dest') {
       dspDestino = (e.target.value || '').trim().toUpperCase();
       dspActualizarPrevalidacion();
     } else if (e.target.id === 'dsp-pos') {

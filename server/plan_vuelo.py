@@ -142,7 +142,13 @@ def datos(est, buscar_ap, candidatos, especial=None):
     cabe = min(mzfw - vacio, mtow - vacio - comb["tot"] + d["rodaje_kg"],
                mlw - vacio - comb["tot"] + d["rodaje_kg"] + comb["viaje"])
     carga = t.get("carga")
-    if carga:
+    if t.get("pax_evento") is not None:      # evento: la gente y la carga las dijo el piloto
+        d["pax"] = max(0, min(t["pax_evento"], int(cabe // KG_PAX))) or None
+        d["extra_kg"] = max(0, min(int((carga or {}).get("kg") or 0), int(cabe) - (d["pax"] or 0) * KG_PAX))
+        d["carga_kg"] = (d["pax"] or 0) * KG_PAX + d["extra_kg"]
+        if d["pax"] is None:                 # sin nadie, el plan habla de la carga
+            d.update(carga=(carga or {}).get("nombre"), sin_gente=True)
+    elif carga:
         d["carga_kg"] = max(0, min(int(carga["kg"]), int(cabe)))
         d["carga"] = carga.get("nombre")
     else:
@@ -182,7 +188,7 @@ def _formula(d, k):
                 if alt else "No hay alterno cerca: una hora más, %s kg" % _miles(d["kg_h"])),
         "res": "30 minutos a %s kg por hora" % _miles(d["kg_h"]),
         "tot": "Todo lo de arriba más %s kg de rodaje" % _miles(d["rodaje_kg"]),
-        "zfw": "Avión vacío más %s" % ("la carga" if d.get("carga") else "los pasajeros"),
+        "zfw": "Avión vacío más %s" % ("la carga" if d.get("carga") else "los pasajeros y la carga" if d.get("extra_kg") else "los pasajeros"),
         "tow": "Sin combustible más el total, menos el rodaje",
         "ldw": "Al despegar menos el viaje"}[k]
 

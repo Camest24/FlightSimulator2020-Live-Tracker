@@ -88,10 +88,10 @@ def test_el_a330_900_de_avianca_de_punta_a_punta(cliente):
     c = px.Pasajeros()
     c.paso({}, 0, "puerta", ctx=ctx)
     plano = px.plano_para("A339", "widebody", 553360, "avianca")
-    # Avianca no tiene premium economy: dos clases, y el plano es el mismo donde se sientan
-    assert [z["clase"] for z in plano["zonas"]] == ["j", "y"] == [z["clase"] for z in c.resumen()["zonas"]]
+    # Avianca no tiene premium economy: dos clases (la cola, más angosta, va aparte), y el plano es el mismo donde se sientan
+    assert [z["clase"] for z in plano["zonas"]] == ["j", "y", "y"] == [z["clase"] for z in c.resumen()["zonas"]]
     assert plano["tipo"] == "A339" == c.tipo_avion and plano["generica"] is False
-    assert len(px.asientos_de(c.tipo)) == 292
+    assert len(px.asientos_de(c.tipo)) == len(set(px.asientos_de(c.tipo))) == 377
     assert [z["clase"] for z in px.plano_para("A339", aerolinea="tap")["zonas"]] == ["j", "w", "y"]
     assert "A339" in plan_vuelo.PESOS and copiloto.guia_avion(est["ac_icao"], est["aircraft"])
     # Su tableta: 16 estaciones de peso, y el panel de FlyByWire publica la altura

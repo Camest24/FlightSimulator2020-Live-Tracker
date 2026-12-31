@@ -44,7 +44,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 | Si vas a tocar... | Lee primero |
 |---|---|
 | `templates/`, `main.css`, `partir.js` (pantalla partida), mapa, dock, historial, guardado, `server/entrega.py`, `flight_store.py`, `en_vuelo.py`, `archivos.py`, `repeticion.py` | `docs/arquitectura/mapa-y-datos.md` |
-| despacho, carrera, perfiles, cabina (`puestos.js`), fases, crucero, pasajeros, charla, pasaporte, avión, METAR, imprevistos, especiales | `docs/arquitectura/aerolinea.md` |
+| despacho, `eventos.py`, carrera, perfiles, cabina (`puestos.js`), fases, crucero, pasajeros, charla, pasaporte, avión, METAR, imprevistos, especiales | `docs/arquitectura/aerolinea.md` |
 | `copiloto.py`, `control.py`, `pmdg.py`, `voz.py`, `vista.py`, `lecciones.py`, `cabina.js` (voz y micrófono) | `docs/arquitectura/copiloto.md` |
 | `plan_vuelo.py`, `piloto.py`, `oceano.py`, `vueltas.py`, `lnm.py`, `tierra.py`, `relieve.py`, `simbrief.py`, `cargar_*.py`, `plan.js`, `tierra.js` | `docs/arquitectura/plan-y-piloto.md` |
 | `static/vista/`, `ventanilla`, `edificios`, `cielo`, `ondas`, `cine`, `youtube`, `spotify`, `destinos`, `fotos`, `planos` | `docs/arquitectura/vista.md` |

@@ -751,7 +751,10 @@ ALCANCES = (None, "nacional", "internacional")
 # Tipos de viaje (2026-12-21): aerolínea (la red, lo de siempre), chárter (un tramo al destino
 # que elige el usuario, sin red), carga (manifiesto en cada tramo, sin pasajeros, aunque la
 # aerolínea sea de pasajeros) y libre (no arma viaje: es el vuelo_libre de /api/despacho).
-TIPOS_VIAJE = ("aerolinea", "charter", "carga", "libre")
+# evento: los de server/eventos.py (entrega de un avión nuevo, inaugural, ayuda humanitaria...).
+TIPOS_VIAJE = ("aerolinea", "charter", "carga", "evento", "libre")
+# Los pides tú, con la aerolínea que quieras: no gastan el cambio del día ni tocan el contrato
+POR_FUERA = ("charter", "evento")
 _ALCANCE_TXT = {"nacional": "nacionales", "internacional": "internacionales"}
 
 
@@ -1046,7 +1049,7 @@ def viaje_activo(est):
 
 def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=None,
             buscar_ap=aeropuerto, respaldo=None, alcance=None, modo="dia_normal", destino=None,
-            tipo_viaje="aerolinea"):
+            tipo_viaje="aerolinea", evento=None):
     """Pide un viaje nuevo. Si hay uno a medias, cuenta como "cambio" (LIMITE_CAMBIOS por
     día). Devuelve el estado nuevo (no lo guarda); DespachoError si no se puede."""
     est = dict(est)
@@ -1054,8 +1057,8 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
         est["dia"], est["cambios_usados"] = hoy, 0
     # El chárter lo pides tú: no gasta el cambio del día ni lo necesita
     # Otro viaje de aerolínea sí reemplaza al día de aerolínea en pausa (y cuenta como cambio); la carga se queda
-    siguen = [p for p in pausados(est) if p["viaje"].get("tipo_viaje") == "carga"]
-    cambio = (viaje_activo(est) and tipo_viaje != "charter") or (tipo_viaje == "aerolinea" and len(siguen) < len(pausados(est)))
+    siguen = [p for p in pausados(est) if p["viaje"].get("tipo_viaje") in ("carga", "evento")]
+    cambio = (viaje_activo(est) and tipo_viaje not in POR_FUERA) or (tipo_viaje == "aerolinea" and len(siguen) < len(pausados(est)))
     if cambio and est.get("cambios_usados", 0) >= est.get("limite_cambios", LIMITE_CAMBIOS):
         raise DespachoError("Ya usaste el cambio de hoy: termina el viaje que tienes "
                             "(o cancélalo).")
@@ -1070,10 +1073,14 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
         if not (destino or "").strip():
             raise DespachoError("El chárter necesita un destino: elige a dónde vas.")
         modo = "vuelo_rapido"   # un tramo, al destino del usuario
-    viaje = generar_viaje(slug, posicion, flota, semilla, minutos=minutos, hora_sim=hora_sim,
-                          buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance, modo=modo,
-                          destino=destino, recientes=est.get("tipos_dia_recientes") or (),
-                          con_carga=tipo_viaje == "carga")
+    if tipo_viaje == "evento":
+        from . import eventos                # eventos importa este módulo
+        viaje = eventos.generar(slug, posicion, flota, semilla, destino, evento, hora_sim=hora_sim, buscar_ap=buscar_ap)
+    else:
+        viaje = generar_viaje(slug, posicion, flota, semilla, minutos=minutos, hora_sim=hora_sim,
+                              buscar_ap=buscar_ap, respaldo=respaldo, alcance=alcance, modo=modo,
+                              destino=destino, recientes=est.get("tipos_dia_recientes") or (),
+                              con_carga=tipo_viaje == "carga")
     viaje["tipo_viaje"] = tipo_viaje
     if viaje.get("tipo_dia"):
         est["tipos_dia_recientes"] = (list(est.get("tipos_dia_recientes") or []) + [viaje["tipo_dia"]])[-2:]
@@ -1081,7 +1088,7 @@ def asignar(est, slug, posicion, flota, hoy, semilla, minutos=None, hora_sim=Non
         raise DespachoError("No salió ningún tramo desde %s." % posicion)
     if cambio:
         est["cambios_usados"] = est.get("cambios_usados", 0) + 1
-    if tipo_viaje == "charter":
+    if tipo_viaje in POR_FUERA:
         _guardar_en_pausa(est)
     elif tipo_viaje == "aerolinea":
         _poner_pausados(est, siguen)
@@ -1768,6 +1775,8 @@ def al_archivar(est, vuelo):
     # Aterrizar en el alterno elegido también es "llegar", pero el tramo que sigue sale del
     # destino original, donde el avión no está: el resto del día se cancela igual.
     sigue = v["tramos"][i + 1] if i + 1 < len(v["tramos"]) else None
+    if v.get("evento_nombre"):
+        info["evento"] = v["evento_nombre"]
     if llego and not (sigue and t.get("desvio_emergencia") and not _mismo_aeropuerto(sigue["origen"], t["destino"])):
         est["posicion"] = t["destino"]
         est["tramo"] = i + 1

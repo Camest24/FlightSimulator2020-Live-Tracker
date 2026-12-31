@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, oceano, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, eventos, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, oceano, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2303,7 +2303,8 @@ def _despacho_respuesta(est=None, **extra):
         "vuelo_libre": bool(est.get("vuelo_libre")),
         "copiloto": _copiloto_de_hoy(est)["nombre"],      # sale en el papel de la asignación
         "relevo": copiloto.aviso_relevo(p["id"], est) if en_tierra is not False else None,
-        "especial": cabina.vuelo_especial(avion, est),
+        "especial": cabina.vuelo_especial(avion, est) or eventos.tarjeta(est),
+        "eventos": eventos.para_la_pagina(resumen),
         # Lo que pide Operaciones para el tramo que sigue; en vuelo no se muestra
         "imprevisto": imprevistos.vigente(est) if en_tierra is not False else None,
         # Hasta dónde se puede adelantar el reloj para no esperar el tramo que sigue
@@ -2427,7 +2428,7 @@ def api_despacho_asignar():
         # contrato: con cualquier aerolínea de la flota, sin contratar ni cambiar de empleo (2026-12-23).
         datos_pf = _perfiles_cargados()
         try:
-            if tipo_viaje != "charter":
+            if tipo_viaje not in despacho.POR_FUERA:
                 datos_pf = perfiles.contratar_si_libre(
                     datos_pf, slug, (resumen.get(slug) or {}).get("nombre") or slug, hoy)
         except perfiles.PerfilError as e:
@@ -2440,12 +2441,16 @@ def api_despacho_asignar():
                 buscar_ap=lambda i: despacho.aeropuerto(i, indice),
                 respaldo=lambda i: despacho.destinos_respaldo(i, NAV["airports"]),
                 alcance=alcance, modo=modo, destino=destino,
-                tipo_viaje=tipo_viaje)
+                tipo_viaje=tipo_viaje, evento=datos.get("evento") if isinstance(datos.get("evento"), dict) else None)
             despacho.anotar_pesos(est, datos.get("combustible_objetivo_kg"), datos.get("peso_carga_kg"))
         except despacho.DespachoError as e:
             return jsonify({"ok": False, "codigo": "no_asignable", "motivo": str(e)})
         despacho.guardar(est)
         perfiles.guardar(datos_pf)
+    paradas = est["viaje"].get("escalas_tecnicas")
+    if paradas:
+        aviso = " ".join(x for x in (aviso, "Directo no llega: para en %s." % " y ".join(
+            [", ".join(paradas[:-1]), paradas[-1]] if paradas[1:] else paradas)) if x)
     raro = est["viaje"].get("fuera_de_regla")
     if raro:
         aviso = " ".join(x for x in (aviso, "Ojo: %s. El vuelo sale igual." % raro) if x)
@@ -2561,6 +2566,8 @@ def _plan_respuesta(error=None):
         est = despacho.cargar()
     t, d = plan_vuelo.tramo_actual(est), _plan_datos(est)
     plan = plan_vuelo.del_tramo(t)
+    if t and t.get("crucero_ft") and not plan.get("crucero"):
+        plan = dict(plan, crucero=t["crucero_ft"])      # el nivel que pidió al armar el evento
     out = {"ok": error is None, "clave": plan_vuelo.clave(est), "datos": d, "plan": plan,
            "ayudas": plan_vuelo.ayudas(d) if d else None,
            "revision": plan_vuelo.revisar(d, plan["valores"]) if d and plan.get("valores") else None,
@@ -2670,13 +2677,13 @@ def api_despacho_cancelar():
         plan_msfs = dict(state.get("fplan") or {})
     with perfiles.lock_perfiles, despacho.lock_despacho:
         antes = despacho.cargar()
-        era_charter = (antes.get("viaje") or {}).get("tipo_viaje") == "charter"
+        por_fuera = (antes.get("viaje") or {}).get("tipo_viaje") in despacho.POR_FUERA
         est = despacho.cancelar(antes, plan_msfs)
         despacho.guardar(est)
         # Si el viaje cancelado fue el que lo contrató y no voló nada, queda libre otra vez
         datos_pf = _perfiles_cargados()
         p = perfiles.activo(datos_pf)
-        if p.get("aerolinea") and not era_charter:
+        if p.get("aerolinea") and not por_fuera:
             nuevo = perfiles.soltar_si_no_volo(datos_pf, _vuelos_con(historial, datos_pf, p))
             if nuevo is not datos_pf:
                 perfiles.guardar(nuevo)

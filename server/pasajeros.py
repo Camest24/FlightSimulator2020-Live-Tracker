@@ -3506,7 +3506,8 @@ class Pasajeros:
         # despegado (después ya no se cambia a nadie de asiento)
         tipo = cabina_para(ctx.get("tipo"), ctx.get("categoria"), ctx.get("mtow_lb"), ctx.get("slug"))
         hora = _num(ctx.get("hora_seg"))
-        por_peso = int(_num(ctx.get("carga_util_lb"), 0) // LB_POR_PAX) or None
+        # En un evento van los que pidió el piloto, pese lo que pese el avión
+        por_peso = ctx.get("pax_evento") or int(_num(ctx.get("carga_util_lb"), 0) // LB_POR_PAX) or None
         esp = None if self.sin_pasajeros or self.perfil_vuelo == "casual_hermano" else ctx.get("especial")
         otro_especial = (esp or {}).get("clave") != (self.especial or {}).get("clave")
         if not self.en_el_aire and not self.toco and (
@@ -4098,7 +4099,7 @@ class Pasajeros:
         return True
 
     def calcular_contabilidad_turnaround(self, modo_jornada="dia_normal", origen_icao=None,
-                                         destino_siguiente=None, dist_nm_siguiente=None):
+                                         destino_siguiente=None, dist_nm_siguiente=None, misma_gente=False):
         """Separa quiénes bajan, quiénes siguen en conexión y quiénes suben para el siguiente tramo."""
         total_actual = len(self.asientos)
         if self.desembarque and self.desembarque.get("completado"):
@@ -4123,7 +4124,10 @@ class Pasajeros:
 
         bajan = max(0, total_actual - en_conex)
         cap = len(asientos_de(self.tipo))
-        if destino_siguiente:
+        if misma_gente and destino_siguiente:      # escala técnica: se carga combustible y siguen los mismos
+            en_conex = manifiesto = 0 if self.sin_pasajeros else total_actual
+            bajan = suben = 0
+        elif destino_siguiente:
             objetivo = min(cap, max(en_conex, int(round(cap * 0.78))))
             suben = max(0, objetivo - en_conex)
             manifiesto = en_conex + suben

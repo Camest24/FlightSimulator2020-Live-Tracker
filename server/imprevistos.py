@@ -79,6 +79,8 @@ def proponer(est, hoy, buscar_ap=despacho.aeropuerto, respaldo=None, forzar=None
     if not despacho.viaje_activo(est):
         return est
     v, i = est["viaje"], est.get("tramo", 0)
+    if v.get("tipo_viaje") == "evento":      # a un avión que se entrega en Bogotá no se lo manda a otra parte
+        return est
     if not forzar:
         pasaron = _dias(est.get("imprevisto_dia"), hoy)
         # El reloj de la PC para atrás (pasaron < 0) no es motivo para callarse para siempre

@@ -725,7 +725,7 @@ function planHtmlPeso() {
   return '<div class="aero-sec"><div class="aero-sec-t">Tus datos<em>Cifras típicas del ' + dspEsc(d.tipo_nombre) + '</em></div><div class="plan-datos">'
     + dato('Distancia por la ruta', planN(d.nm) + ' NM') + dato('Gasta', String(d.kg_nm).replace('.', ',') + ' kg por milla') + dato('Subida', planN(d.subida_kg) + ' kg') + dato('Rodaje', planN(d.rodaje_kg) + ' kg')
     + dato('En espera', planN(d.kg_h) + ' kg por hora') + (d.alterno ? dato('Alterno', dspEsc(d.alterno.nombre) + ', a ' + planN(d.alterno.nm) + ' NM') : dato('Alterno', 'no hay cerca'))
-    + dato('Avión vacío', planN(d.vacio_kg) + ' kg') + (d.pax != null ? dato('Pasajeros', d.pax + ' de ' + planN(d.carga_kg / Math.max(1, d.pax)) + ' kg') : dato('Carga', planN(d.carga_kg) + ' kg')) + '</div></div>'
+    + dato('Avión vacío', planN(d.vacio_kg) + ' kg') + (d.pax != null ? dato('Pasajeros', d.pax + ' de ' + planN((d.carga_kg - (d.extra_kg || 0)) / Math.max(1, d.pax)) + ' kg') + (d.extra_kg ? dato('Carga', planN(d.extra_kg) + ' kg') : '') : dato('Carga', planN(d.carga_kg) + ' kg')) + '</div></div>'
     + '<div class="aero-2col"><div class="aero-sec"><div class="aero-sec-t">Combustible</div>' + PLAN_COMBUSTIBLE.map(casilla).join('') + '</div>'
     + '<div class="aero-sec"><div class="aero-sec-t">Peso del avión</div>' + PLAN_PESOS.map(casilla).join('') + '<p class="plan-nota" id="plan-peso-nota" role="status">' + planTxtPeso() + '</p></div></div>';
 }
@@ -1011,7 +1011,7 @@ function planBuscarRutas(k) {
     planRutas = planRutas.filter(r => !/^app/.test(r.id));
     (ops && ops.length ? ops : [{ waypoints: [], directa: true }]).map(x => {
       const w = (x.waypoints || []).map(y => ({ name: y.id, lat: y.lat, lon: y.lon }));
-      return { tit: x.directa ? 'Directa' : x.vor ? 'Por radioayudas' : (x.airways || []).length ? 'Por aerovías ' + x.airways.slice(0, 4).join(' · ') : 'Por la app', txt: planTxtRuta(w, o, sal, d, lle), wps: w, costo: planCosto(w, o, sal, d, lle) };
+      return { tit: x.oceano ? 'Océano por lo directo' : x.directa ? 'Directa' : x.vor ? 'Por radioayudas' : (x.airways || []).length ? 'Por aerovías ' + x.airways.slice(0, 4).join(' · ') : 'Por la app', txt: planTxtRuta(w, o, sal, d, lle), wps: w, costo: planCosto(w, o, sal, d, lle) };
     }).sort((a, b) => a.costo - b.costo).forEach((x, i, l) => planPonerOpcion(Object.assign(x, { id: 'app' + i, mejor: i === 0 && l.length > 1 })));
     // La que habías tocado sigue siendo la tuya si todavía existe; si no, la mejor para la pista nueva
     if (antes) planRutaId = (planRutas.find(r => /^app/.test(r.id) && r.tit === antes.tit) || { id: 'app0' }).id;

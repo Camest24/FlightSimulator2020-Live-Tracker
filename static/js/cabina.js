@@ -30,9 +30,11 @@ let cabUltimoToque = null;
 const CAB_MAX_EDAD = 120;     // s: un anuncio más viejo ya no tiene sentido (p. ej. a 4x)
 const CAB_MAX_COLA = 2;       // a sim rate alto se juntan: solo quedan los últimos
 
+// Sin pasajeros (una entrega) no hay anuncios: el que comenta es el copiloto
+function cabQuienDice(a) { return a.quien === 'capitan' ? 'Capitán' : a.quien === 'copiloto' ? 'Copiloto' : 'Tripulación'; }
 // Qué se muestra en el subtítulo
 function cabTexto(a) {
-  return (a.quien === 'capitan' ? 'Capitán' : 'Tripulación') + ' · ' + a.texto;
+  return cabQuienDice(a) + ' · ' + a.texto;
 }
 
 // La mejor voz para "es-MX" / "es-ES" / "en-US" entre las que tiene el aparato
@@ -384,7 +386,7 @@ function cabCortarVoz() {
 
 function cabSubtitulo(a) {
   if (!a) { aeroAviso(null); return; }
-  aeroAviso(a.quien === 'capitan' ? 'Capitán' : 'Tripulación', a.texto, 0);
+  aeroAviso(cabQuienDice(a), a.texto, 0);
 }
 
 let cabDiciendo = null;          // el anuncio que suena ahora
@@ -409,7 +411,7 @@ function cabSiguiente() {
   if (cabHablando || cabPaxHablando || !cabCola.length || !cabDesbloqueado || cabMute) return;
   const a = cabCola.shift();
   if (!cabMeToca) {              // lo está diciendo la otra pantalla: aquí solo el texto
-    aeroAviso(a.quien === 'capitan' ? 'Capitán' : 'Tripulación', a.texto, 8000);
+    aeroAviso(cabQuienDice(a), a.texto, 8000);
     cabSiguiente();
     return;
   }

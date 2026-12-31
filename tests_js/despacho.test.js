@@ -1851,12 +1851,12 @@ test('Antes de salir: el tramo con sus horas, Ver ruta por tramo y sin Escuchar'
   assert.ok(js('dspHtmlAntes(__d, __aj)').includes('dsp-aviso-ajeno'));
 });
 
-test('Antes de salir sin viaje: ¿Qué vuelas hoy? con los cuatro tipos', () => {
+test('Antes de salir sin viaje: ¿Qué vuelas hoy? con los cinco tipos', () => {
   app.ctx.__d = { flota: { existe: true, aerolineas: [{ slug: 'avianca', nombre: 'Avianca', red: true, tipos: [] }] }, estado: {} };
   js("dspTipoViaje = 'aerolinea'");
   const h = js('dspHtmlAntes(__d, null)');
   assert.ok(h.includes('¿Qué vuelas hoy?'));
-  for (const t of ['aerolinea', 'charter', 'carga', 'libre']) assert.ok(h.includes('data-tipo-viaje="' + t + '"'), t);
+  for (const t of ['aerolinea', 'charter', 'carga', 'evento', 'libre']) assert.ok(h.includes('data-tipo-viaje="' + t + '"'), t);
   assert.ok(!h.includes('id="dsp-dest"'));   // en aerolínea el destino lo pone la app
   js("dspTipoViaje = 'charter'");
   assert.ok(js('dspHtmlAntes(__d, null)').includes('id="dsp-dest"'));
