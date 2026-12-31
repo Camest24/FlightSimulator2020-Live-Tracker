@@ -162,7 +162,7 @@ def _comprimir(pts, lat2, lon2, max_pts=28):
     # legible que sigue representando el trazado completo, sin colapsar a cuatro puntos.
     claves = {0, len(pts) - 1}
     for i in range(1, len(pts) - 1):
-        if pts[i].get("via") != pts[i - 1].get("via"):
+        if pts[i].get("oceano") or pts[i].get("via") != pts[i - 1].get("via"):
             claves.add(i)
     libres = max_pts - len(claves)
     if libres > 0:

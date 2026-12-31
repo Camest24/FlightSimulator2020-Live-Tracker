@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, oceano, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2150,6 +2150,12 @@ def api_genroute_awy():
         if not vias:
             break
 
+    mar = oceano.ruta(lat, lon, dlat, dlon)         # las aerovías solas rodean el océano
+    if mar:
+        corta = _comprimir(mar, dlat, dlon)
+        total = _path_len(lat, lon, corta, dlat, dlon)
+        opciones.append({"waypoints": corta, "airways": _resumen_aerovias(mar), "oceano": True, "distance_nm": round(total, 1),
+                         "detour_pct": round((total / directo - 1) * 100, 1)})
     if not opciones:
         return jsonify({"ok": False, "reason": "no_route"})
     opciones.sort(key=lambda o: o["distance_nm"])
