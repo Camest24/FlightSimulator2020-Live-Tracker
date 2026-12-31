@@ -17,6 +17,7 @@ Si no hay flota.txt, `generar_desde_disco()` la arma leyendo los aircraft.cfg in
 import json
 import os
 import re
+import time
 import unicodedata
 
 from .libreas import buscar
@@ -333,6 +334,45 @@ def texto_flota(entradas):
     for e in sorted(entradas, key=lambda e: (e["aerolinea_nombre"].lower(), e["tipo"], e["librea"])):
         lineas.append("%s | %s | %s" % (e["aerolinea_nombre"], e["tipo"], e["librea"].replace("|", "/")))
     return "\n".join(lineas) + "\n"
+
+
+def poner_al_dia(ruta, carpetas, vistas_ruta):
+    """Agrega al final de flota.txt las liveries instaladas después de armarla. Devuelve las que agregó.
+
+    El A330-900 de Avianca recién bajado no estaba en la lista y el despacho nunca lo habría asignado
+    (2026-12-31). Lo que ya está no se toca: el usuario corrige ese archivo a mano. `vistas_ruta` guarda
+    los títulos ya ofrecidos, para no volver a poner una línea que él borró."""
+    if not os.path.exists(ruta):
+        return []
+    try:
+        with open(vistas_ruta, encoding="utf-8") as f:
+            vistas = set(json.load(f))
+    except (OSError, ValueError, TypeError):
+        vistas = set()
+    entradas, _ = generar_desde_disco(carpetas)
+    if not entradas:
+        return []                # disco desconectado: no es que ya no haya aviones
+    tiene = {e["librea"] for e in leer(ruta)[0]}
+    nuevas = [e for e in entradas if e["librea"] and e["librea"] not in tiene and e["librea"] not in vistas]
+    if nuevas:
+        lineas = [x for x in texto_flota(nuevas).splitlines() if x and not x.startswith("#")]
+        with open(ruta, "rb") as f:
+            datos = f.read()
+        try:
+            cod = "utf-8"
+            datos.decode(cod)
+        except UnicodeDecodeError:
+            cod = "cp1252"       # la guardó el Bloc de notas: se sigue en lo mismo
+        falta = b"" if not datos or datos.endswith(b"\n") else b"\n"
+        with open(ruta, "ab") as f:
+            f.write(falta + ("\n# Instaladas después (%s)\n%s\n" % (time.strftime("%Y-%m-%d"), "\n".join(lineas))).encode(cod, "replace"))
+    todas = vistas | tiene | {e["librea"] for e in entradas}
+    if todas != vistas:
+        tmp = vistas_ruta + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(sorted(x for x in todas if x), f, ensure_ascii=False)
+        os.replace(tmp, vistas_ruta)
+    return nuevas
 
 
 def escribir(ruta, entradas):

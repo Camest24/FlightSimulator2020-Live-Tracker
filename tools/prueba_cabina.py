@@ -60,7 +60,9 @@ def aislar_datos():
     despacho.ESTADO_FILE = os.path.join(PRUEBA_DIR, "despacho.json")
     flota_real = despacho.FLOTA_FILE
     despacho.FLOTA_FILE = os.path.join(PRUEBA_DIR, "flota.txt")
-    if os.path.exists(flota_real) and not os.path.exists(despacho.FLOTA_FILE):
+    # Otra vez cuando la de verdad cambia: un avión recién instalado no salía en el botón de cambiar de avión
+    if os.path.exists(flota_real) and (not os.path.exists(despacho.FLOTA_FILE)
+                                       or os.path.getmtime(flota_real) > os.path.getmtime(despacho.FLOTA_FILE)):
         shutil.copy(flota_real, despacho.FLOTA_FILE)
     cabina.CONFIG_FILE = os.path.join(PRUEBA_DIR, "cabina.json")
     simbrief.CONFIG_FILE = os.path.join(PRUEBA_DIR, "simbrief.json")

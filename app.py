@@ -807,7 +807,7 @@ def _grabar_repeticion():
             _rep_cabina_t["t"] = time.time()
             tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
             mtow = est.get("ac_mtow_lb")
-            plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
+            plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow, ctx.get("slug"))
             cab = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
             fol = ventanilla.folleto(est, ctx, cabina._aeropuerto_por_icao)
         with cabina.lock_cabina:
@@ -1434,7 +1434,7 @@ def api_ventanilla():
         if request.args.get("cabina"):
             if not cab_rep:
                 tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
-                plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, None), None)
+                plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, None), None, ctx.get("slug"))
                 cab_rep = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
             paquete["cabina"] = dict(cab_rep, embarca=False, puede_embarcar=False)
             paquete["folleto"] = fol_rep or ventanilla.folleto(est, ctx, cabina._aeropuerto_por_icao)
@@ -1451,7 +1451,7 @@ def api_ventanilla():
         _metar_de_la_vista(est)
         tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
         mtow = est.get("ac_mtow_lb")
-        plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)
+        plano = pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow, ctx.get("slug"))
         paquete["cabina"] = ventanilla.cabina(plano, cabina.resumen_pasajeros(1 << 60), ctx)
         paquete["cabina"]["embarca"] = cabina.embarcando()
         paquete["cabina"]["puede_embarcar"] = cabina.puede_embarcar(est, despacho.cargar())
@@ -2709,6 +2709,18 @@ def api_despacho_flota():
     return _despacho_respuesta(generada=len(entradas), libreas=n)
 
 
+def _flota_al_dia():
+    """Al abrir la app: los aviones instalados después de armar la flota entran solos."""
+    try:
+        base = carpeta_paquetes()
+        nuevas = flota.poner_al_dia(despacho.FLOTA_FILE, [os.path.join(base, "Community"), os.path.join(base, "Official")],
+                                    os.path.join(DATA_DIR, "flota-vistas.json")) if base else []
+        if nuevas:
+            print("Flota: %d librea(s) nueva(s): %s" % (len(nuevas), ", ".join(e["librea"] for e in nuevas)), flush=True)
+    except Exception as e:
+        print("Flota:", e, flush=True)
+
+
 # ---------------------------------------------------------------------------
 # Perfiles de piloto (Etapa F, empezada): el selector de la entrada (perfiles.js) los pide
 # acá. La lógica vive en server/perfiles.py.
@@ -3011,7 +3023,8 @@ def api_cabina_plano():
         icao, titulo, mtow = state.get("ac_icao"), state.get("aircraft"), state.get("ac_mtow_lb")
     tipo = flota.normalizar_tipo(icao or "", titulo or "") or None
     return jsonify({"tipo": tipo,
-                    "plano": pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow)})
+                    "plano": pasajeros.plano_para(tipo, flota.categoria_avion(tipo, mtow), mtow,
+                                                 cabina.contexto_vista().get("slug"))})
 
 
 @app.route("/api/cabina/modo", methods=["POST"])
@@ -4063,6 +4076,7 @@ if __name__ == "__main__":
         threading.Thread(target=_cerrar_con_msfs, daemon=True).start()
         threading.Thread(target=_vigilar_carga, daemon=True).start()
         threading.Thread(target=_bucle_piloto, daemon=True).start()
+        threading.Thread(target=_flota_al_dia, daemon=True).start()
 
     # host="0.0.0.0" => accesible desde el celular/iPad en la misma red (no solo localhost)
     # threaded=True: sin esto, Werkzeug atiende un request HTTP a la vez, en serie — con

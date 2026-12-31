@@ -411,6 +411,82 @@
   "pasajeros": true,
   "nota": "Configuración típica de TAP / Delta (292 asientos: 32 business + 28 premium economy + 232 económica)"
  },
+ "A339/avianca": {
+  "nombre": "Airbus A330-900neo de Avianca",
+  "familia": "widebody",
+  "fuselaje": {
+   "ancho": 1.4,
+   "nariz": "jet",
+   "cola": "normal"
+  },
+  "alas": {
+   "tipo": "baja",
+   "desde_fila": 12,
+   "hasta_fila": 27
+  },
+  "motores": {
+   "donde": "ala",
+   "n": 2,
+   "helice": false
+  },
+  "zonas": [
+   {
+    "clase": "j",
+    "filas": 7,
+    "letras": "A_DG_K"
+   },
+   {
+    "clase": "y",
+    "filas": 33,
+    "letras": "AC_DEFG_HK"
+   }
+  ],
+  "salidas": [
+   "proa",
+   8,
+   26,
+   "popa"
+  ],
+  "servicios": [
+   {
+    "tipo": "cocina",
+    "donde": "proa",
+    "lado": "centro"
+   },
+   {
+    "tipo": "wc",
+    "donde": "proa",
+    "lado": "izq"
+   },
+   {
+    "tipo": "wc",
+    "donde": "entre:7",
+    "lado": "izq"
+   },
+   {
+    "tipo": "wc",
+    "donde": "entre:7",
+    "lado": "der"
+   },
+   {
+    "tipo": "wc",
+    "donde": "entre:26",
+    "lado": "izq"
+   },
+   {
+    "tipo": "wc",
+    "donde": "entre:26",
+    "lado": "der"
+   },
+   {
+    "tipo": "cocina",
+    "donde": "popa",
+    "lado": "centro"
+   }
+  ],
+  "pasajeros": true,
+  "nota": "Supuesta: Avianca nunca ha volado el A330-900. Dos clases como su 787, sin premium economy (292 asientos: 28 business + 264 económica)"
+ },
  "A343": {
   "nombre": "Airbus A340-300",
   "familia": "widebody",

@@ -77,3 +77,26 @@ def test_el_a3neo_es_chiquito():
     assert "A03N" in plan_vuelo.PESOS
     entradas, _ = flota.leer_texto("Airbus | A20N | Kuro A3neo\nAvianca | A20N | Avianca N1")
     assert [e["tipo"] for e in entradas] == ["A03N", "A20N"]
+
+
+def test_el_a330_900_de_avianca_de_punta_a_punta(cliente):
+    """El usuario lo va a volar mucho (2026-12-31). El avión se anuncia como «A330» a secas y lo aclara el título."""
+    from server import cabina, cargar_propios, copiloto, flota, plan_vuelo
+    est = {"ac_icao": "A330", "aircraft": "Airbus A330-900neo Avianca 2023", "atc_airline": "Avianca", "ac_mtow_lb": 553360}
+    ctx = cabina.contexto(est, {})
+    assert (ctx["tipo"], ctx["slug"], ctx["categoria"], ctx["estilo"]) == ("A339", "avianca", "widebody", "completo")
+    c = px.Pasajeros()
+    c.paso({}, 0, "puerta", ctx=ctx)
+    plano = px.plano_para("A339", "widebody", 553360, "avianca")
+    # Avianca no tiene premium economy: dos clases, y el plano es el mismo donde se sientan
+    assert [z["clase"] for z in plano["zonas"]] == ["j", "y"] == [z["clase"] for z in c.resumen()["zonas"]]
+    assert plano["tipo"] == "A339" == c.tipo_avion and plano["generica"] is False
+    assert len(px.asientos_de(c.tipo)) == 292
+    assert [z["clase"] for z in px.plano_para("A339", aerolinea="tap")["zonas"]] == ["j", "w", "y"]
+    assert "A339" in plan_vuelo.PESOS and copiloto.guia_avion(est["ac_icao"], est["aircraft"])
+    # Su tableta: 16 estaciones de peso, y el panel de FlyByWire publica la altura
+    mando = type("M", (), {"leer": lambda s, n: {"PAYLOAD_STATION_COUNT": 16}.get(n, 5000)})()
+    assert cargar_propios.plano_fbw(mando, est["ac_icao"]) is cargar_propios.PLANOS[16]
+    from server import control
+    assert control.familia(est["aircraft"], est["ac_icao"], mando)[0] is control.FlyByWire
+    assert flota.identificar("Avianca", "Airbus A330-300 Avianca Cargo N332QT") == "avianca_cargo"

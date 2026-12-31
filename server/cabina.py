@@ -1527,7 +1527,7 @@ def obtener_turnaround(estado_sim=None, est_despacho=None):
     orig_sig = (tramo_sig or {}).get("origen") or (tramo_act or {}).get("destino")
     dest_sig = (tramo_sig or {}).get("destino")
     dist_sig = (tramo_sig or {}).get("dist_nm") or (tramo_sig or {}).get("nm")
-    tipo_av = v.get("tipo") or _pasajeros.tipo or "A320"
+    tipo_av = v.get("tipo") or _pasajeros.tipo_avion or "A320"
 
     with lock_cabina:
         cont = _pasajeros.calcular_contabilidad_turnaround(
@@ -1593,7 +1593,7 @@ def avanzar_turnaround(etapa_objetivo, combustible_objetivo_kg=None, listas_veri
     nuevo_comb_override = _turnaround.get("combustible_objetivo_override")
     if combustible_objetivo_kg is not None:
         v = (est or {}).get("viaje") or {}
-        tipo_av = v.get("tipo") or _pasajeros.tipo or "A320"
+        tipo_av = v.get("tipo") or _pasajeros.tipo_avion or "A320"
         dist_sig = (snap.get("siguiente_tramo") or {}).get("dist_nm") or (snap.get("siguiente_tramo") or {}).get("nm")
         try:
             despacho.calcular_combustible_y_pesos(
@@ -1985,7 +1985,7 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True, mo
             "aerolinea": ctx["aerolinea"], "destino": nombre_alt,
             "origen_icao": ctx.get("origen_icao"), "destino_icao": cod,
             "origen": ctx["origen"], "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
-            "aeronave": ctx.get("tipo") or _pasajeros.tipo,
+            "aeronave": ctx.get("tipo") or _pasajeros.tipo_avion,
             "pais": ap.get("country") or ctx.get("pais"),
             "pais_destino": ap.get("country") or ctx.get("pais"),
             "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
@@ -2092,7 +2092,7 @@ def anuncio_voz(texto, modo="local", tipo_brief=None, tono_humor=None):
         fatiga = _pasajeros.nivel_fatiga
         ctx_voz = dict(cabina.get("contexto") or {})
         if not ctx_voz.get("aeronave") and _pasajeros.tipo:
-            ctx_voz["aeronave"] = _pasajeros.tipo
+            ctx_voz["aeronave"] = _pasajeros.tipo_avion
         limpio_norm, corrs = pasajeros.normalizar_toponimos_stt(limpio, ctx=ctx_voz)
         target = None if sin_pax else _pasajeros.resolver_target_pasajero(limpio_norm)
         destino_real = ctx_voz.get("destino")

@@ -287,9 +287,12 @@ _FORMA_GENERICA = {
 }
 
 
-def cabina_para(tipo, categoria=None, mtow_lb=None):
-    """La cabina del mapa: la del tipo si está en CABINAS; si no, una genérica según la
+def cabina_para(tipo, categoria=None, mtow_lb=None, aerolinea=None):
+    """La cabina del mapa: la de esa aerolínea si tiene una propia ("A339/avianca"), la del tipo si está en CABINAS; si no, una genérica según la
     categoría del avión (por su peso). None = la por defecto (sin saber nada del avión)."""
+    propia = "%s/%s" % (tipo, aerolinea)
+    if propia in CABINAS:
+        return propia
     if tipo in CABINAS:
         return tipo
     if categoria == "privado":
@@ -297,12 +300,13 @@ def cabina_para(tipo, categoria=None, mtow_lb=None):
     return {"turbohelice": "_regional", "regional": "_regional", "widebody": "_ancho"}.get(categoria)
 
 
-def plano_para(tipo, categoria=None, mtow_lb=None):
+def plano_para(tipo, categoria=None, mtow_lb=None, aerolinea=None):
     """Lo que la página necesita para dibujar la cabina del avión: el plano real si está en
     PLANOS; si no, uno genérico con las zonas de cabina_para (misma forma de datos, con
     `generica` en true)."""
-    if tipo in PLANOS:
-        return dict(PLANOS[tipo], tipo=tipo, generica=False)
+    for clave in ("%s/%s" % (tipo, aerolinea), tipo):
+        if clave in PLANOS:
+            return dict(PLANOS[clave], tipo=tipo, generica=False)
     clave = cabina_para(tipo, categoria, mtow_lb) or CABINA_DEFECTO
     familia = _FAMILIA_GENERICA.get(clave, "narrowbody")
     fuselaje, alas, motores = _FORMA_GENERICA[familia]
@@ -1916,6 +1920,11 @@ class Pasajeros:
         self._ult_clave = {}         # clave -> t real del último comentario de ese tipo
         self.charla = charla.nueva()  # preguntas al capitán y lo que él contestó (charla.py)
 
+    @property
+    def tipo_avion(self):
+        """El tipo sin la aerolínea de una cabina propia: "A339/avianca" -> "A339"."""
+        return self.tipo.split("/")[0] if self.tipo else None
+
     def _zonas(self):
         return CABINAS.get(self.tipo, CABINAS[CABINA_DEFECTO])
 
@@ -2971,7 +2980,7 @@ class Pasajeros:
 
         def _aplicar_brief(salida):
             ctx_ancla = dict(ctx or {}, fase=(ctx or {}).get("fase") or fase,
-                             aeronave=(ctx or {}).get("aeronave") or (ctx or {}).get("tipo") or self.tipo)
+                             aeronave=(ctx or {}).get("aeronave") or (ctx or {}).get("tipo") or self.tipo_avion)
             salida["ancla_vuelo"] = _ancla_vuelo(ctx_ancla)
             salida["tono_humor"] = tono_ef
             salida["region_modismo"] = region_info["clave"] if region_info else None
@@ -3218,7 +3227,7 @@ class Pasajeros:
         ctx = ctx or {}
         ult_an = self.memoria_anuncios[-1] if self.memoria_anuncios else None
         hace_min = round(max(0.0, (self.t_sim - ult_an["t"]) / 60.0), 1) if ult_an else round(self.t_sim / 60.0, 1)
-        ctx_ancla = dict(ctx, fase=fase, aeronave=ctx.get("aeronave") or ctx.get("tipo") or self.tipo)
+        ctx_ancla = dict(ctx, fase=fase, aeronave=ctx.get("aeronave") or ctx.get("tipo") or self.tipo_avion)
         if not ctx_ancla.get("hora_local"):
             loc = _num(muestra.get("local_time"))
             if loc is not None:
@@ -3495,7 +3504,7 @@ class Pasajeros:
         self.idioma = ctx.get("idioma") or "es"
         # La cabina se arma con el tipo del avión y la hora de salida, mientras no haya
         # despegado (después ya no se cambia a nadie de asiento)
-        tipo = cabina_para(ctx.get("tipo"), ctx.get("categoria"), ctx.get("mtow_lb"))
+        tipo = cabina_para(ctx.get("tipo"), ctx.get("categoria"), ctx.get("mtow_lb"), ctx.get("slug"))
         hora = _num(ctx.get("hora_seg"))
         por_peso = int(_num(ctx.get("carga_util_lb"), 0) // LB_POR_PAX) or None
         esp = None if self.sin_pasajeros or self.perfil_vuelo == "casual_hermano" else ctx.get("especial")

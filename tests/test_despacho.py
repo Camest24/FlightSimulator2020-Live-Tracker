@@ -423,3 +423,21 @@ def test_carga_fragil_y_perecedera_en_el_puntaje():
     assert sum(1 for _, m, _ in q.puntos if m == "Carga perecedera con retraso") == 1
     # De pasajeros: sin manifiesto ni estado de carga
     assert pasajeros.Pasajeros().resumen()["estado_carga"] is None
+
+
+def test_los_aviones_nuevos_entran_solos_a_la_flota(tmp_path):
+    def instalar(titulo, aero="Avianca"):
+        d = tmp_path / "Community" / titulo
+        d.mkdir(parents=True)
+        (d / "aircraft.cfg").write_text('[FLTSIM.0]\ntitle="%s"\natc_airline="%s"\n' % (titulo, aero), encoding="utf-8")
+    ruta, vistas, base = str(tmp_path / "flota.txt"), str(tmp_path / "vistas.json"), [str(tmp_path / "Community")]
+    instalar("Airbus A320neo Avianca")
+    assert flota.poner_al_dia(ruta, base, vistas) == []                       # sin flota no se inventa una
+    (tmp_path / "flota.txt").write_text("# a mano\nAvianca | A20N | Airbus A320neo Avianca", encoding="utf-8")
+    instalar("Airbus A330-900neo Avianca 2023")
+    assert [e["tipo"] for e in flota.poner_al_dia(ruta, base, vistas)] == ["A339"]
+    texto = (tmp_path / "flota.txt").read_text(encoding="utf-8")
+    assert texto.startswith("# a mano\nAvianca | A20N | Airbus A320neo Avianca\n") and flota.leer(ruta)[1] == []
+    assert sorted(flota.resumen(flota.leer(ruta)[0])["avianca"]["tipos"]) == ["A20N", "A339"]
+    (tmp_path / "flota.txt").write_text("Avianca | A20N | Airbus A320neo Avianca\n", encoding="utf-8")
+    assert flota.poner_al_dia(ruta, base, vistas) == []                       # la borró a mano: no vuelve
