@@ -52,9 +52,9 @@ test('la cuenta del tamaño es la de verdad: una ventana de frente, a un metro',
   const v = L.vidrio(mira(0, 1.2, 0, 90), TV, TH, { zs: [0], x: 1, y: 1.2, an: .3, al: .4 }); assert.ok(Math.abs(v - .3 * .4 / (4 * TV * TH)) < .002, String(v));
   assert.equal(L.vidrio(mira(0, 1.2, 0, 0), TV, TH, { zs: [6], x: 1, y: 1.2, an: .3, al: .4 }), 0, 'las de atrás no cuentan');
 });
-test('lo que tapan el marco, el espaldar de adelante y el vecino no cuenta: así se sabe que mirando al pasillo no se ve ventana', () => {
-  const una = z => ({ zs: [z], x: 1.93, y: 1.05, an: .27, al: .4, hondo: .09 }), ve = (z, giro, s, g) => L.vidrio(mira(-.5, 1.2, 8, giro), TV, TH, una(z), s, g);
+test('lo que tapan el marco y el espaldar de adelante no cuenta: así se sabe que mirando al pasillo no se ve ventana', () => {
+  const una = z => ({ zs: [z], x: 1.93, y: 1.05, an: .27, al: .4, hondo: .09 }), ve = (z, giro, s) => L.vidrio(mira(-.5, 1.2, 8, giro), TV, TH, una(z), s);
   assert.ok(ve(6, 30) > 0); assert.equal(ve(.5, 15), 0, 'muy de lado se mete detrás de su marco'); assert.ok(L.vidrio(mira(-.5, 1.2, 8, 15), TV, TH, { ...una(.5), hondo: 0 }) > 0, 'sin marco sí se vería');
   assert.equal(ve(6, 30, [{ x: -1.3, z: 6.6 }]), 0, 'el espaldar de adelante'); assert.ok(ve(6, 30, [{ x: 1.3, z: 6.6 }, { x: -1.3, z: 9 }]) > 0, 'ni el del otro lado ni el de atrás tapan');
-  assert.ok(ve(8, 90) > .02); assert.ok(ve(8, 90, [], [{ x: -1.45, z: 8, t: 1 }]) < ve(8, 90) * .8, 'la cabeza del vecino');
+  assert.ok(ve(8, 90) > .02);
 });

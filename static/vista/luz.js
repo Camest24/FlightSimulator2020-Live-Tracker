@@ -78,16 +78,14 @@ function rayos(azar) {
 const sombraVieja = (a, b) => !a || a.l !== b.l || Math.abs(a.persi - b.persi) > .002 || Math.abs(a.cz - b.cz) > .02 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > .1 * RAD;
 /* Qué parte de la pantalla ocupan las ventanas, de 0 a 1. Mirando hacia adentro se ablanda lo de afuera, y para eso se copia
    la pantalla entera en cada cuadro: si por las ventanas no se ve casi nada, es trabajo perdido. Se tiran seis rayos a cada
-   ventana y se descuenta lo que tapan su marco (`hondo`: lo que se hunde en la pared), los espaldares y la gente. Contra la
+   ventana y se descuenta lo que tapan su marco (`hondo`: lo que se hunde en la pared) y los espaldares. Contra la
    medida de verdad, en cinco aviones, cuenta de más (hasta el doble) y casi nunca de menos. `m`: la matriz de la cámara (por
    columnas, como las de three.js); `tv` y `th`: las tangentes de medio ángulo de visión, a lo alto y a lo ancho; `zs` dónde
-   va cada ventana, `x` la pared, `y` el centro, `an` y `al` lo que mide. Las sillas son {x, z} y la gente {x, z, t: tamaño} */
-function vidrio(m, tv, th, { zs, x, y, an, al, hondo = 0 }, sillas = [], gente = []) {
-  const px = m[12], py = m[13], pz = m[14], cerca = q => Math.abs(q.z - pz) < 9, S = sillas.filter(cerca), G = gente.filter(cerca); let s = 0;
+   va cada ventana, `x` la pared, `y` el centro, `an` y `al` lo que mide. Las sillas son {x, z} */
+function vidrio(m, tv, th, { zs, x, y, an, al, hondo = 0 }, sillas = []) {
+  const px = m[12], py = m[13], pz = m[14], cerca = q => Math.abs(q.z - pz) < 9, S = sillas.filter(cerca); let s = 0;
   const tapa = (dx, dy, dz) => {
     for (const q of S) { const k = (q.z + .29 - pz) / dz; if (k > .04 && k < 1 && Math.abs(px + dx * k - q.x) < .225 && py + dy * k < 1.2) return true; }
-    const d = dx * dx + dy * dy + dz * dz, bola = (q, gy, r) => { const ax = q.x - px, ay = gy - py, az = q.z + .02 - pz, k = (ax * dx + ay * dy + az * dz) / d; return k > .05 && k < 1 && ax * ax + ay * ay + az * az - k * k * d < r * r; };
-    for (const q of G) { const h = .5 + .655 * q.t; if (bola(q, h, .115) || bola(q, h - .2, .17) || bola(q, .8, .2)) return true; }
     return false; };
   for (const l of [-1, 1]) { const X = l * x - px, aX = Math.abs(X); for (const z0 of zs) { const dz = z0 - pz, a = an - hondo * Math.abs(dz) / aX, b = al - hondo * Math.abs(y - py) / aX; if (a <= 0 || b <= 0) continue;
     for (let i = 0; i < 6; i++) { const Y = y + ((i / 2 | 0) - 1) / 3 * b - py, Z = dz + (i % 2 - .5) / 2 * a, w = -(X * m[8] + Y * m[9] + Z * m[10]); if (w < .05) continue;

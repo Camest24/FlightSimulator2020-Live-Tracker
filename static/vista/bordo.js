@@ -27,32 +27,11 @@ function menu(v) {
 // Lo que elige cada quien: 0 o 1 de las opciones, 2 la de ejecutiva, -1 nada
 const elige = (m, sem, clase) => revuelto(sem, 3) > (clase === 'j' || clase === 'f' ? .94 : m.toman) ? -1 : clase === 'j' || clase === 'f' ? 2 : revuelto(sem, 4) < .55 ? 0 : 1;
 
-// Qué tiene alguien en su pantalla. `p`: {sem, duerme, ocupado (celular o libro), nino, vacia}; `min`: minutos de vuelo.
-// Cada quien cambia de idea a su ritmo, más o menos cada cuarto de hora
-function pantalla(p, min, suelo) {
-  if (suelo) return 'bienvenida'; const q = revuelto(p.sem, 20 + Math.floor(min / 14 + revuelto(p.sem, 6))), g = revuelto(p.sem, 9);
-  if (p.vacia) return g < .5 ? 'bienvenida' : 'apagada';
-  if (p.duerme) return q < .2 ? 'mapa' : 'apagada';
-  if (p.ocupado) return q < .34 ? 'mapa' : q < .4 ? 'cine' : 'apagada';
-  if (p.nino) return q < .55 ? 'dibujos' : q < .82 ? 'juego' : q < .92 ? 'mapa' : 'apagada';
-  if (g < .2) return q < .9 ? 'mapa' : 'apagada';                                // los que no ven otra cosa
-  return q < .14 ? 'mapa' : q < .4 ? 'drama' : q < .6 ? 'cine' : q < .65 ? 'dibujos' : q < .74 ? 'menu' : q < .79 ? 'juego' : 'apagada';
-}
-
 /* Las rondas de la tripulación en crucero, además del servicio que ordena el capitán (2026-12-24: el usuario nunca había
    visto el carrito, porque salía una sola vez por vuelo). `t`: segundos del reloj del simulador, para que a x4 vaya igual;
    `clave` corre el horario de cada vuelo. {que, u: por dónde va de 0 a 1, k: cuál ronda es} o null si no hay nadie */
 const RONDAS = ['bebidas', 'basura', 'agua'], CADA = 660, POR_FILA = 7;
 function ronda(t, clave, filas) { if (t == null) return null; const s = t + semilla(clave || '') % CADA, k = Math.floor(s / CADA), u = (s - k * CADA) / Math.min(CADA * .5, Math.max(60, filas * POR_FILA)); return { que: RONDAS[k % 3], u: Math.min(1, u), k, pasa: u < 1 }; }
-// Cuántos segundos del simulador faltan para la ronda que sigue
-const falta = (t, clave) => (t == null ? CADA : CADA - (t + semilla(clave || '') % CADA) % CADA);
-/* Qué tiene alguien en su mesita cuando no está comiendo: laptop, cafe, vaso, libro o audifonos; '' si nada. `r`: la ronda
-   de ahora; `fila` de 0 a 1. Lo que sirvieron en una ronda se queda hasta que pasan recogiendo */
-function objeto(p, r, fila) {
-  if (p.duerme) return ''; const q = revuelto(p.sem, 40), sirvio = r && (r.que === 'basura' ? r.u < fila : r.u >= fila), g = r ? r.k - (r.que === 'basura' ? 1 : 0) : 0;
-  if (sirvio && revuelto(p.sem, 50 + g % 97) < .55) return r.que !== 'agua' && !p.nino && revuelto(p.sem, 41) < .5 ? 'cafe' : 'vaso';
-  return p.nino ? '' : q < .13 ? 'laptop' : q < .19 ? 'libro' : q < .25 ? 'audifonos' : '';
-}
 // Comer de verdad: en cuántos toques se acaba cada cosa y dónde está en la mesita [x, y], para saber cuál se tocó
 const BOCADOS = { cafe: 4, vaso: 4, copa: 4, galleta: 2, bolsa: 3, bocadillo: 2, sandwich: 4, empanadas: 4, arepa: 3, plato: 6, losa: 6, cuenco: 3, fruta: 3, pan: 2, postre: 3 }, BEBE = ['cafe', 'vaso', 'copa'];
 const lugar = (que, bandeja) => (que === 'cafe' ? bandeja ? [.125, -.055] : [.1, .015] : que === 'vaso' || que === 'copa' ? bandeja ? [.125, -.055] : [.11, -.03] : que === 'plato' || que === 'losa' ? [-.075, .03] : que === 'postre' ? [.132, .045] : bandeja ? que === 'pan' ? [-.02, -.062] : [.06, .05] : [-.055, .005]);
@@ -62,6 +41,6 @@ function comer(cosas, queda, x, y) {
   const b = cosas.some(c => c.que === 'bandeja'); let m = -1, d = .068; cosas.forEach((c, i) => { if (!BOCADOS[c.que]) return; const l = lugar(c.que, b), r = Math.hypot(l[0] - x, l[1] - y) * (c.que === 'plato' || c.que === 'losa' ? .75 : 1); if (r < d) { d = r; m = i; } });
   if (m < 0) return null; const q = cosas.map((c, i) => (queda && queda[i] != null ? queda[i] : 1)), ya = q[m] <= 0; q[m] = Math.max(0, Math.round((q[m] - 1 / BOCADOS[cosas[m].que]) * 1000) / 1000); if (q[m] < .02) q[m] = 0; return { i: m, queda: q, bebe: BEBE.includes(cosas[m].que), ya };
 }
-const API = { menu, elige, pantalla, semilla, CARTA, ronda, falta, objeto, comer, lugar, BOCADOS, CADA };
+const API = { menu, elige, semilla, CARTA, ronda, comer, lugar, BOCADOS, CADA };
 raiz.Bordo = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
