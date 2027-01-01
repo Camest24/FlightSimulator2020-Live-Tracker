@@ -1,0 +1,21 @@
+{
+  "ultimo": {
+    "titulo": "Spotting: cielo y nubes nuevas",
+    "pagina": "/static/vista/prueba-spotting.html?v=Salida&s=Rotación",
+    "mira": [
+      "El color del cielo en Día, Tarde y Ocaso",
+      "Las nubes con zoom ×3: que no se vean pixeladas",
+      "Que las nubes lejanas se pierdan en la bruma y no formen una banda"
+    ]
+  },
+  "pruebas": [
+    { "id": "normal", "titulo": "Normal", "que": "la app completa con el avión de prueba", "pagina": "/" },
+    { "id": "ipad", "titulo": "Normal, en marco de iPad", "que": "1180×820, como la ves en el iPad", "pagina": "/ipad" },
+    { "id": "volando", "titulo": "Ya volando, con la cabina abierta", "que": "modo aerolínea y pasajeros", "pagina": "/?abre=cabina", "acciones": [["saltar", "vuelo"]] },
+    { "id": "vista", "titulo": "Ventana del pasajero", "que": "con sus botones de avión, silla y hora", "pagina": "/static/vista/index.html" },
+    { "id": "spotting", "titulo": "Spotting", "que": "tu avión visto desde el suelo", "pagina": "/static/vista/prueba-spotting.html" },
+    { "id": "terreno", "titulo": "Terreno y nubes", "que": "la página de pruebas del paisaje", "pagina": "/static/vista/prueba-terreno.html" },
+    { "id": "demo", "titulo": "Demo SKRG - KMIA", "que": "vuelo completo solo, en unos 13 minutos", "pagina": "/", "programa": ["tools/demo_medellin.py"] },
+    { "id": "quieto", "titulo": "Avión quieto en SKRG", "que": "para ver el mapa sin nada más", "pagina": "/", "programa": ["app.py", "--debug"] }
+  ]
+}

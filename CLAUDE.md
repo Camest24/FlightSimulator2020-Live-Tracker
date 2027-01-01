@@ -10,7 +10,8 @@ MSFS Live Tracker: app web local (Flask + Mapbox GL JS con globo) que muestra en
 python app.py                    # app real, lee telemetría por SimConnect (o iniciar.bat)
 python app.py --debug            # avión estático en SKRG, nunca toca SimConnect (iniciar-debug.bat)
 python tools/demo_medellin.py    # vuelo falso completo SKRG -> KMIA en ~13 min, con reloader (iniciar-demo.bat)
-python tools/prueba_cabina.py    # modo aerolínea sin MSFS: avión de prueba con botones, datos en data/prueba/ (iniciar-prueba.bat)
+python tools/iniciar_prueba.py   # menú de pruebas: se escoge una y abre sola en el navegador (iniciar-prueba.bat [id])
+python tools/prueba_cabina.py    # modo aerolínea sin MSFS: avión de prueba con botones, datos en data/prueba/
 python tools/volar_malcriado.py [n] [mal]  # n vuelos del piloto automático en un avión que pierde botones (mal: 0 a 1)
 python tools/medir_telemetria.py [ref]   # telemetry_loop actual vs otro commit, con SimConnect falso
 python -m pytest                 # pruebas del servidor (pip install -r requirements-dev.txt)
@@ -18,6 +19,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 ```
 
 - Pruebas: `tests/` (pytest, con un SimConnect falso en `tests/simfalso.py`) y `tests_js/` (node:test, con un navegador de mentira en `tests_js/entorno.js`). No necesitan MSFS ni internet y nunca tocan `data/` (ver `tests/LEEME.md`). Correr las dos después de cada cambio. `tests/test_protecciones.py` cuida lo que no se puede romper (botón 3D, contrato con la demo, orden de los scripts, que cada `fetch` del JS tenga su ruta). Si una prueba describe algo que todavía no se arregla, va con `xfail(strict=True)` (hoy no queda ninguna).
+- **Al terminar algo que se ve en pantalla**, dejarlo en `ultimo` de `tools/pruebas.json` (título, página y qué mirar): es lo que abre Enter en `iniciar-prueba.bat`. `/?abre=cabina` (o otra pestaña del modo, o `#id` de un botón) abre directo ese menú, sin tutorial; `/ipad?abre=...` también.
 - El modo de prueba tiene una barrita sobre el mapa (`#prb-vuelo`, solo en `tools/prueba_cabina.py`; la pidió el usuario): Iniciar vuelo, Ir a la pista, Ir en vuelo, Ir a aterrizar, velocidad y pausa. Sin viaje vuela SKRG-SKCL. El primer botón cambia el modelo y la librea (los de tu flota, `cambiar_avion`; manda sobre el avión del viaje hasta elegir «El del viaje»); en el aire vuelve a embarcar pasajeros, cosa que en un vuelo real nunca pasa.
 - Con el modo de prueba, `https://localhost:5001/ipad` muestra la app en un marco de 1180×820 (o 1180×760, Safari): el usuario la mira así desde el Simple Browser de VS Code, que no comparte localStorage con Chrome (el tutorial de prueba arranca de nuevo y cancela el viaje).
 - No hay linter ni paso de build (`python -m pyflakes app.py server/ tools/` da limpio). Para ver un cambio en pantalla: arrancar en `--debug` o con la demo y abrir http://localhost:5001.

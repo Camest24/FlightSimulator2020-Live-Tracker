@@ -1,6 +1,6 @@
 """Probar el modo aerolínea SIN abrir MSFS: un avión de mentira que se maneja con botones.
 
-    python tools/prueba_cabina.py          (o iniciar-prueba.bat)
+    python tools/prueba_cabina.py          (o iniciar-prueba.bat, que trae un menú)
 
 Abre la app normal en el puerto 5001, pero en vez de MSFS le pone un SimConnect falso
 (el de tests/simfalso.py) alimentado por un "avión de prueba". Todo lo demás es el código
@@ -874,6 +874,17 @@ class AvionPrueba:
 
 PANEL_JS = r"""
 (function(){
+  // `/?abre=pasaporte` entra directo a esa pestaña del modo aerolínea y `/?abre=#id` toca ese botón. Lo usa el menú de
+  // iniciar-prueba.bat para mostrar algo puntual sin explicarle al usuario dónde tocar
+  const abre = new URLSearchParams(location.search).get('abre');
+  if (abre) {
+    try { window.history.replaceState(null, '', location.pathname); } catch (e) {}          // con `window.`: la app tiene su propia variable `history`
+    const pasos = /^[#.]/.test(abre) ? [abre] : ['#aero-btn', '#aero-modal [data-acc="pestana"][data-p="' + abre.replace(/[^a-z]/g, '') + '"]'];
+    let van = 0; const reloj = setInterval(() => {
+      const b = document.querySelector(pasos[0]); if (b) { b.click(); pasos.shift(); }
+      if (!pasos.length || ++van > 40) clearInterval(reloj);
+    }, 400);
+  }
   const css = `
   .prb-sec summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between}
   .prb-sec summary::-webkit-details-marker{display:none}
@@ -1085,7 +1096,8 @@ PANEL_JS = r"""
 
   const card = document.createElement('div'); card.id = 'tuto'; card.className = 'hidden';
   document.body.appendChild(card);
-  let paso = (() => { try { return localStorage.getItem('prb-tuto'); } catch (e) { return null; } })();
+  // Yendo directo a un menú no sale: en un navegador nuevo arrancaba solo, devolvía el avión a la puerta y tapaba lo que se iba a mostrar
+  let paso = abre ? 'fin' : (() => { try { return localStorage.getItem('prb-tuto'); } catch (e) { return null; } })();
   const guardar = v => { try { localStorage.setItem('prb-tuto', String(v)); } catch (e) {} };
 
   function empezarDeCero() {
@@ -1204,6 +1216,7 @@ IPAD_HTML = """<!DOCTYPE html>
   });
   document.getElementById('recargar').onclick = () => f.contentWindow.location.reload();
   try { const g = localStorage.getItem('prb-ipad'); const b = g && document.querySelector('[data-t="' + g + '"]'); if (b) b.click(); } catch (e) {}
+  if (location.search) f.src = '/' + location.search;          // /ipad?abre=pasaporte
   addEventListener('resize', ajustar); ajustar();
 </script></body></html>
 """
@@ -1249,6 +1262,9 @@ def instalar_rutas(avion):
         # Solo en la página del mapa: el panel va al final del body
         if request.path == "/" and resp.mimetype == "text/html":
             html = resp.get_data(as_text=True)
+            # «¿Quién vuela hoy?» no sirve de nada probando (lo dijo el usuario, 2027-01-02): sigue el piloto que estaba.
+            # Se cambia igual en la pestaña Carrera
+            html = html.replace('<div id="perfil-picker">', '<div id="perfil-picker" class="hidden">')
             resp.set_data(html.replace("</body>", '<script src="/prueba/panel.js"></script>\n</body>'))
         return resp
 
