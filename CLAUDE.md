@@ -24,6 +24,7 @@ node --test "tests_js/*.test.js" # pruebas de la página (Node 18+); probar.bat 
 - Cambios en `static/` o `templates/` se ven recargando el navegador. Cambios en Python requieren reiniciar el server (la demo se reinicia sola).
 - Diagnóstico en vivo: `/api/live_airways_status`.
 - `poner-clave-gemini.bat` (`tools/poner_clave_gemini.py`) prueba la clave de Gemini y la guarda en `data/api_keys.env` sin tocar las otras. La charla va primero por Groq.
+- `node tools/mono_vista.js a320:14A [url] [puerto] [semilla] [segundos] [vuelo.json]` toca la vista al azar y avisa si algo se rompe; cada avión en su proceso.
 - `fotos-cabina.bat` (`tools/fotos_cabina.py`; `--arbol` sin internet) dice qué cabinas detallar según lo que vuela el usuario y baja fotos para copiar el patrón a `PATRONES` (`static/vista/pintura.js`).
 - Los `.bat` matan cualquier proceso que siga escuchando en :5001 antes de arrancar.
 - `iniciar-con-msfs.pyw` lo lanza MSFS al abrir (vía `exe.xml`, con `pythonw`): arranca `python.exe app.py` sin ventana (`CREATE_NO_WINDOW`; bajo pythonw directo Werkzeug falla con WinError 6) y con `MSFS_LIVE_QUIET=1`. La salida va a `data/msfs-live.log`.

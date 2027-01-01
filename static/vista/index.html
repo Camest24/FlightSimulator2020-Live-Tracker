@@ -1943,6 +1943,10 @@ if (E.avion === '787') {
   bv.addEventListener('click', () => { const nv = EL.velocidad === 'real' ? 'rapido' : 'real'; EL.ponerVelocidad(nv); try { localStorage.setItem('vista-787-vel', nv); } catch (e) {} pintaVel(); });
   syncElectro(true);
 }
+// Un toque en la ventana saca los botones escondidos, y el clic de ese mismo toque le caía al botón que acababa de salir bajo el
+// dedo: abría las sillas, el celular o el menú sin querer. Lo que empezó en la ventana no termina en un botón. Los clic hechos por
+// programa o con el teclado traen `detail` en 0 y pasan
+{ let desde = null; document.addEventListener('pointerdown', e => { desde = e.target; }, true); document.addEventListener('click', e => { if (e.detail && desde === li && e.target !== li) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); }
 $('ver').addEventListener('click', () => document.body.classList.toggle('limpio'));
 if (Q0.has('foto')) { document.body.classList.add('limpio'); $('ver').style.display = 'none'; }
 const dedos = new Map(); let sep = 0; const li = R.domElement;
