@@ -200,7 +200,7 @@ let fplanPts=[];
 function updateFPlan(s){
   const src=map.getSource('fplan'); if(!src) return;
   const fp=s.fplan;
-  if(!fp || !fp.next){ src.setData({type:'FeatureCollection',features:[]}); fplanPts=[]; return; }
+  if(!fp || !fp.next){ ponerDatos(src,{type:'FeatureCollection',features:[]}); fplanPts=[]; return; }
   const key=fp.next[0].toFixed(4)+','+fp.next[1].toFixed(4);
   if(!fplanPts.length || fplanPts[fplanPts.length-1].k!==key) fplanPts.push({k:key,lat:fp.next[0],lon:fp.next[1]});
   if(fplanPts.length>60) fplanPts.shift();
@@ -210,7 +210,7 @@ function updateFPlan(s){
   const feats=[];
   if(coords.length>1) feats.push({type:'Feature',geometry:{type:'LineString',coordinates:coords}});
   feats.push({type:'Feature',geometry:{type:'Point',coordinates:[fp.next[1],fp.next[0]]}});
-  src.setData({type:'FeatureCollection',features:feats});
+  ponerDatos(src,{type:'FeatureCollection',features:feats});
 }
 
 // Agregar un punto intermedio tocando el mapa (con una ruta activa).
@@ -469,7 +469,7 @@ window.aproximar=function(icao,ri,end,kmFinal){
   showToast('Aproximación '+icao+' '+etiqueta+' · final de '+nf(kmFinal)+' km · cruzala a ~'+nf(altFt)+' ft');
 };
 window.clearRoute=function(){ routeTarget=null; routeWaypoints.forEach(w=>w.marker.remove()); routeWaypoints=[];
-  if(map.getSource('planroute')) map.getSource('planroute').setData({type:'FeatureCollection',features:[]});
+  ponerDatos(map.getSource('planroute'),{type:'FeatureCollection',features:[]});
   originApt=null; originRefKey=null; msfsPlanAuto=false; cruceroPlan=null; cruceroManual=null;
   // Bloquea el botón y esconde lo del progreso; la próxima ruta se vuelve a ver sola
   progressUserOn=true; syncProgressButton();

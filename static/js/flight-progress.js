@@ -77,7 +77,7 @@ function drawRoute(){ if(!routeTarget) return;
   routeWaypoints.forEach(w=>{ if(w.name) feats.push(
     {type:'Feature',properties:{ident:w.name},geometry:{type:'Point',coordinates:[w.lon,w.lat]}}); });
   featuresVnav(nodos, nm).forEach(f=>feats.push(f));    // T/C y T/D
-  map.getSource('planroute').setData({type:'FeatureCollection',features:feats});
+  ponerDatos(map.getSource('planroute'),{type:'FeatureCollection',features:feats});
   // El chip de la ruta (＋ punto, ✕ cancelar) se sacó: las dos cosas están en el ícono de
   // punto del estante del dock (1 toque / 2 toques, ver graph-panel.js).
   updateProgress(nm, brg);

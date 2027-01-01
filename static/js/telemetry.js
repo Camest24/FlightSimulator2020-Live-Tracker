@@ -104,7 +104,7 @@ function updateRoute(route){
   if(drawTo>=1 && cur){ const last=route[drawTo-1];
     fc.features.push({type:'Feature',properties:{color:altColor(last[2]||0)},
                       geometry:{type:'LineString',coordinates:[[last[1],last[0]],[cur.lng,cur.lat]]}}); }
-  const src=map.getSource('flown'); if(src) src.setData(fc);
+  const src=map.getSource('flown'); ponerDatos(src,fc);
 }
 
 // Interpolación con buffer de retardo (~1.2s): reproducimos el avión caminando sobre la
@@ -166,9 +166,27 @@ const SEGUIR_MIN_MS=33;      // siguiendo al avión (ver planeFramePaso)
 // cortaba el bucle para siempre y el ícono quedaba congelado mientras el rastro seguía
 // avanzando (pasó en una prueba: el avión "en Tolú" y el rastro en Jamaica). El error se
 // anota en la consola una vez por tipo para poder encontrarlo.
+// Mapbox redibuja el mapa ENTERO cada vez que se le mueve la cámara o un marcador, aunque sea al mismo sitio: con el avión
+// parqueado eran 160 dibujos por segundo y casi un núcleo del procesador (medido 2026-12-31). Solo se mueve lo que de verdad
+// cambió: menos de una veinteava de píxel no se puede ver. En grados, porque así viene todo.
+const grados=()=>0.05*360/(512*Math.pow(2,map.getZoom()));
+const avionPuesto={m:null,lng:0,lat:0,hdg:0};
+function ponerAvion(p){
+  const a=avionPuesto, g=grados();
+  if(a.m===meMarker && Math.abs(p.lng-a.lng)<g && Math.abs(p.lat-a.lat)<g && Math.abs(lerpAngle(a.hdg,p.hdg,1)-a.hdg)<0.05) return;
+  Object.assign(a,{m:meMarker,lng:p.lng,lat:p.lat,hdg:p.hdg});
+  meMarker.setLngLat([p.lng,p.lat]);
+  meMarker.setRotation(p.hdg);
+}
+function ponerCentro(c){
+  const m=map.getCenter(), g=grados();
+  if(Math.abs(c[0]-m.lng)<g && Math.abs(c[1]-m.lat)<g) return;
+  map.setCenter(c);
+}
 const erroresPlaneFrame=new Set();
 function planeFrame(now){
   requestAnimationFrame(planeFrame);
+  contarCuadro(now);
   try{ planeFramePaso(now); }
   catch(e){
     const k=String(e && e.message || e);
@@ -193,16 +211,17 @@ function planeFramePaso(now){
       if(par.modo==='partida' && now-parMapaT<PAR_MAPA_MS) return;
       parMapaT=now;
     }
-    meMarker.setLngLat([cur.lng,cur.lat]);
-    meMarker.setRotation(cur.hdg);
+    // Siguiéndolo, el avión y el mapa se mueven en el mismo cuadro: por separado el avión temblaba una fracción de píxel
+    if(!(followMode && !towerMode2D && now-lastCenterAt<SEGUIR_MIN_MS)) ponerAvion(cur);
     if(towerMode2D && towerPoint2D && now-lastCenterAt>=CENTER_MIN_MS && !map.isZooming() && !map.isRotating()){
       // Cámara de torre 2D: el CENTRO nunca se mueve de towerPoint2D (es fijo, como el
       // mástil de una torre real) — lo único que cambia frame a frame es el BEARING, para
       // que la torre siga "mirando" hacia donde está el avión ahora mismo. bearingTo ya
       // existe en flight-progress.js (mismo scope global de siempre).
       lastCenterAt=now;
-      map.setCenter(towerPoint2D);
-      map.setBearing(bearingTo(towerPoint2D[1], towerPoint2D[0], cur.lat, cur.lng));
+      ponerCentro(towerPoint2D);
+      const mira=bearingTo(towerPoint2D[1], towerPoint2D[0], cur.lat, cur.lng), ya=map.getBearing();
+      if(Math.abs(lerpAngle(ya,mira,1)-ya)>0.02) map.setBearing(mira);
     } else if(followMode && now-lastCenterAt>=SEGUIR_MIN_MS && !map.isZooming() && !map.isRotating()){
       // Siguiendo al avión la cámara va a ~30 cuadros/s, siempre al mismo ritmo. Antes iba a
       // 120 ms (8/s) y pasaba a cada cuadro solo mientras el zoom automático se movía: el
@@ -210,7 +229,7 @@ function planeFramePaso(now){
       // tirones", 2026-12-02). Sin el relieve 3D de antes, mover la cámara así no pesa.
       lastCenterAt=now;
       pasoZoomAuto(now);                      // antes del centro: el corrimiento depende del zoom
-      map.setCenter(centroSeguir(cur.lng,cur.lat));
+      ponerCentro(centroSeguir(cur.lng,cur.lat));
     }
   }
 }
@@ -443,7 +462,7 @@ function circleUnionLines(centers, radiusNM){
 }
 function updateCircle(center){ const src=map.getSource('aptcircle'); if(!src) return;
   const cs=(flags.apt||flags.vor)?navCenters(center):[];
-  src.setData({type:'FeatureCollection',features:circleUnionLines(cs,aptRadius)}); }
+  ponerDatos(src,{type:'FeatureCollection',features:circleUnionLines(cs,aptRadius)}); }
 
 // Igual que los aeropuertos: se reutilizan en vez de recrearlos (ver aptPorIcao)
 const vorPorId=new Map();

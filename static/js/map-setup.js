@@ -134,6 +134,40 @@ const map=new mapboxgl.Map({container:'map', style, projection:'globe',
   center:[-75.45,6.28], zoom:12, pitch:60, maxPitch:80, attributionControl:false, logoPosition:'top-left'});
 map.addControl(new mapboxgl.AttributionControl({compact:true}),'top-right');
 
+// ---- A qué ritmo se dibuja ----
+// Siguiendo al avión la cámara se mueve 30 veces por segundo, pero después de cada movimiento Mapbox sigue dibujando a la
+// velocidad de la pantalla (60 o 120) mientras acomoda los letreros: cuadros iguales que solo gastan batería. Si el mapa no lo
+// está moviendo un dedo ni una animación, se dibuja a 30. Con el dedo, a toda la velocidad.
+// Va en la propia función y no en un `if` aparte porque ventanilla.js la cambia para detener el mapa y después la devuelve.
+// La espera se cuenta en cuadros de la pantalla: con setTimeout llegaba siempre uno tarde y el mapa iba a 15, a saltitos. Mapbox
+// dibuja un cuadro DESPUÉS de pedírselo, por eso se le pide uno antes (`pasoPantalla` es lo que dura un cuadro aquí; lo
+// mide planeFrame, que corre siempre, y va promediado: un solo cuadro lento no puede cambiar el ritmo).
+const DIBUJO_MS=32;
+let pasoPantalla=16.7, cuadroAntes=0;
+function contarCuadro(t){
+  if(cuadroAntes && t>cuadroAntes) pasoPantalla+=(Math.min(34,t-cuadroAntes)-pasoPantalla)*0.1;
+  cuadroAntes=t;
+}
+{ const pintar=map.triggerRepaint; let ultimo=-1e9, espera=false;
+  const hora=()=>(document.timeline && document.timeline.currentTime) || performance.now();
+  map.on('render',()=>{ ultimo=hora(); });
+  if(pintar) map.triggerRepaint=function(){
+    if(map.isMoving() || hora()-ultimo>=DIBUJO_MS-2) return pintar.call(map);
+    if(espera) return;
+    espera=true;
+    requestAnimationFrame(function mira(t){
+      if(map.isMoving() || t-ultimo+pasoPantalla>=DIBUJO_MS-2){ espera=false; pintar.call(map); }
+      else requestAnimationFrame(mira);
+    });
+  }; }
+// En cada dibujo, cada marcador (aeropuertos y radioayudas: unas 50) le pregunta al mapa si ya cargó, y el mapa lo averigua
+// recorriendo sus 500 fotos. Se averigua una vez y esa respuesta les sirve a todos los de ese dibujo.
+{ const poner=map._forceMarkerAndPopupUpdate;
+  if(poner) map._forceMarkerAndPopupUpdate=function(...a){
+    const ya=map.loaded(); map.loaded=()=>ya;
+    try{ return poner.apply(map,a); } finally{ delete map.loaded; }
+  }; }
+
 // ---- Noche real ----
 // Como el globo de MSFS al elegir aeropuerto: donde es de noche (según la hora del sim)
 // el mapa se oscurece y se prenden las luces de las ciudades, con degradé en el atardecer.

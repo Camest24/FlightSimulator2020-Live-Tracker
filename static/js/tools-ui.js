@@ -568,7 +568,7 @@ function showWaiting(show, connected, paused){
     const txt = !show
       ? (paused ? 'Pausa en simulador' : 'En vuelo')
       : (connected ? 'En menú / Permanencia' : 'Sin enlace SimConnect');
-    pill.textContent = txt;
+    if (pill.textContent !== txt) pill.textContent = txt;      // llega 4 veces por segundo
     pill.classList.toggle('en-vuelo', !show && !paused);
     pill.classList.toggle('en-pausa', !show && !!paused);
   }

@@ -137,7 +137,7 @@ function tieDibujarEspera() {
       map.addLayer({ id: 'espera-pt', type: 'circle', source: 'espera', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#c4b5fd', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
       map.addLayer({ id: 'espera-txt', type: 'symbol', source: 'espera', filter: ['==', '$type', 'Point'], layout: { 'text-field': ['get', 'n'], 'text-size': 13, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#ede9fe', 'text-halo-color': '#1e1b4b', 'text-halo-width': 1.5 } });
     }
-    map.getSource('espera').setData({ type: 'FeatureCollection', features: !e ? [] : [
+    ponerDatos(map.getSource('espera'), { type: 'FeatureCollection', features: !e ? [] : [
       { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tieHipodromo(e).map(p => [p[1], p[0]]) } },
       { type: 'Feature', properties: { n: e.id }, geometry: { type: 'Point', coordinates: [e.lon, e.lat] } }] });
   } catch (x) { /* el mapa todavía está cargando: se dibuja en la próxima vuelta */ }
@@ -187,7 +187,7 @@ function tieDibujar() {
       map.addLayer({ id: 'rodaje', type: 'line', source: 'rodaje', layout: forma, paint: { 'line-color': '#86efac', 'line-width': 4, 'line-opacity': .95 } });
     }
     const en = ver ? tieLejos(ps).en : 0;
-    map.getSource('rodaje').setData({ type: 'FeatureCollection', features: ver ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[cur.lng, cur.lat]].concat(ps.slice(en + 1).map(p => [p[1], p[0]])) } }] : [] });
+    ponerDatos(map.getSource('rodaje'), { type: 'FeatureCollection', features: ver ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[cur.lng, cur.lat]].concat(ps.slice(en + 1).map(p => [p[1], p[0]])) } }] : [] });
   } catch (e) { /* el mapa todavía está cargando: se dibuja en la próxima vuelta */ }
 }
 function tieHtmlDentro(modo) {

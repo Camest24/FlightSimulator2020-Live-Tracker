@@ -86,6 +86,16 @@ function htmlDesdeAvion(lat,lon){
     +'<div><div class="ap-t">Rumbo</div><div class="ap-num">'+String(Math.round(brg)%360).padStart(3,'0')+'°</div></div></div>'; }
 
 let followMode=true, meMarker=null, meInner=null;
+// Mandarle datos a una capa hace redibujar el mapa entero durante un rato, aunque sean los mismos. Lo que se refresca cada
+// segundo pasa por aquí y solo se manda si cambió. Va por fuente: al cambiar de estilo el mapa las hace nuevas y vacías.
+const datosPuestos=new WeakMap();
+function ponerDatos(src, geo){
+  if(!src) return false;
+  const t=JSON.stringify(geo);
+  if(datosPuestos.get(src)===t) return false;
+  datosPuestos.set(src,t); src.setData(geo);
+  return true;
+}
 // Cámara de torre en el mapa 2D (ver flightplan.js/placeTower2D y telemetry.js/planeFrame):
 // centro FIJO en towerPoint2D, con el mapa rotando solo para seguir mirando al avión —
 // nada de esto toca Terreno 3D/Cesium, es la versión 2D de la misma idea.
