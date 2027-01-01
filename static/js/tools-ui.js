@@ -25,13 +25,14 @@
   function abrir(on){
     menu.classList.toggle('hidden',!on); btn.classList.toggle('active',on);
     if(!on){ borrarNormal(); simRate(false); return; }
-    menu.querySelectorAll('.aj-ruta').forEach(b=>b.disabled=!routeTarget);
+    const viejo=rastroViejo();
+    menu.querySelectorAll('.aj-ruta').forEach(b=>b.disabled=!routeTarget && !(viejo && b===borrar));
     // Sin ruta, el grupo Ruta ni se muestra (antes quedaban dos botones apagados)
-    const g=menu.querySelector('.aj-ruta-g'); if(g) g.classList.toggle('hidden',!routeTarget);
+    const g=menu.querySelector('.aj-ruta-g'); if(g) g.classList.toggle('hidden',!routeTarget && !viejo);
   }
   if(borrar) borrar.addEventListener('click',()=>{
-    if(!routeTarget) return;
-    if(borrar.classList.contains('confirmar')){ borrarNormal(); clearRoute(); abrir(false); showToast('Ruta eliminada'); return; }
+    if(!routeTarget && !rastroViejo()) return;
+    if(borrar.classList.contains('confirmar')){ borrarNormal(); clearRoute(); ocultarRastro(); abrir(false); showToast('Ruta eliminada'); return; }
     borrar.classList.add('confirmar'); borrar.querySelector('span').textContent='¿Seguro? Tocá de nuevo';
     tBorrar=setTimeout(borrarNormal, 4000);
   });
@@ -635,7 +636,24 @@ function pedirRuta(){
 function handleRoute(r){
   lastRoute=r||[];
   if(lastState) lastState.route=lastRoute;
-  updateRoute(lastRoute);
+  updateRoute(rastroVisible());
+}
+// La línea del vuelo que ya se guardó sigue en el mapa para mirarla, pero «Eliminar ruta» solo quitaba la planeada: la línea
+// se quedaba y parecía que el botón no servía (2026-12-31). Se esconde en la página; el vuelo sigue en el historial.
+// `rastroQuitado`: hasta qué punto se escondió. Otro vuelo empieza con otro rastro y se ve normal.
+let rastroQuitado=null; try{ rastroQuitado=JSON.parse(localStorage.getItem('rastro.quitado')||'null'); }catch(e){}
+function rastroVisible(){
+  const q=rastroQuitado, p=lastRoute[0];
+  if(!q || !p) return lastRoute;
+  if(lastRoute.length<q.n || p[0]!==q.lat || p[1]!==q.lon){ rastroQuitado=null; try{ localStorage.removeItem('rastro.quitado'); }catch(e){} return lastRoute; }
+  return lastRoute.slice(q.n-1);
+}
+function rastroViejo(){ const s=lastState; return !!(s && s.on_ground && s.rastro_guardado && rastroVisible().length>1); }
+function ocultarRastro(){
+  if(!rastroViejo()) return;
+  rastroQuitado={n:lastRoute.length, lat:lastRoute[0][0], lon:lastRoute[0][1]};
+  try{ localStorage.setItem('rastro.quitado',JSON.stringify(rastroQuitado)); }catch(e){}
+  updateRoute(rastroVisible());
 }
 
 // ---- Transporte: polling HTTP ----

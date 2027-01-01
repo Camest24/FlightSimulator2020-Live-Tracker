@@ -44,7 +44,7 @@ def test_si_cruza_la_capa_del_metar_sin_tocarla_deja_de_creerle():
 
 def test_el_metar_crudo_solo_va_si_vale():
     # La vista saca de ahí qué nubes son: con un clima escogido a mano serían de mentira
-    m = cielo.leer_metar(OVC, 7000)
+    m = cielo.leer_metar(OVC.replace("9999", "9999 -RA"), 7000)
     r = cielo.Cielo().paso(est(7100, agl=100, precip=4), m)
     assert r["fuente"] == "juego" and r["raw"].startswith("SKRG") and r["elev"] == 7000
     assert "raw" not in cielo.Cielo().paso(est(7100, precip=4, qnh_mb=1000.0), m)

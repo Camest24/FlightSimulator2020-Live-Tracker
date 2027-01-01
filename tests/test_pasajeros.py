@@ -542,6 +542,7 @@ def test_api_anuncio_voz_modo_ia_con_mock_y_fallback(cliente, monkeypatch):
     cabina._pasajeros.asientos = {"1A": -12, "2B": 8, "3C": 10}
     cabina._pasajeros.perfiles = {"1A": "nervioso", "2B": "medico", "3C": "turista"}
     cabina._pasajeros.nombres = {"1A": "Nora", "2B": "Dra. Paz", "3C": "Tito"}
+    cabina._pasajeros.edades = {"1A": 40, "2B": 45, "3C": 30}        # se sorteaban: con un niño en la 3C la prueba fallaba a veces
 
     r = cliente.post("/api/anuncio_voz", json={"texto": "Agárrense, viene turbulencia fuerte", "modo": "ia"})
     d = r.get_json()

@@ -107,6 +107,7 @@ DEBUG_FALLBACK_ELEV_FT = 7031.0
 # al detectar que el vuelo terminó (despegaste, aterrizaste y quedaste quieto un rato).
 fue_al_aire = False        # ¿este vuelo llegó a despegar? (si no, no hay nada que guardar)
 quieto_desde = None        # desde cuándo está detenido en tierra, después de haber volado
+salida_pos = None          # dónde estaba parado antes de despegar: un plan viejo de MSFS no sale de ahí
 vuelo_archivado = False    # ya lo mandamos al historial: no lo repetimos (se guarda en current_flight.json)
 sim_aq = None       # AircraftRequests, para setear posición/variables (teletransporte)
 sim_events = None   # AircraftEvents, para disparar eventos (ej. bajar el tren)
@@ -523,21 +524,45 @@ def _en_el_destino(lat, lon):
     return bool(ap) and _haversine_nm(lat, lon, ap["lat"], ap["lon"]) < 5
 
 
+def _quitar_rastro_guardado():
+    """El vuelo ya está en el historial y empieza otro: fuera su línea, sus millas y su tiempo."""
+    global vuelo_archivado
+    with lock:
+        flight_store.rastro_a_cero()
+        state.update(despegue=None, aterrizaje=None, fuel_despegue=None, guardado_en=None)
+    vuelo_archivado = False
+
+
+def _plan_de_este_vuelo(pln):
+    """El plan del mapa del mundo, si sale de donde saliste tú. MSFS deja el archivo del vuelo anterior si empiezas
+    uno sin ruta, y la app decía que ibas de Panamá a Medellín estando parado en Medellín."""
+    if not pln.get("ok"):
+        return None
+    if salida_pos and pln.get("dep_lat") is not None and pln.get("dep_lon") is not None \
+            and _haversine_nm(*salida_pos, pln["dep_lat"], pln["dep_lon"]) > 30:
+        return None
+    return pln
+
+
 def _retomar_vuelo(lat, lon, en_tierra, titulo, fuel):
     """Primera lectura después de abrir la app: ¿es el mismo vuelo que quedó guardado? Sin seguridad es otro:
     perder un rastro a medias es menos malo que pegar dos vuelos."""
     global fue_al_aire, vuelo_archivado, en_tierra_antes, last_pos_t
     r = dict(flight_store.reanudado)
     flight_store.reanudado.clear()
-    if r.get("archivado"):
-        vuelo_archivado = True
-        return
     hace = max(0.0, time.time() - (r.get("guardado_t") or 0))
     volo = r.get("volo", r.get("fuel_despegue") is not None)
     with lock:
         ult = route[-1] if route else None
         antes = (flight_store.ciclo["avion"] or {}).get("aircraft")
     lejos = _haversine_nm(ult[0], ult[1], lat, lon) if ult else 0.0
+    if r.get("archivado"):
+        # Ese vuelo ya está en el historial. Su línea solo se queda si recién aterrizaste y reabriste la app: dejarla
+        # siempre mostraba el Panamá-Medellín de la mañana, con sus 343 millas, saliendo de noche para Bogotá (2026-12-31)
+        vuelo_archivado = True
+        if not en_tierra or hace > RETOMAR_S or lejos > 3 or (antes and titulo and antes != titulo):
+            _quitar_rastro_guardado()
+        return
     alcance = 600 / 3600.0 * max(1.0, last_known_sim_rate) * hace * 1.2 + 3.0
     mismo = (not antes or not titulo or antes == titulo) and lejos <= alcance \
         and not (fuel and r.get("fuel_gal") and fuel > r["fuel_gal"] * 1.02 + 5)
@@ -790,6 +815,7 @@ def _grabar_repeticion():
             salio = route[0][:2] if route else None
         if repeticion.reproductor.activo and est.get("on_ground") is False:
             repeticion.reproductor.detener()          # despegó con una repetición abierta: el mapa vuelve al avión
+        est = cielo.creible(est, _metar_ahora())          # la repetición tampoco graba la nube y la lluvia que no había
         ctx, fp = cabina.contexto_vista(), est.get("fplan") or {}
         # Vuelo libre, sin plan: salió de donde empieza el rastro y llega a donde aterrizó. `completar` toma el aeropuerto
         # más cercano a donde está ahora, y al llegar el origen pasaba a ser el destino
@@ -841,7 +867,7 @@ def _retomar_repeticion():
 
 
 def telemetry_loop():
-    global last_save, sim_aq, sim_events, last_pos_t, fue_al_aire
+    global last_save, sim_aq, sim_events, last_pos_t, fue_al_aire, salida_pos
     global prev_sim_clock, prev_wall_clock, prev_time_source, last_known_sim_rate
     sm = None
     aq = None
@@ -850,6 +876,7 @@ def telemetry_loop():
     fuel_flow, fuel_flow_t, motores = 0.0, 0.0, None
     vacias = 0               # lecturas seguidas sin posición
     otro_inicio_t = None     # volando, el juego pasó por el menú o su reloj volvió atrás
+    paso_menu = False        # el juego pasó por el menú: lo que se cargue después es otro vuelo
     abierta_t = None
 
     if not SIMCONNECT_AVAILABLE:
@@ -905,6 +932,7 @@ def telemetry_loop():
                         _archivar_ya()
                     if fue_al_aire and not en_tierra_antes:
                         otro_inicio_t = time.time()
+                    paso_menu = True
                 time.sleep(1)
                 continue
             vacias = 0
@@ -1004,7 +1032,7 @@ def telemetry_loop():
                                 best, bestd = [cla, clo], d
                         return best
                     dist = _safe_get(aq, "GPS_WP_DISTANCE")
-                    pln = read_msfs_plan()
+                    pln = _plan_de_este_vuelo(read_msfs_plan()) or {}
                     fplan = {
                         "index": _safe_get(aq, "GPS_FLIGHT_PLAN_WP_INDEX"),
                         "count": _safe_get(aq, "GPS_FLIGHT_PLAN_WP_COUNT"),
@@ -1122,6 +1150,12 @@ def telemetry_loop():
                 _archivar_ya()
             reinicio = bool(otro_inicio_t is not None and now_t - otro_inicio_t < 5 and on_ground
                             and (gs or 0) < 5 and not vuelo_archivado)
+            # El vuelo anterior ya está guardado y cargaste otro: su línea no espera al despegue para irse
+            if vuelo_archivado and not salto and (paso_menu or otro_avion):
+                _quitar_rastro_guardado()
+            paso_menu = False
+            if on_ground and not fue_al_aire and not vuelo_archivado:
+                salida_pos = (lat, lon)
             if salto or reinicio:
                 fue_al_aire = False      # si aparece volando, _revisar_fin_de_vuelo lo cuenta de nuevo
                 otro_inicio_t = None
@@ -1411,6 +1445,11 @@ def _buscar_metar_vista(lat, lon):
         _metar_vista["va"] = False
 
 
+def _metar_ahora():
+    """El último informe, mientras sirva. Con la vista cerrada no se pide otro, y uno de hace horas no dice nada de ahora."""
+    return _metar_vista["m"] if time.time() - _metar_vista["t"] < 3600 else None
+
+
 def _metar_de_la_vista(est):
     v, lat, lon = _metar_vista, est.get("lat"), est.get("lon")
     if est.get("qnh_mb") is None or lat is None or lon is None:      # sin la presión del juego no hay con qué compararlo
@@ -1428,7 +1467,7 @@ def api_ventanilla():
         est = repeticion.reproductor.estado()
         ctx, cab_rep, fol_rep, _ = repeticion.reproductor.datos_vista()
         ctx = ventanilla.completar(ctx or {}, est, cabina._aeropuerto_por_icao, lambda p: cabina.buscar_lugar(p[0], p[1], max_nm=20.0))
-        paquete = ventanilla.vuelo(est, ctx, _aeropuerto_ventanilla)
+        paquete = ventanilla.vuelo(cielo.creible(est), ctx, _aeropuerto_ventanilla)
         paquete["repeticion"] = est.get("repeticion_info")
         paquete["comida"] = None
         if request.args.get("cabina"):
@@ -1446,7 +1485,9 @@ def api_ventanilla():
     paquete["comida"] = cabina.comida()
     if paquete["hay"]:
         with _cielo_lock:
-            paquete["aire"]["cielo"] = _cielo.paso(est, _metar_vista["m"])
+            m = _metar_ahora()
+            bien = cielo.creible(est, m)          # lo mismo para la ventana: el blanco y las gotas salen de estos dos
+            paquete["aire"].update(nube=bien.get("en_nube"), precip=ventanilla._num(bien.get("precip")), cielo=_cielo.paso(est, m))
     if request.args.get("cabina"):
         _metar_de_la_vista(est)
         tipo = flota.normalizar_tipo(est.get("ac_icao") or "", est.get("aircraft") or "") or None
@@ -1734,7 +1775,7 @@ def api_state():
         # para usarlo sale de /api/despacho); cuando cambia, la página lo vuelve a pedir
         plan = despacho.par_del_plan(state.get("fplan"))
         rev = "%d|%s" % (despacho.revision(), "-".join(plan) if plan else "")
-        return jsonify({**state, "despacho_rev": rev})
+        return jsonify({**state, "despacho_rev": rev, "rastro_guardado": vuelo_archivado})
 
 
 @app.route("/api/route")
@@ -4104,7 +4145,7 @@ if __name__ == "__main__":
     threading.Thread(target=(_debug_telemetry_loop if DEBUG_MODE else telemetry_loop), daemon=True).start()
     threading.Thread(target=load_navdata, daemon=True).start()
     # Anuncios de cabina: solo lee `state` una vez por segundo, no toca SimConnect
-    threading.Thread(target=cabina.bucle, args=(state, lock), daemon=True).start()
+    threading.Thread(target=cabina.bucle, args=(state, lock), kwargs={"creible": lambda e: cielo.creible(e, _metar_ahora())}, daemon=True).start()
     if DEBUG_MODE:
         print("Modo DEBUG: avion estatico en " + DEBUG_AIRPORT_ICAO + ", sin tocar SimConnect.")
     elif LIVE_AIRWAYS_AVAILABLE:

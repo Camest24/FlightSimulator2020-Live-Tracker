@@ -96,6 +96,7 @@ function checkMsfsPlan(manual){
     const key=p.departure+'>'+p.destination+'@'+p.mtime;
     if(!manual){
       if(key===msfsPlanKey) return false;             // este plan ya lo procesamos
+      try{ if(localStorage.getItem('planMsfsNo')===key) return false; }catch(e){}   // lo quitaste: recargar no lo trae de vuelta
       if(routeTarget && !msfsPlanAuto) return false;  // pusiste la tuya a mano: no la pisamos
 
       // MSFS deja este archivo intacto si arrancás un vuelo sin ruta, así que puede ser
@@ -468,7 +469,9 @@ window.aproximar=function(icao,ri,end,kmFinal){
   const altFt=Math.round((elev+kmFinal/KM_POR_NM*300)/100)*100;
   showToast('Aproximación '+icao+' '+etiqueta+' · final de '+nf(kmFinal)+' km · cruzala a ~'+nf(altFt)+' ft');
 };
-window.clearRoute=function(){ routeTarget=null; routeWaypoints.forEach(w=>w.marker.remove()); routeWaypoints=[];
+window.clearRoute=function(){
+  if(msfsPlanAuto && msfsPlanKey){ try{ localStorage.setItem('planMsfsNo',msfsPlanKey); }catch(e){} }
+  routeTarget=null; routeWaypoints.forEach(w=>w.marker.remove()); routeWaypoints=[];
   ponerDatos(map.getSource('planroute'),{type:'FeatureCollection',features:[]});
   originApt=null; originRefKey=null; msfsPlanAuto=false; cruceroPlan=null; cruceroManual=null;
   // Bloquea el botón y esconde lo del progreso; la próxima ruta se vuelve a ver sola
@@ -654,8 +657,23 @@ function txt(id,v){ const e=document.getElementById(id); if(e) e.textContent=v; 
 // cambia y se recupera al volver a tener posición del avión. Vence a las 14 h para no
 // resucitar la ruta de ayer.
 const RUTA_KEY='rutaActiva', RUTA_VIGENCIA_MS=14*3600e3;
-let rutaFirma=null;
+let rutaFirma=null, rutaQuieta=0;
+// ¿La ruta es de un vuelo que ya se acabó? Volaste con ella y estás parado en su destino, o empezaste otro vuelo (el rastro
+// arranca en otra parte). Sin esto, la ruta Panamá-Medellín de la mañana seguía puesta al salir de Medellín para Bogotá
+// (2026-12-31). Un circuito en el mismo aeropuerto no cuenta: hay que haberse alejado. Una escala a medio camino tampoco.
+function rutaVieja(){
+  const s=lastState, t=routeTarget;
+  if(!t || !s || !s.connected || s.sin_posicion || s.repeticion_info || !cur || s.lat==null) return false;
+  const nm=haversineNM(s.lat, s.lon, t.lat, t.lon), p=lastRoute&&lastRoute[0];
+  if(s.on_ground===false){ if(nm>10 && !t.volo){ t.volo=true; if(p) t.ini=[p[0],p[1]]; } return false; }
+  if(!s.on_ground || (s.gs||0)>5 || !t.volo) return false;
+  return nm<5 || !!(p && t.ini && haversineNM(p[0], p[1], t.ini[0], t.ini[1])>3);
+}
 function guardarRuta(){
+  // Un minuto de gracia: recién llegado todavía se mira por dónde se vino
+  if(!rutaVieja()) rutaQuieta=0;
+  else if(!rutaQuieta) rutaQuieta=Date.now();
+  else if(Date.now()-rutaQuieta>60000){ rutaQuieta=0; clearRoute(); }
   try{
     if(!routeTarget){
       if(rutaFirma!==''){ localStorage.removeItem(RUTA_KEY); rutaFirma=''; }
@@ -675,6 +693,10 @@ function restaurarRuta(){
   if(!d || !d.target) return;
   if(routeTarget) return;                    // ya hay otra (por ejemplo, el plan de MSFS)
   if(!(Date.now()-d.t < RUTA_VIGENCIA_MS)){ try{ localStorage.removeItem(RUTA_KEY); }catch(e){} return; }
+  // Parado en el destino con una ruta de hace rato: ese vuelo ya se hizo (las guardadas antes no traen `volo`)
+  const s=lastState;
+  if(s && s.on_ground && (s.gs||0)<=5 && s.lat!=null && haversineNM(s.lat, s.lon, d.target.lat, d.target.lon)<5
+     && (d.target.volo || Date.now()-d.t>20*60e3)){ try{ localStorage.removeItem(RUTA_KEY); }catch(e){} return; }
   routeTarget=d.target;
   cruceroPlan=d.crucero||null; cruceroManual=d.cruceroManual||null; msfsPlanAuto=!!d.auto; msfsPlanKey=d.planKey||null;
   (d.wps||[]).forEach(w=>{ const wp=addWaypoint(w.lon, w.lat, w.name||null, true); if(wp && w.app) wp.app=true; if(wp && w.carta) wp.carta=w.carta; if(wp && w.alt) wp.alt=w.alt; });

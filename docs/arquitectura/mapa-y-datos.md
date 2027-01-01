@@ -34,3 +34,11 @@
 
 - **Datos**: lo que no se pudo archivar espera en `flights_history.json.pendientes`. Un archivo dañado se aparta como `.danado-*` y se vuelve al `.bak` (`server/archivos.py`); nunca se pisa. `despacho.json` lleva el sello `piloto`, la página manda `X-Piloto` en cada orden (409 si quedó con el piloto anterior) y los ids de piloto no se reusan. Puede haber varios viajes en pausa (`pausado.antes`). Un viaje asignado nunca sigue al plan de MSFS, ni en el aire. Una sola app a la vez (`app.lock` y puerto exclusivo).
 - **A x4**: lo que mira el avión va en tiempo del sim, pero con un mínimo en segundos reales; lo que oye u obedece el usuario va en segundos reales (`ritmoSim()` en `flight-progress.js`).
+
+## La ruta y la línea de un vuelo que ya se hizo
+
+2026-12-31: saliendo de Medellín para Bogotá seguían el plan y la línea del Panamá-Medellín de la mañana, y «Eliminar ruta» no servía. Eran tres cosas guardadas aparte:
+
+- **La línea volada** (`core.route`): un vuelo archivado se conserva para mirarlo solo si se reabre enseguida, en el mismo sitio y con el mismo avión. Horas después, al pasar por el menú o al cargar otro avión se limpia (`_retomar_vuelo`, `_quitar_rastro_guardado`); el historial no se toca. `/api/state` dice `rastro_guardado` y con eso «Eliminar ruta» también la esconde (`ocultarRastro`; se acuerda en `localStorage`).
+- **La ruta planeada** (`localStorage`): `rutaVieja()` la quita un minuto después de parar en el destino, o si empezó otro vuelo. Un circuito, una escala a medio camino y una repetición no cuentan.
+- **El plan de MSFS**: el que sale a más de 30 NM de donde despegaste no es de este vuelo (`_plan_de_este_vuelo`), y el que quitaste no vuelve al recargar (`planMsfsNo`).

@@ -2163,8 +2163,8 @@ def resultado_para_archivar():
         return dict(r)
 
 
-def bucle(state, lock, intervalo=INTERVALO):
-    """Hilo: una vez por segundo. Los errores se cuentan y se sigue (un texto roto no
+def bucle(state, lock, intervalo=INTERVALO, creible=dict):
+    """Hilo: una vez por segundo. `creible`: quita la nube y la lluvia que el juego inventa en la pista (cielo.py). Los errores se cuentan y se sigue (un texto roto no
     puede tumbar la app)."""
     from server import en_vuelo, permanencia     # acá adentro: ya importan este módulo
     cargar_modo()
@@ -2173,6 +2173,7 @@ def bucle(state, lock, intervalo=INTERVALO):
         try:
             with lock:
                 muestra = dict(state)
+            muestra = creible(muestra)
             if en_vuelo.retomar(muestra, time.time()):      # la app se reinició: esperar al avión
                 time.sleep(intervalo)
                 continue

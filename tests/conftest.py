@@ -36,7 +36,7 @@ _STATE_INICIAL = copy.deepcopy(core.state)
 # Variables globales de app.py que se reasignan con `global`. Se resetean solo si existen,
 # así las pruebas siguen andando cuando la limpieza borre alguna (ej. last_weather_fetch).
 _GLOBALES_APP = {
-    "fue_al_aire": False, "quieto_desde": None, "vuelo_archivado": False,
+    "fue_al_aire": False, "quieto_desde": None, "vuelo_archivado": False, "salida_pos": None,
     "en_tierra_antes": None, "sim_aq": None, "sim_events": None, "sim_raw": None,
     "prev_sim_clock": None, "prev_wall_clock": None, "prev_time_source": None,
     "last_pos_t": None, "last_known_sim_rate": 1.0, "last_save": 0,

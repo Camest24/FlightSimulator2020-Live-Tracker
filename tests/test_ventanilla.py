@@ -65,7 +65,7 @@ def test_el_folleto_va_en_el_idioma_del_avion():
 
 def test_del_simulador_a_la_ventanilla(cliente, monkeypatch, reloj):
     sim = simfalso.SimFalso(PLANE_PITCH_DEGREES=-math.radians(3), PLANE_ALTITUDE=7100.0, TRAILING_EDGE_FLAPS_LEFT_PERCENT=.5,
-                            AMBIENT_IN_CLOUD=1, SPOILERS_LEFT_POSITION=0.0, G_FORCE=1.1)
+                            AMBIENT_IN_CLOUD=1, SPOILERS_LEFT_POSITION=0.0, G_FORCE=1.1, SIM_ON_GROUND=0)   # en el suelo esa nube no se cree
     simfalso.correr_telemetria(monkeypatch, reloj, sim, 3)
     v = cliente.get("/api/ventanilla?cabina=1").get_json()
     assert v["hay"] and round(v["cabeceo"], 2) == 3 and v["alt"] == 7100.0 and v["flaps"] == .5 and v["aire"]["nube"] is True and v["t"]

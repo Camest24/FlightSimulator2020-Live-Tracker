@@ -782,7 +782,8 @@ def clasificar_clima(muestra=None, metar=None):
         etiquetas.append("neblina_baja_visibilidad")
     if ("tormenta" not in etiquetas) and (
         re.search(r"\b(?:\+|-|VC)?(?:SH)?(?:RA|DZ|SN)\b", raw_metar)
-        or (isinstance(precip, (int, float)) and precip > 2)
+        # Con un informe que no trae lluvia, la del juego no cuenta: la inventa estando parado (ver cielo.creible)
+        or (isinstance(precip, (int, float)) and precip > 2 and not raw_metar)
         or (isinstance(precip, str) and precip.lower() in ("lluvia", "rain", "drizzle"))
     ):
         etiquetas.append("lluvia_ligera")

@@ -24,6 +24,9 @@ CAPA_FT, CAPA_NM = 1200.0, 3.5       # desde aquí ya no es una nube suelta
 OLVIDA_NM = 80.0                     # más lejos, el cielo ya es otro
 QNH_MB, VIENTO_KT = 2.0, 9.0         # cuánto pueden diferir el juego y el METAR
 LLUVIA, NIEVE = 4, 8                 # AMBIENT PRECIP STATE viene por bits
+SUELO_FT, NIEBLA_M = 500.0, 1500.0   # debajo de esto, «dentro de nube» solo se cree si hay niebla de verdad
+METAR_ALTO_FT, METAR_NM = 5000.0, 30.0       # hasta dónde el informe de la pista sabe más que el simulador
+MOJA = re.compile(r"\s[-+]?(?:VC)?(?:MI|BC|PR|DR|BL|SH|TS|FZ)?(?:RA|DZ|SN|SG|PL|GR|GS|UP|IC)+\b|\s(?:VCSH|VCTS|[-+]?TS)\b|\d{3}(?:CB|TCU)\b")
 
 
 def _precip(est):
@@ -31,6 +34,28 @@ def _precip(est):
         return int(est.get("precip") or 0) & (LLUVIA | NIEVE)
     except (TypeError, ValueError):
         return 0
+
+
+def creible(est, m=None):
+    """Lo que dice el juego, sin lo que se inventa pegado al suelo. Despegando de Rionegro (2026-12-31) contestaba «dentro
+    de una nube» y «lloviendo» con el avión parado en la pista; las nubes estaban a 1.000 pies y el informe no traía
+    lluvia. La ventana salía blanca y mojada, y tapaba el atardecer.
+
+    Nube: cerca del suelo solo vale con niebla (poca visibilidad, o lo dice el METAR), y nunca muy por debajo de la base
+    del METAR. Lluvia: cerca de la pista manda el METAR, si el juego lleva el clima real. Lo demás pasa como viene."""
+    alt, agl = est.get("alt_real") or est.get("alt"), est.get("agl")
+    bajo = bool(est.get("on_ground")) or (agl is not None and agl < SUELO_FT)
+    m = m if m and coincide(est, m) and (agl is None or agl < METAR_ALTO_FT) else None
+    if m and m.get("pos") and est.get("lat") is not None and est.get("lon") is not None and _haversine_nm(est["lat"], est["lon"], *m["pos"]) > METAR_NM:
+        m = None
+    r, vis = dict(est), est.get("visibility_m")
+    if est.get("en_nube"):
+        niebla = vis is not None and vis < NIEBLA_M or bool(m and m.get("niebla"))
+        if not niebla and (bajo or m and m["base"] is not None and alt is not None and alt < m["base"] - 500):
+            r["en_nube"] = False
+    if _precip(est) and m and not m["moja"]:
+        r["precip"] = int(est["precip"]) & ~(LLUVIA | NIEVE)
+    return r
 
 
 def leer_metar(raw, elev_ft, pos=None):
@@ -42,6 +67,8 @@ def leer_metar(raw, elev_ft, pos=None):
          "viento": int(v.group(1)) * (1.944 if v.group(2) == "MPS" else 1) if v else None, "cubre": None, "base": None, "pos": pos, "elev": elev_ft}
     # Tormenta de verdad: truenos en el aeropuerto o cerca (TS, VCTS) o nubes de tormenta (CB)
     r["tormenta"] = bool(re.search(r"\s[-+]?(?:VC)?TS[A-Z]*\b|\d{3}CB\b", raw))
+    r["moja"] = bool(MOJA.search(raw))
+    r["niebla"] = bool(re.search(r"\s(?:VC|FZ)?FG\b|\bVV\d{3}\b", raw))
     capas = [(CUBRE[c], elev_ft + int(h) * 100) for c, h in re.findall(r"\b(FEW|SCT|BKN|OVC)(\d{3})", raw)]
     vv = re.search(r"\bVV(\d{3})\b", raw)
     if vv:
@@ -103,6 +130,7 @@ class Cielo:
         además `tormenta` y hacia dónde queda (`tormenta_az`): los relámpagos de la vista solo salen con eso. Si el METAR
         vale, va crudo y con la altura de su pista: qué nube es cada una lo deduce la vista (static/vista/generos.js), y las
         reglas viven solo allá."""
+        est = creible(est, metar)
         r = self._nubes(est, metar)
         if r and metar and metar["raw"] != self._falso and coincide(est, metar):
             r = dict(r, raw=metar["raw"], elev=round(metar["elev"] or 0))
