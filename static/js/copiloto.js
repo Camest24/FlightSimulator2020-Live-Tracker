@@ -34,7 +34,7 @@ function copGuia() {
   g.nm_restantes = nm;
   g.eta_min = etaMinutes(nm);
   const llega = copLlegada();
-  if (llega) { g.llega = llega.txt; g.tarde_min = llega.tarde; }
+  if (llega) { g.llega = llega.txt; g.llega_de = llega.de; g.tarde_min = llega.tarde; }
   if (s.lat != null && s.lon != null) g.rumbo_mag = toMag(bearingTo(s.lat, s.lon, routeTarget.lat, routeTarget.lon));
   if (v) {
     g.techo_ft = v.techo; g.fuente_techo = v.fuente; g.recortado = !!v.recortado;
@@ -57,7 +57,7 @@ function copGuia() {
 // Segundos desde medianoche -> "4:20 de la tarde"
 function copHora(seg) {
   const m = Math.round((((seg % 86400) + 86400) % 86400) / 60) % 1440, h = Math.floor(m / 60);
-  return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' de la mañana' : h < 19 ? ' de la tarde' : ' de la noche');
+  return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 6 ? ' de la madrugada' : h < 12 ? ' de la mañana' : h < 19 ? ' de la tarde' : ' de la noche');
 }
 
 function copTramo() {
@@ -70,7 +70,8 @@ function copDifReloj(a, b) {                    // minutos de b a a, por el lado
   return Math.round((d > 43200 ? d - 86400 : d) / 60);
 }
 
-// {txt, tarde}: la hora de la pantalla (reloj del juego) y cuántos minutos tarde (null: sin horario)
+// La llegada en la hora del destino: `txt` sola, `de` («hora de Japón», si allá es otra), `lugar`, `dicho` (las dos juntas,
+// para hablar) y `tarde`, los minutos de retraso (null: sin horario)
 function copLlegada() {
   const s = lastState || {};
   if (!routeTarget || !(lastNmLeft > 0) || s.local_time == null) return null;
@@ -82,7 +83,8 @@ function copLlegada() {
     const ahora = huso != null && s.zulu_time != null ? s.zulu_time + huso : s.local_time;
     tarde = copDifReloj(ahora + eta, t.sta);
   }
-  return { txt: copHora(s.local_time + eta), tarde };
+  const l = llegadaAlla(eta / 60), txt = copHora(l.seg);
+  return { txt, tarde, de: l.de, lugar: l.lugar, dicho: txt + (l.de ? ', ' + l.de : '') };
 }
 
 // Lo dice solo: al llegar a crucero, y otra vez si la cuenta se corre 10 minutos. En la puerta, una vez
@@ -108,10 +110,10 @@ function copVigilarHora() {
   copHoraDicha.tarde = l.tarde;
   copHoraDicha.t = Date.now();
   const n = Math.abs(l.tarde), mins = n + ' minutos';
-  copAvisar(l.tarde > 15 ? 'Capi, vamos ' + mins + ' tarde: llegamos a eso de las ' + l.txt + '. Ve pensando la excusa.'
-    : l.tarde >= 5 ? 'Vamos ' + mins + ' tarde, llegamos a eso de las ' + l.txt + '. Todavía cuenta como a tiempo.'
-    : l.tarde <= -5 ? 'Vamos ' + mins + ' adelantados: llegamos a eso de las ' + l.txt + '. Que no se acostumbren.'
-    : 'Vamos a la hora, capi. Llegamos a eso de las ' + l.txt + '.');
+  copAvisar(l.tarde > 15 ? 'Capi, vamos ' + mins + ' tarde: llegamos a eso de las ' + l.dicho + '. Ve pensando la excusa.'
+    : l.tarde >= 5 ? 'Vamos ' + mins + ' tarde, llegamos a eso de las ' + l.dicho + '. Todavía cuenta como a tiempo.'
+    : l.tarde <= -5 ? 'Vamos ' + mins + ' adelantados: llegamos a eso de las ' + l.dicho + '. Que no se acostumbren.'
+    : 'Vamos a la hora, capi. Llegamos a eso de las ' + l.dicho + '.');
 }
 
 // Preguntas rápidas según lo que se está haciendo. "Mira mi pantalla" manda una foto del juego a Gemini

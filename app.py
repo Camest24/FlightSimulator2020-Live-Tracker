@@ -62,7 +62,7 @@ from server.routing import generate_route_auto, _path_len, _resumen_aerovias, _c
 from server.flight_store import (load_current_flight, save_current_flight, read_history,
                                  write_history, archive_flight_to_history, leer_traza,
                                  borrar_traza, marcar_duplicados, vuelos_para_mapa)
-from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, eventos, flight_store, flota, fotos, imprevistos, interiores, lecciones, metar, oceano, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
+from server import archivos, aviones, cabina, cargar_avion, carrera, cielo, cine, control, copiloto, despacho, destinos, edificios, en_vuelo, entrega, eventos, flight_store, flota, fotos, husos, imprevistos, interiores, lecciones, metar, oceano, ondas, pasajeros, pasaporte, perfiles, permanencia, piloto, plan_vuelo, planos, pmdg, relieve, repeticion, servicio, sharklets, simbrief, spotify, ventanilla, vista, voz, vueltas, youtube
 from server.libreas import carpeta_paquetes
 from server.navdata import nearest_airport
 
@@ -2306,10 +2306,34 @@ def api_airport():
     return jsonify({})
 
 
+@app.route("/api/huso")
+def api_huso():
+    """Qué hora es en el destino: {"s": segundos sobre Zulu, "lugar": "Japón", "hora_de": "hora de Japón"}. Un punto del mapa
+    sin código usa el del aeropuerto más cercano; si no hay ninguno (el mar), {} y se queda el reloj del avión."""
+    lat, lon = request.args.get("lat", type=float), request.args.get("lon", type=float)
+    d = husos.de(request.args.get("icao"))
+    if not d and lat is not None and lon is not None and math.isfinite(lat) and math.isfinite(lon):
+        d = husos.de_aeropuerto(nearest_airport(lat, lon, max_nm=100.0))
+    return jsonify(d or {})
+
+
 # ---------------------------------------------------------------------------
 # Despacho de aerolínea (Etapa A del plan de cabina). La lógica vive en server/despacho.py;
 # acá solo se juntan los datos de la app (posición, hora del sim, NAV) y se responde.
 # ---------------------------------------------------------------------------
+def _llegadas_de_alla(est):
+    """El viaje para la página, con la llegada de cada tramo en la hora del destino (`llega_h`) y de dónde es esa hora
+    (`llega_de`, solo si allá es otra). Va en una copia: lo guardado sigue en la hora de salida, que mide los retrasos."""
+    v = est.get("viaje")
+    if not v or not v.get("tramos"):
+        return est
+    tramos = []
+    for t in v["tramos"]:
+        mas = husos.cambio(t.get("origen"), t.get("destino")) if t.get("sta") is not None else 0
+        tramos.append(dict(t, llega_h=(t["sta"] + mas) % 86400, llega_de=husos.de(t["destino"])["hora_de"]) if mas else t)
+    return dict(est, viaje=dict(v, tramos=tramos))
+
+
 def _despacho_respuesta(est=None, **extra):
     resumen, errores, existe = despacho.flota_actual()
     with lock:
@@ -2338,7 +2362,7 @@ def _despacho_respuesta(est=None, **extra):
         "perfil": {"id": p["id"], "nombre": p["nombre"], "aerolinea": p.get("aerolinea"),
                    "aerolinea_nombre": p.get("aerolinea_nombre"), "con_foto": bool(perfiles.ruta_avatar(p))},
         "flota": {"existe": existe, "errores": errores[:20], "aerolineas": aerolineas},
-        "estado": est,
+        "estado": _llegadas_de_alla(est),
         "posicion_detectada": cerca["icao"] if cerca else None,
         "hora_sim": hora,
         "vuelo_libre": bool(est.get("vuelo_libre")),
@@ -3792,7 +3816,7 @@ def api_copiloto():
         return jsonify({"ok": True, "raw": None, "fuente": "guia", "intencion": "leccion", **clase,
                         "voz": copiloto.para_voz(clase.get("voz") or clase["texto"])})
     h = {k: guia.get(k) for k in ("techo_ft", "fuente_techo", "recortado", "tod_nm", "tod_min", "tod_dest_nm",
-                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt", "llega", "tarde_min", "vs_rec", "vs_por")}
+                                  "eta_min", "nm_restantes", "rumbo_mag", "vel_sug_kt", "llega", "llega_de", "tarde_min", "vs_rec", "vs_por")}
     with lock:
         h.update({k: state.get(k) for k in ("alt", "ias", "gs", "vs", "on_ground", "fuel_gal", "endurance_min")})
         h["avion"], lat, lon = state.get("aircraft"), state.get("lat"), state.get("lon")

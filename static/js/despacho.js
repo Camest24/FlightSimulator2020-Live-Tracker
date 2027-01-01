@@ -134,6 +134,9 @@ function dspHtmlAdelantar(d) {
   if (!d || d.adelanto == null) return '';
   return '<button type="button" class="dsp-btn dsp-sec" data-acc="adelantar">Adelantar la hora a las ' + dspHora(d.adelanto) + '</button>';
 }
+// A qué hora se llega, en la del destino (`llega_h` la pone el servidor solo si allá es otra hora)
+const dspLlega = t => dspHora(t.llega_h != null ? t.llega_h : t.sta);
+const dspLlegaDe = (t, sep) => (t.llega_de ? (sep || ', ') + dspEsc(t.llega_de) : '');
 function dspHora(seg) {
   if (seg == null || !isFinite(seg)) return '—';
   const m = Math.round(((seg % 86400) + 86400) % 86400 / 60);
@@ -240,7 +243,7 @@ function dspHtmlViajeDia(est, avionAjeno) {
       + (t.carga ? ' · 📦 ' + dspTxtCarga(t.carga, ' ') : '')
       + '</span></span>'
       + '<span class="dsp-t-hora">' + (hecho ? dspPuntualidad(t)
-        : '<b>' + dspHora(t.std) + '</b><span>llega ' + dspHora(t.sta) + '</span>') + '</span>'
+        : '<b>' + dspHora(t.std) + '</b><span>llega ' + dspLlega(t) + dspLlegaDe(t) + '</span>') + '</span>'
       + '</div>';
   });
   h += '</div></div>';
@@ -449,7 +452,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
         + '</b><small>' + dspEsc(d.especial.detalle) + '</small></span></div>' : '')
       + '<div class="dsp-antes-ruta"><div><b>' + dspEsc(t.origen) + '</b><small>' + dspEsc(t.origen_nombre || '') + '</small><em>sale ' + dspHora(t.std) + '</em></div>'
       + '<div class="dsp-antes-linea"><span>' + dspEsc(t.vuelo) + '</span><i></i><small>' + t.dist_nm + ' NM · ' + dspDuracion(t.bloque_min) + '</small></div>'
-      + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspHora(t.sta) + '</em></div></div>'
+      + '<div><b>' + dspEsc(t.destino) + '</b><small>' + dspEsc(t.destino_nombre || '') + '</small><em>llega ' + dspLlega(t) + dspLlegaDe(t) + '</em></div></div>'
       + (t.carga || t.pax_evento ? '<div class="dsp-nota">' + [t.pax_evento ? '👥 ' + t.pax_evento + ' pasajeros' : '', t.carga ? '📦 ' + dspTxtCarga(t.carga, ' · ') : '',
         t.crucero_ft ? 'Crucero FL' + t.crucero_ft / 100 + (t.escalones || []).map(x => ' → ' + x[1] / 100).join('') : ''].filter(Boolean).join(' · ') + '</div>' : '')
       + planHtmlCarga(t)
@@ -466,7 +469,7 @@ function dspHtmlAntes(d, avionAjeno, error) {
       const hecho = i < actual || x.estado !== 'pendiente';
       h += '<div class="dsp-tramo' + (i === actual ? ' dsp-actual' : '') + (hecho ? ' dsp-hecho' : '') + '">' + dspIconoTramo(x, i, actual)
         + '<span class="dsp-t-main"><span class="dsp-t-ruta">' + dspEsc(x.vuelo) + ' · ' + dspEsc(x.origen) + ' → ' + dspEsc(x.destino) + '</span>'
-        + '<span class="dsp-t-sub">' + (hecho ? dspPuntualidad(x) : dspHora(x.std) + ' → ' + dspHora(x.sta) + ' · ' + dspDuracion(x.bloque_min)) + '</span></span>'
+        + '<span class="dsp-t-sub">' + (hecho ? dspPuntualidad(x) : dspHora(x.std) + ' → ' + dspLlega(x) + dspLlegaDe(x) + ' · ' + dspDuracion(x.bloque_min)) + '</span></span>'
         + '<button type="button" class="dsp-chip dsp-ver-ruta" data-ver-ruta="' + i + '">Ver ruta</button></div>';
     });
     return h + '</div></div>' + avionHtml(d.ficha_avion) + dspHtmlCabinaAntes() + dspHtmlTurnaroundEnViaje(d && d.estado);

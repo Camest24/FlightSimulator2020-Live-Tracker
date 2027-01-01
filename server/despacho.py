@@ -27,6 +27,7 @@ import time
 import zlib
 
 from . import archivos
+from . import husos
 from .core import DATA_DIR
 from .flota import AEROLINEAS, TIPOS, leer as leer_flota, nombre_aerolinea, resumen as resumen_flota
 from .geo import _haversine_nm
@@ -967,7 +968,8 @@ def generar_viaje(slug, posicion, flota, semilla, minutos=None, tramos=None,
             if disponible <= 0:
                 break
         if hora is not None:
-            hora = _redondear5(hora + (blq + escala_min(slug, tipo)) * 60) % 86400
+            # El tramo que sigue sale con la hora de allá, que es la que tendrá el juego al aterrizar
+            hora = _redondear5(hora + (blq + escala_min(slug, tipo)) * 60 + husos.cambio(actual, dest)) % 86400
         anterior, actual = actual, dest
     resumen_jornada = _construir_resumen_jornada(
         modo_norm, lista, hora_sim, duty_min if lista else 0,
@@ -1198,7 +1200,7 @@ def poner_en_hora(est, hora_sim, ya=False):
         t.setdefault("std_base", t.get("std"))      # la ocupación del plan sale de la hora original
         if primera is None:
             t["std"], t["sta"] = sale % 86400, (sale + t["bloque_min"] * 60) % 86400
-            sale = _redondear5(sale + (t["bloque_min"] + escala_min(v["aerolinea"], v["tipo"])) * 60)
+            sale = _redondear5(sale + (t["bloque_min"] + escala_min(v["aerolinea"], v["tipo"])) * 60 + husos.cambio(t.get("origen"), t.get("destino")))
         else:
             for k in ("std", "sta"):
                 if t.get(k) is not None:
@@ -1648,7 +1650,7 @@ def sincronizar_msfs_auto(est, plan_msfs, estado_sim=None, buscar_ap=aeropuerto,
     callsign = ((cod + atc_num) if (cod and atc_num) else (atc_air + " " + atc_num).strip() or atc_id or (cod + "101" if cod else "MSFS"))
     nm = round(_haversine_nm(ap_o["lat"], ap_o["lon"], ap_d["lat"], ap_d["lon"])) if (ap_o["lat"] is not None and ap_d["lat"] is not None) else None
     sta = None
-    loc = estado_sim.get("local_time")
+    loc = husos.reloj_de_salida(estado_sim)      # el horario va en la hora de donde se salió
     if loc is not None and nm:
         sta = int((float(loc) + (nm / 420.0 * 3600.0 + 900.0)) % 86400)
     if nm and tipo in TIPOS:

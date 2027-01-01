@@ -183,7 +183,7 @@ function updateProgress(nmLeft, brg){
     txt('pg-eta-en','en '+fmtHm(minReal));
   } else {
     h=horaLlegada(min);
-    txt('pg-eta-k', h.sim ? 'Llegada (hora sim)' : 'Llegada (hora de la PC)');
+    txt('pg-eta-k', h.de ? 'Llegada ('+h.de+')' : h.sim ? 'Llegada (hora sim)' : 'Llegada (hora de la PC)');
     etaEl.textContent=(est?'~':'')+h.txt;
     txt('pg-eta-en','en '+fmtHm(min));
   }
@@ -256,12 +256,35 @@ try{ llegadaReal=localStorage.getItem('llegada.real')==='1'; }catch(e){}
     if(routeTarget) drawRoute();
   });
 })();
+// Qué hora es allá a donde vas (/api/huso). Antes la llegada salía con el reloj de donde iba el avión: de España a Cabo
+// Verde decía dos horas de más. Se pide una vez por destino y por día del juego (el horario de verano cambia en el año)
+let husoDest={ clave:null, d:null, t:0 };
+function husoDestino(){
+  const r=routeTarget, s=lastState||{};
+  if(!r) return null;
+  const clave=[r.icao||'', r.lat, r.lon, s.zulu_dia||''].join('|');
+  if(husoDest.clave!==clave) husoDest={ clave, d:null, t:0 };
+  const yo=husoDest;
+  if(!yo.d && Date.now()>=yo.t){
+    yo.t=Date.now()+30000;                     // si falla o la base todavía está cargando, se insiste cada 30 s
+    const q=(r.icao && r.icao!=='PUNTO' ? 'icao='+encodeURIComponent(r.icao)+'&' : '')+'lat='+r.lat+'&lon='+r.lon;
+    fetch('/api/huso?'+q).then(x=>x.json()).then(d=>{ if(d && isFinite(d.s) && d.s!==null) yo.d=d; }).catch(()=>{});
+  }
+  return yo.d;
+}
+// {seg, de, lugar} de una llegada en `min` minutos, en la hora del destino. `de` («hora de Japón») solo si allá es otra
+// hora que donde saliste. Sin saber el huso de allá queda el reloj del avión; null sin hora del juego
+function llegadaAlla(min){
+  const s=lastState||{}, d=s.zulu_time!=null ? husoDestino() : null;
+  if(!d) return s.local_time!=null ? { seg:(s.local_time+min*60)%86400, de:null, lugar:null } : null;
+  const sale=s.despegue && s.despegue.huso_s!=null ? s.despegue.huso_s : husoSimSeg(), otra=sale!=null && sale!==d.s;
+  return { seg:(((s.zulu_time+d.s+min*60)%86400)+86400)%86400, de:otra ? d.hora_de : null, lugar:otra ? d.lugar||null : null };
+}
 function horaLlegada(min){
-  const s=lastState||{};
-  if(s.local_time!=null){
-    const seg=(s.local_time + min*60) % 86400;
-    const hh=Math.floor(seg/3600), mm=Math.floor((seg%3600)/60);
-    return { txt:String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'), sim:true };
+  const l=llegadaAlla(min);
+  if(l){
+    const hh=Math.floor(l.seg/3600), mm=Math.floor((l.seg%3600)/60);
+    return { txt:String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'), sim:true, de:l.de };
   }
   const d=new Date(Date.now()+min*60000);
   return { txt:d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}), sim:false };

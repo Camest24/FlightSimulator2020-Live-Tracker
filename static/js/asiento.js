@@ -42,7 +42,7 @@ function asiHtml() {
   }
   h += '<div class="asi-datos">';
   if (nm && s.gs > 60 && asiTiempo(eta)) h += dato('Faltan', asiTiempo(eta));
-  if (llega) h += dato('Llegamos', dspEsc(llega.txt));
+  if (llega) h += dato(llega.lugar ? 'Llegamos · ' + dspEsc(llega.lugar) : 'Llegamos', dspEsc(llega.txt));
   if (s.alt != null) h += dato('Altura', Math.round(s.alt * 0.3048 / 10) * 10 >= 1000 ? (s.alt * 0.0003048).toFixed(1).replace('.', ',') : Math.round(s.alt * 0.3048), s.alt * 0.3048 >= 995 ? 'km' : 'm');
   if (s.gs != null) h += dato('Velocidad', Math.round(s.gs * 1.852), 'km/h');
   return h + '</div>';

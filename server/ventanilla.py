@@ -16,7 +16,7 @@ import re
 import time
 import zlib
 
-from server import aviones, flota, pasaporte
+from server import aviones, flota, husos, pasaporte
 from server.geo import _haversine_nm
 from server.noche import _sol
 
@@ -112,7 +112,14 @@ def _viaje(est, ctx, pos_de):
         gs = _num(est.get("gs")) or 0
         if gs > 60 and not est.get("on_ground"):
             minutos = round(nm / gs * 60)
-    return {"aerolinea": ctx.get("aerolinea"), "slug": ctx.get("slug"), "vuelo": ctx.get("vuelo"),
+    # La hora a la que se llega, en la del destino. Si allá es otra que donde salió, `llega_de` dice de dónde es
+    d, llega, de = husos.de(ctx.get("destino_icao")) if minutos is not None else None, None, None
+    if d and _num(est.get("zulu_time")) is not None:
+        m = round((est["zulu_time"] + d["s"]) % 86400 / 60 + minutos) % 1440
+        llega, o = "%02d:%02d" % (m // 60, m % 60), husos.de(ctx.get("origen_icao"))
+        de = d["lugar"] if o and o["s"] != d["s"] else None
+    return {"llega": llega, "llega_de": de,
+            "aerolinea": ctx.get("aerolinea"), "slug": ctx.get("slug"), "vuelo": ctx.get("vuelo"),
             "origen": ctx.get("origen"), "destino": ctx.get("destino"), "nm": nm, "min": minutos,
             "destino_pos": list(destino) if destino else None,
             "origen_pos": list(pos_de(ctx["origen_icao"]) or ()) or None if ctx.get("origen_icao") else None}

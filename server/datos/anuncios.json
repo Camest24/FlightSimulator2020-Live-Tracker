@@ -86,7 +86,7 @@
         "{saludo}, señoras y señores, les habla el capitán.[ En nombre de {aerolinea} y de toda la tripulación,] bienvenidos a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Disculpen la salida tan rápida: nos dieron pista apenas estuvimos listos.[ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo."
       ],
       "bajo_costo": [
-        "Hola a todos, les habla el capitán.[ Bienvenidos a {aerolinea}][, vuelo {vuelo}][ rumbo a {destino}]. Salimos sin esperas, como nos gusta.[ Llegamos hacia las {llegada}.] ¡Gracias por volar con nosotros!"
+        "Hola a todos, les habla el capitán.[ Bienvenidos a {aerolinea}][, vuelo {vuelo}][ rumbo a {destino}]. Salimos sin esperas, como nos gusta.[ Llegamos hacia las {llegada}[, {huso}].] ¡Gracias por volar con nosotros!"
       ],
       "*": [
         "{saludo}, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ con destino a {destino}]. Despegamos apenas estuvimos listos, así que les saludo ahora.[ Estimamos llegar a las {llegada}, hora local.] Que tengan buen vuelo."
@@ -122,16 +122,16 @@
     "crucero": {
       "completo": [
         "Señoras y señores, les habla el capitán. Bienvenidos a bordo[ del vuelo {vuelo}][ de {aerolinea}]. Ya estamos en crucero[ a {altitud}][ rumbo a {destino}].[ Nos quedan unos {restante} de vuelo.][ Estimamos llegar a las {llegada}, hora local.] Pónganse cómodos y disfruten el vuelo.",
-        "Buenas, les saluda el capitán desde la cabina de mando. Hemos alcanzado nuestra altitud de crucero[ de {altitud}]. El vuelo va tranquilo[ y llegaremos a {destino}[ hacia las {llegada}]]. Gracias por volar[ con {aerolinea}]."
+        "Buenas, les saluda el capitán desde la cabina de mando. Hemos alcanzado nuestra altitud de crucero[ de {altitud}]. El vuelo va tranquilo[ y llegaremos a {destino}[ hacia las {llegada}[, {huso}]]]. Gracias por volar[ con {aerolinea}]."
       ],
       "bajo_costo": [
-        "Hola, les habla el capitán. Ya estamos en crucero[ a {altitud}][ y todo va según el plan hacia {destino}].[ Llegada prevista a las {llegada}.] ¡Gracias por volar[ con {aerolinea}]!"
+        "Hola, les habla el capitán. Ya estamos en crucero[ a {altitud}][ y todo va según el plan hacia {destino}].[ Llegada prevista a las {llegada}[, {huso}].] ¡Gracias por volar[ con {aerolinea}]!"
       ],
       "regional": [
-        "Señoras y señores, les habla el capitán. Volamos[ a {altitud}][ con destino a {destino}].[ Calculamos aterrizar a las {llegada}.] Gracias por su confianza."
+        "Señoras y señores, les habla el capitán. Volamos[ a {altitud}][ con destino a {destino}].[ Calculamos aterrizar a las {llegada}[, {huso}].] Gracias por su confianza."
       ],
       "*": [
-        "Señoras y señores, les habla el capitán. Ya estamos en crucero[ a {altitud}].[ Llegaremos a {destino}[ hacia las {llegada}].]"
+        "Señoras y señores, les habla el capitán. Ya estamos en crucero[ a {altitud}].[ Llegaremos a {destino}[ hacia las {llegada}[, {huso}]].]"
       ]
     },
     "descenso": {
@@ -249,7 +249,7 @@
       "*": [
         "Señoras y señores, les habla el capitán con una actualización.[ En este momento pasamos {lugar}][, a {altitud}].[ Nos quedan unos {restante} de vuelo[ y estimamos llegar a las {llegada}, hora local].] Todo marcha con normalidad.",
         "Les habla nuevamente el capitán.[ Para los que miran por la ventana, vamos {lugar}.][ Volamos a {altitud}.][ Faltan unos {restante} para llegar[ a {destino}].] Que sigan disfrutando el vuelo.",
-        "Buenas, aquí el capitán.[ Les cuento que pasamos {lugar}.][ Faltan unos {restante} de vuelo.][ La hora estimada de llegada es {llegada}.] Gracias por su atención."
+        "Buenas, aquí el capitán.[ Les cuento que pasamos {lugar}.][ Faltan unos {restante} de vuelo.][ La hora estimada de llegada es {llegada}[, {huso}].] Gracias por su atención."
       ]
     },
     "turbulencia": {
@@ -302,7 +302,7 @@
         "Ladies and gentlemen, this is your captain speaking.[ On behalf of {aerolinea} and the whole crew,] welcome aboard[ flight {vuelo}][ to {destino}]. Sorry for the quick departure: we were cleared for take-off as soon as we were ready.[ We expect to arrive at {llegada} local time.] Sit back and enjoy the flight."
       ],
       "bajo_costo": [
-        "Hi everyone, this is your captain.[ Welcome to {aerolinea}][, flight {vuelo}][ to {destino}]. No waiting today, just how we like it.[ We should be there around {llegada}.] Thanks for flying with us!"
+        "Hi everyone, this is your captain.[ Welcome to {aerolinea}][, flight {vuelo}][ to {destino}]. No waiting today, just how we like it.[ We should be there around {llegada}[, {huso}].] Thanks for flying with us!"
       ],
       "*": [
         "Ladies and gentlemen, this is your captain. Welcome aboard[ flight {vuelo}][ to {destino}]. We took off as soon as we were ready, so I'm saying hello now.[ We expect to arrive at {llegada} local time.] Have a nice flight."

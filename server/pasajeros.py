@@ -27,7 +27,7 @@ import re
 import time
 import urllib.request
 
-from . import charla, especiales, flota
+from . import charla, especiales, flota, husos
 
 PASAJEROS_FILE = os.path.join(os.path.dirname(__file__), "datos", "pasajeros.json")
 with open(PASAJEROS_FILE, encoding="utf-8") as _f:
@@ -3323,7 +3323,7 @@ class Pasajeros:
         en_tierra = bool(muestra.get("on_ground"))
         bank = abs(_num(muestra.get("bank"), 0.0))
         agl = _num(muestra.get("agl"), _num(muestra.get("alt"), 0.0))
-        loc = _num(muestra.get("local_time"))
+        loc = _num(husos.reloj_de_salida(muestra))
         sta = _num((ctx or {}).get("sta"))
         ya = set(self._esp_eventos_recientes)
 
@@ -4244,7 +4244,7 @@ class Pasajeros:
     def _llegada(self, muestra, ctx, parking_confirmado=True):
         self._puntos_al_llegar = len(self.puntos)
         # Puntualidad: hora del sim al llegar a la puerta contra la del horario
-        sta, loc = ctx.get("sta"), _num(muestra.get("local_time"))
+        sta, loc = ctx.get("sta"), _num(husos.reloj_de_salida(muestra))      # el horario va en la hora de donde se salió
         retraso = None
         if sta is not None and loc is not None:
             d = (loc - sta) % 86400

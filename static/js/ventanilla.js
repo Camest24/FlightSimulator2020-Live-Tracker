@@ -19,7 +19,7 @@ function venViaje() {
   const min = etaMinutes(lastNmLeft), ll = copLlegada(), n = document.getElementById('pg-to-name');
   const v = { ruta: routeWaypoints.map(w => [w.lat, w.lon]).concat([[routeTarget.lat, routeTarget.lon]]), nm: Math.round(lastNmLeft), destino: (n && typeof n.textContent === 'string' && n.textContent.trim()) || routeTarget.icao };
   if (min != null && isFinite(min)) v.min = Math.round(min);
-  if (ll) v.llega = ll.txt;
+  if (ll) { v.llega = ll.txt; v.llega_de = ll.lugar; }
   return v;
 }
 function venContar() {

@@ -145,6 +145,7 @@ def load_navdata():
                         "lon": lon,
                         "elev_ft": a.get("elevation_ft") or "",
                         "type": a.get("type"),
+                        "region": a.get("iso_region") or "",  # en un país con varias horas, cuál le toca (server/husos.py)
                         "pais": a.get("iso_country") or "",   # avisos de frontera (server/crucero.py)
                         # False: sin vuelos de aerolínea (bases militares, pistas privadas)
                         "comercial": a.get("scheduled_service") == "yes",

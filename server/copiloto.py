@@ -401,9 +401,11 @@ def _como_vamos(h):
         t = "%s%s, a %s de %s." % (que, (" a %s" if que == "Nivelados" else " por %s") % _alt(alt) if alt is not None else "", _km(nm), dest)
     if _num(h.get("eta_min")) is not None:
         t += " Llegamos en más o menos %s" % _min(h["eta_min"])
-        hora = str(h.get("llega") or "")
+        hora, de = str(h.get("llega") or ""), str(h.get("llega_de") or "")
         # La hora la arma la página con el reloj del juego (copLlegada): la misma de la pantalla
-        t += ", a eso de las %s." % hora if re.fullmatch(r"\d{1,2}:\d\d de la (mañana|tarde|noche)", hora) else "."
+        # y, si allá es otra hora, de dónde es: «a las 3:50 de la tarde, hora de Cabo Verde»
+        t += ", a eso de las %s%s." % (hora, ", " + de if re.fullmatch(r"hora [^\d<>{}]{2,60}", de) else "") \
+            if re.fullmatch(r"\d{1,2}:\d\d de la (madrugada|mañana|tarde|noche)", hora) else "."
         tarde = _num(h.get("tarde_min"))
         if tarde is not None:
             t += (" Vamos %s tarde." % _min(tarde) if tarde >= 5 else " Vamos %s adelantados." % _min(-tarde) if tarde <= -5

@@ -20,7 +20,7 @@ import threading
 import time
 import unicodedata
 
-from server import charla, core, crucero, despacho, especiales, eventos, flota, navdata, pasajeros, plan_vuelo, tierra
+from server import charla, core, crucero, despacho, especiales, eventos, flota, husos, navdata, pasajeros, plan_vuelo, tierra
 from server.fases import ALT_DE_CRUCERO, DetectorFases
 
 # Lo que se guarda en disco: modo de los pasajeros (Auto/Chill/Estándar/Exigente) y la
@@ -381,6 +381,7 @@ def contexto(estado_sim, est_despacho=None):
     ctx["hora_seg"] = seg        # la ocupación depende de la hora de salida
     ctx["saludo"] = saludo(seg, ctx["idioma"])
     ctx["altitud"] = altitud_hablada(estado_sim.get("alt"), ctx["idioma"])
+    _hora_de_llegada(ctx, estado_sim)
     ap_pais = _aeropuerto_por_icao(ctx.get("destino_icao") or ctx.get("origen_icao"))
     ctx["pais"] = (ap_pais.get("country") if ap_pais else None) or None
     if ap_pais and ctx.get("destino_icao"):
@@ -389,6 +390,27 @@ def contexto(estado_sim, est_despacho=None):
     ctx["motivo_desembarque"] = _pasajeros.motivo_desembarque
     ctx["ultimo_comando_voz"] = dict(_ultimo_comando_voz) if _ultimo_comando_voz else None
     return ctx
+
+
+def _hora_de_llegada(ctx, est):
+    """La llegada se dice en la hora del destino. `huso_s`: la del destino contra la Zulu; `huso`: «hora de Japón», solo si
+    allá es otra hora que donde salió, que en un vuelo nacional sobra."""
+    d = husos.de(ctx.get("destino_icao"))
+    if not d:
+        return
+    ctx["huso_s"] = d["s"]
+    o, salida = husos.de(ctx.get("origen_icao")), (est.get("despegue") or {}).get("huso_s")
+    sale = o["s"] if o else salida
+    if sale is None or sale == d["s"]:
+        return
+    ctx["huso"] = d["hora_de"] if ctx["idioma"] == "es" else d["en"]
+    if ctx.get("sta") is not None:
+        ctx["llegada"] = hora_txt((ctx["sta"] + d["s"] - sale) % 86400)
+
+
+def _eta_dicha(ctx):
+    """La llegada con su huso, para quien la repite suelta (los pasajeros y la charla)."""
+    return ", ".join(x for x in (ctx.get("llegada"), ctx.get("huso")) if x) if ctx.get("llegada") else None
 
 
 _CAMPO = re.compile(r"\{(\w+)\}")
@@ -835,7 +857,7 @@ def sincronizar_plan_msfs(muestra, est_despacho=None, guardar=True, hits_min=MSF
             "aviso_compatibilidad": ctx.get("aviso_compatibilidad"),
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
             "slug": ctx.get("slug"), "destino_pos": ctx.get("destino_pos"),      # ventanilla
-            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
+            "hora_local": ctx.get("hora_local"), "eta": _eta_dicha(ctx),
         }
     return est_nuevo, accion
 
@@ -1037,7 +1059,7 @@ def procesar(muestra, t, est_despacho=None):
     ctx = contexto(muestra, a_bordo)
     ctx["especial"] = vuelo_especial(muestra, a_bordo, ctx)
     claves += _dice_el_copiloto(eventos, a_bordo, ctx)
-    vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"])
+    vivos = _crucero.paso(muestra, t, _detector.fase, ctx["destino_pos"], buscar_lugar, ctx["idioma"], ctx.get("huso_s"))
     # Los comentarios quedan en _pasajeros.comentarios; la página los pide por /api/cabina.
     # Bajo el lock: /api/cabina lee el resumen desde el hilo de Flask.
     with lock_cabina:
@@ -1047,7 +1069,7 @@ def procesar(muestra, t, est_despacho=None):
             "origen": ctx.get("origen"), "vuelo": ctx["vuelo"], "idioma": ctx["idioma"],
             "aeronave": ctx.get("tipo"), "pais": ctx.get("pais"),
             "slug": ctx.get("slug"), "destino_pos": ctx.get("destino_pos"),      # ventanilla
-            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"), "destino_elev": ctx.get("destino_elev"),
+            "hora_local": ctx.get("hora_local"), "eta": _eta_dicha(ctx), "destino_elev": ctx.get("destino_elev"),
             "destino_original": (cabina.get("contexto") or {}).get("destino_original"),
         }
         _pasajeros.paso(muestra, t, _detector.fase, eventos, claves + [c for c, _ in vivos], ctx)
@@ -1070,7 +1092,9 @@ def procesar(muestra, t, est_despacho=None):
     for c in claves:
         datos = ctx
         if c == "crucero":   # con cuánto falta y la llegada estimada (manda sobre la del horario)
-            datos = dict(ctx, **_crucero.datos(muestra, ctx["destino_pos"], None, ctx["idioma"]))
+            datos = dict(ctx, **_crucero.datos(muestra, ctx["destino_pos"], None, ctx["idioma"], ctx.get("huso_s")))
+        elif c == "descenso" and ctx.get("huso_s") is not None and muestra.get("zulu_time") is not None:
+            datos = dict(ctx, hora_local=hora_txt((muestra["zulu_time"] + ctx["huso_s"]) % 86400))      # «allá son las…»: la de allá
         nuevos.append(_agregar(c, datos, t))
     for c, extra in vivos:
         if c == "servicio":
@@ -1085,7 +1109,7 @@ def probar(clave, estado_sim, est_despacho=None):
     if clave not in TEXTOS["quien"]:
         return None
     ctx = contexto(estado_sim, est_despacho)
-    ctx.update(_crucero.datos(estado_sim, ctx["destino_pos"], buscar_lugar, ctx["idioma"]))
+    ctx.update(_crucero.datos(estado_sim, ctx["destino_pos"], buscar_lugar, ctx["idioma"], ctx.get("huso_s")))
     if clave == "frontera" and not ctx.get("pais"):
         lat, lon = (estado_sim or {}).get("lat"), (estado_sim or {}).get("lon")
         ap = buscar_lugar(lat, lon) if (lat is not None and lon is not None) else None
@@ -2013,6 +2037,9 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True, mo
         ctx["destino_icao"] = cod
         if ap.get("lat") is not None and ap.get("lon") is not None:
             ctx["destino_pos"] = (ap["lat"], ap["lon"])
+        for k in ("huso", "huso_s"):
+            ctx.pop(k, None)
+        _hora_de_llegada(ctx, estado_sim or {})
         cabina["contexto"] = {
             "aerolinea": ctx["aerolinea"], "destino": nombre_alt,
             "origen_icao": ctx.get("origen_icao"), "destino_icao": cod,
@@ -2020,7 +2047,7 @@ def desviar_a_alterno(icao, estado_sim=None, est_despacho=None, guardar=True, mo
             "aeronave": ctx.get("tipo") or _pasajeros.tipo_avion,
             "pais": ap.get("country") or ctx.get("pais"),
             "pais_destino": ap.get("country") or ctx.get("pais"),
-            "hora_local": ctx.get("hora_local"), "eta": ctx.get("llegada"),
+            "hora_local": ctx.get("hora_local"), "eta": _eta_dicha(ctx),
             "desvio": True, "destino_original": dest_orig,
         }
     aviso_plan = f"Desvío activo a {nombre_alt} ({cod}). Recuerda actualizar el destino en el plan/FMC de MSFS 2020."

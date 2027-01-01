@@ -13,7 +13,7 @@ import json
 import os
 import random
 
-from . import despacho, flota, pasajeros, pasaporte
+from . import despacho, flota, husos, pasajeros, pasaporte
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "eventos.json"), encoding="utf-8") as _f:
     _DATOS = json.load(_f)
@@ -162,7 +162,7 @@ def generar(slug, posicion, resumen, semilla, destino, pedido, hora_sim=None, bu
             if e.get("escalones") and t["dist_nm"] >= NM_ESCALONES:
                 t["escalones"] = [[round(t["dist_nm"] * parte), nivel * 100 + mas] for parte, mas in ESCALONES if nivel * 100 + mas <= 41000]
         if i and t["std"] is not None:          # las paradas siguen el reloj de la anterior
-            sale = despacho._redondear5(tramos[-1]["sta"] + despacho.escala_min(slug, tipo) * 60) % 86400
+            sale = despacho._redondear5(tramos[-1]["sta"] + despacho.escala_min(slug, tipo) * 60 + husos.cambio(tramos[-1]["origen"], desde)) % 86400
             t.update(std=sale, sta=(sale + t["bloque_min"] * 60) % 86400)
         for k in ("origen_nombre", "destino_nombre"):
             t[k] = pasaporte.CIUDADES.get(t[k], t[k])      # con tildes

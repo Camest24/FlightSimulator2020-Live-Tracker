@@ -156,8 +156,9 @@ class CruceroVivo:
         # + 12 min de descenso y aproximación más lentos que el crucero
         return dist_nm(lat, lon, destino[0], destino[1]) / gs * 60.0 + 12.0
 
-    def datos(self, muestra, destino, buscar_lugar, idioma="es"):
-        """Campos para los textos de este momento: lugar, restante, llegada."""
+    def datos(self, muestra, destino, buscar_lugar, idioma="es", huso_s=None):
+        """Campos para los textos de este momento: lugar, restante, llegada. `huso_s`: lo que la hora del destino le lleva
+        a la Zulu. Sin él (no se sabe a dónde va) la llegada sale con el reloj de donde va el avión."""
         out = {}
         lat, lon = _num(muestra.get("lat")), _num(muestra.get("lon"))
         if lat is not None and buscar_lugar:
@@ -167,15 +168,15 @@ class CruceroVivo:
         rest = self.restante_min(muestra, destino)
         if rest is not None:
             out["restante"] = duracion_hablada(rest, idioma)
-            loc = _num(muestra.get("local_time"))
+            loc, zulu = _num(muestra.get("local_time")), _num(muestra.get("zulu_time"))
+            if huso_s is not None and zulu is not None:
+                loc = zulu + huso_s
             if loc is not None:
-                # Hora del sim donde está el avión: si el destino tiene otro huso queda
-                # corrida, pero en la red de Colombia casi nunca pasa.
                 m = int(round((loc + rest * 60) / 60.0 / 5.0)) * 5 % 1440
                 out["llegada"] = "{:d}:{:02d}".format(m // 60, m % 60)
         return out
 
-    def paso(self, muestra, t, fase, destino=None, buscar_lugar=None, idioma="es"):
+    def paso(self, muestra, t, fase, destino=None, buscar_lugar=None, idioma="es", huso_s=None):
         if fase != "crucero":
             self.ult_t = None
             self.vs.clear()
@@ -204,7 +205,7 @@ class CruceroVivo:
         if self.t_sim >= self.prox_aviso:
             self.prox_aviso = self.t_sim + CADA_AVISO_MIN * 60
             if rest is None or rest >= MIN_RESTANTE_AVISO:
-                salida.append(("capitan_vuelo", self.datos(muestra, destino, buscar_lugar, idioma)))
+                salida.append(("capitan_vuelo", self.datos(muestra, destino, buscar_lugar, idioma, huso_s)))
 
         # Turbulencia: la vs salta para arriba y para abajo (no un cambio de nivel parejo)
         vs, g = _num(muestra.get("vs")), _num(muestra.get("g_force"))

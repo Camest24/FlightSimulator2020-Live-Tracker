@@ -80,7 +80,7 @@ function planHtmlPapel(d) {
   v.tramos.forEach((t, i) => {
     h += '<div class="plan-vue' + (i ? ' gris' : '') + '"><div class="a"><b>' + dspEsc(t.vuelo) + '</b>' + dspEsc(fecha) + '<i>' + (i ? 'Después' : uno ? 'Nuevo vuelo' : 'Primer vuelo')
       + '</i></div><div class="h"><div><b>' + dspHora(t.std) + '</b>' + dspEsc(t.origen) + '<small>' + dspEsc(t.origen_nombre || '') + '</small></div><span><em>✈</em>' + dspDuracion(t.bloque_min)
-      + (t.carga ? ' · ' + dspEsc(t.carga.nombre) : '') + '</span><div><b>' + dspHora(t.sta) + '</b>' + dspEsc(t.destino) + '<small>' + dspEsc(t.destino_nombre || '') + '</small></div></div></div>';
+      + (t.carga ? ' · ' + dspEsc(t.carga.nombre) : '') + '</span><div><b>' + dspLlega(t) + '</b>' + dspEsc(t.destino) + '<small>' + dspEsc(t.destino_nombre || '') + dspLlegaDe(t, ' · ') + '</small></div></div></div>';
   });
   h += '<div class="plan-firma">' + planFirma('', 'Firma del piloto') + '<span>' + (v.pernocta ? 'Duermes en ' : 'Terminas en ') + dspEsc(ult.destino_nombre || ult.destino) + '</span></div>';
   return (planError ? '<div class="dsp-error">' + dspEsc(planError) + '</div>' : '')
