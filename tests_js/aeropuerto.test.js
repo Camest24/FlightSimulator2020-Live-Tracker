@@ -44,8 +44,21 @@ test('el aeropuerto se arma con cualquiera de los dos terrenos', () => {
 test('los edificios: paredes hacia afuera, cimientos bajo tierra y un techo por edificio', () => {
   const { armarEdificios } = require('../static/vista/aeropuerto.js'), abanico = p => p.slice(2).map((_, i) => [0, i + 1, i + 2]);
   const caja = [0, 0, 40, 0, 40, 20, 0, 20], alreves = [0, 20, 40, 20, 40, 0, 0, 0];
-  for (const c of [caja, alreves]) { const s = armarEdificios([[1, 13, c]], abanico); assert.equal(s.I.length, 4 * 6 + 2 * 3);
+  for (const c of [caja, alreves]) { const s = armarEdificios([[2, 13, c]], abanico); assert.equal(s.I.length, 4 * 6 + 2 * 3);
     for (let i = 0; i < 16; i++) { const x = s.P[i * 3] * 1000 - 20, z = s.P[i * 3 + 2] * 1000 - 10; assert.ok(x * s.N[i * 3] + z * s.N[i * 3 + 2] > 0); assert.equal(s.N[i * 3 + 1], 0); }
     const y = s.P.filter((_, i) => i % 3 === 1); assert.ok(Math.min(...y) < 0); assert.ok(Math.abs(Math.max(...y) - .013) < 1e-9); }
   const dos = armarEdificios([[0, 6, caja], [2, 9, caja], [0, 5, [1, 1]]], abanico); assert.equal(dos.P.length, 2 * 20 * 3); assert.ok(dos.I.every(i => i < 40));
+});
+
+test('la terminal lleva alero y pasarelas, solo en los puestos de puerta que tiene cerca', () => {
+  const { armarEdificios, pasarelas } = require('../static/vista/aeropuerto.js'), abanico = p => p.slice(2).map((_, i) => [0, i + 1, i + 2]), t = [1, 13, [-60, -40, 60, -40, 60, -20, -60, -20]];
+  const s = armarEdificios([t], abanico), x = s.P.filter((_, i) => i % 3 === 0), y = s.P.filter((_, i) => i % 3 === 1); assert.ok(Math.max(...x) > .0608 && Math.max(...x) < .0623); assert.ok(Math.abs(Math.max(...y) - .013) < 1e-9); assert.ok(s.P.every(Number.isFinite) && s.N.every(Number.isFinite));
+  const puerta = [0, 15, 0, 21, 1], p = pasarelas([t], [puerta, [0, 15, 0, 21, 0], [0, 400, 0, 21, 1], [30, 15, 0, 10, 1]]); assert.equal(p.length, 1);
+  assert.ok(p[0][0] < -2 && p[0][1] < 5 && Math.abs(p[0][4] + 20) < .01, 'sale de la puerta izquierda de adelante y llega a la pared: ' + p[0]);
+  assert.ok(armarEdificios([t], abanico, [puerta]).P.length > s.P.length); assert.equal(pasarelas([], [puerta]).length, 0);
+});
+
+test('la sombra marca su propio bit: las nubes y la niebla se pintan encima', () => {
+  const s = require('fs').readFileSync(require('path').join(__dirname, '../static/vista/aeropuerto.js'), 'utf8');
+  assert.ok(/SOMBRA\.stencilWriteMask = 4/.test(s) && /SOMBRA\.stencilFuncMask = 7/.test(s)); assert.equal((s.match(/onAfterRender = soltarBit/g) || []).length, 3);
 });

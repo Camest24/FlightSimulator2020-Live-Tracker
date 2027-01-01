@@ -71,7 +71,7 @@ let mal = 0; process.on('SIGTERM', () => { c.kill(); process.exit(1); }); proces
       { // De pie, dejar el dedo sobre un asiento te sienta ahí; si lo mueves para mirar, no
         await ir('P.medidas.PASILLOS[0]', 'P.medidas.ZF(Math.max(3,P.medidas.FILAS-6))'); await js('P.mirar(-35,-28,1);fijo()'); const sitio = await js('(()=>{for(let y=780;y>300;y-=20)for(let x=200;x<1000;x+=40)if(document.elementFromPoint(x,y)===document.querySelector("canvas")){const s=S.bajoDedo(x,y);if(s&&s!==P.donde())return[x,y,s]}return null})()');
         if (!sitio) di('asiento bajo el dedo', false); else { const [x, y, s] = sitio; await raton('mousePressed', x, y); await d(150); await raton('mouseMoved', x + 40, y); await d(800); await raton('mouseReleased', x + 40, y); di('mirar con el dedo no sienta', await js('P.andar().on')); await js('P.mirar(-35,-28,1);fijo()');
-          await toque(x, y, 950); di('sentarse en otro asiento', await espera('!P.andar().on&&P.donde()==="' + s + '"', 4000), s + ', quedó en ' + await js('P.donde()')); await d(500); await js('P.andar().pararse();1'); await espera('P.andar().modo==="libre"', 9000); await d(200); } }
+          await raton('mousePressed', x, y); await espera('!P.andar().on', 3000); await raton('mouseReleased', x, y); di('sentarse en otro asiento', await espera('!P.andar().on&&P.donde()==="' + s + '"', 4000), s + ', quedó en ' + await js('P.donde()')); await d(500); await js('P.andar().pararse();1'); await espera('P.andar().modo==="libre"', 9000); await d(200); } }
       await boton('silla'); di('volver a la silla', await espera('!P.andar().on', 25000));
     } catch (e) { fallas.push('SE CORTÓ: ' + e.message); }
     for (const e of new Set(errores)) fallas.push('ERROR ' + e); mal += fallas.length;

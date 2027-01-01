@@ -458,16 +458,17 @@ const matLuz = marca(new T.MeshBasicMaterial({ color: 0xfff1dc })); uC.led.value
     est.push(pieza(g, CL));
     // El marco es una pieza aparte, como en las fotos (2026-12-31): una ranura fina contra la pared, un labio, y escalones uno
     // dentro de otro con su línea oscura. Antes era un embudo liso que brillaba parejo y parecía plástico inventado.
+    // Cada pieza empieza en el punto exacto donde acaba la anterior: con un milímetro de diferencia, de lado se colaba una rayita de cielo.
     // [medio ancho, medio alto, hondo], color. Cada escalón va suelto para que el filo se vea; todo cae en la malla de siempre
     const MARCO_V = [
       [[[.205, .272, 0], [.2044, .2714, .004], [.2032, .2702, .004]], '#8f8c85'],
-      [[[.2032, .2702, .003], [.2016, .2686, -.002], [.195, .2615, -.003], [.183, .2485, .005], [.1715, .2355, .021], [.1655, .2288, .036]], '#e9e6df'],
+      [[[.2032, .2702, .004], [.2016, .2686, -.002], [.195, .2615, -.003], [.183, .2485, .005], [.1715, .2355, .021], [.1655, .2288, .036]], '#e9e6df'],
       [[[.1655, .2288, .036], [.165, .2283, .039], [.1639, .2272, .039]], '#a5a29b'],
-      [[[.1639, .2272, .038], [.161, .224, .039], [.1555, .218, .046], [.1512, .2135, .066]], '#dedbd4'],
+      [[[.1639, .2272, .039], [.161, .224, .039], [.1555, .218, .046], [.1512, .2135, .066]], '#dedbd4'],
       [[[.1512, .2135, .066], [.1507, .213, .069], [.1497, .212, .069]], '#a09d97'],
-      [[[.1497, .212, .068], [.147, .2092, .068], [.143, .205, .09], [.1395, .2015, .126]], '#d3d0ca'],
+      [[[.1497, .212, .069], [.147, .2092, .068], [.143, .205, .09], [.1395, .2015, .126]], '#d3d0ca'],
       // La goma oscura que agarra el vidrio, delgada: sin ella la pared clara se pega con el paisaje y la ventana parece un recorte
-      [[[.1398, .2018, .1255], [.1372, .1992, .1265], [.1365, .1985, .129], [.137, .199, .15]], '#33363c']];
+      [[[.1395, .2015, .126], [.1372, .1992, .1265], [.1365, .1985, .129], [.137, .199, .15]], '#33363c']];
     // El del 787 es liso, sin escalones: una sola curva honda hasta el vidrio
     if (E.avion === '787') MARCO_V.splice(2, 4, [[[.1655, .2288, .036], [.155, .2175, .058], [.146, .208, .088], [.1395, .2015, .126]], '#e9e6df']);
     // La luz baja del cielo: pega en el borde de abajo y el de arriba queda en sombra. Va en el color de los puntos: no cuesta nada
@@ -1550,7 +1551,7 @@ let vidTi = null;
      float hu=smoothstep(.0038,.0027,o);c*=1.-hu*.75;a=mix(a,.7,hu);
      // Dentro de la nube: jirones que pasan rápido, ratos más tupidos y otros en que casi se abre. De noche tus propias
      // luces la prenden desde adentro
-     if(blanco>.005){float n=fb(vec2(w.z*2.2-t*6.,w.y*2.6+w.z)),n2=fb(vec2(w.z*7.-t*13.,w.y*8.)),g=fb(vec2(t*1.1,3.7)),b=smoothstep(0.,.52,n*.62+n2*.2+g*.5-mix(1.15,.12,blanco));vec3 e=mix(mix(cOp,vec3(1.),.55)*.94,vec3(.05,.06,.09),noche);e*=.84+.3*n2+.12*g;e+=cSol*.12*g*(1.-noche)+(vec3(.8,.88,1.)*golpes.y*1.5+vec3(1.,.12,.06)*golpes.x*.4)*noche;b*=1.-.72*ala;c=mix(c,e,b);a=mix(a,1.,b);}
+     if(blanco>.005){float n=fb(vec2(w.z*2.2-t*6.,w.y*2.6+w.z)),n2=fb(vec2(w.z*7.-t*13.,w.y*8.)),g=fb(vec2(t*1.1,3.7)),b=smoothstep(0.,.52,n*.62+n2*.2+g*.5-mix(1.15,.12,blanco));vec3 e=mix(mix(cOp,vec3(1.),.55)*.94,vec3(.05,.06,.09),noche);e*=(.84+.3*n2+.12*g)*mix(mix(.5,1.,smoothstep(-.02,.3,sol.y)),1.,noche);e+=cSol*.12*g*(1.-noche)+(vec3(.8,.88,1.)*golpes.y*1.5+vec3(1.,.12,.06)*golpes.x*.4)*noche;b*=1.-.72*ala;c=mix(c,e,b);a=mix(a,1.,b);}
      // Con el centro de la ventana y no con w.z: el sorteo cambiaba a mitad del vidrio y cortaba las gotas con una raya
      if(lluvia>.01)gotear(u,w.z-u.x*${(.152 * WX).toFixed(5)}+.0137,c,a);
      // Electrocrómico del 787: azul cobalto gradual por ventana; incluso al máximo (5/5) se alcanza a distinguir el disco solar
@@ -1635,8 +1636,8 @@ const aKm = (lat, lon) => { const l = Math.max(-85, Math.min(85, lat)) * RAD; re
 function llego(d) {
   if (!d || !d.hay) return; const ya = performance.now() / 1000; if (TU.d && !TU.d.suelo && d.suelo && (d.gs || 0) > 40) { GOLPE.t = ya; GOLPE.k = lim(.45 + Math.abs(TU.d.vs || 0) / 420, .45, 1.8); } TU.d = d; TU.viejo = ya; const ts = d.t || ya; if (TU.ant && ts === TU.ant.t) return;
   const [x, z] = aKm(d.lat, d.lon), rum = d.rumbo || 0; TU.rum = TU.rum === null ? rum : TU.rum + ((rum - TU.rum) % 360 + 540) % 360 - 180;
-  if (TU.ant && (Math.hypot(x - TU.ant.x, z - TU.ant.z) > 8 * Math.max(1, d.ritmo || 1) || ts < TU.ant.t || ts - TU.ant.t > 20)) { suav = suavizador(7); TU.off = TU.corre = null; }      // teletransporte u otro vuelo
-  TU.off = TU.off === null ? ya - ts : Math.min(TU.off + .003, ya - ts); if (TU.corre == null) TU.corre = TU.off; TU.ant = { t: ts, x, z }; const agl = d.agl == null ? null : Math.max(0, d.agl) * .0003048;
+  if (TU.ant && (Math.hypot(x - TU.ant.x, z - TU.ant.z) > 8 * Math.max(1, d.ritmo || 1) || Math.abs((d.alt || 0) - TU.ant.alt) > 2000 * Math.max(1, d.ritmo || 1) || ts < TU.ant.t || ts - TU.ant.t > 20)) { suav = suavizador(7); TU.off = TU.corre = null; }      // teletransporte u otro vuelo
+  TU.off = TU.off === null ? ya - ts : Math.min(TU.off + .003, ya - ts); if (TU.corre == null) TU.corre = TU.off; TU.ant = { t: ts, x, z, alt: d.alt || 0 }; const agl = d.agl == null ? null : Math.max(0, d.agl) * .0003048;
   suav.llega(ts, [x, (d.alt || 0) * .0003048, z, TU.rum, d.banqueo || 0, d.cabeceo || 0, agl === null ? -1 : agl]);
 }
 function vivo(dt, t) {
@@ -1654,8 +1655,13 @@ function leerVivo(t, dt) {
   // El reloj se corrige de a poquito: de golpe, a x4 eran cien metros de brinco
   if (TU.off !== null) TU.corre += lim(TU.off - TU.corre, -dt * .12, dt * .12);
   const v = TU.off === null ? null : suav.en(t - TU.corre, dt); if (!v) return; let [x, y, z, rum, ban, cab, agl] = v;
+  // Al tocar tierra el suavizador se adelanta y la altura sobre el suelo queda bajo cero. Eso se leía como «no hay dato» (-1), se saltaba
+  // el tope del piso y la cámara quedaba enterrada: se veía el cielo por debajo del terreno (2026-12-31). Lo que dice si hay dato es la lectura
+  agl = TU.d.agl == null ? -1 : Math.max(0, agl);
   const q = paisaje.poner(x / TES + 4744, z / TES + 7900); x = q.x; z = q.z; if (q.salto) { nubes.correr(...q.salto); if (NUB) NUB.correr(...q.salto); AIRE.correr(...q.salto); if (DET) DET.correr(...q.salto); }
-  paisaje.paso(agl >= 0 ? agl : y, performance.now(), [Math.sin(rum * RAD - C.y), -Math.cos(rum * RAD - C.y)]); const real = paisaje.listo, piso = real ? paisaje.altura() : null; suelo.malla.value.visible = !real;
+  paisaje.paso(agl >= 0 ? agl : y, performance.now(), [Math.sin(rum * RAD - C.y), -Math.cos(rum * RAD - C.y)]); const real = paisaje.listo; let piso = real ? paisaje.altura() : null;
+  // Recién llegado de un salto el terreno todavía viene borroso y queda más abajo que la pista: la cámara salía enterrada
+  if (piso !== null && TU.d.suelo && vecinos[0] && vecinos[0].d < 1.5 && vecinos[0].alt - piso < .4) piso = Math.max(piso, vecinos[0].alt); suelo.malla.value.visible = !real;
   if (agl >= 0) { const n = y - agl; suelo.nivel.value = TU.listo ? suelo.nivel.value + (n - suelo.nivel.value) * (1 - Math.exp(-dt * 2)) : n; TU.listo = true; suelo.mar.value += ((n < .004 && !TU.d.suelo ? 1 : 0) - suelo.mar.value) * (1 - Math.exp(-dt)); 
     if (!AIRE.ver || AIRE.ver.sube === null) nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
@@ -2378,7 +2384,7 @@ Promise.all(VIVO ? [] : ['cerca.jpg', 'cerca_alto.png', 'lejos.jpg', 'lejos_alto
     for (const [m, [a, b]] of usos) if (a.length && b.length) { const g = Object.create(m); Object.defineProperty(g, 'id', { value: m.id + .5 }); for (const o of b) o.material = g; } }
   requestAnimationFrame(t => { ant = t / 1000; pintar(t); requestAnimationFrame(cuadro); $('carga').style.opacity = 0; setTimeout(() => $('carga').remove(), Q0.has('foto') ? 0 : 700); });
 }).catch(e => { $('paso').textContent = 'No pude cargar ' + e.message + '. Recarga la página.'; });
-window.PRUEBA = R; Object.assign(R, { camara: cam, popa, persiana: persi, electro: EL, celular: CEL, asomar, asoma: () => asoma.u, ventana: () => [silla().lado * (PARED + .07), VY, ventana()] }); R.cristal = cristal; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.donde = () => E.silla; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
+window.PRUEBA = R; Object.assign(R, { camara: cam, popa, persiana: persi, electro: EL, celular: CEL, asomar, asoma: () => asoma.u, ventana: () => [silla().lado * (PARED + .07), VY, ventana()] }); R.cristal = cristal; R.maletero = MAL; R.sillas = sillas; R.lod = LOD; R.mano = mano; R.ife = () => IFE; R.acercar = acercar; R.andar = () => AND; R.donde = () => E.silla; R.gente = gente; R.proa = proa; R.medidas = Object.assign({ Z0, Z1, PARED, PASILLOS, FILAS, SILLAS, ZF, CALLES }, PRO); R.detalles = () => ({ d: DET, V, sol, nubes }); R.cielo = () => ({ n: NUB, c: CIE, blanco: uV.blanco.value, lluvia: uV.lluvia.value }); R.mirar = (y, p, z) => { C.ty = C.y = y * RAD; C.tp = C.p = p * RAD; zoom = z; }; if (VIVO) R.paisaje = () => ({ listo: paisaje.listo, cuadros: paisaje.cuadros, faltan: paisaje.faltan, mb: +(paisaje.bajados / 1e6).toFixed(1), tri: R.info.render.triangles, fps: $('i-fps').textContent, piso: paisaje.altura(), y: +V.alt.toFixed(3) });
 })();
 </script>
 </body>

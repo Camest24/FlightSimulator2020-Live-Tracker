@@ -53,18 +53,41 @@ function luces(d, tope = 9000) {
 }
 // Los edificios, en una sola malla: `l` es [[tipo, alto, [x, z, ...]], ...] en metros. Cada punto lleva `q`: en las paredes,
 // metros a lo largo y hacia arriba; en los techos, dónde está. Después el alto, y el tipo con la semilla de su color (+100: techo)
-const GENERAL = 0, TERMINAL = 1, HANGAR = 2, TORRE = 3, VIVERO = 4, HUNDE = 9;
-function armarEdificios(l, triangular) {
+const GENERAL = 0, TERMINAL = 1, HANGAR = 2, TORRE = 3, VIVERO = 4, PASARELA = 5, HUNDE = 9, ALERO = 1.1, FAJA = 1.5;
+// El contorno corrido hacia afuera `m` metros, para el alero (en las puntas muy cerradas se recorta: si no, salían agujas)
+function afueraDe(pts, m) {
+  const n = pts.length, nor = pts.map((p, i) => { const s = pts[(i + 1) % n], L = Math.hypot(s[0] - p[0], s[1] - p[1]) || 1; return [(s[1] - p[1]) / L, -(s[0] - p[0]) / L]; });
+  return pts.map((p, i) => { const a = nor[(i + n - 1) % n], b = nor[i], x = a[0] + b[0], z = a[1] + b[1], k = m * Math.min(2, 2 / Math.max(.3, x * x + z * z)); return [p[0] + x * k, p[1] + z * k]; });
+}
+// El punto de la pared de una terminal más cercano a `q`: [distancia, x, z]
+function paredCerca(l, q) {
+  let r = null;
+  for (const [tipo, , c] of l) if (tipo === TERMINAL) for (let i = 0; i < c.length; i += 2) { const j = (i + 2) % c.length, dx = c[j] - c[i], dz = c[j + 1] - c[i + 1], t = Math.max(0, Math.min(1, ((q[0] - c[i]) * dx + (q[1] - c[i + 1]) * dz) / (dx * dx + dz * dz || 1))), x = c[i] + t * dx, z = c[i + 1] + t * dz, h = Math.hypot(q[0] - x, q[1] - z); if (!r || h < r[0]) r = [h, x, z]; }
+  return r;
+}
+// Las pasarelas: el juego dice qué puestos son de puerta (`p[4]`) y el mapa dónde está la terminal; van de la puerta de adelante a
+// la pared, y quedan a un par de metros del avión. [x de la punta, z, altura de la puerta, x de la pared, z]
+function pasarelas(l, puestos) {
+  const r = [];
+  for (const p of puestos || []) { if (!p[4] || p[3] < 14) continue; const e = Math.max(.6, Math.min(1.75, p[3] / 21)), h = p[2] * Math.PI / 180, c = Math.cos(h), s = Math.sin(h), en = (x, z) => [p[0] + x * c - z * s, p[1] + x * s + z * c], a = en(-2 * e - 2.2, -12.5 * e), w = paredCerca(l, en(-2 * e - 9, -12.5 * e - 9)); if (w && w[0] < 46 && Math.hypot(w[1] - a[0], w[2] - a[1]) > 8) r.push([a[0], a[1], 3.1 * e, w[1], w[2]]); }
+  return r;
+}
+function armarEdificios(l, triangular, puestos) {
   const P = [], N = [], Q = [], I = [], v = (x, y, z, n, q) => { P.push(x / 1000, y / 1000, z / 1000); N.push(...n); Q.push(...q); return P.length / 3 - 1; };
+  const pared = (p, s, b0, b1, t0, t1, H, id, u) => { const dx = s[0] - p[0], dz = s[1] - p[1], L = Math.hypot(dx, dz); if (L < .05) return 0; const n = [dz / L, 0, -dx / L], a = v(p[0], b0, p[1], n, [u, b0, H, id]), b = v(s[0], b1, s[1], n, [u + L, b1, H, id]), d = v(s[0], t1, s[1], n, [u + L, t1, H, id]), e = v(p[0], t0, p[1], n, [u, t0, H, id]); I.push(a, d, b, a, e, d); return L; };
   for (const [tipo, H, c] of l) {
     let pts = []; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]); if (pts.length < 3) continue;
     let ar = 0; pts.forEach((p, i) => { const s = pts[(i + 1) % pts.length]; ar += p[0] * s[1] - s[0] * p[1]; }); if (ar < 0) pts.reverse();
-    const id = tipo * 2 + Math.abs(Math.sin(pts[0][0] * 1.37 + pts[0][1] * 2.11) * 4375.85) % 1 * .98; let u = 0;
-    pts.forEach((p, i) => { const s = pts[(i + 1) % pts.length], dx = s[0] - p[0], dz = s[1] - p[1], L = Math.hypot(dx, dz); if (L < .05) return; const n = [dz / L, 0, -dx / L];
-      // Las paredes siguen bajo tierra: donde el piso no es del todo plano no pueden quedar en el aire
-      const a = v(p[0], -HUNDE, p[1], n, [u, -HUNDE, H, id]), b = v(s[0], -HUNDE, s[1], n, [u + L, -HUNDE, H, id]), d = v(s[0], H, s[1], n, [u + L, H, H, id]), e = v(p[0], H, p[1], n, [u, H, H, id]); I.push(a, d, b, a, e, d); u += L; });
-    const o = P.length / 3; for (const p of pts) v(p[0], H, p[1], [0, 1, 0], [p[0], p[1], H, id + 100]); for (const f of triangular(pts)) I.push(o + f[0], o + f[1], o + f[2]);
+    const id = tipo * 2 + Math.floor(Math.abs(Math.sin(pts[0][0] * 1.37 + pts[0][1] * 2.11) * 4375.85) % 1 * 62) / 64, n = pts.length; let u = 0;
+    // Las paredes siguen bajo tierra: donde el piso no es del todo plano no pueden quedar en el aire
+    pts.forEach((p, i) => { u += pared(p, pts[(i + 1) % n], -HUNDE, -HUNDE, H, H, H, id, u); });
+    // La terminal termina en un alero: sin él era una caja
+    let te = pts; if (tipo === TERMINAL && H > 7) { te = afueraDe(pts, ALERO); u = 0; te.forEach((p, i) => { const s = te[(i + 1) % n], a = pts[i], b = pts[(i + 1) % n], y = H - FAJA; u += pared(p, s, y, y, H, H, H, id, u); const k = [p, s, b, a].map(q => v(q[0], y, q[1], [0, -1, 0], [0, y - .3, H, id])); I.push(k[0], k[1], k[2], k[0], k[2], k[3]); }); }
+    const o = P.length / 3; for (const p of te) v(p[0], H, p[1], [0, 1, 0], [p[0], p[1], H, id + 100]); for (const f of triangular(pts)) I.push(o + f[0], o + f[1], o + f[2]);
   }
+  for (const [x, z, y, X, Z] of pasarelas(l, puestos)) { const L = Math.hypot(X - x, Z - z), dx = (X - x) / L, dz = (Z - z) / L, id = PASARELA * 2 + .5;
+    const caja = (a, b, m, y0, y1, h) => { const A = [[x + dx * a + dz * m, z + dz * a - dx * m], [x + dx * b + dz * m, z + dz * b - dx * m], [x + dx * b - dz * m, z + dz * b + dx * m], [x + dx * a - dz * m, z + dz * a + dx * m]], B = [y0, y1, y1, y0]; A.forEach((p, i) => pared(p, A[(i + 1) % 4], B[i], B[(i + 1) % 4], B[i] + h, B[(i + 1) % 4] + h, 3, id, 0)); const t = A.map((p, i) => v(p[0], B[i] + h, p[1], [0, 1, 0], [p[0], p[1], 3, id + 100])), f = A.map((p, i) => v(p[0], B[i], p[1], [0, -1, 0], [0, .2, 3, id])); I.push(t[0], t[1], t[2], t[0], t[2], t[3], f[0], f[2], f[1], f[0], f[3], f[2]); };
+    const y1 = 4.6, en = a => y + (y1 - y) * a / L; caja(-1.4, 2.4, 2.1, y - .2, y - .2, 3.1); caja(2.4, L + .6, 1.45, en(2.4), y1, 2.7); caja(L * .28, L * .28 + 1, 1.5, -HUNDE, -HUNDE, HUNDE + en(L * .28)); caja(L - 3.2, L - .4, 1.9, -HUNDE, -HUNDE, HUNDE + y1 + 3); }
   return { P, N, Q, I };
 }
 // Qué puestos salen ocupados: siempre los mismos por aeropuerto, y nunca los de avioneta
@@ -108,24 +131,43 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
   const SOMBRA = afuera(new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: Object.assign({ fuerza: { value: 1 } }, U),
     vertexShader: 'uniform vec3 sol;varying vec3 w;void main(){vec4 q=instanceMatrix*vec4(position,1.);q.xz-=sol.xz/max(sol.y,.09)*max(q.y,0.);w=(modelMatrix*vec4(q.x,0.,q.z,1.)).xyz;vec2 k=w.xz-cameraPosition.xz;float d2=dot(k,k);q.y=.0001+.0008*sqrt(d2)-d2/12742.;gl_Position=projectionMatrix*modelViewMatrix*q;}',
     fragmentShader: CIELO + `uniform float fuerza;varying vec3 w;void main(){float L=length(w-cameraPosition),s=cSol.g*max(sol.y,0.)*1.05;${NIEBLA}gl_FragColor=vec4(cAmb*.12,s/(s+cAmb.g)*.86*fuerza*(1.-noche)*(1.-clamp(h,0.,1.)));}` }));
-  SOMBRA.stencilRef = 0; SOMBRA.stencilFunc = T.EqualStencilFunc; SOMBRA.stencilZPass = T.InvertStencilOp;      // 0 → 255: distinto de la cabina (1), así lo que sigue se pinta encima
+  // Cada punto se oscurece una sola vez. La marca es un bit propio (4): la cabina usa el 1 y el ala el 2, y al invertirlos todos
+  // las nubes y la niebla creían que ahí había avión y no se pintaban (los edificios salían por encima de las nubes, 2026-12-31)
+  SOMBRA.stencilRef = 0; SOMBRA.stencilFunc = T.EqualStencilFunc; SOMBRA.stencilFuncMask = 7; SOMBRA.stencilZPass = T.InvertStencilOp; SOMBRA.stencilWriteMask = 4;
+  const soltarBit = r => r.state.buffers.stencil.setMask(255);      // si no, el siguiente borrado solo limpia ese bit
 
   // Los edificios. La terminal es de vidrio y refleja el cielo; de noche se prenden las ventanas
   const EDIF = afuera(new T.ShaderMaterial({ side: T.DoubleSide, extensions: { derivatives: true }, uniforms: U,
     vertexShader: 'attribute vec4 q;varying vec3 w,n;varying vec4 Q;void main(){vec4 p=vec4(position,1.);Q=q;n=normal;w=(modelMatrix*p).xyz;vec2 k=w.xz-cameraPosition.xz;p.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*p;}',
     fragmentShader: CIELO + `varying vec3 w,n;varying vec4 Q;
 float ra(float x,float a,float b,float f){return clamp((x-a)/f+.5,0.,1.)*clamp((b-x)/f+.5,0.,1.);}
-void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);if(dot(N,d)>0.)N=-N;float te=step(100.,Q.w),k=Q.w-100.*te,ti=floor(k*.5),se=k-2.*ti,H=Q.z;vec3 b;float vi=0.,lu=0.;
- if(te>.5){float g=fb(Q.xy*.12+se*9.),r=1.-smoothstep(.2,2.,max(fwidth(Q.x),fwidth(Q.y)));b=ti>3.5?vec3(.74,.76,.74):ti>.5?vec3(.68,.7,.72):se>.72?vec3(.5,.33,.25):mix(vec3(.5,.5,.49),vec3(.72,.71,.68),fract(se*7.3));b*=(.8+.36*g)*(1.-.13*r*ra(fract(Q.x/7.)*7.,0.,.3,max(fwidth(Q.x),.02)));}
- else{float x=Q.x,y=Q.y,f=max(fwidth(x),.02),g=max(fwidth(y),.02),de=1.-smoothstep(.8,2.6,max(f,g));b=se<.4?vec3(.74,.72,.67):se<.75?vec3(.66,.63,.58):vec3(.8,.8,.79);
-  if(ti<.5){float pi=floor(y/3.4),c=ra(fract(x/3.2)*3.2,.7,2.5,f)*ra(y-pi*3.4,1.,2.4,g);vi=mix(.23,c,de)*step(0.,y)*step(y,H-.9)*step(5.5,H);lu=mix(.35,step(.62,az(vec2(floor(x/3.2),pi)+se*40.)),de);}
-  else if(ti<1.5){b=vec3(.78,.79,.8);float m=1.-ra(fract(x/2.6)*2.6,0.,.16,f),s=1.-ra(fract(y/4.6)*4.6,0.,.5,g);vi=ra(y,.5,H-1.7,g)*mix(.82,m*s,de);lu=(.22+.4*az(vec2(floor(x/7.8),floor(y/4.6)))+.12*az(vec2(floor(x/2.6),2.)))*(.75+.5*fract(y/4.6));}
-  else if(ti<2.5){b=vec3(.64,.67,.7)*(1.-.12*de*(1.-smoothstep(.1,.5,f))*step(.5,fract(x/.9)));float p=ra(fract(x/16.+se)*16.,1.,15.,f)*ra(y,-9.,H*.72,g);b=mix(b,vec3(.47,.5,.54)*(1.-.18*de*ra(fract(x/3.5)*3.5,0.,.18,f)),p);b=mix(b,mix(vec3(.13,.27,.47),vec3(.5,.13,.12),step(.6,se)),ra(y,H-1.5,H-.5,g)*step(.35,se));}
-  else if(ti<3.5){b=vec3(.75,.75,.73);vi=ra(y,H-5.5,H-1.2,g);lu=.25;}
-  else{b=vec3(.76,.79,.77);}
-  b*=.72+.28*smoothstep(-.5,3.5,y);}
- vec3 c=b*(cAmb*(1.1+.35*N.y)+cSol*max(dot(N,sol),0.)*.95)*(1.-.35*noche)+noche*b*vec3(1.,.78,.5)*(te>.5?.03:.2*exp(-max(Q.y,0.)/7.));
- if(vi>.01){vec3 r=reflect(d,N);r.y=abs(r.y)+.02;vec3 gl=mix(vec3(.05,.07,.085)*(.3+.7*cAmb),cielo(normalize(r)),.24+.6*pow(1.-abs(dot(N,d)),3.));gl+=vec3(1.,.82,.55)*lu*noche*.8;c=mix(c,gl,vi*.94);}
+// Una raya de ancho h cada p metros; de lejos se vuelve su promedio y no titila
+float raya(float x,float p,float h,float f){return mix(ra(fract(x/p)*p,0.,h,f),h/p,smoothstep(.25,.7,f/p));}
+void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);if(dot(N,d)>0.)N=-N;float te=step(100.,Q.w),k=Q.w-100.*te,ti=floor(k*.5+.005),se=floor((k-2.*ti)*64.+.5)/64.,H=Q.z;vec3 b,pa=vec3(0.);float vi=0.,lu=0.,som=1.;
+ if(te>.5){float gx=max(fwidth(Q.x),fwidth(Q.y)),r=1.-smoothstep(.4,2.4,gx),g=fb(Q.xy*.09+se*9.),g2=fb(Q.xy*.7+se*3.);
+  b=ti>4.5?vec3(.66,.67,.68):ti>3.5?vec3(.72,.74,.72):ti>.5?vec3(.6,.61,.61):se>.72?vec3(.47,.31,.24):mix(vec3(.47,.46,.45),vec3(.66,.65,.62),fract(se*7.3));
+  b*=(.74+.36*g+.14*g2)*(1.-.1*r*raya(Q.x,ti>1.5&&ti<2.5?1.2:6.,.14,max(fwidth(Q.x),.02)));
+  // Los aires acondicionados y los ductos del techo, con su sombra
+  if(ti<2.5&&H>7.5){vec2 q=Q.xy/11.,i=floor(q),f=(fract(q)-.5)*11.;float h=az(i+se*50.);if(h>.66){vec2 m=vec2(1.+2.*az(i+7.),.9+1.3*az(i+3.)),o=(vec2(az(i+1.),az(i+5.))-.5)*4.,a=abs(f-o)-m,c=abs(f-o-vec2(.7,.6))-m;float fw=max(gx,.05),e=1.-smoothstep(-fw,fw,max(a.x,a.y)),x=1.-smoothstep(-fw,fw*2.,max(c.x,c.y));b=mix(b*(1.-.4*x),vec3(.78,.79,.79)*(.85+.15*h),e);}}}
+ else{float x=Q.x,y=Q.y,f=max(fwidth(x),.02),g=max(fwidth(y),.02),de=1.-smoothstep(.8,2.6,max(f,g)),mu=fb(vec2(x*.13,y*.3)+se*20.),ch=fb(vec2(x*1.3,y*.06)+se*7.);b=(se<.4?vec3(.69,.66,.6):se<.75?vec3(.6,.57,.52):vec3(.74,.73,.71))*(.84+.3*mu);
+  if(ti<.5){float pi=floor(y/3.4),py=y-pi*3.4,px=fract(x/3.2)*3.2,c=ra(px,.7,2.5,f)*ra(py,1.,2.4,g);vi=mix(.23,c,de)*step(0.,y)*step(y,H-.9)*step(5.5,H);lu=mix(.35,step(.62,az(vec2(floor(x/3.2),pi)+se*40.)),de);b*=1.-.25*de*ra(px,.6,2.6,f)*ra(py,.86,1.,g);som=1.-.45*de*c*smoothstep(2.05,2.4,py);}
+  else if(ti<1.5){          // la terminal: abajo, concreto con portones para las maletas; arriba, vidrio con piso y perfiles delgados; y su alero
+   float bajo=H>8.?4.3:.6,al=step(H-${FAJA.toFixed(1)}-.02,y),z=y-bajo,pi=floor(z/4.5),pz=z-pi*4.5,cel=floor(x/7.8),cx=fract(x/7.8)*7.8;b=vec3(.62,.61,.585)*(.82+.3*mu);
+   if(al>.5){b=vec3(.74,.745,.75)*(.95+.07*mu)*(1.-.12*raya(x,3.9,.05,f));}
+   else if(z<0.){float po=step(.42,az(vec2(cel,se*30.)))*ra(cx,1.4,6.,f)*ra(y,-9.,3.5,g),hu=step(.8,az(vec2(cel,se*30.)));b=mix(b*(1.-.1*raya(x,7.8,.12,f)),mix(vec3(.47,.48,.49)*(1.-.16*raya(y,.42,.1,g)),vec3(.07,.07,.075),hu),po);som=mix(1.,.72,smoothstep(1.4,0.,-z));}
+   else{float mx=raya(x,1.5,.07,f),mg=raya(x,7.8,.34,f),tr=raya(pz-2.75,4.5,.06,g),an=ra(pz,0.,.75,g);vi=ra(y,bajo,H-${FAJA.toFixed(1)},g)*(1.-max(max(mx,mg),max(tr,an)));b=mix(vec3(.5,.515,.53),vec3(.68,.675,.66),max(an,mg))*(.9+.16*mu);
+    vec2 i=vec2(floor(x/1.5),floor(z/2.25));pa=vec3(az(i+se*11.)-.5,az(i+4.)-.5,0.)*de;lu=(.34+.36*az(vec2(cel,pi+se*9.))+.1*az(i))*(.72+.5*smoothstep(1.,4.,pz));som=mix(.5,1.,smoothstep(0.,3.,H-${FAJA.toFixed(1)}-y));}}
+  else if(ti<2.5){b=mix(vec3(.6,.615,.625),vec3(.66,.65,.62),step(.5,fract(se*5.)))*(1.-.15*raya(x,.9,.34,f))*(.8+.2*mu+.2*ch);float p=ra(fract(x/22.+se)*22.,2.,20.,f)*ra(y,-9.,H*.74,g);b=mix(b,vec3(.5,.515,.53)*(1.-.24*raya(x,4.5,.22,f))*(1.-.1*raya(y,1.6,.08,g)),p);b=mix(b,mix(vec3(.16,.25,.38),vec3(.42,.15,.13),step(.6,se)),ra(y,H-1.3,H-.5,g)*step(.55,se));}
+  else if(ti<3.5){b=vec3(.68,.675,.66)*(.84+.3*mu);vi=ra(y,H-5.5,H-1.2,g)*(1.-raya(x,1.6,.1,f));lu=.25;}
+  else if(ti<4.5){b=vec3(.72,.75,.73)*(1.-.12*raya(x,3.,.12,f));}
+  else{b=vec3(.7,.705,.71)*(1.-.07*raya(x,.55,.2,f))*(1.-.2*raya(x,6.,.12,f))*(.88+.2*mu);}
+  // El agua escurre y el piso mancha: sin mugre parecían recién sacados de la caja
+  b*=(1.-.16*smoothstep(.5,.85,ch)*smoothstep(H,H*.3,y))*(.66+.34*smoothstep(-.4,2.6,y));}
+ vec3 lz=cAmb*(1.06+.34*N.y)*mix(.72,1.,som)+cSol*max(dot(N,sol),0.)*.95*som;
+ vec3 c=b*lz*(1.-.35*noche)+noche*b*vec3(1.,.78,.5)*(te>.5?.03:.2*exp(-max(Q.y,0.)/7.));
+ // El vidrio: por dentro está oscuro y por fuera es un espejo del horizonte, con cada hoja apenas torcida
+ if(vi>.01){vec3 r=reflect(d,normalize(N+vec3(pa.x,pa.y,pa.x)*.05)),ce=cielo(normalize(vec3(r.x,max(r.y,.015)+.05,r.z)));ce=mix(ce,vec3(dot(ce,vec3(.3,.55,.15))),.38);vec3 su=vec3(.3,.31,.28)*(cAmb+cSol*max(sol.y,0.)*.6),re=mix(su,ce,smoothstep(-.1,.14,r.y+pa.y*.05));float fr=.3+.7*pow(1.-abs(dot(N,d)),3.);
+  vec3 gl=vec3(.075,.085,.088)*(.35+.65*cAmb)*(1.+pa.x*.5)+re*fr*.82*(.6+.4*som);gl+=vec3(1.,.84,.6)*lu*(noche*.8+.05);c=mix(c,gl,vi);}
  gl_FragColor=vec4(niebla(c,d,L,w.y),1.);}` }));
   const SOMBRA_ED = SOMBRA.clone(); SOMBRA_ED.uniforms = SOMBRA.uniforms; SOMBRA_ED.vertexShader = SOMBRA.vertexShader.replace('instanceMatrix*vec4(position,1.)', 'vec4(position,1.)');
 
@@ -149,7 +191,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
 
   // La sombra de tu propio avión: se ve al rodar, y crece y se acerca justo antes de tocar la pista
   const mia = new T.InstancedMesh(avion, SOMBRA.clone(), 1), mm = new T.Matrix4(), mq = new T.Quaternion(), mv = new T.Vector3(), me = new T.Vector3(), ARRIBA = new T.Vector3(0, 1, 0); mia.material.uniforms = Object.assign({ fuerza: { value: 0 } }, U);
-  mia.frustumCulled = false; mia.renderOrder = 1.5; mia.visible = false; mundo.add(mia);
+  mia.frustumCulled = false; mia.renderOrder = 1.5; mia.onAfterRender = soltarBit; mia.visible = false; mundo.add(mia);
   yo.propia = (x, z, piso, agl, rum, talla, ojo) => {      // `ojo`: dónde va la cabeza dentro del avión [x, z] en metros; el centro queda detrás o delante
     const f = piso === null || agl > .35 || U.noche.value > .95 ? 0 : 1 - agl / .35; mia.visible = f > 0; if (!f) return; mia.material.uniforms.fuerza.value = f;
     const c = Math.cos(rum), s = Math.sin(rum), a = -ojo[0], b = .8 - ojo[1]; mia.position.set(x + (a * c - b * s) / 1000, piso, z + (a * s + b * c) / 1000);
@@ -164,12 +206,12 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
     a.puestos = ocupados(d); a.av = new T.InstancedMesh(avion, AVION, Math.max(1, a.puestos.length)); a.av.frustumCulled = false; a.av.setColorAt(0, COLAS[0]);      // aunque no haya ninguno parqueado (Cali): sin colores, Three falla y la vista se congelaba
     const m = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0);
     a.puestos.forEach((p, i) => { const e = Math.max(.6, Math.min(1.75, p[3] / 21)) / 1000; m.compose(new T.Vector3(p[0] / 1000, 0, p[1] / 1000), q.setFromAxisAngle(Y, -p[2] * Math.PI / 180), new T.Vector3(e, e, e)); p.m = m.clone(); a.av.setMatrixAt(i, m); a.av.setColorAt(i, COLAS[Math.abs(Math.round(p[0] * 7 + p[1] * 3)) % COLAS.length]); });
-    a.av.count = a.puestos.length; g.add(a.av); a.so = new T.InstancedMesh(avion, SOMBRA, 1); a.so.instanceMatrix = a.av.instanceMatrix; a.so.count = a.av.count; a.so.frustumCulled = false; a.so.renderOrder = 1.5; g.add(a.so); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = (raiz.Paisaje2 || raiz.Paisaje).mercY(d.lat); mundo.add(g);
+    a.av.count = a.puestos.length; g.add(a.av); a.so = new T.InstancedMesh(avion, SOMBRA, 1); a.so.instanceMatrix = a.av.instanceMatrix; a.so.count = a.av.count; a.so.frustumCulled = false; a.so.renderOrder = 1.5; a.so.onAfterRender = soltarBit; g.add(a.so); a.piso = piso; a.lz = lz; a.g = g; a.mx = (d.lon + 180) / 360 * 16384; a.mz = (raiz.Paisaje2 || raiz.Paisaje).mercY(d.lat); mundo.add(g);
   }
   // Llegan aparte: la primera vez que se va a un aeropuerto el servidor los baja y puede demorarse. Si no se pudo, prueba otra vez
   const pedirEdificios = (a, veces = 3) => fetch('/api/edificios/' + encodeURIComponent(a.id)).then(r => (r.ok ? r.json() : null)).catch(() => null).then(l => { if (hechos.get(a.id) !== a) return; if (!l) { if (veces > 1) setTimeout(() => hechos.get(a.id) === a && pedirEdificios(a, veces - 1), 95000); return; } if (!l.length) return;
-    const s = armarEdificios(l, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), [])), e = new T.BufferGeometry(); e.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); e.setAttribute('normal', new T.Float32BufferAttribute(s.N, 3)); e.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); e.setIndex(s.I);
-    a.ed = new T.Mesh(e, EDIF); a.ed.frustumCulled = false; a.es = new T.Mesh(e, SOMBRA_ED); a.es.frustumCulled = false; a.es.renderOrder = 1.5; a.es.visible = false; a.g.add(a.ed, a.es); yo.edificios = l.length; });
+    const s = armarEdificios(l, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), []), a.d.puestos), e = new T.BufferGeometry(); e.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); e.setAttribute('normal', new T.Float32BufferAttribute(s.N, 3)); e.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); e.setIndex(s.I);
+    a.ed = new T.Mesh(e, EDIF); a.ed.frustumCulled = false; a.es = new T.Mesh(e, SOMBRA_ED); a.es.frustumCulled = false; a.es.renderOrder = 1.5; a.es.onAfterRender = soltarBit; a.es.visible = false; a.g.add(a.ed, a.es); yo.edificios = l.length; });
   const soltar = a => { hechos.delete(a.id); if (!a.g) return; if (a.ed) a.ed.geometry.dispose(); mundo.remove(a.g); a.piso.geometry.dispose(); a.piso.material.uniforms.letras.value.dispose(); a.piso.material.dispose(); a.lz.geometry.dispose(); a.av.dispose(); };
   const CERO = new T.Matrix4().makeScale(0, 0, 0); let prox = 0;
 
@@ -178,7 +220,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
     for (const a of hechos.values()) if (a.g) a.g.position.set((a.mx - O.x) * O.esc, a.alt, (a.mz - O.z) * O.esc);
     if (ahora < prox) return; prox = ahora + 400; LUZ.uniforms.alto.value = raiz.innerHeight * Math.min(raiz.devicePixelRatio || 1, 2);
     for (const q of lista.filter(q => q.d < CERCA && q.id && agl < 3).slice(0, 2)) if (!hechos.has(q.id)) { const a = { id: q.id, alt: q.alt, d: q.d }; hechos.set(q.id, a);
-      fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) { armar(a, d); pedirEdificios(a); } }).catch(() => hechos.delete(q.id)); }
+      fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) { a.d = d; armar(a, d); pedirEdificios(a); } }).catch(() => hechos.delete(q.id)); }
     yo.hay = 0;
     for (const a of [...hechos.values()]) { const q = lista.find(l => l.id === a.id); if (!q || q.d > SUELTA) { soltar(a); continue; } if (!a.g) continue; yo.hay++;
       a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03; if (a.es) a.es.visible = q.d < 4 && U.noche.value < .95;
@@ -187,6 +229,6 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   };
   return yo;
 }
-const API = { crear, armarPiso, armarEdificios, luces, ocupados };
+const API = { crear, armarPiso, armarEdificios, pasarelas, luces, ocupados };
 raiz.Aeropuerto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
