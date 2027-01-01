@@ -102,7 +102,7 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
   const lleva = Array.from({ length: 6 }, () => new T.Vector2());          // cuánto ha corrido cada capa desde la última vez que se ordenaron
   // tv: el reloj de las nubes (corre con el viento, no con el video); ladea: hacia dónde se inclinan; chispa: el relámpago (dónde,
   // qué tan fuerte y a cuántos km alumbra por dentro); nudo: la tormenta de la que sale el yunque
-  const tv = { value: 0 }, ladea = { value: new T.Vector2() }, chispa = { value: new T.Vector4(0, 0, 0, 9) }, fuerza = { value: 1 }, nudo = { value: new T.Vector2() };
+  const tv = { value: 0 }, ladea = { value: new T.Vector2() }, chispa = { value: new T.Vector4(0, 0, 0, 9) }, cuerpo = { value: 0 }, fuerza = { value: 1 }, nudo = { value: new T.Vector2() };
   // En qué momento de su vida va: g crece, de se deshace, er cuánto le falta (0 a 1), esc cómo se estira
   const VIDA = `attribute vec4 a,b,e;uniform float tv;uniform vec2 lleva[6];float gi,er;vec2 esc;
      void vida(){gi=sign(b.y);float T=abs(b.y),f=T>1.5?fract(tv/T+e.w):.45,g=smoothstep(0.,.32,f),de=smoothstep(.6,1.,f);er=max(1.-smoothstep(0.,.14,f),de);esc=vec2(e.y*mix(.62,1.,g),e.z*mix(.42,1.,g)*mix(1.,.72,de));}`;
@@ -149,15 +149,27 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
     tela.scissorTest = true; for (let i = 0; i < franjas; i++) porHacer.push(() => { const antes = render.getRenderTarget(), limpia = render.autoClear; render.autoClear = false; tela.scissor.set(0, i * alto, lado, alto); tela.texture.generateMipmaps = i === franjas - 1; render.setRenderTarget(tela); render.render(e, new T.Camera()); render.setRenderTarget(antes); render.autoClear = limpia; if (i === franjas - 1) { x.geometry.dispose(); x.material.dispose(); } }); return tela; }, tela = fabrica(1024, TELA, 2), alta = fabrica(1280, ALTAS, 20);
   const disco = (() => { const P = [], I = [], F = [0, .15, .4, 1, 2, 4, 7, 11, 16, 23, 32, 44, 60, 80, 105, 140, 190], K = 56; F.forEach((r, j) => { for (let i = 0; i < K; i++) { const a = i / K * 6.28319; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); if (j) { const n = (i + 1) % K, o = j * K; I.push(o - K + i, o - K + n, o + i, o - K + n, o + n, o + i); } } }); const d = new T.BufferGeometry(); d.setAttribute('position', new T.Float32BufferAttribute(P, 3)); d.setIndex(I); return d; })();
   const mantos = Array.from({ length: 5 }, () => {
-    const u = { tela: { value: tela.texture }, alta: { value: alta.texture }, ladea, chispa, nudo, fuerza, corre: { value: new T.Vector2() }, nivel: { value: 0 }, cubre: { value: 0 }, modo: { value: 0 }, sem: { value: 0 }, vira: { value: new T.Vector4(1, 0, 1, 1) } };
+    const u = { tela: { value: tela.texture }, alta: { value: alta.texture }, ladea, chispa, nudo, fuerza, cuerpo, corre: { value: new T.Vector2() }, nivel: { value: 0 }, cubre: { value: 0 }, modo: { value: 0 }, sem: { value: 0 }, vira: { value: new T.Vector4(1, 0, 1, 1) } };
     const o = new T.Mesh(disco, afuera(new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, uniforms: Object.assign(u, U),
       vertexShader: 'uniform float nivel;varying vec3 w;void main(){w=vec3(position.x+cameraPosition.x,nivel-dot(position.xz,position.xz)/12742.,position.z+cameraPosition.z);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-      fragmentShader: CIELO + `uniform sampler2D tela,alta;uniform vec2 corre,ladea,nudo;uniform vec4 chispa;uniform float nivel,cubre,modo,sem,fuerza;uniform vec4 vira;varying vec3 w;
+      fragmentShader: CIELO + `uniform sampler2D tela,alta;uniform vec2 corre,ladea,nudo;uniform vec4 chispa;uniform float nivel,cubre,modo,sem,fuerza,cuerpo;uniform vec4 vira;varying vec3 w;
+       /* El altocúmulo con grosor (cuerpo, 2027-01-01). Plano se veía bien de lado, pero desde el suelo eran manchas de algodón: se camina
+          el rayo por dentro de la capa y cada bulto tapa al de atrás y se hace sombra. bu: qué tan adentro de un bulto cae el punto (h: 0 la panza, 1 el lomo) */
+       float bu(vec2 p,float h,float gm,float co1,float fino){float n=mix(texture2D(alta,p/9.+sem).a,texture2D(alta,p.yx/23.+sem).a,gm)+sin(dot(p,vec2(.8,.6))*4.6+texture2D(tela,p/60.+.2).a*16.)*.11*(1.-gm),q=h<.3?(.3-h)*(.3-h)*2.6:(h-.3)*(h-.3)*.95;
+         n-=co1+q;if(fino>0.)n+=(texture2D(tela,p/2.3+h*.06).r-.5)*.46+(texture2D(tela,p.yx/.83+h*.1).r-.5)*.3*fino+(texture2D(tela,p/.31-h*.13).r-.5)*.16*fino*fino;return n;}
+       vec4 bultos(vec2 p,vec3 d,float L,float ba,float arr,vec3 som,vec3 luz,float co){float gm=smoothstep(.36,.62,texture2D(tela,p/43.+sem).a),co1=mix(.84,.46,ba),T=1.,el=max(abs(d.y),.07),j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))),paso=1./20.;vec2 va2=d.xz/el*.22;float fi=clamp(.05/(length(va2)*paso+.001),.15,1.);          // de refilón los pasos son largos: el detalle más chico que un paso salía como una trama de rayitas
+         vec2 so=sol.xz/max(sol.y,.3)*.085;vec3 c=vec3(0.);float gru=min(1./el,2.6)*paso*7.5;
+         // Tres miradas rápidas: si por aquí no pasa ningún bulto, es cielo limpio y no se camina
+         {vec3 m3=vec3(.12,.34,.62);if(arr>.5)m3=1.-m3;if(max(bu(p+va2*.12,m3.x,gm,co1,0.),max(bu(p+va2*.34,m3.y,gm,co1,0.),bu(p+va2*.62,m3.z,gm,co1,0.)))<-.3)return vec4(som,0.);}
+         for(int i=0;i<20;i++){float h=(float(i)+.25+j*.5)*paso;vec2 q=p+va2*h;if(arr>.5)h=1.-h;float n=bu(q,h,gm,co1,fi);if(n>0.){float de=clamp(n*3.2,0.,1.),s1=max(bu(q+so,min(1.,h+.25),gm,co1,0.),0.),s2=max(bu(q+so*2.4,min(1.,h+.5),gm,co1,0.),0.),l=exp(-(s1*5.+s2*4.))*mix(.5,1.,h)+.1,ab=1.-exp(-de*gru);
+           c+=T*ab*(som*(.66+.42*h)+luz*(.17+.78*l+(1.-de)*(.16+pow(co,10.)*.7)));T*=1.-ab;if(T<.03)break;}}
+         float a=1.-T;return vec4(a>.001?c/a:som,a);}
        float panes(vec2 p){return texture2D(tela,p/30.+sem).r*.72+texture2D(tela,p.yx/71.+sem*2.).r*.4;}
        float grumos(vec2 p,float c1,float c2){return (texture2D(tela,p/6.7+.31).r-.52)*.42*c1+(texture2D(tela,p.yx/1.9+.17).r-.52)*.4*c2;}
        void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;vec2 p=w.xz-corre;${SOMBRA}float arr=step(nivel,cameraPosition.y),co=max(dot(d,astro),0.),a=1.;vec3 c,luz=(cSol+vec3(1.25,.42,.24)*franja*smoothstep(3.,9.,nivel))*(1.-noche);          // al ponerse el sol, a las altas todavía les llega: se ponen rosadas
         
-        if(modo<.5){          // estratocúmulo: panes con relieve, corridos según la altura de cada uno. De cerca salen grumos más chicos: sin ellos, por arriba era una sábana
+        if(cuerpo>.5&&modo>.5&&modo<1.5){float ma=texture2D(tela,p/37.+sem*3.).a*.6+texture2D(tela,p/vec2(150.,90.)+sem*5.).a*.4,te=.67-cubre*.36,ba=smoothstep(te-.05,te+.16,ma);vec4 k=ba>.01?bultos(p,d,L,ba,arr,som,luz,co):vec4(som,0.);float ve=ba*ba*.13*(1.-k.a);a=k.a+ve;c=mix(som*.9+luz*.5,k.rgb,k.a/max(a,.001));}
+        else if(modo<.5){          // estratocúmulo: panes con relieve, corridos según la altura de cada uno. De cerca salen grumos más chicos: sin ellos, por arriba era una sábana
          float um=.8-.46*cubre,h=panes(p),ce1=exp(-L/30.),ce2=exp(-L/7.);vec2 pa=d.xz/max(abs(d.y),.25)*(arr>.5?-.11:.26);for(int i=0;i<2;i++)h=panes(p+pa*(h-.55));vec2 pq=p+pa*(h-.55);
          float gr=h-um+grumos(pq,ce1,ce2)*.5;a=smoothstep(-.05,.09,gr);if(cubre>.97)a=max(a,.96);
          if(arr>.5){vec2 ha=normalize(sol.xz+1e-4);float h1=h+grumos(pq,ce1,ce2),h2=panes(pq+ha*.6),h3=h+grumos(pq+ha*.16,ce1,ce2),re=(h-h2)*2.4+(h1-h3)*2.6;c=(som*(.4+.55*h1)+luz*clamp(.48+re*1.5,.03,1.1)*(.42+.5*h1))*mix(.74,.95,smoothstep(.0,.34,gr));}
@@ -192,7 +204,7 @@ function crear({ T, U, CIELO, afuera, mundo, render, url }) {
         c=mix(c,vec3(.06,.07,.105)*(modo>.5&&modo<4.5?1.9:1.)+conta*vec3(.05,.035,.02),noche);{vec2 lr=w.xz-chispa.xy;c+=vec3(.62,.7,.95)*chispa.z*exp(-dot(lr,lr)/(chispa.w*chispa.w*2.5))*step(4.5,modo);}a*=smoothstep(.01,clamp(abs(cameraPosition.y-nivel),.05,.3),L)*(1.-smoothstep(112.,150.,L))*fuerza;if(a<.008)discard;gl_FragColor=vec4(niebla(c,d,L,w.y),a);}` })));
     o.u = u; o.visible = false; o.frustumCulled = false; grupo.add(o); return o; });
 
-  const yo = { grupo, lista: false, cuantas: 0, racimos: 1, get visible() { return grupo.visible; }, set visible(v) { grupo.visible = v; } };
+  const yo = { grupo, cuerpo, lista: false, cuantas: 0, racimos: 1, get visible() { return grupo.visible; }, set visible(v) { grupo.visible = v; } };
   // `l`: lo que da Generos.capas. Solo se vuelve a sembrar si cambió el cielo
   // `m`: el METAR leído (viento y mal tiempo) y `raw`, de donde sale la semilla: cada informe trae su propio cielo
   let hecho = '', pena = 0, nubo = null; yo.poner = (l, m, raw) => { const k = raw + JSON.stringify(l.map(c => [c.g, c.cubre, c.base, c.techo, c.lluvia])); if (k === hecho) return; hecho = k; capas = l; const vi = m && m.viento, encima = m && m.tormenta && !m.lejos, s0 = Generos.semilla(raw); pena = Generos.penumbra(m); lleva.forEach(v => v.set(0, 0));

@@ -1656,6 +1656,12 @@ def api_sharklet_img(nombre):
     return send_from_directory(sharklets.CARPETA, nombre + ".png", max_age=86400 * 30)
 
 
+@app.route("/api/spotting/<path:nombre>")
+def api_spotting(nombre):
+    """Los aviones vistos por fuera (beta de spotting). Los saca tools/sacar_avion.py de los addons y van fuera de git."""
+    return send_from_directory(os.path.join(DATA_DIR, "spotting"), nombre, max_age=0)
+
+
 @app.route("/api/vista/medida", methods=["POST"])
 def api_vista_medida():
     """Guarda lo que midió el botón «Medir fps» de la vista, para saber qué optimizar."""
