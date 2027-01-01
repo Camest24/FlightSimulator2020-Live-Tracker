@@ -1149,6 +1149,23 @@ const AND = { on: false, modo: '', quien: 'pie', x: 0, y: 0, z: 0, alto: OJOS, q
 }
 
 // ---------------------------------------------------------------- Ala y motor
+// Los aviones traen la punta en pocos cortes (3 o 4) y unidos con rectas se veían doblados como cartón. `suavizar` pasa una curva por
+// esos mismos cortes, sin mover ninguno: sale por donde venía el ala y pone más pedazos donde más dobla. El sexto número de cada corte es
+// su lugar en la lista original: con él se reparte la pintura, así no se corre aunque haya más cortes. `redonda` cierra la punta como
+// las de verdad: el borde de ataque se va hacia atrás en vez de acabar en un tajo
+const suavizar = (Q, i0, redonda) => {
+  const n = Q.length, d = i => Math.hypot(Q[i + 1][0] - Q[i][0], Q[i + 1][1] - Q[i][1], Q[i + 1][2] - Q[i][2]), pend = (i, k) => (Q[i + 1][k] - Q[i][k]) / d(i);
+  const tg = i => [0, 1, 2, 3, 4].map(k => { if (i === i0) return pend(Math.max(0, i - 1), k); if (i === n - 1) return pend(i - 1, k); const a = pend(i - 1, k), b = pend(i, k), p = d(i - 1), q = d(i);
+    return k < 3 ? (a * q + b * p) / (p + q) : a * b <= 0 ? 0 : 2 * a * b / (a + b); });      // la cuerda y el giro nunca se pasan de sus cortes
+  const R = Q.slice(0, i0).map((q, i) => [...q, i]);
+  for (let i = i0; i < n - 1; i++) { const A = tg(i), B = tg(i + 1), h = d(i), giro = Math.acos(lim((A[0] * B[0] + A[1] * B[1] + A[2] * B[2]) / (Math.hypot(A[0], A[1], A[2]) * Math.hypot(B[0], B[1], B[2])), -1, 1)), m = lim(Math.ceil(giro / .07), 3, 9);
+    for (let j = 0; j < m; j++) { const t = j / m, t2 = t * t, t3 = t2 * t; R.push([...A.map((_, k) => (2 * t3 - 3 * t2 + 1) * Q[i][k] + (t3 - 2 * t2 + t) * h * A[k] + (3 * t2 - 2 * t3) * Q[i + 1][k] + (t3 - t2) * h * B[k]), i + t]); } }
+  R.push([...Q[n - 1], n - 1]);
+  if (redonda) { const u = Q[n - 2], w = Q[n - 1], F = R.pop(), G = [.57, .67, .77, .86, .93, .98, 1], T0 = tg(n - 2), T1 = tg(n - 1), h = d(n - 2); while (R[R.length - 1][5] > n - 2 + .48) R.pop();
+    for (const t of G) { const t2 = t * t, t3 = t2 * t, q = t === 1 ? F : [...T0.map((_, k) => (2 * t3 - 3 * t2 + 1) * u[k] + (t3 - 2 * t2 + t) * h * T0[k] + (3 * t2 - 2 * t3) * w[k] + (t3 - t2) * h * T1[k]), n - 2 + t], e = 1 - Math.sqrt(1 - .84 * ((t - .5) / .5) ** 2), c = q[3]; R.push([q[0], q[1], q[2] + c * e * .72, c * (1 - e * .8), q[4], q[5]]); } }
+  return R;
+};
+if (!MO.curva) MO.ala = suavizar(MO.ala, 4, MO.punta || MO.doblada);
 const matAla = marcaAla(new T.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .3, side: T.DoubleSide }));
 const ALA_SWEEP = (ATR ? .04 : (MO.ala[3][2] - MO.ala[0][2]) / (MO.ala[3][0] - MO.ala[0][0])).toFixed(3);
 // La punta pintada y los letreros van con la luz del ala (`luzAla` y el sol al 40 %): con la de la cabina la punta salía blanca pura, y de noche brillaba sola
@@ -1175,7 +1192,9 @@ matAla.onBeforeCompile = sh => { sh.uniforms.aleteo = uC.aleteo; sh.uniforms.ala
 const alas = new T.Group(); cabina.add(alas); const HUB = [4.05, 1.98, -3.35];
 let destello; const fan = [], discos = [];
 {
-  const PF = [[1, 0], [.8, .028], [.6, .052], [.4, .066], [.2, .062], [.08, .044], [.02, .02], [0, 0], [.02, -.014], [.1, -.03], [.3, -.042], [.6, -.03], [.85, -.01]];
+  // El perfil lleva más puntos en la nariz, que es donde dobla: con pocos, el borde de ataque brillaba en facetas. Los dos del 97 % son para la luz: en el filo de atrás se juntan
+  // la cara de arriba y la de abajo, y sin ellos esa mezcla manchaba el último quinto del ala
+  const PF = [[1, 0], [.97, .0052], [.8, .028], [.7, .0405], [.6, .052], [.5, .0608], [.4, .066], [.3, .0668], [.2, .062], [.13, .0535], [.08, .044], [.045, .0328], [.02, .02], [.006, .0104], [0, 0], [.006, -.0078], [.02, -.014], [.05, -.0225], [.1, -.03], [.2, -.0385], [.3, -.042], [.45, -.0385], [.6, -.03], [.85, -.01], [.97, -.003]], LOMO = PF.slice(0, PF.findIndex(q => !q[0]) + 1).map(q => q[0]).reverse();
   // x, y, borde de ataque z, cuerda, giro hacia arriba (0 plana, 1 vertical)
   const EA = MO.ea, GR = MO.grueso || 1, GRANDE = EA > 1.2;
   // La del 787 es una sola curva hasta la punta: con tramos rectos se veía doblada como cartón. Se redondea la altura en toda el
@@ -1185,11 +1204,15 @@ let destello; const fan = [], discos = [];
       R.push([Q[i][0] + h * t, ...[1, 2, 3].map(k => k > 1 && i < 2 ? mez(Q[i][k], Q[i + 1][k], t) : (2 * t3 - 3 * t2 + 1) * Q[i][k] + (t3 - 2 * t2 + t) * h * D[k - 1][i] + (3 * t2 - 2 * t3) * Q[i + 1][k] + (t3 - t2) * h * D[k - 1][i + 1]), 0]); } }
     return [...R, Q[n - 1]]; };
   const SE = MO.curva ? curvar(MO.ala) : MO.ala, NP = MO.curva ? SE.length - 1 : 4;      // NP: hasta qué corte el ala va acostada
+  // Las luces de la punta van metidas en el borde de ataque, en su corte de verdad: anotadas a mano flotaban o atravesaban el ala
+  for (const k of ['nav', 'des']) { const x = MO[k][0], i = lim(SE.findIndex(q => q[0] >= x), 1, SE.length - 1), p = SE[i - 1], q = SE[i], t = (x - p[0]) / (q[0] - p[0]); MO[k] = [x, mez(p[1], q[1], t), mez(p[2], q[2], t) + .02, mez(p[3], q[3], t)]; }
   // Canoa real de guía de flap en cuña (lomo plano pegado al flap, arista lateral marcada y tapa trasera separada para pintarla roja en Airbus)
+  const PANZA = [[.85, .22], [1, .46], [.95, .64], [.78, .8], [.45, .94]];
   const canoaCuna = (px, py, pz, rx, ry, rz) => {
-    const perfil = (w, yt, yb, z) => [[px, yt, z], [px + w * .85, mez(yt, yb, .22), z], [px + w, mez(yt, yb, .5), z], [px + w * .62, mez(yt, yb, .86), z], [px, yb, z], [px - w * .62, mez(yt, yb, .86), z], [px - w, mez(yt, yb, .5), z], [px - w * .85, mez(yt, yb, .22), z]];
-    const cpo = [[-.72, .04, .18, .12], [-.38, .78, .22, -.28], [.08, 1.0, .2, -.68], [.52, .82, .14, -.72], [.82, .56, .08, -.52]];
-    const pta = [[.82, .56, .08, -.52], [1.0, .38, .04, -.36], [1.06, .06, -.04, -.24]];
+    const perfil = (w, yt, yb, z) => [[px, yt, z], ...PANZA.map(([a, f]) => [px + w * a, mez(yt, yb, f), z]), [px, yb, z], ...PANZA.slice().reverse().map(([a, f]) => [px - w * a, mez(yt, yb, f), z])];
+    const larga = (Q, n) => { const c = [1, 2, 3].map(k => curva(Q.map(q => [q[0], q[k]]), n * (Q.length - 1))); return c[0].map((q, i) => [q[0], Math.max(.02, q[1]), c[1][i][1], c[2][i][1]]); };      // panza en curva, no en cuatro planos
+    const cpo = larga([[-.72, .04, .18, .12], [-.38, .78, .22, -.28], [.08, 1.0, .2, -.68], [.52, .82, .14, -.72], [.82, .56, .08, -.52]], 3);
+    const pta = larga([[.82, .56, .08, -.52], [1.0, .38, .04, -.36], [1.06, .06, -.04, -.24]], 2);
     return [
       tejido(cpo.map(([z, a, yt, yb]) => perfil(rx * a, py + ry * yt, py + ry * yb, pz + z * rz)), true, false),
       tejido(pta.map(([z, a, yt, yb]) => perfil(rx * a, py + ry * yt, py + ry * yb, pz + z * rz)), true, false),
@@ -1198,7 +1221,7 @@ let destello; const fan = [], discos = [];
   };
   // Descargador estático fino de grafito (en la punta de cada canoa y en el borde de salida exterior)
   const mecha = (x, y, z, largo = .22) => pieza(new T.CylinderGeometry(.0035, .007, largo, 5), '#252a32', M(x, y, z + largo / 2, Math.PI / 2), false, 0);
-  const carenadoLuz = (L, pt, s = 1) => pieza(new T.CylinderGeometry(.036 * s, .075 * s, .3 * s, 10), '#3b424c', M(L * pt[0], pt[1], pt[2] + .13 * s, Math.PI / 2), false, 0);
+  const carenadoLuz = (L, pt, s = 1) => pieza(new T.CylinderGeometry(.012 * s, Math.min(.062 * s, .034 * pt[3]), .2 * s, 12), '#3b424c', M(L * pt[0], pt[1], pt[2] + .1 * s, Math.PI / 2), false, 0);
   // ATR 72/42 real: góndola limpia (blanca en Clic/SATENA), botas negras de deshielo con listón metálico, escape lateral y bisagras en cuña
   const turbohelice = L => { const [hx, hy, hz] = HUB, an = [[.02, .27, .3, 0], [.5, .37, .44, -.04], [1.3, .42, .52, -.03], [2.6, .42, .5, .04], [3.8, .34, .36, .16], [4.7, .16, .16, .28], [5, .02, .02, .32]], g = [];
     const enAn = z => { let i = 0; while (i < an.length - 2 && an[i + 1][0] < z) i++; const t = lim((z - an[i][0]) / (an[i + 1][0] - an[i][0]), 0, 1); return an[i].map((v, k) => mez(v, an[i + 1][k], t)); };
@@ -1229,19 +1252,19 @@ let destello; const fan = [], discos = [];
   const lado = L => {
     // En un ala ancha los cortes van cada 80 cm: con cuatro cuadros enormes y torcidos la piel tapaba los paneles y las juntas,
     // y solo asomaban pedazos sueltos (el 787 se veía como un bulto blanco, 2026-12-31)
-    const mas = GRANDE && !MO.curva ? Array.from({ length: Math.ceil((SE[4][0] - SE[0][0]) / .8) - 1 }, (_, i) => SE[0][0] + (i + 1) * .8).filter(x => SE.every(q => Math.abs(q[0] - x) > .05)) : [];
+    const mas = !MO.curva ? Array.from({ length: Math.ceil((SE[4][0] - SE[0][0]) / .8) - 1 }, (_, i) => SE[0][0] + (i + 1) * .8).filter(x => SE.every(q => Math.abs(q[0] - x) > .05)) : [];
     const cortes = [...SE.slice(0, NP + 1), ...[FLAP, FLAP + .04, ALE[0], ALE[0] + .04, ALE[1] - .04, ALE[1], ...mas].map(x => { let i = 0; while (i < NP - 1 && SE[i + 1][0] < x) i++; const t = (x - SE[i][0]) / (SE[i + 1][0] - SE[i][0]); return SE[i].map((k, n) => mez(k, SE[i + 1][n], t)); })].sort((a, b) => a[0] - b[0]);
-    const hacer = l => l.map(([x, y, z, c, v]) => PF.map(([u, h]) => [L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c])), sec = hacer(SE), g = [];
-    const pl = tejido(hacer(cortes), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(cortes.flatMap(e => PF.map(([u]) => u > .75 ? (e[0] < FLAP + .02 ? (u - .72) * e[3] * .62 : e[0] > ALE[0] + .02 && e[0] < ALE[1] - .02 ? 10 + (u - .72) * e[3] : 0) : 0)), 1)); g.push(pieza(pl, '#b6bec6', null, false)); if (NP < SE.length - 1) g.push(pieza(tejido(sec.slice(4), true, L < 0), MO.punta && !real() ? (aero().puntaDis === 'copa' ? '#e4e7ec' : aero().ala) : '#b6bec6', null, false, 0));
+    const hacer = l => l.map(([x, y, z, c, v]) => PF.map(([u, h]) => [L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c])), sec = hacer(SE), g = [], tapa = ([x, y, z, c, v]) => PF.map(([u]) => [L * (x - .012 * c * v), y + .012 * GR * c * (1 - v), z + u * c]);      // `tapa`: cierra la punta, que era un tubo abierto
+    const pl = tejido(hacer(cortes), true, L < 0); pl.setAttribute('tipo', new T.Float32BufferAttribute(cortes.flatMap(e => PF.map(([u]) => u > .75 ? (e[0] < FLAP + .02 ? (u - .72) * e[3] * .62 : e[0] > ALE[0] + .02 && e[0] < ALE[1] - .02 ? 10 + (u - .72) * e[3] : 0) : 0)), 1)); g.push(pieza(pl, '#b6bec6', null, false)); if (NP < SE.length - 1) g.push(pieza(tejido([...sec.slice(4), tapa(SE[SE.length - 1])], true, L < 0), MO.punta && !real() ? (aero().puntaDis === 'copa' ? '#e4e7ec' : aero().ala) : '#b6bec6', null, false, 0));
     // La aletica de abajo (punta partida) del 737: la de Copa, y la de toda livery que la traiga (con su color). Baja hacia afuera y hacia atrás, y desde adentro se asoma por detrás
-    const ABAJO = E.avion === '737' && !/B3.M|MAX/i.test(TIPO_AV) && (real() ? real().cimitarra : aero().puntaDis === 'copa' && '#e4e7ec'); if (ABAJO) g.push(pieza(tejido([[16.62, 1.16, 4.62, 1], [16.95, .62, 5.02, .74], [17.24, .1, 5.42, .46], [17.36, -.08, 5.66, .16]].map(([x, y, z, c]) => PF.map(([u, h]) => [L * (x + h * c * .85), y + h * c * .5, z + u * c])), true, L < 0), ABAJO, null, false, 0));
+    const ABAJO = E.avion === '737' && !/B3.M|MAX/i.test(TIPO_AV) && (real() ? real().cimitarra : aero().puntaDis === 'copa' && '#e4e7ec'); if (ABAJO) g.push(pieza(tejido(suavizar([[16.62, 1.16, 4.62, 1, 0], [16.95, .62, 5.02, .74, 0], [17.24, .1, 5.42, .46, 0], [17.36, -.08, 5.66, .16, 0]], 0).map(([x, y, z, c]) => PF.map(([u, h]) => [L * (x + h * c * .85), y + h * c * .5, z + u * c])), true, L < 0), ABAJO, null, false, 0));
     if (ATR) return g.concat(turbohelice(L));
     // Ala limpia y fiel a fotos reales: caja central Corogard satinada, borde de ataque metálico, cortes profundos de spoilers/flaps,
     // ligera pátina aerodinámica en el borde delantero del flap, canoas en cuña con punta roja/gris y mechas traseras
     const en = (x, u, dy = .012) => enAla(L, x, u, dy);
     const linea = (p, ancho_, c, ancho = MO.curva ? ancho_ * 1.35 : ancho_) => g.push(pieza(tejido([p.map(q => [q[0], q[1], q[2] - ancho]), p.map(q => [q[0], q[1], q[2] + ancho])], false, L > 0), c, null, false, 0));
     const quiebres = GRANDE ? SE.slice(1, NP).map(q => q[0]) : [], conQ = (a, b, l) => [...l, ...quiebres.filter(x => x > a + .06 && x < b - .06 && l.every(y => Math.abs(y - x) > .03))].sort((p, q) => p - q);      // la pieza se dobla donde se dobla el ala
-    const banda = (x0, x1, u0, u1, dy, c, n = 8) => { const xx = conQ(x0, x1, Array.from({ length: n + 1 }, (_, i) => mez(x0, x1, i / n))), uu = [u0, ...(GRANDE ? [.02, .08, .2, .4, .6, .8].filter(u => u > u0 + .01 && u < u1 - .01) : []), u1]; g.push(pieza(tejido(xx.map(x => uu.map(u => en(x, u, dy))), false, L > 0), c, null, false, 0)); };
+    const banda = (x0, x1, u0, u1, dy, c, n = 8) => { const xx = conQ(x0, x1, Array.from({ length: n + 1 }, (_, i) => mez(x0, x1, i / n))), uu = [u0, ...LOMO.filter(u => u > u0 + .004 && u < u1 - .004), u1]; g.push(pieza(tejido(xx.map(x => uu.map(u => en(x, u, dy))), false, L > 0), c, null, false, 0)); };
     const xs = (a, b, n = 14) => conQ(a * EA, b * EA, Array.from({ length: n + 1 }, (_, i) => mez(a, b, i / n) * EA)), CU = MO.curva;
     // Caja central Corogard (gris metálico satinado más sobrio entre el larguero delantero y los spoilers, como en fotos reales)
     // La del 787 es de fibra y va pintada pareja, sin esa franja: solo líneas finas y oscuras, como en las fotos
@@ -1268,7 +1291,7 @@ let destello; const fan = [], discos = [];
     // Los carenados bajan con el flap: quietos quedaban flotando encima de él al aterrizar
     const colgar = (geo, x) => { if (x > FLAP) return geo; const z0 = en(x, 0)[2], c = en(x, 1)[2] - z0, p = geo.attributes.position; geo.setAttribute('tipo', new T.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => Math.max(0, (p.getZ(i) - z0) / c - .72) * c * .62), 1)); return geo; };
     // Las del 787 son cuñas blancas que salen en punta detrás del ala, con el lomo a ras de ella
-    const cuna = (x, k) => { const c = en(x, 1)[2] - en(x, 0)[2], p = en(x, 1, 0), F = [[-.3 * c, .05, -.036 * c, -.036 * c - .06], [-.16 * c, .17, -.03 * c, -.42], [-.02 * c, .19, -.035, -.44], [.55, .13, -.03, -.29], [1.05, .06, -.022, -.12], [1.4, .012, -.02, -.035]];
+    const cuna = (x, k) => { const c = en(x, 1)[2] - en(x, 0)[2], p = en(x, 1, 0), F0 = [[-.3 * c, .05, -.036 * c, -.036 * c - .06], [-.16 * c, .17, -.03 * c, -.42], [-.02 * c, .19, -.035, -.44], [.55, .13, -.03, -.29], [1.05, .06, -.022, -.12], [1.4, .012, -.02, -.035]], Fk = [1, 2, 3].map(k => curva(F0.map(q => [q[0], q[k]]), 15)), F = Fk[0].map((q, i) => [q[0], Math.max(.01, q[1]), Fk[1][i][1], Fk[2][i][1]]);
       return tejido(F.map(([z, w, a, b]) => [[-w, a], [w, a], [w * .92, mez(a, b, .45)], [w * .3, b], [-w * .3, b], [-w * .92, mez(a, b, .45)]].map(([X, Y]) => [p[0] + X * k, p[1] + Y * k, p[2] + (z > 0 ? z * k : z)])), true, true); };
     if (CU) for (const [x, k] of [[7.4, 1.25], [12.9, 1.12], [17.2, .95], [20.9, .72]]) g.push(colgar(pieza(cuna(x, k), '#bcc4cc', null, false, 0), x));
     // La fila de aletas chiquitas que endereza el aire detrás del borde de ataque
@@ -1282,8 +1305,8 @@ let destello; const fan = [], discos = [];
       const ac = en((a + b) / 2, .635, GRANDE ? -.03 : -.006); g.push(pieza(new T.CylinderGeometry(.008, .008, .18 * EA, 6), '#dce3ea', M(ac[0], ac[1], ac[2], Math.PI / 2), false, 0)); }
     // Descargadores estáticos en el alerón exterior y la punta + carenado de luces
     for (const wx of [13.2, 14.5, 15.8]) { const p = en(wx * EA, 1.0, .004); g.push(mecha(p[0], p[1], p[2], .2 * Math.min(1.25, EA))); }
-    if (MO.punta) { const u0 = SE[SE.length - 1], u1 = SE[SE.length - 2]; g.push(mecha(L * u0[0], u0[1] - .05, u0[2] + u0[3], .18), mecha(L * u1[0], u1[1], u1[2] + u1[3], .2)); }
-    if (MO === AVIONES[737] && /B3.M|MAX/i.test(TIPO_AV)) { const p = SE[4]; g.push(pieza(tejido([[[L * p[0], p[1], p[2] + .15], [L * p[0], p[1], p[2] + p[3] * .95]], [[L * (p[0] + .55), p[1] - .68, p[2] + .85], [L * (p[0] + .55), p[1] - .68, p[2] + 1.38]]], false, L > 0), aero().ala, null, false, 0)); }
+    if (MO.punta) { const u0 = SE[SE.length - 1], u1 = SE.find(q => q[5] >= MO.ala[MO.ala.length - 1][5] - 1); g.push(mecha(L * u0[0], u0[1] - .05, u0[2] + u0[3], .18), mecha(L * u1[0], u1[1], u1[2] + u1[3], .2)); }
+    if (MO === AVIONES[737] && /B3.M|MAX/i.test(TIPO_AV)) { const p = SE[4]; g.push(pieza(tejido(suavizar([[p[0], p[1], p[2] + .15, p[3] * .95 - .15, 0], [p[0] + .3, p[1] - .34, p[2] + .5, .95, 0], [p[0] + .55, p[1] - .68, p[2] + .92, .46, 0]], 0, 1).map(([x, y, z, c]) => PF.map(([u, h]) => [L * (x + h * c * .78), y + h * c * .6, z + u * c])), true, L < 0), aero().ala, null, false, 0)); }
     g.push(carenadoLuz(L, MO.nav, Math.min(1.4, EA)), carenadoLuz(L, MO.des, Math.min(1.2, EA)));
     // Motor turbofán limpio y fiel a la realidad: labio metálico envolvente, forro acústico, 18 álabes 3D + cono con espiral,
     // juntas finas de carenado/reversa, aleta interna (strake), pilón aerodinámico estilizado con escudo térmico, núcleo y cono de escape
@@ -1325,22 +1348,25 @@ let destello; const fan = [], discos = [];
   if (MO.punta || MO.doblada) { // `doblada`: el 747-400, que solo la pinta si hay livery de verdad
     // El mismo material del ala, con su mismo sombreador: con otro no reflejaba el horizonte, de noche no le llegaban la baliza ni
     // el destello, y con el sol bajo se doraba también por el lado de la sombra (el usuario pidió que concordaran)
-    const mPunta = marcaAla(new T.MeshStandardMaterial({ map: puntaTex, vertexColors: true, roughness: .34, metalness: .3, transparent: true, alphaTest: .05, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); mPunta.onBeforeCompile = matAla.onBeforeCompile;
+    const mPunta = marcaAla(new T.MeshStandardMaterial({ map: puntaTex, vertexColors: true, roughness: .34, metalness: .3, transparent: true, alphaTest: .05, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); mPunta.onBeforeCompile = matAla.onBeforeCompile;
+    // Escribe profundidad: sin eso el doblez se pintaba encima de sí mismo y el filo salía con dientes
     puntaCol.tono = k => mPunta.color.setScalar(k);
     const S_ = MO.ala.slice(4), ar = u => { let j = 0; while (PF[j + 1][0] > u) j++; return mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); };
+    // La calcomanía sigue el mismo perfil del ala y sale un pelo por delante de la nariz: si acababa justo en el filo, el ala de abajo asomaba en dientecitos
+    const CALCA = [[0, -.004, -.012], ...LOMO.slice(1).map(u => [u, ar(u) + (u > .99 ? .003 : .011), u < .01 ? -.002 : u])];
     for (const L of [-1, 1]) {
-      const ni = S_.length - 1, nj = 8, P = [], UV = [], UR = [], I = [];
+      const ni = S_.length - 1, nj = CALCA.length - 1, P = [], UV = [], UR = [], I = [];
       // El dibujo de la livery va por altura, como en el modelo del simulador (`MO.real`: eje, dónde empieza la imagen y desde dónde
       // se pinta). Por lo largo de la curva, un tercio caía en la parte acostada y el ave de Avianca salía aplastada en el A330. El diseño propio
       // arranca 7 cm antes del doblez: justo en la unión asomaba una rayita del color de la aerolínea
       const [eje, base, ini] = MO.real, tope = S_[ni][eje], pre = MO.ala[3], arr = S_[0].map((q, k) => mez(q, pre[k], .07 / (S_[0][0] - pre[0])));
-      const C = [arr, ...S_.slice(1)].map((q, i) => [q, i]), kB = C.findIndex(([q]) => q[eje] >= ini);
+      const C = [arr, ...S_.slice(1)].map((q, i) => [q, i ? q[5] - 4 : 0]), kB = C.findIndex(([q]) => q[eje] >= ini);
       if (kB > 0) { const [a, ia] = C[kB - 1], [b, ib] = C[kB], t = (ini - a[eje]) / (b[eje] - a[eje]); C.splice(kB, 0, [a.map((q, k) => mez(q, b[k], t)), mez(ia, ib, t)]); }
       const nc = C.length - 1;
       for (let i = 0; i <= nc; i++) { const [[x, y, z, c, v], ci] = C[i];
-        for (let j = 0; j <= nj; j++) { const u = j / nj, h = ar(u) + .012;
-          P.push(L * (x - h * c * v), y + h * GR * c * (1 - v), z + u * c);
-          const mu = (L < 0 ? 1 - u : 1 + u) / 2; UV.push(mu, ci / ni); UR.push(mu, (C[i][0][eje] - base) / (tope - base));
+        for (let j = 0; j <= nj; j++) { const [u, h, uz] = CALCA[j];
+          P.push(L * (x - h * c * v), y + h * GR * c * (1 - v), z + uz * c);
+          const mu = (L < 0 ? 1 - u : 1 + u) / 2; UV.push(mu, ci / (S_[ni][5] - 4)); UR.push(mu, (C[i][0][eje] - base) / (tope - base));
           if (i < nc && j < nj) { const o = i * (nj + 1) + j; L < 0 ? I.push(o, o + nj + 1, o + 1, o + 1, o + nj + 1, o + nj + 2) : I.push(o, o + 1, o + nj + 1, o + 1, o + nj + 2, o + nj + 1); }
         }
       }
@@ -1357,9 +1383,9 @@ let destello; const fan = [], discos = [];
     if (MO.punta) { const S_ = MO.ala.filter(q => q[4] >= .5), a = S_[0], b = S_[S_.length - 1], corte = y => { const i = lim(S_.findIndex(q => q[1] >= y), 1, S_.length - 1), p = S_[i - 1], q = S_[i], t = (y - p[1]) / (q[1] - p[1]); return p.map((k, n) => mez(k, q[n], t)); };
       const alto = b[1] - a[1], g_ = Math.atan2(alto, b[2] + b[3] / 2 - a[2] - a[3] / 2), cs = Math.cos(g_), sn = Math.sin(g_), arriba = u => { let j = 0; while (PF[j + 1][0] > u) j++; return mez(PF[j][1], PF[j + 1][1], (PF[j][0] - u) / (PF[j][0] - PF[j + 1][0])); };
       let l = 0, y = 0, z = 0; for (let f = .3; f < .62; f += .04) { const v = a[1] + alto * f, k = corte(v), w = k[2] + k[3] / 2; let n = alto; for (; n > .2; n *= .96) if ([[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([p, q]) => { const o = w + p * n / 2 * cs - q * n / 4 * sn, h = v + p * n / 2 * sn + q * n / 4 * cs; if (h < a[1] || h > b[1]) return false; const c = corte(h); return o > c[2] + c[3] * .05 && o < c[2] + c[3] * .95; })) break; if (n > l) [l, y, z] = [n, v, w]; }
-      const m = cartelon(() => { const g = new T.PlaneGeometry(l, l / 2, 12, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) * L, w = p.getY(i), o = z + u * cs - w * sn, h = y + u * sn + w * cs, c = corte(h); p.setXYZ(i, L * (c[0] - (arriba(lim((o - c[2]) / c[3], .01, .99)) + .012) * c[3] * c[4]), h, o); } g.computeVertexNormals(); return g; }, 'ala'); m.punta = 1; } }
+      const m = cartelon(() => { const g = new T.PlaneGeometry(l, l / 2, 12, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) * L, w = p.getY(i), o = z + u * cs - w * sn, h = y + u * sn + w * cs, c = corte(h); p.setXYZ(i, L * (c[0] - (arriba(lim((o - c[2]) / c[3], .01, .99)) + .032) * c[3] * c[4]), h, o); } g.computeVertexNormals(); return g; }, 'ala'); m.punta = 1; m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = -5; } }
   const luz = (c, x, y, z, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), marcaAla(new T.MeshBasicMaterial({ color: c }))); m.position.set(x, y, z); alas.add(m); return m; };
-  const PL = MO.nav, PD = MO.des; luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { f *= MO.flex; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) m.y0 = m.position.y; m.position.y = m.y0 + f; } };
+  const PL = MO.nav.slice(0, 3), PD = MO.des.slice(0, 3); luz(0xff2a2a, -PL[0], PL[1], PL[2], .07); luz(0x31e07a, ...PL, .07); alas.nav = alas.children.slice(-2); const luces = [...alas.nav]; destello = [luz(0xffffff, -PD[0], PD[1], PD[2], .1), luz(0xffffff, ...PD, .1)]; alas.flexar = f => { f *= MO.flex; uC.aleteo.value = f; for (const m of [...luces, ...destello]) { if (m.y0 === undefined) { m.y0 = m.position.y; m.k = (Math.max(Math.abs(m.position.x) - 2, 0) / MO.vuelta) ** 2; } m.position.y = m.y0 + f * m.k; } };
   // Hélices. Quietas o arrancando se ven las palas; a sus vueltas queda el disco que ve el ojo. El disco se pinta
   // con el vidrio, encima del paisaje, y solo donde no tapa el avión
   alas.helices = () => {}; if (ATR) { const pala = tejido([[.16, .07, .9], [.45, .13, .75], [.95, .17, .5], [1.45, .165, .33], [1.8, .12, .25], [1.95, .05, .2]].map(([r, w, gi]) => [[-w, 0], [0, .022], [w, 0], [0, -.022]].map(([a, b]) => [a * Math.cos(gi) - b * Math.sin(gi) + (r > 1.2 ? (r - 1.2) * .16 : 0), r, a * Math.sin(gi) + b * Math.cos(gi)])), true, false);
