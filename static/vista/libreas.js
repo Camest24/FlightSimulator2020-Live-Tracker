@@ -208,6 +208,7 @@ function armar(slug, mapa, base, logoArchivo, colores, conPantalla = []) {
     led,
     techo,
     asi: h.asi || null,
+    tela: h.tela || null,
   };
 }
 

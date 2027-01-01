@@ -80,8 +80,9 @@ function venCerrar() {
 
 // Desde adentro cambiaron de puesto: la app se acuerda, para volver a ese pasajero y abrir en esa silla la próxima vez
 function venCambio(id) {
-  if (!ven || !venSePuede(id)) return;
-  ven.silla = par.silla = id;
+  if (!ven || !/^\d{1,2}[A-K]$/.test(id)) return;
+  ven.silla = id;
+  if (venSePuede(id)) par.silla = id;      // en un asiento donde no va nadie te puedes sentar, pero no es un pasajero al que volver
   ven.marco.title = 'Vista desde el asiento ' + id;
   parGuardar();
   venContar();

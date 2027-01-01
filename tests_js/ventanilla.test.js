@@ -78,5 +78,6 @@ test('cambiar de puesto desde adentro no recarga la vista y la app se acuerda', 
   const src = js('ven.marco.src');
   js(`__m = null; ven.marco.contentWindow = { postMessage: m => { __m = m; } }; venCambio('3A')`);
   assert.equal(js('ven.marco.src'), src); assert.equal(js('ven.silla'), '3A'); assert.equal(js('par.silla'), '3A'); assert.equal(js('__m.quien'), 'Leo Paz');
-  js(`venCambio('99Z')`); assert.equal(js('par.silla'), '3A', 'donde no va nadie, nada');
+  js(`venCambio('99Z')`); assert.equal(js('ven.silla'), '3A', 'un asiento que no existe, nada');
+  js(`venCambio('28B')`); assert.equal(js('ven.silla'), '28B'); assert.equal(js('par.silla'), '3A', 'sentado donde no va nadie, se recuerda al último pasajero'); js(`venCambio('3A')`);
 });
