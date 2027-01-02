@@ -1,13 +1,12 @@
 {
   "ultimo": {
-    "titulo": "Tanda 3: estela de verdad, lluvia y cámara en la mano",
-    "pagina": "/static/vista/prueba-spotting.html?v=Crucero&h=Día&estela=Larga",
+    "titulo": "Tanda 4: el ATR con sus propias hélices",
+    "pagina": "/static/vista/prueba-spotting.html?avion=at76-satena&v=Salida&h=D%C3%ADa&s=Junto%20a%20la%20pista",
     "mira": [
-      "Sube el zoom a 20: cada motor suelta su tubo, separado del avión. Con el 747 son cuatro",
-      "Botón Estela en «En anillos»: cuando el avión se aleje, arrastra hacia donde venía: la parte vieja se ondula y se rompe en anillos. Prueba también Corta y No sale",
-      "Vuelo en Llegada y Clima en Aguacero: lo lejano se pierde, la pista brilla y las ruedas levantan agua. Prende el sonido",
-      "Lo mismo con Luz en Noche: los faros se estiran en la pista mojada",
-      "Clima en Despejado, Llegada o Salida, zoom de 12 o más: tiembla el aire sobre la pista. Botón Cámara para quitar el pulso y el temblor"
+      "Prende el sonido: despegue junto a la pista. Las dos hélices son las grabadas del ATR, y el «uom-uom» sigue ahí",
+      "Vuelo en Llegada: suena más grave y suave, porque las hélices giran más despacio. Por un lado suena más que de frente",
+      "Vuelo en Crucero, sitio Pueblo: pasa a 18.000 pies y se oye más que un jet",
+      "Cambia a otro avión y vuelve: los demás suenan igual que antes"
     ]
   },
   "pruebas": [

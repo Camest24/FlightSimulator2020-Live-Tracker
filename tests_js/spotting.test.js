@@ -89,6 +89,7 @@ test('cada avión suena con las grabaciones de su motor, y el ATR con su hélice
     assert.ok(llega.n.frenteAlto < .01 && sale.n.frente < .01 && sale.n.frenteAlto > .1);       // la de despegue solo a toda potencia
     assert.ok(llega.rate > va.rate * 1.3);                                  // el Doppler
     assert.ok(oye(viejo, S.ficha('at76'), .42, -.5).osc >= 2);
+    assert.equal(oye(jet, S.ficha('at76'), .42, -.5).osc, 0);                                 // las hélices del ATR vienen grabadas: nada fabricado encima
   } finally { globalThis.fetch = antes; }
 });
 

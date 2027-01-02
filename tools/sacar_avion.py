@@ -51,8 +51,8 @@ GE90 = r"captainsim-aircraft-m773\SimObjects\Airplanes\CS_B777-300ER_GE115B\soun
 CF34 = r"virtualcol-aircraft-emb170\SimObjects\Airplanes\Vcolemb170_aircraft\sound\VIRTUALCOL_E170_AIRCRAFT.PC.PCK"
 # El aire que corta el avión, visto de afuera: el mismo para todos, más grave cuanto más grande (`aire` en spotting.js)
 AIRE = (LEAP, 465893408)
-# El ATR se queda como estaba porque al usuario le gusta así: la hélice la hace la página y estas van de fondo, bajitas
-TURBINA = (TRENT, {"lejos": 838143257, "trueno": 136874748, "rugido": 607506703, "soplido": 52315375, "aire": (LEAP, 500856833)})
+# El ATR: sus hélices y sus turbinas. Hasta el 2027-01-02 llevaba de fondo las grabaciones del A330
+ATR = r"microsoft-aircraft-atr\SimObjects\Airplanes\Microsoft_ATR_Common\sound\Microsoft_ATR_Common.PC.PCK"
 AVIONES = {
     "a330neo-avianca": {
         "titulo": "A330-900", "aerolinea": "Avianca",
@@ -115,7 +115,7 @@ AVIONES = {
         "pintura": r"CS_B773_AeroflotSK\SimObjects\Airplanes\CS-B773-AFL\TEXTURE.AFL",
     },
     "at76-satena": {
-        "sonido": TURBINA, "titulo": "ATR 72", "aerolinea": "SATENA",
+        "sonido": ATR, "titulo": "ATR 72", "aerolinea": "SATENA",
         "modelo": [r"microsoft-aircraft-atr\SimObjects\Airplanes\Microsoft_ATR_Common\model\ATR_72_600_LOD01.gltf",
                    r"microsoft-aircraft-atr\SimObjects\Airplanes\Microsoft_ATR_72_600\model\ATR_72_600_Livery_LOD01.gltf"],
         "cortina": (-10, 6.5, .1, 1.15),
@@ -375,7 +375,7 @@ class Glb:
 @functools.lru_cache(None)
 def motor(ruta):
     """La mezcla de afuera de ese motor: dos aviones pueden llevar el mismo."""
-    return sonidos_avion.mezclas(donde(ruta))
+    return sonidos_avion.mezclas(donde(ruta), **({"momentos": (sonidos_avion.HELICE_BAJA, sonidos_avion.HELICE_ALTA)} if ruta == ATR else {}))
 
 
 def grabaciones(ruta):
@@ -402,9 +402,7 @@ def grabaciones(ruta):
 
 
 def sonar(nombre, sonido):
-    """Los .wav de un avión: la mezcla de afuera de su motor y el aire. El ATR lleva grabaciones escogidas a mano."""
-    if not isinstance(sonido, str):
-        return sueltas(nombre, *sonido)
+    """Los .wav de un avión: la mezcla de afuera de su motor y el aire."""
     r = sueltas(nombre, AIRE[0], {"aire": AIRE[1]})
     for que, x in motor(sonido).items():
         r[que] = "%s-%s.wav" % (nombre, que)

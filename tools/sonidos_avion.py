@@ -24,7 +24,12 @@ HZ = 44100
 BAJA = {"TURB_ENG_N1": 50, "TURB_ENG_N2": 76, "GENERAL_ENG_PCT_MAX_RPM": .6, "TURB_ENG_JET_THRUST": 12000, "AIRSPEED_TRUE": 140,
         "GENERAL_ENG_COMBUSTION_SOUND_PERCENT": 1, "TURB_ENG_REVERSE_NOZZLE_PERCENT": 0, "PLANE_ALTITUDE": 1000}
 ALTA = dict(BAJA, TURB_ENG_N1=92, TURB_ENG_N2=97, GENERAL_ENG_PCT_MAX_RPM=.95, TURB_ENG_JET_THRUST=50000, AIRSPEED_TRUE=155)
-DE_MOTOR = {"TURB_ENG_N1", "TURB_ENG_N2", "GENERAL_ENG_PCT_MAX_RPM", "TURB_ENG_JET_THRUST"}
+# El ATR: lo que suena es la hélice, que da 970 vueltas por minuto aproximando y 1.200 despegando (seis palas: 97 y 120 golpes por segundo).
+# Los valores caen justo donde cada grabación suena sola, así ninguna hay que estirarla
+HELICE_BAJA = dict(BAJA, TURB_ENG_N1=70, TURB_ENG_N2=80, GENERAL_ENG_PCT_MAX_RPM=.82, PROP_RPM=970, PROP_BETA=.35, TURB_ENG_MAX_TORQUE_PERCENT=.3)
+HELICE_ALTA = dict(HELICE_BAJA, TURB_ENG_N1=100, TURB_ENG_N2=98.3, GENERAL_ENG_PCT_MAX_RPM=1, PROP_RPM=1200, TURB_ENG_MAX_TORQUE_PERCENT=.95)
+PALAS = 6
+DE_MOTOR = {"TURB_ENG_N1", "TURB_ENG_N2", "GENERAL_ENG_PCT_MAX_RPM", "TURB_ENG_JET_THRUST", "PROP_RPM"}
 AFUERA = 1000                                           # metros: lo que se oye a menos de esto es de cabina o de estar al lado
 SONIDO, MEZCLA, ALCANCE, PAPAS = 2, 9, 14, (5, 6, 7, 9)
 
@@ -36,7 +41,11 @@ def hash_wwise(s):
     return h
 
 
-VARIABLES = {struct.pack("<I", hash_wwise("SIMVAR_" + v)): v for v in BAJA}
+def variables(momento):
+    return {struct.pack("<I", hash_wwise("SIMVAR_" + v)): v for v in momento}
+
+
+VARIABLES = variables(BAJA)
 
 
 def leer(ruta):
@@ -85,10 +94,10 @@ def puntos(b, k, n):
     return [(x, y) for x, y, _ in q]
 
 
-def curvas(b):
+def curvas(b, cuales=VARIABLES):
     """[(variable, qué mueve, curva)]: 0 el volumen, 2 el tono (centésimas de semitono), 3 y 4 los filtros."""
     r = []
-    for h, v in VARIABLES.items():
+    for h, v in cuales.items():
         k = b.find(h)
         while k >= 0:
             for s in range(8, 16):
@@ -100,14 +109,14 @@ def curvas(b):
     return r
 
 
-def cruce(b, hijo):
+def cruce(b, hijo, cuales=VARIABLES):
     """En una mezcla de varias grabaciones, a qué potencia entra y sale esta: [(variable, curva)]."""
     z, r = struct.pack("<I", hijo), []
     k = b.find(z)
     while k >= 0:
         q = k + 8 <= len(b) and puntos(b, k + 8, struct.unpack("<I", b[k + 4:k + 8])[0])
         if q and all(-1 <= y <= 1.01 for _, y in q):
-            donde, v = max((b.rfind(h, 0, k), v) for h, v in VARIABLES.items())
+            donde, v = max((b.rfind(h, 0, k), v) for h, v in cuales.items())
             if donde >= 0:
                 r.append((v, q))
         k = b.find(z, k + 1)
@@ -136,7 +145,7 @@ def cabeza(clase, b, obj):
         if p + 10 > len(b):
             break
         papa, n = struct.unpack("<I", b[p + 4:p + 8])[0], b[p + 9]
-        if (papa == 0 or obj.get(papa, (0,))[0] in PAPAS) and n <= 12:
+        if (papa == 0 or obj.get(papa, (0,))[0] in PAPAS) and n <= 12 and p + 10 + 5 * n <= len(b):
             return papa, dict(zip(b[p + 10:p + 10 + n], struct.unpack("<%df" % n, b[p + 10 + n:p + 10 + 5 * n])))
     return 0, {}
 
@@ -146,7 +155,8 @@ def en(curva, x):
 
 
 def receta(obj, momento):
-    """Qué grabaciones del motor suenan por fuera en ese momento: [(número, fuerza, tono, paso bajo, paso alto)]."""
+    """Qué grabaciones del motor suenan por fuera en ese momento: [(número, fuerza, tono, paso bajo, paso alto, si es de la hélice)]."""
+    cuales = variables(momento)
     lejos = {struct.pack("<I", i): alcance(b) for i, (c, b) in obj.items() if c == ALCANCE}
     r, ya = [], {}
     for num, (clase, b) in obj.items():
@@ -156,7 +166,7 @@ def receta(obj, momento):
         while x in obj and pasos < 15:
             c, cuerpo = obj[x]
             if x not in ya:                             # las mezclas de arriba se repiten cientos de veces
-                ya[x] = cabeza(c, cuerpo, obj) + (curvas(cuerpo),)
+                ya[x] = cabeza(c, cuerpo, obj) + (curvas(cuerpo, cuales),)
             papa, fijo, suyas = ya[x]
             fuerza *= 10 ** (fijo.get(0, 0) / 20)
             for k in p:
@@ -168,14 +178,14 @@ def receta(obj, momento):
                     fuerza *= max(0, 1 + y) if y <= 0 else 1 / max(.05, 1 - y)
                 elif que in p:
                     p[que] += y
-            for v, curva in cruce(cuerpo, hijo) if c == MEZCLA and hijo else ():
+            for v, curva in cruce(cuerpo, hijo, cuales) if c == MEZCLA and hijo else ():
                 fuerza *= max(0, en(curva, momento[v]))
                 de.add(v)
             if metros is None:
                 metros = next((m for h, m in lejos.items() if h in cuerpo), None)
             x, hijo, pasos = papa, x, pasos + 1
         if de & DE_MOTOR and (metros or 0) >= AFUERA and fuerza > .01:
-            r.append((struct.unpack("<I", b[5:9])[0], fuerza, p[2], max(0, min(100, p[3])), max(0, min(100, p[4]))))
+            r.append((struct.unpack("<I", b[5:9])[0], fuerza, p[2], max(0, min(100, p[3])), max(0, min(100, p[4])), "PROP_RPM" in de))
     tope = max((f for _, f, *_ in r), default=0)
     return sorted((x for x in r if x[1] > tope * .04), key=lambda x: (-x[1], x[2], x[0]))
 
@@ -222,25 +232,40 @@ def repetir(x, n):
     return r[:n]
 
 
+def afinar(x, nota):
+    """Cuánto hay que correr una grabación de hélice para que sus palas den exactamente esa nota. Cada motor se grabó con sus vueltas."""
+    n = 1 << 20
+    P = np.abs(np.fft.rfft(x.mean(1)[:n] * np.hanning(min(n, len(x))), n))
+    f = np.fft.rfftfreq(n, 1 / HZ)
+    k = (f > nota * .94) & (f < nota * 1.06)
+    return nota / f[k][P[k].argmax()]
+
+
 def oido(f):
     """Lo que el oído le quita a cada nota (curva A, en veces)."""
     f2 = np.maximum(f, 1.) ** 2
     return 1.26 * 12194 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2))
 
 
-def mezclas(ruta, seg=9, cuenta=None):
-    """{"frente", "frenteAlto", "atras", "atrasAlto"}: la mezcla de afuera, en estéreo y lista para repetirse."""
+def mezclas(ruta, seg=9, cuenta=None, momentos=(BAJA, ALTA)):
+    """{"frente", "frenteAlto", "atras", "atrasAlto"}: la mezcla de afuera, en estéreo y lista para repetirse.
+
+    Con hélice, todas las grabaciones se ponen en la misma nota: el vaivén entre los dos motores lo hace la página con su segunda copia,
+    y si cada una viniera con la suya se pisarían tres vaivenes distintos."""
     grab, obj = leer(ruta)
     leidas, n, r = {}, HZ * (seg + 1), {}
     f = np.fft.rfftfreq(n, 1 / HZ)
-    for cola, momento in (("", BAJA), ("Alto", ALTA)):
+    for cola, momento in zip(("", "Alto"), momentos):
         capas, lado = [], 0
-        for num, fuerza, tono, bajo, alto in receta(obj, momento):
+        for num, fuerza, tono, bajo, alto, palas in receta(obj, momento):
             if num not in grab:
                 continue
             if num not in leidas:
                 leidas[num] = abrir(grab[num])
-            x = repetir(correr(leidas[num], 2 ** (tono / 1200)), n)
+            k = 2 ** (tono / 1200)
+            if "PROP_RPM" in momento:                   # en el ATR cada una ya viene en el tono de su potencia (medido): no se le suma la curva
+                k = afinar(leidas[num], momento["PROP_RPM"] * PALAS / 60) if palas else 1
+            x = repetir(correr(leidas[num], k), n)
             F = np.fft.rfft(x - x.mean(0), axis=0)
             pasa = 1 / np.sqrt(1 + (f / (20000 * .0065 ** (bajo / 100))) ** 4)
             if alto > 1:

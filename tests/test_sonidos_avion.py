@@ -46,8 +46,25 @@ def test_correr_sube_el_tono_y_repetir_no_deja_hueco():
     assert len(z) == sa.HZ * 4 and min(v) > .08 and max(v) < .12
 
 
+def test_helice_todas_en_la_misma_nota():
+    obj = {900002: _alcance(5000),
+           21: _sonido(601, 900002, [_curva("PROP_RPM", 0, [(0, 0), (970, 0), (1090, -1)])]),
+           22: _sonido(602, 900002, [_curva("PROP_RPM", 0, [(0, -1), (1100, -1), (1200, 0)])])}
+    assert [(x[0], x[5]) for x in sa.receta(obj, sa.HELICE_BAJA)] == [(601, True)]
+    assert [x[0] for x in sa.receta(obj, sa.HELICE_ALTA)] == [602]
+    assert sa.receta(obj, sa.BAJA) == []                 # a un jet no se le cuela una hélice
+    t = np.arange(sa.HZ * 10) / sa.HZ                    # el segundo motor se grabó a 1.005 vueltas
+    x = np.stack([np.sin(2 * np.pi * 100.5 * t)] * 2, 1)
+    assert abs(sa.afinar(x, 97) * 100.5 - 97) < .02
+
+
+def test_un_objeto_cortado_no_tumba_la_lectura():
+    # dice traer doce propiedades y se acaba antes: pasa en el paquete del ATR
+    assert sa.cabeza(5, bytes(12) + b"\x0c" + bytes(7), {}) == (0, {})
+
+
 def test_todos_los_aviones_tienen_su_sonido():
     import sacar_avion as av
     assert all(a.get("sonido") for a in av.AVIONES.values())
-    jets = {n[:4]: a["sonido"] for n, a in av.AVIONES.items() if n[:4] != "at76"}
-    assert len(set(jets.values())) == len(jets)          # ningún modelo le presta el motor a otro
+    de = {n[:4]: a["sonido"] for n, a in av.AVIONES.items()}
+    assert len(set(de.values())) == len(de)          # ningún modelo le presta el motor a otro
