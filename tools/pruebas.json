@@ -1,13 +1,13 @@
 {
   "ultimo": {
-    "titulo": "Tanda 2: cielo, sol y luna, y sol arriba con noche abajo",
-    "pagina": "/static/vista/prueba-spotting.html?v=Crucero&h=Anochecer",
+    "titulo": "Tanda 3: estela de verdad, lluvia y cámara en la mano",
+    "pagina": "/static/vista/prueba-spotting.html?v=Crucero&h=Día&estela=Larga",
     "mira": [
-      "Ahora hay una barra de botones con nombre: Sonido, Vuelo, Te paras en, Luz, Luna, Mirar, Pasada y Avión. Solo sale en esta prueba, no con tu vuelo",
-      "Así como abre: abajo ya es de noche y al avión y a su estela todavía les da el sol, naranjas",
-      "Luz en Puesta y Mirar en Sol: acércate con el zoom. Luz en Noche y Mirar en Luna: se le ven las manchas",
-      "Luz en Tarde: el fuselaje suelta un destello una vez por pasada, de unos segundos",
-      "Luz en Día: el cielo sin anillos, los montes lejanos azulados, y el avión ya abre con zoom de 4"
+      "Sube el zoom a 20: cada motor suelta su tubo, separado del avión. Con el 747 son cuatro",
+      "Botón Estela en «En anillos»: cuando el avión se aleje, arrastra hacia donde venía: la parte vieja se ondula y se rompe en anillos. Prueba también Corta y No sale",
+      "Vuelo en Llegada y Clima en Aguacero: lo lejano se pierde, la pista brilla y las ruedas levantan agua. Prende el sonido",
+      "Lo mismo con Luz en Noche: los faros se estiran en la pista mojada",
+      "Clima en Despejado, Llegada o Salida, zoom de 12 o más: tiembla el aire sobre la pista. Botón Cámara para quitar el pulso y el temblor"
     ]
   },
   "pruebas": [

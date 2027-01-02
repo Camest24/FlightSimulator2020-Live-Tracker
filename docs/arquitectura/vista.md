@@ -202,3 +202,15 @@ Página aparte, `static/vista/prueba-spotting.html` (cuentas en `spotting.js`); 
   - **Destello** (`destello`): sale solo cuando la mitad del camino entre el sol y tú queda de lado al tubo. Una vez por pasada y unos segundos. No hay uno si el sol está justo detrás del avión.
   - **En vivo** la luz se mezcla de una hora a otra (`deHora`); antes saltaba. En crucero abre con zoom ×4.
   - **Barra de pruebas** (`BARRA`): el usuario no encontraba los botones porque se escondían a los 4 s. Con el avión de prueba se quedan fijos y con nombre. En vivo y dentro de la app no sale, y la pantalla sigue casi vacía.
+- **Crucero realista, tanda 3 (2027-01-02).** Tres archivos nuevos, solo de la página de spotting. Se compararon con fotos reales de Wikimedia (747 de cerca, anillos de Crow, A310 y 737 en pista mojada).
+  - **Estela** (`estela.js`, antes `Spotting.estela`). Sale de la física, no de un dibujo fijo: `critica` dice hasta qué frío se forma (Schmidt y Appleman) y `vida` cuánto dura según la humedad. Una sola cinta mira a la cámara y los tubos se dibujan adentro, con cuentas: 190 puntos y 0,2 ms.
+    - Etapas (`etapa`): un tubo por motor, separado del avión; los remolinos se los tragan entre 6 y 22 s; se ondulan y se cortan en anillos hacia los 75 a 100 s; en aire húmedo se riega con costillas. El tubo se adelgaza cuando manda el remolino: gordo parecía una trenza.
+    - **En vivo** la temperatura es la del juego. **En el trópico al nivel 350 muchas veces no sale: es real, no es una falla.** La humedad no la da el juego: se deduce de los cirros del METAR y de parches fijos de unos 60 km (`humedad`). Sin cirros nunca se queda. No se pide nada a internet: el clima en segundo plano se sacó y no vuelve sin preguntar.
+    - Sigue el camino de verdad del avión, así que se curva en los giros. Lo que pasó antes de abrir la página se supone derecho.
+  - **Lluvia** (`lluvia.js`). `cuanta` mira donde está la cámara, no donde va el avión: en crucero va seco encima del aguacero. El juego dice si llueve, no qué tan duro: eso sale del METAR o de la visibilidad. Si dice «nieve» con más de 2 grados se toma como lluvia (pasó bajando a Medellín).
+    - **Visibilidad**: medido en sus vuelos, el juego da de 4 a 20 km en un día seco de Colombia. Seco se usa la misma cuenta de la ventana; solo con agua tapa más (`bruma`).
+    - Las rayas van suaves a propósito: en una foto casi no se ven. Lo que hace la lluvia es el gris, los faros con halo, la pista que refleja (`MOJADA`, solo aquí, no en la ventana) y la nube de agua de las ruedas (`rocio`).
+    - El sonido no es grabación: miles de golpecitos y burbujas (`gotas`). Va bajito a propósito: a todo volumen tapaba al avión por 10 a 20 decibeles.
+  - **Cámara de verdad** (`lente.js`): pulso de la mano según la hora y no los cuadros, aire caliente y grano de noche. Se apaga en las opciones. El aire caliente copia la imagen ya hecha, y solo trabaja con zoom de más de 2,5 y cuando se nota. En un iPad lento es lo primero que se quita.
+  - El modelo del 737 no trae dónde van los motores: `MOT` los pone según el ancho.
+  - En vivo no sale ninguno de los botones de prueba (Clima, Estela, Cámara).
