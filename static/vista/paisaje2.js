@@ -338,7 +338,7 @@ function crear({ T, U, CIELO, afuera, mundo, anis, fino }) {
     if (guardado.size > (HO ? 750 : TOPE)) [...guardado.values()].filter(c => c.uso < turno - 8 && (c.malla || c.estado === 'no' || c.reintento)).sort((p, q) => p.uso - q.uso).slice(0, 24).forEach(soltar);
   };
   // Los aeropuertos de alrededor, el más cercano primero (`d`: km a su contorno), para aeropuerto.js
-  yo.aeropuertos = (mx = yo.mx, mz = yo.mz) => { const s = new Map(); for (const p of planos.values()) for (const q of p.lista || []) { const e = yo.O.esc; if (Math.hypot(q.p[0][0] - mx, q.p[0][1] - mz) * e < 25) s.set(q.id, { id: q.id, alt: q.alt, d: alContorno(q.p, mx, mz) * e }); } return [...s.values()].sort((a, b) => a.d - b.d); };
+  yo.aeropuertos = (mx = yo.mx, mz = yo.mz) => { const s = new Map(); for (const p of planos.values()) for (const q of p.lista || []) { const e = yo.O.esc; if (Math.hypot(q.p[0][0] - mx, q.p[0][1] - mz) * e < 25) s.set(q.id, { id: q.id, alt: q.alt, d: alContorno(q.p, mx, mz) * e, cerco: q.p }); } return [...s.values()].sort((a, b) => a.d - b.d); };
   // El mapa de la pantalla del asiento, con las mismas fotos: unos 70 km de lado a lado
   yo.mapa = (px, w, h) => { const e = w / (70 / escala(yo.mz)); for (const c of [...guardado.values()].filter(c => c.malla && c.im && c.z <= 11).sort((p, q) => p.z - q.z)) { const l = lado14(c.z); px.drawImage(c.im, w / 2 + (c.x * l - yo.mx) * e, h / 2 + (c.y * l - yo.mz) * e, l * e + .5, l * e + .5); } };
   return yo;

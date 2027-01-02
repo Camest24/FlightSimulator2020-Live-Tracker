@@ -14,6 +14,20 @@ const CERCA = 7, SUELTA = 13;                        // km al contorno: se arma 
 // Tipos de piso (atributo `tp`). `q` lleva medidas en metros; qué es cada una depende del tipo
 const HORMIGON = 0, ASFALTO = 1, CALLE = 2, PISTA = 3, LINEA = 4, NUMERO = 5, PUESTO = 6;
 
+/* El juego trae como losas hasta las carreteras de afuera, y todo esto se pinta a la altura de la pista: desde abajo del morro se veía
+   una raya gris cruzando el cielo. `cerco`: el contorno del aeropuerto en metros, que es convexo; pasando MARGEN ya no hay plano */
+const MARGEN = 25;
+function alRas(d, cerco) {
+  if (!cerco || cerco.length < 3) return d;
+  let ar = 0; cerco.forEach((p, i) => { const s = cerco[(i + 1) % cerco.length]; ar += p[0] * s[1] - s[0] * p[1]; }); const g = ar < 0 ? -1 : 1, lados = [];
+  cerco.forEach((p, i) => { const s = cerco[(i + 1) % cerco.length], dx = s[0] - p[0], dz = s[1] - p[1], L = Math.hypot(dx, dz); if (L > .01) { const a = -dz / L * g, b = dx / L * g; lados.push(q => a * (q[0] - p[0]) + b * (q[1] - p[1]) + MARGEN); } });
+  const corte = (p, s, u, v) => { const k = u / (u - v); return [p[0] + (s[0] - p[0]) * k, p[1] + (s[1] - p[1]) * k]; };
+  const losas = d.losas.map(([as, c]) => { let P = []; for (let i = 0; i < c.length; i += 2) P.push([c[i], c[i + 1]]);
+    for (const f of lados) { const r = []; P.forEach((p, i) => { const s = P[(i + 1) % P.length], u = f(p), v = f(s); if (u >= 0) r.push(p); if (u >= 0 !== v >= 0) r.push(corte(p, s, u, v)); }); P = r; if (P.length < 3) return null; } return [as, P.flat()]; }).filter(Boolean);
+  const calles = d.calles.map(c => { let a = [c[0], c[1]], b = [c[2], c[3]]; for (const f of lados) { const u = f(a), v = f(b); if (u < 0 && v < 0) return null; if (u < 0) a = corte(a, b, u, v); else if (v < 0) b = corte(a, b, u, v); } return [...a, ...b, ...c.slice(4)]; }).filter(Boolean);
+  return { ...d, losas, calles };
+}
+
 // Todo el piso en listas planas, en el orden en que se pinta: lo último queda encima
 function armarPiso(d, triangular) {
   const P = [], Q = [], K = [], I = [];
@@ -207,6 +221,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   };
 
   function armar(a, d) {
+    const mx = (d.lon + 180) / 360 * 16384, mz = (raiz.Paisaje2 || raiz.Paisaje).mercY(d.lat); d = alRas(d, a.cerco && a.cerco.map(p => [(p[0] - mx) * a.esc * 1000, (p[1] - mz) * a.esc * 1000]));
     const g = new T.Group(), s = armarPiso(d, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), [])), geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); geo.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); geo.setAttribute('tp', new T.Float32BufferAttribute(s.K, 1)); geo.setIndex(s.I);
     const mat = PISO.clone(); mat.uniforms = Object.assign({ letras: { value: numeros(d) } }, U); const piso = new T.Mesh(geo, mat); piso.renderOrder = 1; piso.frustumCulled = false; g.add(piso);
@@ -232,7 +247,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   yo.paso = (lista, O, x, y, z, agl, ahora, alturaDe) => {
     for (const a of hechos.values()) if (a.g) a.g.position.set((a.mx - O.x) * O.esc, a.alt, (a.mz - O.z) * O.esc);
     if (ahora < prox) return; prox = ahora + 400; LUZ.uniforms.alto.value = raiz.innerHeight * Math.min(raiz.devicePixelRatio || 1, 2);
-    for (const q of lista.filter(q => q.d < CERCA && q.id && agl < 3).slice(0, 2)) if (!hechos.has(q.id)) { const a = { id: q.id, alt: q.alt, d: q.d }; hechos.set(q.id, a);
+    for (const q of lista.filter(q => q.d < CERCA && q.id && agl < 3).slice(0, 2)) if (!hechos.has(q.id)) { const a = { id: q.id, alt: q.alt, d: q.d, cerco: q.cerco, esc: O.esc }; hechos.set(q.id, a);
       fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) { a.d = d; armar(a, d); pedirEdificios(a); } }).catch(() => hechos.delete(q.id)); }
     yo.hay = 0;
     for (const a of [...hechos.values()]) { const q = lista.find(l => l.id === a.id); if (!q || q.d > SUELTA) { soltar(a); continue; } if (!a.g) continue; yo.hay++;
@@ -244,6 +259,6 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   yo.pisos = () => [...hechos.values()].filter(a => a.g).map(a => ({ forma: a.piso.geometry, sitio: a.g.position }));
   return yo;
 }
-const API = { crear, armarPiso, armarEdificios, asentar, pasarelas, luces, ocupados };
+const API = { crear, alRas, armarPiso, armarEdificios, asentar, pasarelas, luces, ocupados };
 raiz.Aeropuerto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

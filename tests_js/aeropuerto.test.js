@@ -69,3 +69,10 @@ test('con el morro, cada edificio se apoya en su suelo y ninguno queda en el air
   for (const h of [[-40, -38, -35, -41], [-5, -30, -28, -3], [20, 22, 31, 24]]) { const [b, f] = asentar(h, 8, 0); assert.ok(b - 9 - f <= Math.min(...h) - 2, 'en el aire'); assert.ok(b + 8 > Math.max(...h), 'tapado'); }
   const s = armarEdificios([[0, 6, [0, 0, 40, 0, 40, 20, 0, 20]], [2, 9, [100, 0, 140, 0, 140, 20, 100, 20]]], abanico); assert.deepEqual(s.E.map(c => [c.ini, c.fin]), [[0, 20], [20, 40]]);
 });
+
+test('el asfalto que el juego trae por fuera del aeropuerto se recorta: en el morro quedaba como una raya en el cielo', () => {
+  const { alRas } = require('../static/vista/aeropuerto.js'), d = { losas: [[1, [-500, 300, 500, 300, 500, 310, -500, 310]], [0, [-50, -50, 200, -50, 200, 50, -50, 50]], [0, [-10, -10, 10, -10, 10, 10]]], calles: [[0, 0, 300, 0, 20, 1], [0, 200, 50, 200, 20, 0], [0, 0, 50, 0, 20, 2]], pistas: [], puestos: [] };
+  for (const cerco of [[[-100, -100], [100, -100], [100, 100], [-100, 100]], [[-100, 100], [100, 100], [100, -100], [-100, -100]]]) { const r = alRas(d, cerco);
+    assert.equal(r.losas.length, 2, 'la carretera se va'); assert.equal(Math.max(...r.losas[0][1].filter((_, i) => i % 2 === 0)), 125); assert.deepEqual(r.losas[1], d.losas[2]); assert.deepEqual(r.calles, [[0, 0, 125, 0, 20, 1], [0, 0, 50, 0, 20, 2]]); }
+  assert.equal(alRas(d, null), d, 'con el paisaje viejo no cambia nada'); assert.equal(d.losas.length, 3);
+});
