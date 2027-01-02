@@ -5,11 +5,11 @@
 
    node tools/probar_toques.js [avión,avión...] [http://localhost:5001] [puerto de depuración]
    Usa la muestra, no el vuelo en curso. Necesita Chrome, Node 22 y la app (o cualquier servidor de `static/`) andando. */
-const { spawn } = require('child_process'), os = require('os'), fs = require('fs'), path = require('path');
+const { spawn } = require('child_process');
 // Un avión entero o una sola silla: a320, a320:14A
 const [, , CUALES = 'a320,737,787,777,a330,747,747s,atr,e170', BASE = 'http://localhost:5001', PTO = '9555'] = process.argv;
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', d = ms => new Promise(r => setTimeout(r, ms));
-const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'toques-'));
+const perfil = require('./limpio.js').perfil('toques-');
 const c = spawn(CHROME, ['--headless=new', '--mute-audio', '--ignore-certificate-errors', '--remote-debugging-port=' + PTO, '--user-data-dir=' + perfil, '--window-size=1180,820', 'about:blank'], { stdio: 'ignore' });
 let mal = 0; process.on('SIGTERM', () => { c.kill(); process.exit(1); }); process.on('exit', () => c.kill());
 (async () => {
@@ -77,4 +77,4 @@ let mal = 0; process.on('SIGTERM', () => { c.kill(); process.exit(1); }); proces
     for (const e of new Set(errores)) fallas.push('ERROR ' + e); mal += fallas.length;
     console.log((fallas.length ? '✗ ' : '✓ ') + av + ' ' + si + ': ' + bien.length + ' bien' + (fallas.length ? ', ' + fallas.length + ' mal\n    ' + fallas.join('\n    ') : ''));
   }
-})().catch(e => { mal++; console.log('No se pudo probar: ' + e.message); }).finally(async () => { c.kill(); await d(500); try { fs.rmSync(perfil, { recursive: true, force: true }); } catch (e) { /* Chrome aún lo suelta */ } process.exit(mal ? 1 : 0); });
+})().catch(e => { mal++; console.log('No se pudo probar: ' + e.message); }).finally(() => { c.kill(); process.exit(mal ? 1 : 0); });

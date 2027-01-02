@@ -6,10 +6,10 @@
    node tools/mono_vista.js avión[:silla] [http://localhost:5001] [puerto de depuración] [semilla] [segundos] [vuelo.json]
    Con la misma semilla hace lo mismo. `vuelo.json` es una respuesta guardada de /api/ventanilla?cabina=1: con ella prueba el vuelo
    en vivo y le cambia las fases (en tierra, subida, emergencia, pausa, x4, se bajan todos). Nunca toca el vuelo de verdad. */
-const { spawn } = require('child_process'), os = require('os'), fs = require('fs'), path = require('path');
+const { spawn } = require('child_process'), fs = require('fs');
 const [, , CUAL = 'a320:14A', BASE = 'http://localhost:5001', PTO = '9556', SEM = '1', SEG = '40', VUELO = ''] = process.argv;
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', d = ms => new Promise(r => setTimeout(r, ms));
-const c = spawn(CHROME, ['--headless=new', '--mute-audio', '--ignore-certificate-errors', '--remote-debugging-port=' + PTO, '--user-data-dir=' + fs.mkdtempSync(path.join(os.tmpdir(), 'mono-')), '--window-size=1180,820', 'about:blank'], { stdio: 'ignore' });
+const c = spawn(CHROME, ['--headless=new', '--mute-audio', '--ignore-certificate-errors', '--remote-debugging-port=' + PTO, '--user-data-dir=' + require('./limpio.js').perfil('mono-'), '--window-size=1180,820', 'about:blank'], { stdio: 'ignore' });
 process.on('SIGTERM', () => process.exit(1)); process.on('exit', () => c.kill());
 let x0 = (+SEM * 48271 + 11) % 2147483647; const az = () => (x0 = x0 * 48271 % 2147483647) / 2147483647, en = (a, b) => a + az() * (b - a), elige = l => l[az() * l.length | 0];
 const [av, silla = '14A'] = CUAL.split(':'), nombre = CUAL + (VUELO ? ' en vivo' : '') + ' semilla ' + SEM;
