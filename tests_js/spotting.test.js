@@ -69,3 +69,25 @@ test('cada luz se ve hasta donde se ve la de verdad', () => {
 test('apagada en el avión, apagada aquí; y el faro solo encandila de frente', () => {
   const fa = S.luces(LUZ).find(x => x.t === 'aterriza'); assert.equal(S.brillo(fa, { ...VA, luces: { landing: false } }, 0, 1), 0); assert.ok(S.brillo(fa, VA, 0, .7) < S.brillo(fa, VA, 0, 1) / 100); assert.equal(S.brillo(fa, VA, 0, -1), 0);
 });
+
+// Un parlante de mentira: anota qué se creó y qué quedó puesto en cada perilla
+function parlante() {
+  const hecho = { osc: 0, pedidos: [] }, perilla = v => ({ value: v, setTargetAtTime(x) { this.value = x; }, setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const nodo = () => ({ connect: o => o, start() {}, stop() {}, setPeriodicWave() {}, gain: perilla(1), frequency: perilla(1), Q: perilla(1), delayTime: perilla(0), pan: perilla(0), playbackRate: perilla(1), threshold: perilla(0), knee: perilla(0), ratio: perilla(0), attack: perilla(0), release: perilla(0) });
+  const X = { sampleRate: 800, currentTime: 0, destination: nodo(), resume() {}, suspend() {}, createPeriodicWave: () => ({}), createBuffer: (c, n, s) => { const d = [...Array(c)].map(() => new Float32Array(n)); return { numberOfChannels: c, length: n, sampleRate: s, duration: n / s, getChannelData: k => d[k] }; }, createOscillator: () => { hecho.osc++; return nodo(); } };
+  for (const k of ['BiquadFilter', 'Gain', 'BufferSource', 'Delay', 'StereoPanner', 'DynamicsCompressor', 'Convolver']) X['create' + k] = nodo;
+  return [X, hecho];
+}
+test('cada avión suena con las grabaciones de su motor, y el ATR con su hélice', () => {
+  const antes = globalThis.fetch; globalThis.fetch = () => new Promise(() => {});
+  try {
+    const oye = (urls, F, pot, x) => { const [X, hecho] = parlante(), s = S.sonido({ ...urls, propias: true, audio: () => X }, F); s.prender(); s.paso(() => ({ x, y: .1, z: .05, r: 90, pot, v: 70, suelo: false }), { position: { x: 0, y: 0, z: 0 } }, 0, true, 1.7); return { n: s.niveles, osc: hecho.osc, rate: s.n.frente && s.n.frente.s[0].playbackRate.value }; };
+    const jet = { frente: 'a', frenteAlto: 'b', atras: 'c', atrasAlto: 'd', aire: 'e' }, viejo = { lejos: 'a', trueno: 'b', rugido: 'c', soplido: 'd', aire: 'e' };
+    const llega = oye(jet, S.ficha('a320'), .42, -.5), va = oye(jet, S.ficha('a320'), .42, .5), sale = oye(jet, S.ficha('a320'), 1, -.5);
+    assert.strictEqual(llega.osc, 0);                                       // ni silbido ni sierra de mentira: vienen grabados
+    assert.ok(llega.n.frente > llega.n.atras * 1.5 && va.n.atras > va.n.frente * 1.5);          // de frente el ventilador, por detrás el chorro
+    assert.ok(llega.n.frenteAlto < .01 && sale.n.frente < .01 && sale.n.frenteAlto > .1);       // la de despegue solo a toda potencia
+    assert.ok(llega.rate > va.rate * 1.3);                                  // el Doppler
+    assert.ok(oye(viejo, S.ficha('at76'), .42, -.5).osc >= 2);
+  } finally { globalThis.fetch = antes; }
+});

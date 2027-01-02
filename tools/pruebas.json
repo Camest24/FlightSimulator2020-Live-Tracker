@@ -1,13 +1,13 @@
 {
   "ultimo": {
-    "titulo": "La vista del suelo al lado de tu mapa, luces nuevas y puntos de la ruta",
-    "pagina": "/",
+    "titulo": "Cada avión suena con su propio motor",
+    "pagina": "/static/vista/prueba-spotting.html?v=Llegada",
     "mira": [
-      "Deja pulsado el mapa cerca de la pista y toca «Poner cámara aquí»: el suelo a un lado y tu mapa al otro",
-      "Arrastra la ficha de la cámara a otro sitio, y cambia entre 2D y 3D",
-      "Con «Ir a aterrizar», mira cómo crecen las luces del avión al acercarse (mejor de noche)",
-      "Mira Rionegro desde abajo de la cabecera sur: la pista queda arriba, en su morro",
-      "Haz una ruta: el VOR, la intersección y el punto GPS salen con símbolos distintos; toca uno"
+      "Prende el sonido y cambia de avión en las opciones: 747, 777, 787, 737 y A320 ya no se parecen",
+      "De frente manda el silbido del ventilador; cuando pasa, manda el chorro",
+      "Prueba también la Salida: a toda potencia es otra grabación, no la misma más duro",
+      "El ATR quedó igual",
+      "Para comparar de oído: data/spotting/oir-antes.wav y oir-ahora.wav (A320, 737, A330, 787, 777, 747, E170 y ATR, en ese orden)"
     ]
   },
   "pruebas": [

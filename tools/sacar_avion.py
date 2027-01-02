@@ -13,6 +13,7 @@ Lo que cuesta ver de un glTF de MSFS:
 - los huesos de cada vértice se cuentan desde 1, no desde 0 (con 0 el ala salía corrida un hueso);
 - las texturas son DDS, y una livery trae solo las que cambia: las demás se buscan en su `texture.CFG`.
 """
+import functools
 import io
 import json
 import os
@@ -23,6 +24,9 @@ import wave
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sonidos_avion  # noqa: E402
 
 AQUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SALIDA = os.path.join(AQUI, "data", "spotting")
@@ -37,20 +41,18 @@ SOBRA = (r"^GROUND|GPU(?!_door$)|WHEELS?.*BLUR|N1_\d_(slow|blur)|PROP.*(SLOW|BLU
 # sobra: lo mismo que quita, pero por el nombre del material.
 # cortina: [cola, nariz, piso, techo] de una pared oscura a lo largo de la cabina; sin sillas adentro se veía el paisaje por las ventanas.
 # quita: piezas que solo se ven en tierra o que repiten otra (la rueda borrosa). mueve: animaciones que se guardan.
-# Las del motor LEAP del A320: más graves y parejas que las del A330, y el soplido es un zumbido más agudo
-LEAP = (r"flybywire-aircraft-a320-neo\SimObjects\AirPlanes\FlyByWire_A320_NEO\sound\A320_LEAP_Sp.PC.pck",
-        {"lejos": 812233767, "trueno": 839315935, "rugido": 607506703, "soplido": 425904350, "aire": 500856833})
-# Los demás: cada motor con sus propias grabaciones, las que vienen sin comprimir en los addons. Un .wav suelto va por su nombre, y dos
-# juntos se mezclan (uno más a cada lado). El aire que corta el avión es el mismo para todos. El E170 (CF34) usa las del CFM56, que es
-# del mismo fabricante, más agudas (`suyo` en spotting.js). El 787 se queda con las del A330neo: su Trent 7000 salió del Trent 1000.
-# El ATR no trae ninguna que se pueda leer: su hélice la hace la página
-AIRE = (LEAP[0], 500856833)
-CFM56 = (r"boeing737_800JETT\SimObjects\AIRPLANES\B737_800JETT\sound",
-         {"lejos": "xCFM56_RUMBLE.wav", "trueno": "xCFM56_HUM.wav", "rugido": "CFM56_WHINE.wav", "soplido": "xCFM56_IDLE.wav", "aire": AIRE})
-GE90 = (r"captainsim-aircraft-m773\SimObjects\Airplanes\CS_B777-300ER_GE115B\sound\B777_Sp.PC.pck",
-        {"lejos": 160331870, "trueno": 24848526, "rugido": 890481400, "soplido": 813515392, "aire": AIRE})
-JUMBO = (r"asobo-aircraft-b747-400 V4\SimObjects\Airplanes\Asobo_B747-400 GE\sound",
-         {"lejos": "xblast_2.wav", "trueno": ["xblast_1.wav", "xblast_4.wav"], "rugido": ["xblastx_2.wav", "xblastx_3.wav"], "soplido": ["xCF6-80_spool_1.wav", "xCF6-80_spool_3.wav"], "aire": AIRE})
+# El motor de cada uno, del paquete de su propio addon: ver sonidos_avion.py. El 787 híbrido del usuario usa en el juego el del 787-10
+LEAP = r"flybywire-aircraft-a320-neo\SimObjects\AirPlanes\FlyByWire_A320_NEO\sound\A320_LEAP_Sp.PC.pck"
+TRENT = r"headwindsim-aircraft-a330-900\SimObjects\Airplanes\Headwind_A330neo\sound\A330_NEO_Sp.PC.pck"
+CFM56 = r"pmdg-aircraft-738\SimObjects\Airplanes\PMDG 737-800\sound\PMDG_738.PC.PCK"
+GENX = r"asobo-aircraft-b787-10\SimObjects\Airplanes\Asobo_B787_10\sound\Asobo_B787_10.PC.PCK"
+JUMBO = r"captainsim-aircraft-m773\SimObjects\Airplanes\CS_B777-300ER_GE115B\sound_cs\Asobo_B747_8i.PC.PCK"
+GE90 = r"captainsim-aircraft-m773\SimObjects\Airplanes\CS_B777-300ER_GE115B\sound\B777_Sp.PC.pck"
+CF34 = r"virtualcol-aircraft-emb170\SimObjects\Airplanes\Vcolemb170_aircraft\sound\VIRTUALCOL_E170_AIRCRAFT.PC.PCK"
+# El aire que corta el avión, visto de afuera: el mismo para todos, más grave cuanto más grande (`aire` en spotting.js)
+AIRE = (LEAP, 465893408)
+# El ATR se queda como estaba porque al usuario le gusta así: la hélice la hace la página y estas van de fondo, bajitas
+TURBINA = (TRENT, {"lejos": 838143257, "trueno": 136874748, "rugido": 607506703, "soplido": 52315375, "aire": (LEAP, 500856833)})
 AVIONES = {
     "a330neo-avianca": {
         "titulo": "A330-900", "aerolinea": "Avianca",
@@ -62,10 +64,7 @@ AVIONES = {
         "sobra": r"PLOTS",                              # los conos de la plataforma: volaban debajo del ala
         "mueve": r"^[lrc]_gear$|^N1_\d_anim$|^[lr]_(slat|flap|aileron)_percent_key$|^[lr]_spoiler_key$|^rudder_percent_key$|^elevator_percent_key$",
         "bulto": (r"WHEEL|^node39$|^node25$|^node225$|^node116$", .03),
-        # Los sonidos del motor: [para qué, número de la grabación]. Los nombres no vienen en el archivo; se escogieron por cómo
-        # suenan (qué tan graves y qué tan parejas), así que si alguna no cuadra al oído, se cambia el número aquí
-        "sonido": (r"headwindsim-aircraft-a330-900\SimObjects\Airplanes\Headwind_A330neo\sound\A330_NEO_Sp.PC.pck",
-                   {"lejos": 838143257, "trueno": 136874748, "rugido": 607506703, "soplido": 52315375, "aire": 500856833}),
+        "sonido": TRENT,
         "grandes": r"FRONT_ALBD|MID_ALBD|REAR_ALBD|TAIL_ALBD|WING_MAIN_ALBD|ENGINE_1_ALBD|SHARKLET_ALBD|BOTTOM_ALBD",
     },
     # Los demás llevan una sola livery: `pintura` es la carpeta de la livery y las texturas que no trae se buscan por su texture.CFG
@@ -93,13 +92,13 @@ AVIONES = {
     # El 787 es un híbrido que armó el usuario (D:\787-hibrido): cada livery usa su propia versión del modelo, la que dice su aircraft.cfg.
     # Con la de otra salían dos fuselajes y el letrero partido
     "b788-avianca": {
-        "titulo": "787-8", "aerolinea": "Avianca",
+        "sonido": GENX, "titulo": "787-8", "aerolinea": "Avianca",
         "modelo": r"kuro-b787-8-legacy\SimObjects\Airplanes\Kuro_B787_8_Legacy\model.v1\B787_lod1.gltf",
         "grueso": 1.6,
         "pintura": r"kuro-b787-8-legacy\SimObjects\Airplanes\Kuro_B787_8_Legacy\texture.AVA",
     },
     "b788-latam": {
-        "titulo": "787-8", "aerolinea": "LATAM",
+        "sonido": GENX, "titulo": "787-8", "aerolinea": "LATAM",
         "modelo": r"kuro-b787-8-legacy\SimObjects\Airplanes\Kuro_B787_8_Legacy\model.v2.GE\B787_lod1.gltf",
         "grueso": 1.6,
         "pintura": r"Kuro_B787-8_LATAM_CCBBB-legacy\SimObjects\Airplanes\Kuro_B787_8_Legacy-LATAM_CCBBB\TEXTURE.LANCCBBB",
@@ -116,14 +115,14 @@ AVIONES = {
         "pintura": r"CS_B773_AeroflotSK\SimObjects\Airplanes\CS-B773-AFL\TEXTURE.AFL",
     },
     "at76-satena": {
-        "titulo": "ATR 72", "aerolinea": "SATENA",
+        "sonido": TURBINA, "titulo": "ATR 72", "aerolinea": "SATENA",
         "modelo": [r"microsoft-aircraft-atr\SimObjects\Airplanes\Microsoft_ATR_Common\model\ATR_72_600_LOD01.gltf",
                    r"microsoft-aircraft-atr\SimObjects\Airplanes\Microsoft_ATR_72_600\model\ATR_72_600_Livery_LOD01.gltf"],
         "cortina": (-10, 6.5, .1, 1.15),
         "pintura": r"asobo-at76-Satena\SimObjects\Airplanes\SATENA_AT76\TEXTURE.SATENA",
     },
     "e170-hop": {
-        "sonido": CFM56, "titulo": "E170", "aerolinea": "HOP!",
+        "sonido": CF34, "titulo": "E170", "aerolinea": "HOP!",
         "modelo": r"virtualcol-aircraft-emb170\SimObjects\Airplanes\Vcolemb170_aircraft\model\Vcol_emb170_5.gltf",
         "cortina": (-9.5, 9.2, .2, 1.45),
         "pintura": r"virtualcol-aircraft-emb170\SimObjects\Airplanes\Vcolemb170_aircraft\texture.hop",
@@ -373,6 +372,12 @@ class Glb:
                     + struct.pack("<I4s", len(self.b), b"BIN\0") + self.b)
 
 
+@functools.lru_cache(None)
+def motor(ruta):
+    """La mezcla de afuera de ese motor: dos aviones pueden llevar el mismo."""
+    return sonidos_avion.mezclas(donde(ruta))
+
+
 def grabaciones(ruta):
     """Las que vienen sin comprimir en un .pck de Wwise: {número: (hz, muestras de -1 a 1, en estéreo)}. Solo lee."""
     with open(ruta, "rb") as f:
@@ -396,7 +401,21 @@ def grabaciones(ruta):
     return r
 
 
-def sonar(nombre, ruta, cuales):
+def sonar(nombre, sonido):
+    """Los .wav de un avión: la mezcla de afuera de su motor y el aire. El ATR lleva grabaciones escogidas a mano."""
+    if not isinstance(sonido, str):
+        return sueltas(nombre, *sonido)
+    r = sueltas(nombre, AIRE[0], {"aire": AIRE[1]})
+    for que, x in motor(sonido).items():
+        r[que] = "%s-%s.wav" % (nombre, que)
+        sonidos_avion.guardar(os.path.join(SALIDA, r[que]), x)
+    for f in os.listdir(SALIDA):                         # las de antes, que ya nadie pide
+        if re.fullmatch(re.escape(nombre) + r"-(lejos|trueno|rugido|soplido)\.wav", f):
+            os.remove(os.path.join(SALIDA, f))
+    return r
+
+
+def sueltas(nombre, ruta, cuales):
     """Un .wav por grabación, de 11 s como mucho, que se repite sin que se note la costura y todas al mismo volumen."""
     r, leidos = {}, {}
 
@@ -414,6 +433,8 @@ def sonar(nombre, ruta, cuales):
             return hz, np.repeat(x, 2, 1) if canales == 1 else x[:, :2]
         if ruta not in leidos:
             leidos[ruta] = grabaciones(donde(ruta))
+        if cual not in leidos[ruta]:                    # las comprimidas
+            return sonidos_avion.HZ, sonidos_avion.abrir(sonidos_avion.leer(donde(ruta))[0][cual])
         return leidos[ruta][cual]
 
     for que, cual in cuales.items():
@@ -486,7 +507,7 @@ def sacar(nombre, cual):
     os.makedirs(SALIDA, exist_ok=True)
     G.guardar(os.path.join(SALIDA, nombre + ".glb"))
     with open(os.path.join(SALIDA, nombre + ".json"), "w", encoding="utf-8") as f:
-        json.dump({"luces": luces, "motores": motores, "sonidos": sonar(nombre, *cual["sonido"]) if cual.get("sonido") else {}, "caja": [todo.min(0).round(2).tolist(), todo.max(0).round(2).tolist()]}, f, indent=1)
+        json.dump({"luces": luces, "motores": motores, "sonidos": sonar(nombre, cual["sonido"]) if cual.get("sonido") else {}, "caja": [todo.min(0).round(2).tolist(), todo.max(0).round(2).tolist()]}, f, indent=1)
     print("   %d triángulos, %d materiales, %.1f MB" % (total, len(G.j["materials"]), os.path.getsize(os.path.join(SALIDA, nombre + ".glb")) / 1e6))
     print("   lo más pesado:", ", ".join("%s %d" % (k, v) for k, v in sorted(cuenta.items(), key=lambda x: -x[1])[:14]))
     print("   caja", todo.min(0).round(1), todo.max(0).round(1))
@@ -698,7 +719,7 @@ if __name__ == "__main__":
                 if os.path.exists(ruta) and AVIONES[n].get("sonido"):
                     with open(ruta, encoding="utf-8") as f:
                         ficha = json.load(f)
-                    ficha["sonidos"] = sonar(n, *AVIONES[n]["sonido"])
+                    ficha["sonidos"] = sonar(n, AVIONES[n]["sonido"])
                     with open(ruta, "w", encoding="utf-8") as f:
                         json.dump(ficha, f, indent=1)
                     print(n, "sonidos listos")
