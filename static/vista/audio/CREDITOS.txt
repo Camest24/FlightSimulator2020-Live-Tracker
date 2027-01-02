@@ -5,3 +5,12 @@ vuelo.mp3     https://freesound.org/s/479266/   dentro de un Airbus A320 en vuel
 murmullo.mp3  https://freesound.org/s/433002/   gente conversando en la cabina
 gritos.mp3    https://freesound.org/s/491405/   multitud en pánico (solo si el avión se está cayendo)
 timbre.mp3    https://freesound.org/s/670297/   señal de cinturones
+
+A qué suena el sitio donde estás parado viendo pasar el avión (lugar.js). También de freesound.org y CC0 1.0:
+
+ciudad.mp3        https://freesound.org/s/479561/   tráfico lejano en una ciudad, de día
+ciudad-noche.mp3  https://freesound.org/s/723696/   ciudad de noche
+pueblo.mp3        https://freesound.org/s/413847/   pueblo de montaña en Perú, con pájaros, un gallo y perros lejanos
+pueblo-noche.mp3  https://freesound.org/s/845442/   perros en la madrugada, laguna de Ubaque (Cundinamarca)
+campo.mp3         https://freesound.org/s/533384/   bosque del parque Arví (Medellín)
+campo-noche.mp3   https://freesound.org/s/502204/   chicharras y ranas en Bolombolo (Antioquia)

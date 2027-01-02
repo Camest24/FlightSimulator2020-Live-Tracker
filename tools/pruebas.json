@@ -1,13 +1,13 @@
 {
   "ultimo": {
-    "titulo": "Cada avión suena con su propio motor",
-    "pagina": "/static/vista/prueba-spotting.html?v=Llegada",
+    "titulo": "Tanda 1: luces de SKRG, sonido de crucero y sonido del sitio",
+    "pagina": "/static/vista/prueba-spotting.html?v=Crucero&s=Pueblo",
     "mira": [
-      "Prende el sonido y cambia de avión en las opciones: 747, 777, 787, 737 y A320 ya no se parecen",
-      "De frente manda el silbido del ventilador; cuando pasa, manda el chorro",
-      "Prueba también la Salida: a toda potencia es otra grabación, no la misma más duro",
-      "El ATR quedó igual",
-      "Para comparar de oído: data/spotting/oir-antes.wav y oir-ahora.wav (A320, 737, A330, 787, 777, 747, E170 y ATR, en ese orden)"
+      "Estás en El Retiro y el avión pasa a 37.000 pies. Prende el sonido y espera: pasa por encima y lo fuerte llega unos 27 segundos después",
+      "Suena grave, sube y baja con el viento, y los gallos y perros se agachan cuando él pasa",
+      "En las opciones cambia el sitio a Ciudad (Rionegro) o Campo, y la hora a Noche: cada uno suena distinto",
+      "Luces de SKRG: vuelve a abrir el menú y escoge «Luces de SKRG de noche». Bajan por la ladera, ya no flotan",
+      "Con el juego: pon la cámara en cualquier pueblo del mapa y debe sonar a pueblo"
     ]
   },
   "pruebas": [
@@ -16,6 +16,7 @@
     { "id": "volando", "titulo": "Ya volando, con la cabina abierta", "que": "modo aerolínea y pasajeros", "pagina": "/?abre=cabina", "acciones": [ [ "saltar", "vuelo" ] ] },
     { "id": "vista", "titulo": "Ventana del pasajero", "que": "con sus botones de avión, silla y hora", "pagina": "/static/vista/index.html" },
     { "id": "spotting", "titulo": "Spotting", "que": "tu avión visto desde el suelo", "pagina": "/static/vista/prueba-spotting.html" },
+    { "id": "luces", "titulo": "Luces de SKRG de noche", "que": "las de aproximación, apoyadas en la ladera", "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-vivaaerobus&v=Llegada&h=Noche&obs=6.1445,-75.4285" },
     { "id": "terreno", "titulo": "Terreno y nubes", "que": "la página de pruebas del paisaje", "pagina": "/static/vista/prueba-terreno.html" },
     { "id": "demo", "titulo": "Demo SKRG - KMIA", "que": "vuelo completo solo, en unos 13 minutos", "pagina": "/", "programa": [ "tools/demo_medellin.py" ] },
     { "id": "quieto", "titulo": "Avión quieto en SKRG", "que": "para ver el mapa sin nada más", "pagina": "/", "programa": [ "app.py", "--debug" ] }

@@ -77,7 +77,7 @@ function vuelos(F = FICHAS.a330) {
     Salida: hacer(salida, { Rotación: [...lugar(1900 * F.r * F.r / F.jala, 200), 3], 'Fin de pista': [...lugar(3900, 110), 2.5], Arranque: [...lugar(330, -190), 3], 'De lejos': [...lugar(4600, 2200), 4] }),
     // Pasa por encima a 37.000 pies: 25 km antes ya es un punto con estela
     Crucero: { fov: 50, en: (t, p) => { if (t > 210) return null; const s = -25000 + VC * t, r = 28 * RAD, c = Math.cos(p.lat * RAD); return { lat: p.lat + s / 1000 * Math.cos(r) / KM, lon: p.lon + s / 1000 * Math.sin(r) / (KM * c), alt: C, v: VC, vz: 0, rumbo: 28, cabeceo: 2.4, banqueo: 0, tren: 0, flaps: 0, slats: 0, frenos: 0, aleron: 0, suelo: false, potencia: .7 }; },
-      sitios: { Debajo: [...lugar(0, 300), 2.5], 'De lado': [...lugar(1500, 9000), 3] } },
+      sitios: { Debajo: [...lugar(0, 300), 2.5], 'De lado': [...lugar(1500, 9000), 3], Pueblo: [6.0581, -75.5017, 2.5], Ciudad: [6.1536, -75.3743, 2.5], Campo: [6.02, -75.48, 2.5] } },          // El Retiro, Rionegro y el monte de al lado: cada uno suena a lo suyo
     'En vivo': viva,
   };
 }
@@ -221,8 +221,17 @@ function estela({ T, U, CIELO, afuera, mundo, motores }) {
 const nivel = (d, pot) => 92 + 24 * (pot - .42) * (pot < .42 ? .7 : .6) - 20 * Math.log10(Math.max(.02, d) / .12) - 1.5 * Math.pow(d, .9), ganancia = L => Math.min(1.25, Math.pow(10, (L - 100) * .029));
 // Lo agudo se pierde en el camino: hasta qué nota llega a esa distancia (a un kilómetro ya se fue casi todo lo de arriba de 1.700 Hz)
 const agudo = d => lim(1750 * Math.pow(Math.max(.02, d), -.64), 260, 16000);
+/* A qué va el sonido, en km por segundo, a esa altura: solo depende del frío. Abajo 340 m/s y a 11 km, 295. `veloz` es el promedio del camino:
+   el ruido de un avión en crucero tarda 27 s en llegar a Rionegro, y cuando llega él ya va 6 km adelante */
+const soplo = h => .02005 * Math.sqrt(288.15 - 6.5 * lim(h, 0, 11)), veloz = (a, b) => (soplo(a) + 4 * soplo((a + b) / 2) + soplo(b)) / 6;
+/* Lo que se come el aire de un avión alto (norma ISO 9613-1, sumada capa por capa desde 10,7 km): casi nada a 125 Hz, 10 dB a 250, 22 a 500 y
+   53 a 1.000. Un solo filtro cae muy despacio y de lejos siseaba; desde los 2 km entra un segundo. De cerca no cambia nada */
+const capa = d => Math.exp(mezcla(Math.log(18000), Math.log(430), suave(1.8, 7, d)));
+/* De verdad un avión en crucero llega con unos 37 decibeles, un susurro. El usuario lo quiere duro, que se oiga por encima del pueblo: esto se
+   le devuelve al que va alto (`h`, km por encima de ti). Es gusto, no física; el timbre, el vaivén y la demora sí son los reales */
+const DURO = 2.9, duro = h => mezcla(1, DURO, suave(1.5, 6, h));
 function sonido(urls, F = FICHAS.a330) {
-  let X = null, n = {}, prendido = false, listas = {}, toco = null, olas = [0, 0, 0], tau = 0;
+  let X = null, n = {}, prendido = false, listas = {}, toco = null, olas = [0, 0, 0], tau = 0, rafa = [0, 0], antesT = 0, lugar = null, noche = 0;
   // Con la mezcla de afuera de su propio motor (`frente`, lo que sale por delante; `atras`, el chorro; cada una aproximando y a toda
   // potencia) el silbido y la sierra ya vienen grabados. Las otras cinco son las del ATR, que lleva la hélice encima.
   const propio = !!(urls && urls.frente), CAPAS = propio ? ['frente', 'frenteAlto', 'atras', 'atrasAlto', 'aire'] : ['lejos', 'trueno', 'rugido', 'soplido', 'aire'];
@@ -233,14 +242,15 @@ function sonido(urls, F = FICHAS.a330) {
   // Dos copias corridas y apenas desafinadas: son dos motores, y así no se nota que se repite
   const poner = (que, buf) => { const l = (propio ? [1, 1.006] : [1, .965]).map(k => { const s = X.createBufferSource(); s.buffer = buf; s.loop = true; s.k = k; s.playbackRate.value = k; s.connect(n[que].filtro); s.start(0, Math.random() * buf.duration * .9); return s; }); (n[que].s || []).forEach(s => s.stop()); n[que].s = l; };
   const armar = () => { X = (urls && urls.audio && urls.audio()) || new (raiz.AudioContext || raiz.webkitAudioContext)();          // dentro de la app, el que ella despertó con el toque
-    n.suma = gana(.72); n.rebote = X.createDelay(.06); n.gr = gana(.5); n.medio = filtro('lowpass', 2200); n.pan = X.createStereoPanner ? X.createStereoPanner() : gana(1); n.tope = X.createDynamicsCompressor(); n.tope.threshold.value = -9; n.tope.knee.value = 12; n.tope.ratio.value = 6; n.tope.attack.value = .01; n.tope.release.value = .4; n.entra = gana(.02); n.fin = gana(1);
-    n.suma.connect(n.pan); n.suma.connect(n.rebote).connect(n.medio).connect(n.gr).connect(n.pan); n.pan.connect(n.entra).connect(n.tope).connect(n.fin).connect(X.destination);
+    n.suma = gana(.72); n.capa = filtro('lowpass', 18000, .6); n.rebote = X.createDelay(.06); n.gr = gana(.5); n.medio = filtro('lowpass', 2200); n.pan = X.createStereoPanner ? X.createStereoPanner() : gana(1); n.tope = X.createDynamicsCompressor(); n.tope.threshold.value = -9; n.tope.knee.value = 12; n.tope.ratio.value = 6; n.tope.attack.value = .01; n.tope.release.value = .4; n.entra = gana(.02); n.fin = gana(1);
+    n.suma.connect(n.capa); n.capa.connect(n.pan); n.capa.connect(n.rebote).connect(n.medio).connect(n.gr).connect(n.pan); n.pan.connect(n.entra).connect(n.tope).connect(n.fin).connect(X.destination);
     // El eco: tres segundos de ruido grave que se apaga, con medio segundo de ida y vuelta al cerro
-    { const s = X.sampleRate, b = X.createBuffer(2, s * 3.6, s); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let p = 0; for (let i = s * .5 | 0; i < d.length; i++) { const t = i / s - .5; p = p * .93 + (Math.random() * 2 - 1) * .07; d[i] = p * Math.exp(-t * 1.5) * (1 + .8 * Math.sin(t * 9 + c)) * Math.min(1, t * 5); } } n.eco = X.createConvolver(); n.eco.buffer = b; n.ge = gana(.35); n.suma.connect(n.eco).connect(n.ge).connect(n.entra); }
+    { const s = X.sampleRate, b = X.createBuffer(2, s * 3.6, s); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let p = 0; for (let i = s * .5 | 0; i < d.length; i++) { const t = i / s - .5; p = p * .93 + (Math.random() * 2 - 1) * .07; d[i] = p * Math.exp(-t * 1.5) * (1 + .8 * Math.sin(t * 9 + c)) * Math.min(1, t * 5); } } n.eco = X.createConvolver(); n.eco.buffer = b; n.ge = gana(.35); n.capa.connect(n.eco).connect(n.ge).connect(n.entra); }
     const falso = soldar(deRuido(6)); for (const que of CAPAS) { const f = { lejos: 300, trueno: 600, rugido: 5000, atras: 5000, atrasAlto: 5000, aire: 9000 }[que] || 7000; n[que] = { filtro: filtro('lowpass', f), g: gana(0) }; n[que].filtro.connect(n[que].g).connect(n.suma); poner(que, listas[que] || falso);
       if (urls && urls[que] && !listas[que]) fetch(urls[que]).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).then(a => new Promise((si, no) => X.decodeAudioData(a, si, no))).then(b => { listas[que] = soldar(b); poner(que, listas[que]); }).catch(() => {}); }
     // El campo: viento entre el pasto. Siempre está, así el silencio nunca es de estudio y el avión va saliendo de ahí
     n.campo = filtro('lowpass', 420); n.gc = gana(.03); n.hoja = filtro('bandpass', 2600, .6); n.gh = gana(.008); { const s = X.createBufferSource(); s.buffer = soldar(deRuido(13)); s.loop = true; s.connect(n.campo).connect(n.gc).connect(n.fin); s.connect(n.hoja).connect(n.gh).connect(n.fin); s.start(); }
+    if (raiz.Lugar) n.lugar = raiz.Lugar.crear(X, n.fin);
     // El silbido del ventilador: la nota de las aspas y sus compañeras, apenas desafinadas entre los dos motores
     if (!propio) {
     n.silbo = gana(0); n.silbo.connect(n.suma); n.o = [[1, .5], [1.007, .5], [.5, .22], [2.01, .16]].map(([k, v]) => { const o = X.createOscillator(), g = gana(v); o.type = 'sine'; o.connect(g).connect(n.silbo); o.start(); return [o, k]; });
@@ -254,12 +264,16 @@ function sonido(urls, F = FICHAS.a330) {
   const tocar = fuerte => { const ya = X.currentTime; for (const [d, f, q, v, dura] of [[0, 90, .8, 1.5, .35], [0, 1500, 5, .8, .5], [.13, 1750, 6, .6, .45], [.05, 480, 1, .7, 1.1]]) { const s = X.createBufferSource(), b = filtro('bandpass', f, q), g = gana(0); s.buffer = n.ruido; s.connect(b).connect(g).connect(n.suma); g.gain.setValueAtTime(0, ya + d); g.gain.linearRampToValueAtTime(v * fuerte, ya + d + .025); g.gain.exponentialRampToValueAtTime(.0008, ya + d + dura); b.frequency.linearRampToValueAtTime(f * .8, ya + d + dura); s.start(ya + d, Math.random()); s.stop(ya + d + dura + .05); } };
   // Al empezar una escena el avión ya venía sonando de antes: entra creciendo desde un rumor, nunca de golpe ni desde cero
   const entrar = () => { toco = null; tau = 0; if (!X) return; const g = n.entra.gain, ya = X.currentTime; g.cancelScheduledValues(ya); g.setValueAtTime(Math.max(.02, g.value), ya); g.exponentialRampToValueAtTime(.06, ya + .25); g.exponentialRampToValueAtTime(1, ya + 4.5); };
-  return { get X() { return X; }, get prendido() { return prendido; }, get n() { return n; }, get niveles() { return Object.fromEntries(CAPAS.filter(k => n[k]).map(k => [k, +n[k].g.gain.value.toFixed(3)])); }, get cargadas() { return Object.keys(listas); }, get tau() { return tau; }, entrar, prender() { if (!X) armar(); prendido = !prendido; X[prendido ? 'resume' : 'suspend'](); if (prendido) entrar(); return prendido; },
+  return { get X() { return X; }, get prendido() { return prendido; }, get n() { return n; }, get niveles() { return Object.fromEntries(CAPAS.filter(k => n[k]).map(k => [k, +n[k].g.gain.value.toFixed(3)])); }, get cargadas() { return Object.keys(listas); }, get tau() { return tau; }, entrar, sitio(c, n) { lugar = c; noche = n; }, prender() { if (!X) armar(); prendido = !prendido; X[prendido ? 'resume' : 'suspend'](); if (prendido) entrar(); return prendido; },
     // `antes(tau)`: dónde iba el avión hace `tau` segundos, en kilómetros del mundo
-    paso(antes, cam, yaw, corre, ojo) { if (!prendido) return; const ya = X.currentTime, pon = (a, v, k = .09) => a.setTargetAtTime(v, ya, k); for (let i = 0; i < 3; i++) olas[i] += ((Math.random() * 2 - 1) - olas[i]) * [.02, .05, .12][i]; pon(n.gc.gain, .03 * Math.max(.3, 1 + olas[0] * 7), .4); pon(n.gh.gain, .008 * Math.max(.2, 1 + olas[0] * 9 + olas[1] * 3), .4);
-      let q = corre ? antes(tau) : null, d = 0; if (!q) { for (const k of CAPAS) pon(n[k].g.gain, 0, .3); if (!propio) { pon(n.silbo.gain, 0); pon(n.gs.gain, 0); } if (n.h) pon(n.gh2.gain, 0); toco = null; return; }
-      for (let i = 0; i < 5; i++) { d = Math.hypot(q.x - cam.position.x, q.y - cam.position.y, q.z - cam.position.z); tau = d / .34; q = antes(tau) || q; }
-      const dx = cam.position.x - q.x, dy = cam.position.y - q.y, dz = cam.position.z - q.z; void dy; const fr = (dx * Math.sin(q.r * RAD) - dz * Math.cos(q.r * RAD)) / d, dop = lim(340 / (340 - q.v * fr), .6, 1.9), cerca = ganancia(nivel(d, q.pot) + F.db), chorro = F.helice ? .4 : 1, lejos = suave(.25, 2.5, d);
+    paso(antes, cam, yaw, corre, ojo) { if (!prendido) return; const ya = X.currentTime, pon = (a, v, k = .09) => a.setTargetAtTime(v, ya, k); for (let i = 0; i < 3; i++) olas[i] += ((Math.random() * 2 - 1) - olas[i]) * [.02, .05, .12][i]; const campo = lugar ? 1 - .7 * lugar.ciudad : 1;
+      // El viento sube y baja lo que llega de lejos: se mueve despacio y va en decibeles. Cuenta el tiempo, no los cuadros: un iPad a 40 oye lo mismo
+      { const dt = lim(ya - antesT, 0, .5); antesT = ya; rafa = rafa.map((v, i) => { const k = Math.exp(-dt / [6.5, 1.6][i]); return v * k + [3.2, 2.2][i] * Math.sqrt(1 - k * k) * (Math.random() + Math.random() + Math.random() - 1.5) * 2; }); }
+      const fondo = a => { pon(n.gc.gain, .03 * campo * (1 - .5 * a) * Math.max(.3, 1 + olas[0] * 7), .4); pon(n.gh.gain, .008 * campo * (1 - .5 * a) * Math.max(.2, 1 + olas[0] * 9 + olas[1] * 3), .4); if (n.lugar) n.lugar.paso(lugar, noche, a); };
+      let q = corre ? antes(tau) : null, d = 0; if (!q) { for (const k of CAPAS) pon(n[k].g.gain, 0, .3); if (!propio) { pon(n.silbo.gain, 0); pon(n.gs.gain, 0); } if (n.h) pon(n.gh2.gain, 0); toco = null; fondo(0); return; }
+      for (let i = 0; i < 5; i++) { d = Math.hypot(q.x - cam.position.x, q.y - cam.position.y, q.z - cam.position.z); tau = d / veloz(cam.position.y, q.y); q = antes(tau) || q; }
+      const dx = cam.position.x - q.x, dy = cam.position.y - q.y, dz = cam.position.z - q.z; void dy; const fr = (dx * Math.sin(q.r * RAD) - dz * Math.cos(q.r * RAD)) / d, son = soplo(q.y) * 1000, dop = lim(son / (son - q.v * fr), .6, 1.9), va = suave(1.5, 6, d) * (rafa[0] + rafa[1]), cerca = ganancia(nivel(d, q.pot) + F.db) * (propio ? duro(q.y - cam.position.y) : 1) * Math.pow(10, va / 20), chorro = F.helice ? .4 : 1, lejos = suave(.25, 2.5, d);
+      pon(n.capa.frequency, propio ? Math.min(18000, capa(d) * Math.pow(10, va / 40)) : 18000, .2); fondo(suave(.02, .16, cerca));
       // Para dónde suena cada cosa: el ventilador hacia adelante (unos 55° de la nariz) y el chorro hacia atrás (unos 135°)
       const ang = Math.acos(lim(fr, -1, 1)) / RAD, campana = (c, w) => Math.exp(-Math.pow((ang - c) / w, 2)), frente = .18 + .9 * campana(50, 42), detras = .22 + .95 * campana(135, 42);
       if (toco === false && q.suelo && q.v > 40) tocar(Math.min(1, cerca) * .9); toco = !!q.suelo;
@@ -286,6 +300,6 @@ function sonido(urls, F = FICHAS.a330) {
    entre los del mismo modelo, la aerolínea. Si no hay ninguno de ese modelo da null */
 function cual(l, titulo, icao) { const j = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''), t = j(titulo), o = j(icao), T = { a330: /a33|a339/, a320: /a32|a20n|a319|a21n|a318/, b738: /737|b73|b38m|b39m/, b788: /787|b78/, b748: /747|b74/, b77w: /777|b77/, at76: /atr|at7|at4/, e170: /e1[79]|embraer|erj/ }; let m = null, n = 0; for (const a of l) { const r = T[a.id.slice(0, 4)]; if (!r || !(r.test(t) || r.test(o))) continue; const e = j(a.aerolinea), p = 1 + (e && t.includes(e) ? 5 : 0); if (p > n) { n = p; m = a.id; } } return m; }
 const mezcla = (a, b, t) => a + (b - a) * t;
-const API = { FICHAS, ficha, PISTA, lugar, vuelos, llegada, salida, leer, PASO, luces, brillo, punto, prende, estela, sonido, enVivo, escena, nivel, ganancia, agudo, pesos, empuje, cual };
+const API = { FICHAS, ficha, PISTA, lugar, vuelos, llegada, salida, leer, PASO, luces, brillo, punto, prende, estela, sonido, enVivo, escena, nivel, ganancia, agudo, veloz, capa, duro, pesos, empuje, cual };
 raiz.Spotting = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

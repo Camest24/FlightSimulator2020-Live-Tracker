@@ -91,3 +91,9 @@ test('cada avión suena con las grabaciones de su motor, y el ATR con su hélice
     assert.ok(oye(viejo, S.ficha('at76'), .42, -.5).osc >= 2);
   } finally { globalThis.fetch = antes; }
 });
+
+test('crucero: el ruido tarda lo que tarda de verdad, llega grave y de cerca no cambia nada', () => {
+  const t = 8.6 / S.veloz(2.1, 10.7); assert.ok(t > 26.5 && t < 28, 'tarda ' + t); assert.ok(Math.abs(S.veloz(0, 0) - .34) < .001);
+  assert.ok(S.capa(.5) > 17000 && S.capa(1.5) > 17000); assert.ok(S.capa(9) < 450);
+  assert.equal(S.duro(.5), 1); assert.ok(S.duro(9) > 2 && S.duro(9) < 4);
+});

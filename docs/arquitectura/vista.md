@@ -184,3 +184,11 @@ Página aparte, `static/vista/prueba-spotting.html` (cuentas en `spotting.js`); 
   - Con mezcla propia **no** hay silbido ni sierra de mentira: vienen grabados. El tono de unos 1.000 Hz del A320 despegando es el de las aspas del LEAP, y sube y baja por el rebote en el piso: no es una falla.
   - **El ATR no se toca**: al usuario le gusta como está (hélice hecha por la página y las grabaciones viejas del A330 de fondo, `TURBINA`).
   - Lo que cambia de un avión a otro tiene que salir de su addon o de un dato real. Nada de adornos.
+- **Crucero realista, tanda 1 (2027-01-02).** El usuario aprobó diez puntos en tres tandas: 1 a 3 (esto), 4 a 6 (cielo sin franjas, aire azulado, zoom inicial ×4, sol y luna, sol arriba y noche abajo con destello) y 7 a 10 (estela por etapas y según el clima, lluvia del juego, cámara de verdad).
+  - **Las luces de aproximación flotaban** en Rionegro: todas salían a la altura de la pista y el terreno cae hasta 35 m en la cabecera 01. `filasDe` y `apoyarLuces` (`aeropuerto.js`) ponen cada fila sobre el suelo dibujado y la repasan cada 1,2 s. Mientras no se sabe cuál es el suelo van bajo tierra. También cambia en la ventana del pasajero.
+  - **El ruido tarda lo que tarda** (`veloz`): arriba hace frío y va más lento. Desde 37.000 ft son 27 s hasta Rionegro, y antes daba 25.
+  - **El timbre de lejos** (`capa`, un segundo filtro desde los 2 km): de 500 a 1.000 Hz caía 7 dB y ahora 18. La norma ISO 9613-1 da 31, pero un parlante de iPad casi no tiene graves y no se oiría nada. De cerca no cambia nada, y el ATR tampoco.
+  - **El vaivén** (`rafa`) va en decibeles y cuenta el tiempo, no los cuadros: a 40 fps se oye igual que a 180.
+  - **El volumen es duro a propósito** (`DURO`): un avión en crucero llega con unos 37 dB(A) (estudio BANOERAC de EASA), un susurro. El usuario lo quiere por encima del pueblo; queda unos 15 dB más fuerte que el sitio. No bajarlo por realismo.
+  - **A qué suena el sitio** (`lugar.js`): ciudad, pueblo o campo, de día y de noche, según la luz nocturna de la NASA a 1 y a 4 km (`/api/noche/ciudad`, zoom 8). Solo se baja lo que hace falta. Suena sin graves y se agacha cuando pasa el avión. Sin mapa de luces no suena nada, no se adivina. Las grabaciones son CC0 (`audio/CREDITOS.txt`).
+  - En Crucero hay tres sitios para oírlo: Pueblo (El Retiro), Ciudad (Rionegro) y Campo.
