@@ -218,3 +218,13 @@ Página aparte, `static/vista/prueba-spotting.html` (cuentas en `spotting.js`); 
   - `spotting.js`: la hélice suena más de lado que de frente (`aspas`), gira parejo aunque cambie la potencia (`palas`) y se le suben 9 dB a la nota grave, que en un parlante se perdía. La nota fabricada queda solo de reserva. Sin `duro`: cruza a la mitad de altura y ya se oye más que un jet.
   - El modelo del 737 no trae dónde van los motores: `MOT` los pone según el ancho.
   - En vivo no sale ninguno de los botones de prueba (Clima, Estela, Cámara).
+- **Siete detalles baratos (2027-01-02).** Los pidió el usuario: cosas que se vean y no gasten cuadros. Solo en la página de spotting; la ventana del pasajero no cambia. Van en `ala.js` y `ojo.js`.
+  - **El ala se dobla** (`FLEX`, `sube`): metros en la punta por modelo, más en el 787 y casi nada en el ATR. Se dobla en la tarjeta de video, con la misma cuenta para la sombra (`customDepthMaterial`), las luces de la punta y el vapor: si una no la usa, se despega. El cuerpo es el 18 % de adentro y la cola no se toca.
+    - `carga` sale de la velocidad, el banqueo, los frenos de aire y el cambio de la bajada; `resorte` la sigue a pasos de 1/120 s, así va igual a 40 cuadros que a 180. Sube al despegar y cae al tocar. `PRUEBA.fuerza=3.5` lo exagera para revisar que nada se despegue.
+  - **Vapor** (`vapor`, `humedo`): hilos en la punta de los flaps y manto encima del ala con mucha carga. Solo con aire húmedo; si falta el dato de humedad no sale.
+  - **El estrobo prende la nube** (`nube`) cuando el avión va adentro.
+  - **Las luces de la ciudad titilan**, más las lejanas. El cálculo va en el mismo dibujo de siempre.
+  - **PAPI** (`papi`, `dondePapi`): cuatro por cabecera en pistas con luces de más de 1.200 m, a 300 m del umbral. Cada una cambia según el ángulo **de la cámara**, como las de verdad: a ras de piso se ven las cuatro rojas, y eso es lo correcto. Solo se ven blancas desde alto, como un morro. El lugar es el normal de la norma, no un dato del aeropuerto.
+  - **Arcoíris** (`arco`): lluvia fina, sol entre el horizonte y unos 42 grados y cielo abierto. Va a 42 grados del punto contrario al sol, con el segundo más tenue y los colores al revés. `IR` aclara lo gris de la lluvia mientras sale.
+  - **El lente se acomoda** (`encandila`, `lente`): mirando al sol todo se quema un instante y después oscurece. Es parte de «Cámara de verdad» y se apaga con ella.
+  - En la barra de pruebas hay dos climas nuevos: Húmedo y Arcoíris.

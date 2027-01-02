@@ -1,12 +1,13 @@
 {
   "ultimo": {
-    "titulo": "Tanda 4: el ATR con sus propias hélices",
-    "pagina": "/static/vista/prueba-spotting.html?avion=at76-satena&v=Salida&h=D%C3%ADa&s=Junto%20a%20la%20pista",
+    "titulo": "Siete detalles nuevos en la vista desde el suelo",
+    "pagina": "/static/vista/prueba-spotting.html?avion=b788-avianca&v=Salida&h=Tarde&s=Junto%20a%20la%20pista",
     "mira": [
-      "Prende el sonido: despegue junto a la pista. Las dos hélices son las grabadas del ATR, y el «uom-uom» sigue ahí",
-      "Vuelo en Llegada: suena más grave y suave, porque las hélices giran más despacio. Por un lado suena más que de frente",
-      "Vuelo en Crucero, sitio Pueblo: pasa a 18.000 pies y se oye más que un jet",
-      "Cambia a otro avión y vuelve: los demás suenan igual que antes"
+      "Salida: el ala del 787 va caída en la pista, y sube y se dobla al despegar",
+      "Clima Húmedo, vuelo Llegada: hilos de vapor en la punta de los flaps",
+      "Clima Arcoíris, hora Tarde: mira hacia el lado contrario al sol",
+      "Hora Puesta: gira hasta tener el sol de frente y la imagen se oscurece sola. Solo con «Cámara de verdad» prendida",
+      "Hora Noche: las luces de la ciudad titilan. Las luces PAPI tienen su propia prueba en la lista: «Luces PAPI de SKRG»"
     ]
   },
   "pruebas": [
@@ -16,6 +17,7 @@
     { "id": "vista", "titulo": "Ventana del pasajero", "que": "con sus botones de avión, silla y hora", "pagina": "/static/vista/index.html" },
     { "id": "spotting", "titulo": "Spotting", "que": "tu avión visto desde el suelo", "pagina": "/static/vista/prueba-spotting.html" },
     { "id": "luces", "titulo": "Luces de SKRG de noche", "que": "las de aproximación, apoyadas en la ladera", "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-vivaaerobus&v=Llegada&h=Noche&obs=6.1445,-75.4285" },
+    { "id": "papi", "titulo": "Luces PAPI de SKRG", "que": "parado en la cabecera: cuando el avión te pasa por encima, quedan a la izquierda de la pista", "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-avianca&v=Llegada&h=Noche&obs=6.1496,-75.4234" },
     { "id": "terreno", "titulo": "Terreno y nubes", "que": "la página de pruebas del paisaje", "pagina": "/static/vista/prueba-terreno.html" },
     { "id": "demo", "titulo": "Demo SKRG - KMIA", "que": "vuelo completo solo, en unos 13 minutos", "pagina": "/", "programa": [ "tools/demo_medellin.py" ] },
     { "id": "quieto", "titulo": "Avión quieto en SKRG", "que": "para ver el mapa sin nada más", "pagina": "/", "programa": [ "app.py", "--debug" ] }

@@ -269,6 +269,8 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   };
   // El pavimento de los aeropuertos armados, para que en él no nazca pasto (la cámara en tierra). Sin mirar `visible`: quien lo pide los tiene escondidos
   yo.pisos = () => [...hechos.values()].filter(a => a.g).map(a => ({ forma: a.piso.geometry, sitio: a.g.position }));
+  // Las PAPI las pinta solo la cámara en tierra (ojo.js): aquí se dice dónde van
+  yo.cabeceras = () => [...hechos.values()].filter(a => a.g && a.g.visible && raiz.Ojo).map(a => ({ sitio: a.g.position, papi: a.papi || (a.papi = raiz.Ojo.dondePapi(a.d.pistas)) }));
   return yo;
 }
 const API = { crear, alRas, armarPiso, armarEdificios, asentar, pasarelas, luces, filasDe, alturaLuz, ocupados };
