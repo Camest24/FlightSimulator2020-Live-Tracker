@@ -23,6 +23,12 @@ test('luces: verdes en el umbral, corrido si la pista lo tiene, y azules en las 
   assert.ok(l.some(p => p[2][2] === 1)); assert.ok(A.luces({ ...D, pistas: [] }, 1).length <= 2);
 });
 
+test('cada fila de luces de aproximación va al suelo que tiene debajo, y escondida mientras no se sabe', () => {
+  const l = A.luces(D), f = A.filasDe(l); assert.equal(f.length, 30); assert.equal(f.find(x => x.l.length === 9).l.length, 9);
+  for (const x of f) for (const i of x.l) assert.ok(Math.hypot(l[i][0] - x.x, l[i][1] - x.z) < 12.1);
+  assert.ok(Math.abs(A.alturaLuz(-35) + 34.4) < 1e-9); assert.ok(A.alturaLuz(null) < -1000);      // en Rionegro el suelo baja 35 m y flotaban
+});
+
 test('en los puestos de avioneta no se parquean aviones de aerolínea, y siempre salen los mismos', () => {
   const d = { puestos: Array.from({ length: 200 }, (_, i) => [i * 40, 7, 0, i % 2 ? 22 : 9, 1]) }, o = A.ocupados(d);
   assert.ok(o.every(p => p[3] === 22)); assert.ok(o.length > 40 && o.length < 80); assert.deepEqual(A.ocupados(d), o);

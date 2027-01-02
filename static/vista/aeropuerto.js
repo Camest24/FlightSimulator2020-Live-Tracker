@@ -54,17 +54,24 @@ function armarPiso(d, triangular) {
   return { P, Q, K, I };
 }
 
-// Luces de noche: [x, z, color] en metros. Borde de pista cada 60 m (ámbar al final), umbrales, aproximación y rodaje azul
+// Luces de noche: [x, z, color] en metros. Borde de pista cada 60 m (ámbar al final), umbrales, aproximación y rodaje azul. Las de
+// aproximación quedan fuera de lo plano y llevan además el centro de su fila: la fila entera va a la altura del suelo que hay ahí
 function luces(d, tope = 9000) {
   const l = [], BL = [1, .93, .8], AM = [1, .7, .25], VE = [.2, 1, .45], RO = [1, .15, .1], AZ = [.15, .35, 1];
   for (const r of d.pistas) { const [a, b] = r.cab, L = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]); if (!r.luz || L < 60) continue; const ux = (b.p[0] - a.p[0]) / L, uz = (b.p[1] - a.p[1]) / L, h = r.w / 2 + 1.5, n = Math.round(L / 60);
     for (let i = 0; i <= n; i++) for (const s of [-1, 1]) { const k = L * i / n; l.push([a.p[0] + ux * k + uz * h * s, a.p[1] + uz * k - ux * h * s, L > 1500 && Math.min(k, L - k) < 600 && i % 2 ? AM : BL]); }
     for (const [c, x, z] of [[a, ux, uz], [b, -ux, -uz]]) { for (let i = -5; i <= 5; i++) { const o = i / 5 * r.w / 2; l.push([c.p[0] + x * c.corr + z * o, c.p[1] + z * c.corr - x * o, VE], [c.p[0] - x * 2 + z * o, c.p[1] - z * 2 - x * o, RO]); }
-      if (c.als) for (let k = 30; k <= 900; k += 30) for (const o of k === 300 ? [-12, -9, -6, -3, 0, 3, 6, 9, 12] : [-1.5, 0, 1.5]) l.push([c.p[0] - x * (k - c.corr) + z * o, c.p[1] - z * (k - c.corr) - x * o, BL]); } }
+      if (c.als) for (let k = 30; k <= 900; k += 30) for (const o of k === 300 ? [-12, -9, -6, -3, 0, 3, 6, 9, 12] : [-1.5, 0, 1.5]) l.push([c.p[0] - x * (k - c.corr) + z * o, c.p[1] - z * (k - c.corr) - x * o, BL, ...(k > c.corr + 5 ? [c.p[0] - x * (k - c.corr), c.p[1] - z * (k - c.corr)] : [])]); } }
   for (const c of d.calles) { if (!c[4] || c[4] > 24) continue; const L = Math.hypot(c[2] - c[0], c[3] - c[1]), h = c[4] / 2 + 1; if (L < 12) continue; const ux = (c[2] - c[0]) / L, uz = (c[3] - c[1]) / L, n = Math.max(1, Math.round(L / 45));
     for (let i = 0; i < n && l.length < tope; i++) for (const s of [-1, 1]) { const k = L * (i + .5) / n; l.push([c[0] + ux * k + uz * h * s, c[1] + uz * k - ux * h * s, AZ]); } }
   return l;
 }
+// Las filas de aproximación, cada una con sus luces, para apoyarlas juntas: en la vida real cada barra va a nivel
+function filasDe(l) {
+  const m = new Map(); l.forEach((p, i) => { if (p.length < 5) return; const k = p[3].toFixed(1) + ',' + p[4].toFixed(1); if (!m.has(k)) m.set(k, { x: p[3], z: p[4], y: 0, l: [] }); m.get(k).l.push(i); }); return [...m.values()];
+}
+// A qué altura va una fila, en metros desde la pista. `h`: el suelo ahí, o null si no ha llegado
+const ENTERRADA = -3000, alturaLuz = h => (h === null ? ENTERRADA : h + .6);
 // Los edificios, en una sola malla: `l` es [[tipo, alto, [x, z, ...]], ...] en metros. Cada punto lleva `q`: en las paredes,
 // metros a lo largo y hacia arriba; en los techos, dónde está. Después el alto, y el tipo con la semilla de su color (+100: techo)
 const GENERAL = 0, TERMINAL = 1, HANGAR = 2, TORRE = 3, VIVERO = 4, PASARELA = 5, HUNDE = 9, ALERO = 1.1, FAJA = 1.5;
@@ -225,7 +232,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
     const g = new T.Group(), s = armarPiso(d, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), [])), geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); geo.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); geo.setAttribute('tp', new T.Float32BufferAttribute(s.K, 1)); geo.setIndex(s.I);
     const mat = PISO.clone(); mat.uniforms = Object.assign({ letras: { value: numeros(d) } }, U); const piso = new T.Mesh(geo, mat); piso.renderOrder = 1; piso.frustumCulled = false; g.add(piso);
-    const l = luces(d), gl = new T.BufferGeometry(); gl.setAttribute('position', new T.Float32BufferAttribute(l.flatMap(p => [p[0] / 1000, 0, p[1] / 1000]), 3)); gl.setAttribute('cl', new T.Float32BufferAttribute(l.flatMap(p => p[2]), 3)); const lz = new T.Points(gl, LUZ); lz.renderOrder = 2; lz.frustumCulled = false; g.add(lz);
+    const l = luces(d), gl = new T.BufferGeometry(); gl.setAttribute('position', new T.Float32BufferAttribute(l.flatMap(p => [p[0] / 1000, 0, p[1] / 1000]), 3)); gl.setAttribute('cl', new T.Float32BufferAttribute(l.flatMap(p => p[2]), 3)); const lz = new T.Points(gl, LUZ); lz.renderOrder = 2; lz.frustumCulled = false; g.add(lz); a.filas = filasDe(l); a.luzT = 0;
     a.puestos = ocupados(d); a.av = new T.InstancedMesh(avion, AVION, Math.max(1, a.puestos.length)); a.av.frustumCulled = false; a.av.setColorAt(0, COLAS[0]);      // aunque no haya ninguno parqueado (Cali): sin colores, Three falla y la vista se congelaba
     const m = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0);
     a.puestos.forEach((p, i) => { const e = Math.max(.6, Math.min(1.75, p[3] / 21)) / 1000; m.compose(new T.Vector3(p[0] / 1000, 0, p[1] / 1000), q.setFromAxisAngle(Y, -p[2] * Math.PI / 180), new T.Vector3(e, e, e)); p.m = m.clone(); a.av.setMatrixAt(i, m); a.av.setColorAt(i, COLAS[Math.abs(Math.round(p[0] * 7 + p[1] * 3)) % COLAS.length]); });
@@ -243,6 +250,11 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
     for (let i = Math.min(n, 60); i--;) { const c = a.casas[a.turno++ % n], h = []; for (const [x, z] of c.pts) { const v = alturaDe(a.g.position.x + x / 1000, a.g.position.z + z / 1000); if (v === null) break; h.push((v - a.alt) * 1000); } if (h.length < c.pts.length) continue;
       const [s, f] = asentar(h, c.H, c.tipo); if (Math.abs(at.array[c.ini * 2] * 1000 - s) < .4 && Math.abs(at.array[c.ini * 2 + 1] * 1000 - f) < 1) continue; for (let k = c.ini; k < c.fin; k++) at.setXY(k, s / 1000, f / 1000); toco = true; }
     if (toco) at.needsUpdate = true; };
+  /* Todas las luces salían a la altura de la pista, y donde el terreno cae las de aproximación quedaban colgadas en el cielo (Rionegro, captura
+     del usuario). Ahora cada fila se apoya en el suelo dibujado. Mientras ese suelo no llega van escondidas bajo tierra, no en el aire */
+  const apoyarLuces = (a, alturaDe) => { const at = a.lz.geometry.attributes.position; let toco = false;
+    for (const f of a.filas) { const v = alturaDe(a.g.position.x + f.x / 1000, a.g.position.z + f.z / 1000), y = alturaLuz(v === null ? null : (v - a.alt) * 1000) / 1000; if (Math.abs(f.y - y) < .0003) continue; f.y = y; for (const i of f.l) at.setY(i, y); toco = true; }
+    if (toco) at.needsUpdate = true; };
   // `lista`: aeropuertos con su distancia (paisaje.aeropuertos). `O`: el origen de ahora. `alturaDe`: el suelo dibujado (el paisaje viejo no lo tiene)
   yo.paso = (lista, O, x, y, z, agl, ahora, alturaDe) => {
     for (const a of hechos.values()) if (a.g) a.g.position.set((a.mx - O.x) * O.esc, a.alt, (a.mz - O.z) * O.esc);
@@ -251,7 +263,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
       fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) { a.d = d; armar(a, d); pedirEdificios(a); } }).catch(() => hechos.delete(q.id)); }
     yo.hay = 0;
     for (const a of [...hechos.values()]) { const q = lista.find(l => l.id === a.id); if (!q || q.d > SUELTA) { soltar(a); continue; } if (!a.g) continue; yo.hay++;
-      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03; if (a.es) a.es.visible = q.d < 4 && U.noche.value < .95; if (a.ed && alturaDe && a.g.visible) apoyar(a, alturaDe);
+      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03; if (a.es) a.es.visible = q.d < 4 && U.noche.value < .95; if (a.ed && alturaDe && a.g.visible) apoyar(a, alturaDe); if (a.lz.visible && a.filas.length && alturaDe && ahora > a.luzT) { a.luzT = ahora + 1200; apoyarLuces(a, alturaDe); }
       // El puesto donde te metes queda libre
       const px = x - a.g.position.x, pz = z - a.g.position.z; a.puestos.forEach((p, i) => { if (!p.fuera && agl < .1 && Math.hypot(p.m.elements[12] - px, p.m.elements[14] - pz) < .034) { p.fuera = true; a.av.setMatrixAt(i, CERO); a.av.instanceMatrix.needsUpdate = true; } }); }
   };
@@ -259,6 +271,6 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   yo.pisos = () => [...hechos.values()].filter(a => a.g).map(a => ({ forma: a.piso.geometry, sitio: a.g.position }));
   return yo;
 }
-const API = { crear, alRas, armarPiso, armarEdificios, asentar, pasarelas, luces, ocupados };
+const API = { crear, alRas, armarPiso, armarEdificios, asentar, pasarelas, luces, filasDe, alturaLuz, ocupados };
 raiz.Aeropuerto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
