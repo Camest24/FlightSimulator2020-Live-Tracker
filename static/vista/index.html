@@ -1666,7 +1666,7 @@ function leerVivo(t, dt) {
     if (!AIRE.ver || AIRE.ver.sube === null) nubes.sube += (Math.max(0, suelo.nivel.value - 1.55) - nubes.sube) * (1 - Math.exp(-dt * .25));      // sobre el altiplano las nubes van más arriba
     // Cerca del suelo manda el relieve dibujado: el del simulador no es idéntico y el avión flotaría sobre la pista
     agl = Math.max(agl, .0035) + OJO; if (piso === null) y = Math.max(y, suelo.nivel.value + .0035 + OJO); else y = Math.max(mez(y, piso + agl, suave(.7, .15, agl)), piso + .0032 + OJO); }
-  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl - OJO, rum * RAD, MO.sombra, [cam.position.x, cam.position.z]); }
+  { const ya = performance.now(); if (ya > vecT) { vecT = ya + 500; vecinos = paisaje.aeropuertos(); } aerop.paso(vecinos, paisaje.O, x, y, z, agl >= 0 ? agl : y, ya, paisaje.alturaDe); aerop.propia(x, z, agl >= 0 && vecinos[0] && vecinos[0].d < 1 ? piso : null, agl - OJO, rum * RAD, MO.sombra, [cam.position.x, cam.position.z]); }
   TU.agl = agl >= 0 ? agl : y; V.alt = y; V.ban = ban; V.rum = rum * RAD; W.pos.set(x, y, z); V.pos.copy(W.pos); camM.near = agl >= 0 && agl < .4 ? .0025 : .05; TU.real = real;
   qA.setFromEuler(eu.set(cab * RAD, -rum * RAD, ban * RAD, 'YXZ'));
 }

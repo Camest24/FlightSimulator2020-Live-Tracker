@@ -155,7 +155,8 @@ function normales(h, u0, v0, t, km) {
 function salto(r, km, falla = .018, pasos = [4, 2]) { const n = Math.round(Math.sqrt(r.length)), N = n - 1; for (const e of pasos) { const h = e / 2; let m = 0; for (let j = h; j < N; j += e) for (let i = h; i < N; i += e) { const k = j * n + i, q = h * n; m = Math.max(m, Math.abs(r[k] - (r[k - q - h] + r[k + q + h] + r[k - q + h] + r[k + q - h]) / 4)); } if (m < km * falla) return e; } return 1; }
 // Los aeropuertos van planos, como en el juego: el relieve satelital trae lomas donde hay pistas y edificios.
 // `planos`: [{ alt, p: contorno en cuadros z14 }]. Plano hasta CASI km del contorno y de ahí a LEJOS se une al terreno.
-const CASI = .15, LEJOS = .95;
+// Era .15 y .95, y tapaba el morro donde está cada aeropuerto: 224 m en Bucaramanga (idea del usuario, 2027-01-01)
+const CASI = .03, LEJOS = .22;
 function alContorno(p, x, y) {                         // distancia a un polígono convexo; 0 adentro
   let d = 1e9, mas = 0, menos = 0; const n = p.length;
   for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], ux = b[0] - a[0], uy = b[1] - a[1], vx = x - a[0], vy = y - a[1], t = lim((vx * ux + vy * uy) / (ux * ux + uy * uy || 1), 0, 1); d = Math.min(d, Math.hypot(vx - ux * t, vy - uy * t)); ux * vy - uy * vx > 0 ? mas++ : menos++; }

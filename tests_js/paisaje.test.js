@@ -63,3 +63,9 @@ test('una zanja o un muro de una o dos filas se repara; un cañón y un pico de 
     for (let i = 0; i < 65536; i++) assert.ok(Math.abs(h[i] - base(i % 256, i >> 8)) < 20, filas + ' ' + m + ' ' + h[i]); }
   const c = llano(); for (let j = 0; j < 256; j++) for (let k = -6; k <= 6; k++) c[(120 + k) * 256 + j] -= 900 - Math.abs(k) * 130; const antes = c.slice(); P2.sinRayas(c, 200); assert.deepEqual(c, antes);
 });
+
+test('el terreno nuevo aplana el aeropuerto sin borrar el morro donde está', () => {
+  const P = require('../static/vista/paisaje2.js'), [mx, mz] = merc(6.16, -75.42), z = 15, l = .5, x = Math.floor(mx / l), y = Math.floor(mz / l), e = P.escala(mz), n = P.N + 1;
+  const en = (u, v) => [(x + u) * l, (y + v) * l], r = P.aplanar(new Float32Array(n * n).fill(2), z, x, y, [{ alt: 2.1, p: [en(.1, .1), en(.3, .1), en(.3, .9), en(.1, .9)] }]), H = u => r[(P.N >> 1) * n + Math.round(u * P.N)];
+  assert.ok(Math.abs(H(.2) - 2.1) < 1e-6 && Math.abs(H(.3 + .02 / (l * e)) - 2.1) < 1e-6, 'la pista y su orilla, planas'); assert.ok(Math.abs(H(.3 + .3 / (l * e)) - 2) < 1e-6, 'a 300 m ya es el cerro de verdad');
+});

@@ -73,22 +73,30 @@ function pasarelas(l, puestos) {
   return r;
 }
 function armarEdificios(l, triangular, puestos) {
-  const P = [], N = [], Q = [], I = [], v = (x, y, z, n, q) => { P.push(x / 1000, y / 1000, z / 1000); N.push(...n); Q.push(...q); return P.length / 3 - 1; };
+  const P = [], N = [], Q = [], I = [], E = [], v = (x, y, z, n, q) => { P.push(x / 1000, y / 1000, z / 1000); N.push(...n); Q.push(...q); return P.length / 3 - 1; };      // E: dónde empieza y termina cada edificio, para asentarlo
   const pared = (p, s, b0, b1, t0, t1, H, id, u) => { const dx = s[0] - p[0], dz = s[1] - p[1], L = Math.hypot(dx, dz); if (L < .05) return 0; const n = [dz / L, 0, -dx / L], a = v(p[0], b0, p[1], n, [u, b0, H, id]), b = v(s[0], b1, s[1], n, [u + L, b1, H, id]), d = v(s[0], t1, s[1], n, [u + L, t1, H, id]), e = v(p[0], t0, p[1], n, [u, t0, H, id]); I.push(a, d, b, a, e, d); return L; };
   for (const [tipo, H, c] of l) {
-    let pts = []; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]); if (pts.length < 3) continue;
+    let pts = []; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]); if (pts.length < 3) continue; const ini = P.length / 3;
     let ar = 0; pts.forEach((p, i) => { const s = pts[(i + 1) % pts.length]; ar += p[0] * s[1] - s[0] * p[1]; }); if (ar < 0) pts.reverse();
     const id = tipo * 2 + Math.floor(Math.abs(Math.sin(pts[0][0] * 1.37 + pts[0][1] * 2.11) * 4375.85) % 1 * 62) / 64, n = pts.length; let u = 0;
     // Las paredes siguen bajo tierra: donde el piso no es del todo plano no pueden quedar en el aire
     pts.forEach((p, i) => { u += pared(p, pts[(i + 1) % n], -HUNDE, -HUNDE, H, H, H, id, u); });
     // La terminal termina en un alero: sin él era una caja
     let te = pts; if (tipo === TERMINAL && H > 7) { te = afueraDe(pts, ALERO); u = 0; te.forEach((p, i) => { const s = te[(i + 1) % n], a = pts[i], b = pts[(i + 1) % n], y = H - FAJA; u += pared(p, s, y, y, H, H, H, id, u); const k = [p, s, b, a].map(q => v(q[0], y, q[1], [0, -1, 0], [0, y - .3, H, id])); I.push(k[0], k[1], k[2], k[0], k[2], k[3]); }); }
-    const o = P.length / 3; for (const p of te) v(p[0], H, p[1], [0, 1, 0], [p[0], p[1], H, id + 100]); for (const f of triangular(pts)) I.push(o + f[0], o + f[1], o + f[2]);
+    const o = P.length / 3; for (const p of te) v(p[0], H, p[1], [0, 1, 0], [p[0], p[1], H, id + 100]); for (const f of triangular(pts)) I.push(o + f[0], o + f[1], o + f[2]); E.push({ ini, fin: P.length / 3, pts, H, tipo });
   }
   for (const [x, z, y, X, Z] of pasarelas(l, puestos)) { const L = Math.hypot(X - x, Z - z), dx = (X - x) / L, dz = (Z - z) / L, id = PASARELA * 2 + .5;
     const caja = (a, b, m, y0, y1, h) => { const A = [[x + dx * a + dz * m, z + dz * a - dx * m], [x + dx * b + dz * m, z + dz * b - dx * m], [x + dx * b - dz * m, z + dz * b + dx * m], [x + dx * a - dz * m, z + dz * a + dx * m]], B = [y0, y1, y1, y0]; A.forEach((p, i) => pared(p, A[(i + 1) % 4], B[i], B[(i + 1) % 4], B[i] + h, B[(i + 1) % 4] + h, 3, id, 0)); const t = A.map((p, i) => v(p[0], B[i] + h, p[1], [0, 1, 0], [p[0], p[1], 3, id + 100])), f = A.map((p, i) => v(p[0], B[i], p[1], [0, -1, 0], [0, .2, 3, id])); I.push(t[0], t[1], t[2], t[0], t[2], t[3], f[0], f[2], f[1], f[0], f[3], f[2]); };
     const y1 = 4.6, en = a => y + (y1 - y) * a / L; caja(-1.4, 2.4, 2.1, y - .2, y - .2, 3.1); caja(2.4, L + .6, 1.45, en(2.4), y1, 2.7); caja(L * .28, L * .28 + 1, 1.5, -HUNDE, -HUNDE, HUNDE + en(L * .28)); caja(L - 3.2, L - .4, 1.9, -HUNDE, -HUNDE, HUNDE + y1 + 3); }
-  return { P, N, Q, I };
+  return { P, N, Q, I, E };
+}
+/* El aeropuerto es plano, pero lo de alrededor no: en Pereira las casas de la barranca quedaban 40 m en el aire. `h`: metros del suelo bajo
+   cada esquina, contados desde la pista. Contesta cuánto sube o baja el edificio y cuánto más hondas van sus paredes. El que pisa la
+   plataforma no se mueve: la terminal tiene que seguir a la altura de sus pasarelas */
+function asentar(h, H, tipo) {
+  const lo = Math.min(...h), hi = Math.max(...h), planas = h.filter(v => Math.abs(v) < .6).length, quieto = tipo === TERMINAL ? planas > 0 : planas * 2 >= h.length;
+  const base = quieto ? 0 : Math.max(h.reduce((a, v) => a + v, 0) / h.length, hi - H * .7);
+  return [base, Math.max(0, base - lo - HUNDE + 3)];
 }
 // Qué puestos salen ocupados: siempre los mismos por aeropuerto, y nunca los de avioneta
 const ocupados = d => d.puestos.filter((p, i) => p[3] >= 14 && (Math.abs(Math.sin(p[0] * 12.99 + p[1] * 78.23 + i) * 43758.5) % 1) < (p[4] ? .6 : .3));
@@ -138,7 +146,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L;float cerca=1.-
 
   // Los edificios. La terminal es de vidrio y refleja el cielo; de noche se prenden las ventanas
   const EDIF = afuera(new T.ShaderMaterial({ side: T.DoubleSide, extensions: { derivatives: true }, uniforms: U,
-    vertexShader: 'attribute vec4 q;varying vec3 w,n;varying vec4 Q;void main(){vec4 p=vec4(position,1.);Q=q;n=normal;w=(modelMatrix*p).xyz;vec2 k=w.xz-cameraPosition.xz;p.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*p;}',
+    vertexShader: 'attribute vec4 q;attribute vec2 b;varying vec3 w,n;varying vec4 Q;void main(){vec4 p=vec4(position,1.);Q=q;float hondo=step(Q.y,-8.)*step(Q.w,99.)*b.y;Q.y-=hondo*1000.;p.y+=b.x-hondo;n=normal;w=(modelMatrix*p).xyz;vec2 k=w.xz-cameraPosition.xz;p.y-=dot(k,k)/12742.;gl_Position=projectionMatrix*modelViewMatrix*p;}',
     fragmentShader: CIELO + `varying vec3 w,n;varying vec4 Q;
 float ra(float x,float a,float b,float f){return clamp((x-a)/f+.5,0.,1.)*clamp((b-x)/f+.5,0.,1.);}
 // Una raya de ancho h cada p metros; de lejos se vuelve su promedio y no titila
@@ -169,7 +177,7 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
  if(vi>.01){vec3 r=reflect(d,normalize(N+vec3(pa.x,pa.y,pa.x)*.05)),ce=cielo(normalize(vec3(r.x,max(r.y,.015)+.05,r.z)));ce=mix(ce,vec3(dot(ce,vec3(.3,.55,.15))),.38);vec3 su=vec3(.3,.31,.28)*(cAmb+cSol*max(sol.y,0.)*.6),re=mix(su,ce,smoothstep(-.1,.14,r.y+pa.y*.05));float fr=.3+.7*pow(1.-abs(dot(N,d)),3.);
   vec3 gl=vec3(.075,.085,.088)*(.35+.65*cAmb)*(1.+pa.x*.5)+re*fr*.82*(.6+.4*som);gl+=vec3(1.,.84,.6)*lu*(noche*.8+.05);c=mix(c,gl,vi);}
  gl_FragColor=vec4(niebla(c,d,L,w.y),1.);}` }));
-  const SOMBRA_ED = SOMBRA.clone(); SOMBRA_ED.uniforms = SOMBRA.uniforms; SOMBRA_ED.vertexShader = SOMBRA.vertexShader.replace('instanceMatrix*vec4(position,1.)', 'vec4(position,1.)');
+  const SOMBRA_ED = SOMBRA.clone(); SOMBRA_ED.uniforms = SOMBRA.uniforms; SOMBRA_ED.vertexShader = SOMBRA.vertexShader.replace('instanceMatrix*vec4(position,1.)', 'vec4(position*step(abs(b.x),.003),1.)').replace('uniform vec3 sol;', 'attribute vec2 b;uniform vec3 sol;');      // la sombra cae en el plano del aeropuerto: el que quedó más abajo o más arriba va sin ella
 
   // Un avión de pasajeros sencillo (metros; nariz hacia -z), de unos 500 triángulos
   const avion = (() => {
@@ -210,20 +218,25 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   }
   // Llegan aparte: la primera vez que se va a un aeropuerto el servidor los baja y puede demorarse. Si no se pudo, prueba otra vez
   const pedirEdificios = (a, veces = 3) => fetch('/api/edificios/' + encodeURIComponent(a.id)).then(r => (r.ok ? r.json() : null)).catch(() => null).then(l => { if (hechos.get(a.id) !== a) return; if (!l) { if (veces > 1) setTimeout(() => hechos.get(a.id) === a && pedirEdificios(a, veces - 1), 95000); return; } if (!l.length) return;
-    const s = armarEdificios(l, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), []), a.d.puestos), e = new T.BufferGeometry(); e.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); e.setAttribute('normal', new T.Float32BufferAttribute(s.N, 3)); e.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); e.setIndex(s.I);
+    const s = armarEdificios(l, pts => T.ShapeUtils.triangulateShape(pts.map(p => new T.Vector2(...p)), []), a.d.puestos), e = new T.BufferGeometry(); e.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); e.setAttribute('normal', new T.Float32BufferAttribute(s.N, 3)); e.setAttribute('q', new T.Float32BufferAttribute(s.Q, 4)); e.setAttribute('b', new T.Float32BufferAttribute(new Float32Array(s.P.length / 3 * 2), 2)); e.setIndex(s.I); a.casas = s.E; a.turno = 0;
     a.ed = new T.Mesh(e, EDIF); a.ed.frustumCulled = false; a.es = new T.Mesh(e, SOMBRA_ED); a.es.frustumCulled = false; a.es.renderOrder = 1.5; a.es.onAfterRender = soltarBit; a.es.visible = false; a.g.add(a.ed, a.es); yo.edificios = l.length; });
   const soltar = a => { hechos.delete(a.id); if (!a.g) return; if (a.ed) a.ed.geometry.dispose(); mundo.remove(a.g); a.piso.geometry.dispose(); a.piso.material.uniforms.letras.value.dispose(); a.piso.material.dispose(); a.lz.geometry.dispose(); a.av.dispose(); };
   const CERO = new T.Matrix4().makeScale(0, 0, 0); let prox = 0;
 
-  // `lista`: aeropuertos con su distancia (paisaje.aeropuertos). `O`: el origen de ahora
-  yo.paso = (lista, O, x, y, z, agl, ahora) => {
+  // Unos pocos por vez, y solo si el suelo dibujado cambió: los cuadros llegan de a poco y de cerca traen más detalle
+  const apoyar = (a, alturaDe) => { const at = a.ed.geometry.attributes.b, n = a.casas.length; let toco = false;
+    for (let i = Math.min(n, 60); i--;) { const c = a.casas[a.turno++ % n], h = []; for (const [x, z] of c.pts) { const v = alturaDe(a.g.position.x + x / 1000, a.g.position.z + z / 1000); if (v === null) break; h.push((v - a.alt) * 1000); } if (h.length < c.pts.length) continue;
+      const [s, f] = asentar(h, c.H, c.tipo); if (Math.abs(at.array[c.ini * 2] * 1000 - s) < .4 && Math.abs(at.array[c.ini * 2 + 1] * 1000 - f) < 1) continue; for (let k = c.ini; k < c.fin; k++) at.setXY(k, s / 1000, f / 1000); toco = true; }
+    if (toco) at.needsUpdate = true; };
+  // `lista`: aeropuertos con su distancia (paisaje.aeropuertos). `O`: el origen de ahora. `alturaDe`: el suelo dibujado (el paisaje viejo no lo tiene)
+  yo.paso = (lista, O, x, y, z, agl, ahora, alturaDe) => {
     for (const a of hechos.values()) if (a.g) a.g.position.set((a.mx - O.x) * O.esc, a.alt, (a.mz - O.z) * O.esc);
     if (ahora < prox) return; prox = ahora + 400; LUZ.uniforms.alto.value = raiz.innerHeight * Math.min(raiz.devicePixelRatio || 1, 2);
     for (const q of lista.filter(q => q.d < CERCA && q.id && agl < 3).slice(0, 2)) if (!hechos.has(q.id)) { const a = { id: q.id, alt: q.alt, d: q.d }; hechos.set(q.id, a);
       fetch('/api/planta/' + encodeURIComponent(q.id)).then(r => (r.ok ? r.json() : null)).then(d => { if (d && hechos.get(q.id) === a) { a.d = d; armar(a, d); pedirEdificios(a); } }).catch(() => hechos.delete(q.id)); }
     yo.hay = 0;
     for (const a of [...hechos.values()]) { const q = lista.find(l => l.id === a.id); if (!q || q.d > SUELTA) { soltar(a); continue; } if (!a.g) continue; yo.hay++;
-      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03; if (a.es) a.es.visible = q.d < 4 && U.noche.value < .95;
+      a.g.visible = q.d < CERCA && agl < 4; a.av.visible = q.d < 4; a.so.visible = q.d < 2.5 && U.noche.value < .95; a.lz.visible = U.noche.value > .03; if (a.es) a.es.visible = q.d < 4 && U.noche.value < .95; if (a.ed && alturaDe && a.g.visible) apoyar(a, alturaDe);
       // El puesto donde te metes queda libre
       const px = x - a.g.position.x, pz = z - a.g.position.z; a.puestos.forEach((p, i) => { if (!p.fuera && agl < .1 && Math.hypot(p.m.elements[12] - px, p.m.elements[14] - pz) < .034) { p.fuera = true; a.av.setMatrixAt(i, CERO); a.av.instanceMatrix.needsUpdate = true; } }); }
   };
@@ -231,6 +244,6 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
   yo.pisos = () => [...hechos.values()].filter(a => a.g).map(a => ({ forma: a.piso.geometry, sitio: a.g.position }));
   return yo;
 }
-const API = { crear, armarPiso, armarEdificios, pasarelas, luces, ocupados };
+const API = { crear, armarPiso, armarEdificios, asentar, pasarelas, luces, ocupados };
 raiz.Aeropuerto = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

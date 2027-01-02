@@ -62,3 +62,10 @@ test('la sombra marca su propio bit: las nubes y la niebla se pintan encima', ()
   const s = require('fs').readFileSync(require('path').join(__dirname, '../static/vista/aeropuerto.js'), 'utf8');
   assert.ok(/SOMBRA\.stencilWriteMask = 4/.test(s) && /SOMBRA\.stencilFuncMask = 7/.test(s)); assert.equal((s.match(/onAfterRender = soltarBit/g) || []).length, 3);
 });
+
+test('con el morro, cada edificio se apoya en su suelo y ninguno queda en el aire ni tapado', () => {
+  const { armarEdificios, asentar } = require('../static/vista/aeropuerto.js'), abanico = p => p.slice(2).map((_, i) => [0, i + 1, i + 2]);
+  assert.deepEqual(asentar([0, 0, .1, -4], 12, 2), [0, 0]); assert.deepEqual(asentar([0, -14, -14, -14], 12, 1), [0, 8], 'la terminal sigue a la altura de las pasarelas, con paredes más hondas');
+  for (const h of [[-40, -38, -35, -41], [-5, -30, -28, -3], [20, 22, 31, 24]]) { const [b, f] = asentar(h, 8, 0); assert.ok(b - 9 - f <= Math.min(...h) - 2, 'en el aire'); assert.ok(b + 8 > Math.max(...h), 'tapado'); }
+  const s = armarEdificios([[0, 6, [0, 0, 40, 0, 40, 20, 0, 20]], [2, 9, [100, 0, 140, 0, 140, 20, 100, 20]]], abanico); assert.deepEqual(s.E.map(c => [c.ini, c.fin]), [[0, 20], [20, 40]]);
+});
