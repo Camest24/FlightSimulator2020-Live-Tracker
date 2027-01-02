@@ -32,7 +32,22 @@ const escala = mz => 40075.017 / 16384 * Math.cos(latDe(mz));
 function distancia(z, x, y, a) { const l = lado14(z), dx = Math.max(x * l - a.mx, 0, a.mx - (x + 1) * l) * a.esc, dz = Math.max(y * l - a.mz, 0, a.mz - (y + 1) * l) * a.esc; return Math.hypot(dx, dz, a.agl); }
 // ¿Este cuadro se ve borroso desde el avión? Entonces hacen falta sus cuatro partes. A espaldas de la
 // mirada (`a.dir`) se exige la mitad: por esa ventana, al otro lado del pasillo, casi no se ve.
-const partir = (z, x, y, a) => { if (z >= a.zmax) return false; const l = lado14(z), atras = a.dir && ((x + .5) * l - a.mx) * a.dir[0] + ((y + .5) * l - a.mz) * a.dir[1] < -.7 * l; return distancia(z, x, y, a) < l * a.esc * (atras ? 1 : 1.9); };
+// Con zoom (`a.zoom`, la cámara en tierra) lo que entra en la pantalla se pide más fino y lo demás no: un cerro a 15 km se ve como a 4
+const enMira = (l, x, y, a) => { const dx = (x + .5) * l - a.mx, dy = (y + .5) * l - a.mz, L = Math.hypot(dx, dy), R = .75 * l; if (L < R) return true; const c = (dx * a.dir[0] + dy * a.dir[1]) / L; return Math.acos(lim(c, -1, 1)) - Math.asin(R / L) < a.medio; };
+const partir = (z, x, y, a) => { if (z >= a.zmax || (a.tapado && a.tapado(z, x, y))) return false; const l = lado14(z), d = distancia(z, x, y, a); if (a.zoom > 1 && d >= l * a.esc * 1.9 && d < l * a.esc * 1.9 * a.zoom && z < 16 && enMira(l, x, y, a)) return true; const atras = a.dir && ((x + .5) * l - a.mx) * a.dir[0] + ((y + .5) * l - a.mz) * a.dir[1] < -.7 * l; return d < l * a.esc * (atras ? 1 : 1.9); };
+/* El perfil del horizonte visto desde un punto quieto: para cada lado, qué tan alto tapa el terreno hasta cada distancia. Con él se sabe
+   qué cuadros quedan detrás de un cerro: ni se dibujan ni se pide su detalle. Desde Rionegro eran dos de cada tres. Lo usa la cámara en
+   tierra; desde un avión no sirve, porque casi nada tapa nada. `alturaDe(x, z)`: km, o null si todavía no llega ese suelo */
+const LADOS = 180, TRAMOS = 52, lejosDe = k => .03 * Math.pow(1.18, k), tramoDe = d => Math.floor(Math.log(d / .03) / Math.log(1.18));
+function horizonte() {
+  const t = new Float32Array(LADOS * TRAMOS).fill(-9), yo = { t, va: 0, listo: false, x: 0, z: 0, ojo: 0,
+    desde(x, z, ojo) { if (Math.hypot(x - yo.x, z - yo.z) > .0005 || Math.abs(ojo - yo.ojo) > .0003) { Object.assign(yo, { x, z, ojo, va: 0, listo: false }); t.fill(-9); } },
+    medir(n, alturaDe) { for (; n-- > 0; yo.va++) { if (yo.va >= LADOS) { yo.va = 0; yo.listo = true; } const a = (yo.va + .5) / LADOS * 2 * Math.PI, sx = Math.sin(a), sz = -Math.cos(a); let m = -9; for (let k = 0; k < TRAMOS; k++) { const d = lejosDe(k), h = alturaDe(yo.x + sx * d, yo.z + sz * d); if (h !== null) m = Math.max(m, (h - yo.ojo) / d - d / 12742); t[yo.va * TRAMOS + k] = m; } } },
+    // ¿Queda tapado un cuadro cuyo punto más alto es `ma`? (x0, z0: su esquina; l: su lado, todo en km). Ante la duda, no
+    tapa(x0, z0, l, ma) { const dx = Math.max(x0 - yo.x, 0, yo.x - x0 - l), dz = Math.max(z0 - yo.z, 0, yo.z - z0 - l), d = Math.hypot(dx, dz); if (d < .25) return false; const lejos = d + l * 1.42, k = Math.min(TRAMOS - 1, tramoDe(d) - 1); if (k < 0) return false; const alto = (ma - yo.ojo) / (ma > yo.ojo ? d : lejos) - d / 12742 + .0012;
+      const cx = x0 + l / 2 - yo.x, cz = z0 + l / 2 - yo.z, L = Math.hypot(cx, cz), an = Math.atan2(cx, -cz), me = Math.asin(Math.min(1, .71 * l / L)), i0 = Math.floor((an - me) / (2 * Math.PI) * LADOS - .5) - 1, i1 = Math.ceil((an + me) / (2 * Math.PI) * LADOS - .5) + 1;
+      for (let i = i0; i <= i1; i++) if (t[(((i % LADOS) + LADOS) % LADOS) * TRAMOS + k] < alto) return false; return true; } }; return yo;
+}
 function raices(a) { const l = lado14(ZR), r = RADIO / a.esc, n = Math.pow(2, ZR), s = []; for (let y = Math.max(0, Math.floor((a.mz - r) / l)); y <= Math.min(n - 1, Math.floor((a.mz + r) / l)); y++) for (let x = Math.floor((a.mx - r) / l); x <= Math.floor((a.mx + r) / l); x++) if (distancia(ZR, x, y, a) < RADIO) s.push([ZR, x, y]); return s; }
 const hijos = (z, x, y, a) => [[z + 1, 2 * x, 2 * y], [z + 1, 2 * x + 1, 2 * y], [z + 1, 2 * x, 2 * y + 1], [z + 1, 2 * x + 1, 2 * y + 1]].filter(h => distancia(...h, a) < RADIO);
 
@@ -98,22 +113,46 @@ function suavizar(h, c) {
   for (let y = 255; y >= 0; y--) for (let x = 255; x >= 0; x--) { const k = y * 256 + x; let v = h[k]; if (x < 255) v = Math.min(v, h[k + 1] + a); if (y < 255) { v = Math.min(v, h[k + 256] + a); if (x < 255) v = Math.min(v, h[k + 257] + b); if (x) v = Math.min(v, h[k + 255] + b); } h[k] = v; }
   return h;
 }
-function rejilla(h, u0, v0, t) {                       // (N+1)² alturas del pedazo [u0, u0+t] × [v0, v0+t] del mosaico
-  const n = N + 1, r = new Float32Array(n * n);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = (u0 + t * i / N) * 256 - .5, b = (v0 + t * j / N) * 256 - .5, x = Math.floor(a), y = Math.floor(b), s = a - x, q = b - y, en = (p, o) => h[lim(o, 0, 255) * 256 + lim(p, 0, 255)];
+/* El relieve fino (2027-01-01): el de Esri, del mismo sitio de las fotos. El de siempre es de un radar del 2000 y en Rionegro es puro
+   ruido; en este se reconocen las quebradas y hasta la pista. Viene en LERC, un formato suyo que se abre aquí a mano: 257 × 257 alturas
+   en metros, y la orilla de un mosaico es la misma del vecino (en el otro el punto va en la mitad de su cuadrito) */
+const FINO = 'https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer/tile/';
+function leerLerc(b) {
+  const v = new DataView(b), B = new Uint8Array(b); if (b.byteLength < 66 || String.fromCharCode(...B.subarray(0, 9)) !== 'CntZImage') return null;
+  const alto = v.getInt32(18, true), ancho = v.getInt32(22, true), paso = 2 * v.getFloat64(26, true), n = alto * ancho, r = new Float32Array(n); let p = 34, hay = null;
+  if (alto !== 257 || ancho !== 257) return null;
+  { const by = v.getInt32(p, true), largo = v.getInt32(p + 8, true), mas = v.getFloat32(p + 12, true); p += 16;          // qué puntos traen dato: una fila de bits comprimida
+    if (largo > 0) { const m = new Uint8Array((n + 7) >> 3); let o = 0, q = p; for (;;) { let k = v.getInt16(q, true); q += 2; if (k === -32768) break; if (k > 0) while (k--) m[o++] = B[q++]; else { const x = B[q++]; while (k++) m[o++] = x; } } hay = m; } else if (!by && !mas) return r;
+    p += largo; }
+  const ny = v.getInt32(p, true), nx = v.getInt32(p + 4, true), mas = v.getFloat32(p + 12, true), by = alto / ny | 0, bx = ancho / nx | 0; p += 16; const val = new Float32Array(Math.max(n, 1));
+  for (let j = 0; j <= ny; j++) { const H = j < ny ? by : alto % by; if (!H) continue;
+    for (let i = 0; i <= nx; i++) { const W = i < nx ? bx : ancho % bx; if (!W) continue; const k = B[p++], tipo = k & 63; if (tipo > 3) return null; if (tipo === 2) continue;
+      let base = 0, c = 0; if (tipo) { const q = k >> 6; if (q === 2) base = v.getInt8(p++); else if (q === 1) { base = v.getInt16(p, true); p += 2; } else { base = v.getFloat32(p, true); p += 4; } }
+      if (tipo === 1) { const g = B[p++], bits = g & 63, q = g >> 6; if (q === 2) c = B[p++]; else if (q === 1) { c = v.getUint16(p, true); p += 2; } else { c = v.getUint32(p, true); p += 4; }
+        const bytes = Math.ceil(c * bits / 8), pal = new Uint32Array(Math.ceil(bytes / 4)); for (let o = 0; o < bytes; o++) pal[o >> 2] |= B[p + o] << (8 * (o & 3)); p += bytes; if (pal.length) pal[pal.length - 1] <<= 8 * (pal.length * 4 - bytes);
+        const tope = Math.ceil((mas - base) / paso), mm = Math.pow(2, bits) - 1; let w = 0, a = 0, q0 = 0;
+        for (let o = 0; o < c; o++) { let x = 0; if (bits) { if (!q0) { a = pal[w++]; q0 = 32; } if (q0 >= bits) { x = (a >>> (q0 - bits)) & mm; q0 -= bits; } else { const f = bits - q0; x = ((a & mm) << f) & mm; a = pal[w++]; q0 = 32 - f; x += a >>> q0; } } val[o] = x < tope ? base + x * paso : mas; } }
+      let o = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = (j * by + y) * ancho + i * bx + x; if (hay && !(hay[q >> 3] & (128 >> (q & 7)))) continue; if (tipo === 0) { r[q] = v.getFloat32(p, true); p += 4; } else r[q] = tipo === 1 ? val[o++] : base; } } }
+  return r;
+}
+// Cómo se lee un mosaico de alturas, sea el de 256 o el de 257
+const forma = h => (h.length === 66049 ? [257, 0] : [256, .5]);
+function rejilla(h, u0, v0, t, N_ = N) {                       // (N+1)² alturas del pedazo [u0, u0+t] × [v0, v0+t] del mosaico
+  const N = N_, n = N + 1, [W, of] = forma(h), r = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = (u0 + t * i / N) * 256 - of, b = (v0 + t * j / N) * 256 - of, x = Math.floor(a), y = Math.floor(b), s = a - x, q = b - y, en = (p, o) => h[lim(o, 0, W - 1) * W + lim(p, 0, W - 1)];
     r[j * n + i] = (en(x, y) * (1 - s) + en(x + 1, y) * s) * (1 - q) + (en(x, y + 1) * (1 - s) + en(x + 1, y + 1) * s) * q; }
   return r;
 }
 // Hacia dónde mira cada punto del suelo, en una imagen (`normales`): con la luz por esquina las laderas eran facetas
 function normales(h, u0, v0, t, km) {
-  const d = new Uint8Array(NIT * NIT * 4), en = (p, o) => { const x = lim(p, 0, 255), y = lim(o, 0, 255), a = Math.floor(x), b = Math.floor(y), s = x - a, q = y - b, c = Math.min(255, a + 1), e = Math.min(255, b + 1); return (h[b * 256 + a] * (1 - s) + h[b * 256 + c] * s) * (1 - q) + (h[e * 256 + a] * (1 - s) + h[e * 256 + c] * s) * q; };
+  const d = new Uint8Array(NIT * NIT * 4), [W, of] = forma(h), U = W - 1, en = (p, o) => { const x = lim(p, 0, U), y = lim(o, 0, U), a = Math.floor(x), b = Math.floor(y), s = x - a, q = y - b, c = Math.min(U, a + 1), e = Math.min(U, b + 1); return (h[b * W + a] * (1 - s) + h[b * W + c] * s) * (1 - q) + (h[e * W + a] * (1 - s) + h[e * W + c] * s) * q; };
   const paso = Math.max(.75, t * 256 / NIT), k = 2 * paso * km / (t * 256);
-  for (let j = 0; j < NIT; j++) for (let i = 0; i < NIT; i++) { const x = (u0 + t * (i + .5) / NIT) * 256 - .5, y = (v0 + t * (j + .5) / NIT) * 256 - .5, nx = (Math.max(0, en(x - paso, y)) - Math.max(0, en(x + paso, y))) / k, nz = (Math.max(0, en(x, y - paso)) - Math.max(0, en(x, y + paso))) / k, l = Math.hypot(nx, 1, nz), q = (j * NIT + i) * 4;
+  for (let j = 0; j < NIT; j++) for (let i = 0; i < NIT; i++) { const x = (u0 + t * (i + .5) / NIT) * 256 - of, y = (v0 + t * (j + .5) / NIT) * 256 - of, nx = (Math.max(0, en(x - paso, y)) - Math.max(0, en(x + paso, y))) / k, nz = (Math.max(0, en(x, y - paso)) - Math.max(0, en(x, y + paso))) / k, l = Math.hypot(nx, 1, nz), q = (j * NIT + i) * 4;
     d[q] = 127.5 + 127.5 * nx / l; d[q + 1] = 127.5 + 127.5 * nz / l; d[q + 2] = en(x, y) <= 0 ? 255 : 0; d[q + 3] = 255; }
   return d;
 }
 // De cada cuántos puntos va un triángulo: 1 en un valle suizo, 4 en la sabana de Bogotá, según lo que se notaría quitarlos
-function salto(r, km) { const n = N + 1; for (const e of [4, 2]) { const h = e / 2; let m = 0; for (let j = h; j < N; j += e) for (let i = h; i < N; i += e) { const k = j * n + i, q = h * n; m = Math.max(m, Math.abs(r[k] - (r[k - q - h] + r[k + q + h] + r[k - q + h] + r[k + q - h]) / 4)); } if (m < km * .018) return e; } return 1; }
+function salto(r, km, falla = .018, pasos = [4, 2]) { const n = Math.round(Math.sqrt(r.length)), N = n - 1; for (const e of pasos) { const h = e / 2; let m = 0; for (let j = h; j < N; j += e) for (let i = h; i < N; i += e) { const k = j * n + i, q = h * n; m = Math.max(m, Math.abs(r[k] - (r[k - q - h] + r[k + q + h] + r[k - q + h] + r[k + q - h]) / 4)); } if (m < km * falla) return e; } return 1; }
 // Los aeropuertos van planos, como en el juego: el relieve satelital trae lomas donde hay pistas y edificios.
 // `planos`: [{ alt, p: contorno en cuadros z14 }]. Plano hasta CASI km del contorno y de ahí a LEJOS se une al terreno.
 const CASI = .15, LEJOS = .95;
@@ -123,7 +162,7 @@ function alContorno(p, x, y) {                         // distancia a un polígo
   return n > 2 && !(mas && menos) ? 0 : d;
 }
 function aplanar(r, z, x, y, planos) {
-  const l = lado14(z), n = N + 1;
+  const l = lado14(z), n = Math.round(Math.sqrt(r.length)), N = n - 1;
   for (const q of planos) {
     const e = escala(q.p[0][1]), m = LEJOS / e; if (!q.caja) q.caja = [0, 1].flatMap(k => [Math.min(...q.p.map(v => v[k])) - m, Math.max(...q.p.map(v => v[k])) + m]);
     if (q.caja[1] < x * l || q.caja[0] > (x + 1) * l || q.caja[3] < y * l || q.caja[2] > (y + 1) * l) continue;
@@ -135,18 +174,40 @@ function aplanar(r, z, x, y, planos) {
 }
 // La altura del suelo tal como quedó dibujado (los mismos dos triángulos por celda): así el avión pisa la pista
 function alturaEn(r, u, v) {
-  const n = N + 1, a = lim(u, 0, 1) * N, b = lim(v, 0, 1) * N, i = Math.min(N - 1, Math.floor(a)), j = Math.min(N - 1, Math.floor(b)), s = a - i, t = b - j, H = (p, q) => Math.max(0, r[q * n + p]);
+  const n = Math.round(Math.sqrt(r.length)), N = n - 1, a = lim(u, 0, 1) * N, b = lim(v, 0, 1) * N, i = Math.min(N - 1, Math.floor(a)), j = Math.min(N - 1, Math.floor(b)), s = a - i, t = b - j, H = (p, q) => Math.max(0, r[q * n + p]);
   return s + t <= 1 ? H(i, j) + (H(i + 1, j) - H(i, j)) * s + (H(i, j + 1) - H(i, j)) * t : H(i + 1, j + 1) + (H(i, j + 1) - H(i + 1, j + 1)) * (1 - s) + (H(i + 1, j) - H(i + 1, j + 1)) * (1 - t);
 }
 
-function crear({ T, U, CIELO, afuera, mundo, anis }) {
+/* Todo lo de un cuadro que son puras cuentas (abrir las alturas, la malla, las normales). Con el relieve fino lo hace un trabajador
+   aparte: en el hilo de la pantalla, cuando llegaban doce cuadros juntos, eran 60 ms de tirón */
+const GRANO = 128, PASOS = [8, 4, 2];
+function cuadro(h, q) {
+  const r = aplanar(rejilla(h, q.u0, q.v0, q.t, GRANO), q.z, q.x, q.y, q.pl), nor = normales(h, q.u0, q.v0, q.t, q.km), e = salto(r, q.km, q.falla, PASOS), M = GRANO / e, n1 = GRANO + 1, m1 = M + 1, falda = Math.max(q.km * .05, .012), P = new Float32Array((m1 * m1 + 4 * M) * 3); let mi = 1e9, ma = -1e9, o = 0;
+  for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) { const y = Math.max(0, r[j * e * n1 + i * e]); if (y < mi) mi = y; if (y > ma) ma = y; P[o++] = i / M; P[o++] = y; P[o++] = j / M; }
+  for (const k of orilla(M)) { P[o++] = P[k * 3]; P[o++] = P[k * 3 + 1] - falda; P[o++] = P[k * 3 + 2]; }
+  return { r, nor, e, P, mi, ma, falda };
+}
+const orilla = M => { const n1 = M + 1, b = []; for (let i = 0; i < M; i++) b.push(i); for (let i = 0; i < M; i++) b.push(i * n1 + M); for (let i = M; i > 0; i--) b.push(M * n1 + i); for (let i = M; i > 0; i--) b.push(i * n1); return b; };
+// El del trabajador: pide las alturas (las finas y, si no hay, las de siempre), las guarda y contesta con el cuadro hecho
+function trabajar(yo) {
+  const mapas = new Map(), trae = k => { let p = mapas.get(k); if (p) { mapas.delete(k); mapas.set(k, p); return p; } const [z, x, y] = k.split('/').map(Number), l = lado14(z), c = l * escala((y + .5) * l) / 256;
+    p = fetch(FINO + z + '/' + y + '/' + x + '?blankTile=false').then(async r => { const h = r.ok ? leerLerc(await r.arrayBuffer()) : null; if (!h) throw new Error('sin'); for (let i = 0; i < h.length; i++) h[i] /= 1000; return h; })
+      .catch(async () => { const r = await fetch(ALTO + k + '.png', { mode: 'cors' }); if (r.status === 404) return new Float32Array(65536); if (!r.ok) throw new Error(r.status); const d = await leerPNG(await r.arrayBuffer()); if (!d) throw new Error('png'); return suavizar(sinSueltos(leerAlturas(d, c), c), c); });
+    p.catch(() => mapas.delete(k)); mapas.set(k, p); while (mapas.size > 90) mapas.delete(mapas.keys().next().value); return p; };
+  yo.onmessage = ({ data: q }) => { (q.fotos ? Promise.all(q.fotos.map(u => fetch(u, { mode: 'cors' }).then(r => (r.ok ? r.blob() : null)).then(b => b && createImageBitmap(b)))).then(l => { if (l.some(i => !i)) return { id: q.id, nada: 1 }; const n = Math.sqrt(l.length), m = 512 / n, k = new OffscreenCanvas(512, 512), x = k.getContext('2d'); l.forEach((im, i) => { x.drawImage(im, (i % n) * m, (i / n | 0) * m, m, m); im.close(); }); return { id: q.id, im: k.transferToImageBitmap() }; })
+    : trae(q.k).then(h => ({ id: q.id, ...cuadro(h, q) }))).then(r => yo.postMessage(r, r.im ? [r.im] : r.P ? [r.P.buffer, r.r.buffer, r.nor.buffer] : []), e => yo.postMessage({ id: q.id, mal: String(e) })); };
+}
+// `fino`: relieve de Esri, mallas del doble y lo que pide el zoom. Lo usa la cámara en tierra (?relieve=0 lo apaga)
+function crear({ T, U, CIELO, afuera, mundo, anis, fino }) {
+  let obreros = null, turnoO = 0, numero = 0; const esperan = new Map(); if (fino) try { const src = URL.createObjectURL(new Blob(['importScripts(' + JSON.stringify(new URL(fino.archivo || 'paisaje2.js', location.href).href) + ');Paisaje2.trabajar(self);'], { type: 'text/javascript' })); obreros = [0, 1].map(() => { const w = new Worker(src); w.onmessage = ({ data }) => { const q = esperan.get(data.id); esperan.delete(data.id); if (q) data.mal ? q[1](new Error(data.mal)) : q[0](data); }; return w; }); } catch (e) { obreros = null; }
+  const encargar = (q, n) => new Promise((si, no) => { q.id = ++numero; esperan.set(q.id, [si, no]); obreros[n === undefined ? turnoO++ % 2 : n % 2].postMessage(q); });
   const guardado = new Map(), alturas = new Map(), luces = new Map(), planos = new Map(), listos = [], grupo = new T.Group(); mundo.add(grupo);
   // Tres mallas compartidas, de más a menos triángulos. Una falda alrededor tapa la rendija entre un cuadro fino y su vecino grande
   const hacer = M => { const n1 = M + 1, uv = [], ix = [], borde = [];
     for (let j = 0; j < n1; j++) for (let i = 0; i < n1; i++) { uv.push(i / M, j / M); if (i < M && j < M) { const k = j * n1 + i; ix.push(k, k + n1, k + 1, k + 1, k + n1, k + n1 + 1); } }
     for (let i = 0; i < M; i++) borde.push(i); for (let i = 0; i < M; i++) borde.push(i * n1 + M); for (let i = M; i > 0; i--) borde.push(M * n1 + i); for (let i = M; i > 0; i--) borde.push(i * n1);
     borde.forEach((k, i) => { uv.push(uv[k * 2], uv[k * 2 + 1]); const q = n1 * n1, s = (i + 1) % borde.length; ix.push(k, borde[s], q + i, borde[s], q + s, q + i); });
-    return { M, borde, UV: new T.Float32BufferAttribute(uv, 2), IX: new T.Uint16BufferAttribute(ix, 1) }; }, MALLAS = { 1: hacer(N), 2: hacer(N / 2), 4: hacer(N / 4) };
+    return { M, borde, UV: new T.Float32BufferAttribute(uv, 2), IX: new T.Uint16BufferAttribute(ix, 1) }; }, MALLAS = obreros ? Object.fromEntries([1, 2, 4, 8].map(e => [e, hacer(GRANO / e)])) : { 1: hacer(N), 2: hacer(N / 2), 4: hacer(N / 4) };
   const negro = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); negro.needsUpdate = true;
   const VS = 'varying vec3 w;varying vec2 u;void main(){vec3 p=position;w=(modelMatrix*vec4(p,1.)).xyz;u=uv;vec2 q=w.xz-cameraPosition.xz;float c=dot(q,q)/12742.;w.y-=c;p.y-=c;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}';
   // La foto ya trae la luz de un día claro sobre suelo plano: aquí solo se corrige lo que cambia por la ladera y por la hora
@@ -200,19 +261,22 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
   function pedir(q) {
     const c = { ...q, estado: '', uso: turno }; guardado.set(q.k, c); enVuelo++;
     const ez = lim(q.z - 1, 0, 15), dif = q.z - ez, y = q.y, x = ((q.x % (1 << q.z)) + (1 << q.z)) % (1 << q.z), t = 1 / (1 << dif), ex = x >> dif, ey = y >> dif;      // pasando los 180° el mundo da la vuelta
+    if (obreros) { const km = lado14(q.z) * escala((q.y + .5) * lado14(q.z)); Promise.all([bajar(FOTO + q.z + '/' + y + '/' + x + '?blankTile=false'), planosDe(x >> (q.z - 8), y >> (q.z - 8)).then(pl => encargar({ k: clave(ez, ex, ey), u0: (x - ex * (1 << dif)) * t, v0: (y - ey * (1 << dif)) * t, t, z: q.z, x, y, km, falla: fino.falla || .004, pl: pl.map(p => ({ alt: p.alt, p: p.p })) }, ex + ey))]).then(([im, d]) => { if (!im) { c.estado = 'no'; return; } c.im = im; c.x0 = x; Object.assign(c, { r: d.r, nor: d.nor, e: d.e, hecho: d }); listos.push(c); })
+      .catch(() => { c.reintento = performance.now() + 9000; }).then(() => { enVuelo--; }); return; }
     Promise.all([bajar(FOTO + q.z + '/' + y + '/' + x + '?blankTile=false'), pedirAltura(clave(ez, ex, ey)), planosDe(x >> (q.z - 8), y >> (q.z - 8))]).then(([im, h, pl]) => { if (!im) { c.estado = 'no'; return; } c.im = im; c.r = aplanar(rejilla(h, (x - ex * (1 << dif)) * t, (y - ey * (1 << dif)) * t, t), q.z, x, y, pl); c.x0 = x; const km = lado14(q.z) * escala((q.y + .5) * lado14(q.z)); c.nor = normales(h, (x - ex * (1 << dif)) * t, (y - ey * (1 << dif)) * t, t, km); c.e = salto(c.r, km); listos.push(c); })
       .catch(() => { c.reintento = performance.now() + 9000; }).then(() => { enVuelo--; });
   }
   function armar(c) {
     const km = lado14(c.z) * escala((c.y + .5) * lado14(c.z)), G = MALLAS[c.e], M = G.M, e = N / M, n1 = N + 1, P = [], falda = Math.max(km * .05, .06); let mi = 1e9, ma = -1e9;
+    const H = c.hecho; c.hecho = null; if (H) { mi = H.mi; ma = H.ma; c.techo = ma + Math.min(.03, km * .004); } else {
     for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) { const y = Math.max(0, c.r[j * e * n1 + i * e]); mi = Math.min(mi, y); ma = Math.max(ma, y); P.push(i / M, y, j / M); }
-    for (const k of G.borde) P.push(P[k * 3], P[k * 3 + 1] - falda, P[k * 3 + 2]);
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', G.UV); g.setIndex(G.IX); g.boundingSphere = new T.Sphere(new T.Vector3(.5, (mi + ma) / 2, .5), .75 + ((ma - mi) / 2 + .35 + falda) / Math.min(1, km));
+    for (const k of G.borde) P.push(P[k * 3], P[k * 3 + 1] - falda, P[k * 3 + 2]); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', H ? new T.BufferAttribute(H.P, 3) : new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', G.UV); g.setIndex(G.IX); g.boundingSphere = new T.Sphere(new T.Vector3(.5, (mi + ma) / 2, .5), .75 + ((ma - mi) / 2 + .35 + falda) / Math.min(1, km));
     const nt = new T.DataTexture(c.nor, NIT, NIT, T.RGBAFormat); nt.minFilter = T.LinearMipmapLinearFilter; nt.magFilter = T.LinearFilter; nt.generateMipmaps = true; nt.needsUpdate = true; c.nt = nt; c.nor = null;
     const tx = new T.Texture(c.im); tx.flipY = false; tx.anisotropy = anis; tx.needsUpdate = true; if (c.z > 11 && c.im.close) tx.onUpdate = () => { c.im.close(); c.im = null; tx.onUpdate = null; };
     const s = c.z - 8, f = 1 / (1 << s), px = c.x0 >> s, py = c.y >> s, l = lado14(c.z), kv = (c.x0 + 1) * l > 4744 && c.x0 * l < 4760 && (c.y + 1) * l > 7900 && c.y * l < 7916;       // las vías reales de Medellín, de noche
     const m = afuera(new T.ShaderMaterial({ uniforms: Object.assign({ foto: { value: tx }, nor: { value: nt }, vieja: { value: c.z <= 11 ? 1 : 0 }, tono, selva, ciudad: luzDe(clave(8, px, py)), cb: { value: new T.Vector3((c.x0 - px * (1 << s)) * f, (c.y - py * (1 << s)) * f, f) }, kv: { value: kv ? 1 : 0 }, vb: { value: new T.Vector3((c.x0 * l - 4744) / 16, (c.y * l - 7900) / 16, l / 16) } }, U), vertexShader: VS, fragmentShader: FS }));
-    c.tx = tx; c.malla = new T.Mesh(g, m); c.malla.visible = false; c.kv = kv; situar(c); grupo.add(c.malla); c.estado = 'listo';
+    c.tx = tx; c.malla = new T.Mesh(g, m); c.malla.visible = false; c.kv = kv; situar(c); if (obreros) { c.malla.updateMatrix(); c.malla.matrixAutoUpdate = false; } grupo.add(c.malla); c.estado = 'listo';
   }
   // La foto fina de los cuadros a la vista: sus hijas pegadas en una de 512. El nivel 10 se arma con el 12, que ya es de la
   // fuente buena; 8 y 9 quedan con el color corregido, porque serían cientos de fotos
@@ -224,41 +288,56 @@ function crear({ T, U, CIELO, afuera, mundo, anis }) {
     const f = new T.Vector3(b[0] - .224 - a[0] * .43, b[1] - .246 - a[1] * .43, b[2] - .211 - a[2] * .44).clampScalar(-.2, .2); meta.lerp(f, sabe ? .2 : 1); if (!sabe) tono.value.copy(f); sabe = 1; };
   // Qué tanto de lo que se ve es selva cerrada y baja: verde oscuro en casi todos los puntos de la foto y a menos de 700 m
   const esSelva = (im, r) => { cx.drawImage(im, 0, 0, 8, 8); const d = cx.getImageData(0, 0, 8, 8).data; let n = 0; for (let i = 0; i < 256; i += 4) if (d[i + 1] - d[i + 2] > 18 && d[i + 1] - d[i] > 10 && d[i + 1] < 92) n++; monte += ((r[r.length >> 1] < .7 && n > 50 ? 1 : 0) - monte) * .12; };
-  const afinar = c => { c.afino = 1; const b = c.z === 10 ? 2 : 1, n = 1 << b, z = c.z + b, m = 512 / n; afinando += n * n; Promise.all(Array.from({ length: n * n }, (_, i) => bajar(FOTO + z + '/' + (c.y * n + (i / n | 0)) + '/' + (c.x0 * n + i % n) + '?blankTile=false'))).then(l => {
+  const afinar = c => { c.afino = 1; const b = c.z === 10 ? 2 : 1, n = 1 << b, z = c.z + b, m = 512 / n; afinando += n * n; const urls = Array.from({ length: n * n }, (_, i) => FOTO + z + '/' + (c.y * n + (i / n | 0)) + '/' + (c.x0 * n + i % n) + '?blankTile=false');
+    if (obreros) { encargar({ fotos: urls }).then(d => { if (!c.malla || !d.im) { if (d.im) d.im.close(); return; } finos.push([c, d.im]); }).catch(() => { c.afino = 0; }).then(() => { afinando -= n * n; }); return; }
+    Promise.all(urls.map(bajar)).then(l => {
     if (!c.malla || l.some(i => !i)) return; const k = document.createElement('canvas'); k.width = k.height = 512; const x = k.getContext('2d'); l.forEach((im, i) => { x.drawImage(im, (i % n) * m, (i / n | 0) * m, m, m); if (im.close) im.close(); });
     if (c.z <= 11 && c.im) aprender(c.im, k); if (c.r) esSelva(k, c.r);
     const tx = new T.Texture(k); tx.flipY = false; tx.anisotropy = anis; tx.needsUpdate = true; tx.onUpdate = () => { k.width = k.height = 0; tx.onUpdate = null; }; const v = c.tx, q = c.malla.material.uniforms; q.foto.value = tx; q.vieja.value = 0; c.tx = tx; v.dispose(); c.afino = 2; yo.finos++;
   }).catch(() => { c.afino = 0; }).then(() => { afinando -= n * n; }); };
-  const situar = c => { const l = lado14(c.z); c.malla.position.set((c.x * l - yo.O.x) * yo.O.esc, 0, (c.y * l - yo.O.z) * yo.O.esc); c.malla.scale.set(l * yo.O.esc, 1, l * yo.O.esc); };
+  // Las fotos dobles que ya pegó el trabajador: se suben de a una por cuadro, que cada una pesa 1,4 MB
+  const finos = [], ponerFina = ([c, im]) => { if (!c.malla) { im.close(); return; } if (c.z <= 11 && c.im) aprender(c.im, im); if (c.r) esSelva(im, c.r); const tx = new T.Texture(im); tx.flipY = false; tx.anisotropy = anis; tx.needsUpdate = true; tx.onUpdate = () => { im.close(); tx.onUpdate = null; }; const v = c.tx, q = c.malla.material.uniforms; q.foto.value = tx; q.vieja.value = 0; c.tx = tx; v.dispose(); c.afino = 2; yo.finos++; };
+  const situar = c => { const l = lado14(c.z); c.malla.position.set((c.x * l - yo.O.x) * yo.O.esc, 0, (c.y * l - yo.O.z) * yo.O.esc); c.malla.scale.set(l * yo.O.esc, 1, l * yo.O.esc); c.malla.updateMatrix(); };
   // Lo compartido (uv e índice) se suelta antes: si no, Three borra el de todos los cuadros
   const soltar = c => { if (c.malla) { const g = c.malla.geometry; g.index = null; delete g.attributes.uv; g.dispose(); c.malla.material.dispose(); c.tx.dispose(); c.nt.dispose(); grupo.remove(c.malla); c.malla = null; if (c.im && c.im.close) c.im.close(); } guardado.delete(c.k); };
 
   // De Mercator a kilómetros alrededor del avión. Si el origen se corre, avisa cuánto para mover las nubes.
+  yo.muestra = () => afuera(new T.ShaderMaterial({ uniforms: Object.assign({}, U), vertexShader: VS, fragmentShader: FS }));          // un material igual a los del suelo, para compilarlo antes de que llegue la primera foto
   yo.poner = (mx, mz) => { let salto = null; const O = yo.O;
     if (!O || Math.hypot(mx - O.x, mz - O.z) * O.esc > 90) { const v = O && [(mx - O.x) * O.esc, (mz - O.z) * O.esc]; yo.O = { x: Math.round(mx), z: Math.round(mz), esc: escala(mz) }; for (const c of guardado.values()) if (c.malla) situar(c);
       if (v) { salto = [(mx - yo.O.x) * yo.O.esc - v[0], (mz - yo.O.z) * yo.O.esc - v[1]]; if (Math.hypot(...v) > 400) yo.listo = false; } }
     yo.mx = mx; yo.mz = mz; return { x: (mx - yo.O.x) * yo.O.esc, z: (mz - yo.O.z) * yo.O.esc, salto }; };
-  yo.altura = () => { for (const k of ver) { const c = guardado.get(k); if (!c || !c.r) continue; const l = lado14(c.z), u = yo.mx / l - c.x, v = yo.mz / l - c.y; if (u >= 0 && u < 1 && v >= 0 && v < 1) return alturaEn(c.r, u, v); } return null; };
-  yo.paso = (agl, ahora, dir) => {
+  yo.altura = () => { for (const k of ver) { const c = guardado.get(k); if (!c || !c.r) continue; const l = lado14(c.z), u = yo.mx / l - c.x, v = yo.mz / l - c.y; if (u >= 0 && u < 1 && v >= 0 && v < 1) { yo.zAltura = c.z; return alturaEn(c.r, u, v); } } return null; };
+  // La altura del suelo en otro punto (en los mismos kilómetros del mundo), del cuadro más fino a la vista
+  yo.alturaDe = (x, z) => { const mx = x / yo.O.esc + yo.O.x, mz = z / yo.O.esc + yo.O.z; if (verDe !== ver) { verDe = ver; verSi = new Map(ver.map(k => [k, guardado.get(k)])); nivs = [...new Set(ver.map(k => parseInt(k, 10)))].sort((a, b) => b - a); } for (const n of nivs) { const l = lado14(n), i = Math.floor(mx / l), j = Math.floor(mz / l), c = verSi.get(clave(n, i, j)); if (c && c.r) return alturaEn(c.r, mx / l - i, mz / l - j); } return null; }; let verDe = null, verSi = null, nivs = [];
+  const HO = obreros && fino.quieto ? horizonte() : null; yo.HO = HO; let medido = -1, falto = 0, quieta = '', despierta = 0;
+  const tapado = (z, x, y) => { const c = guardado.get(clave(z, x, y)); if (!c || c.techo === undefined) return false; const l = lado14(z); return HO.tapa((x * l - yo.O.x) * yo.O.esc, (y * l - yo.O.z) * yo.O.esc, l * yo.O.esc, c.techo); };
+  yo.armados = 0; yo.paso = (agl, ahora, dir, mira) => {
     tono.value.lerp(meta, .04); selva.value += (Math.max(0, Math.min(1, (monte - .45) / .3)) - selva.value) * .04; yo.monte = monte;
-    for (let i = yo.listo ? (listos.length > 6 ? 2 : 1) : 5; i > 0 && listos.length; i--) { armar(listos.shift()); proximo = 0; }      // de a uno o dos por cuadro: subir varias fotos juntas da un tirón
-    if (ahora < proximo || yo.mx === undefined) return; proximo = ahora + 250; turno++;
-    const a = yo.avion = { mx: yo.mx, mz: yo.mz, esc: escala(yo.mz), dir, agl: Math.max(0, agl || 0), zmax: agl != null && agl < .15 ? 18 : 17 };
+    if (finos.length && !(listos.length && yo.listo)) { ponerFina(finos.shift()); yo.armados++; } for (let i = yo.listo ? (listos.length > 6 ? 2 : 1) : 5; i > 0 && listos.length; i--) { armar(listos.shift()); yo.armados++; proximo = 0; }      // de a uno o dos por cuadro: subir varias fotos juntas da un tirón
+    // Seis lados por cuadro; da otra vuelta cada vez que llega suelo nuevo
+    if (HO && mira && yo.O && yo.mx !== undefined) { HO.desde((yo.mx - yo.O.x) * yo.O.esc, (yo.mz - yo.O.z) * yo.O.esc, mira.ojo); if (yo.listo && (falto > 0 || medido !== yo.armados)) { if (falto <= 0) { medido = yo.armados; falto = LADOS; } HO.medir(6, yo.alturaDe); falto -= 6; } }
+    if (ahora < proximo || yo.mx === undefined) return;
+    /* La cámara de tierra no se mueve: cuando la zona ya está completa no hay nada que escoger otra vez. Solo se despierta si gira, cambia
+       el zoom o llega algo (y cada cinco segundos, por si acaso) */
+    if (HO && mira && dir) { const q = [yo.mx.toFixed(4), yo.mz.toFixed(4), Math.round((mira.zoom || 1) * 4), Math.round(Math.atan2(dir[0], dir[1]) * (mira.zoom > 1.2 ? 14 : 4)), Math.round((mira.medio || 0) * 10)].join(); if (q === quieta && yo.listo && !yo.faltan && !enVuelo && !afinando && !listos.length && !finos.length && falto <= 0 && ahora < despierta) { yo.duerme = true; return; } if (q !== quieta || ahora >= despierta || !yo.listo || yo.faltan || enVuelo || afinando) despierta = ahora + 5000; quieta = q; yo.duerme = false; }
+    proximo = ahora + 250; turno++;
+    const a = yo.avion = { mx: yo.mx, mz: yo.mz, esc: escala(yo.mz), dir, agl: Math.max(0, agl || 0), zmax: agl != null && agl < .15 ? 18 : 17, zoom: 1, tapado: HO && HO.listo ? tapado : null, ...mira };
     const s = elegir(a, k => { const c = guardado.get(k); if (!c) return ''; c.uso = turno; if (c.reintento && performance.now() > c.reintento) { guardado.delete(k); return ''; } return c.estado; });
     for (const q of s.pedir) { if (enVuelo >= 12) break; if (!guardado.has(q.k)) pedir(q); }
     if (s.entero) yo.listo = true; const v = new Set(s.ver); yo.medellin = false;
-    for (const c of guardado.values()) if (c.malla) { c.malla.visible = v.has(c.k); if (c.malla.visible && c.kv) yo.medellin = true; }
+    for (const c of guardado.values()) if (c.malla) { c.malla.visible = v.has(c.k) && !(a.tapado && tapado(c.z, c.x, c.y)); if (c.malla.visible && c.kv) yo.medellin = true; }
     let dobles = 0; for (const c of guardado.values()) if (c.afino) dobles++;
     // Las finas que ya no se ven sueltan el cupo: si no, al girar no quedaba para lo de adelante
     if (dobles > FINOS - 12) for (const c of [...guardado.values()].filter(c => c.afino === 2 && !v.has(c.k)).sort((p, q) => p.uso - q.uso).slice(0, 6)) { soltar(c); dobles--; }
     yo.dobles = dobles; yo.viejas = () => ver.map(k => guardado.get(k)).filter(c => c && c.malla && c.malla.material.uniforms.vieja.value).map(c => c.k + (c.afino ? '*' : ''));
     const delante = c => { const l = lado14(c.z); return ((c.x + .5) * l - a.mx) * dir[0] + ((c.y + .5) * l - a.mz) * dir[1] > -.7 * l; };
-    if (s.pedir.length < 6 && dobles < FINOS) for (const c of s.ver.map(k => guardado.get(k)).filter(c => c.malla && !c.afino && c.z > 9 && c.z < 18 && (c.z < 12 || dobles < FINOS - 22) && delante(c)).sort((p, q) => (p.z > 11) - (q.z > 11) || distancia(p.z, p.x, p.y, a) / lado14(p.z) - distancia(q.z, q.x, q.y, a) / lado14(q.z))) { if (afinando >= 16) break; afinar(c); }
-    ver = s.ver.sort((p, q) => parseInt(q, 10) - parseInt(p, 10)); yo.cuadros = ver.length; yo.faltan = s.pedir.length;
-    if (guardado.size > TOPE) [...guardado.values()].filter(c => c.uso < turno - 8 && (c.malla || c.estado === 'no' || c.reintento)).sort((p, q) => p.uso - q.uso).slice(0, 24).forEach(soltar);
+    if (s.pedir.length < 6 && dobles < FINOS) for (const c of s.ver.map(k => guardado.get(k)).filter(c => c.malla && c.malla.visible && !c.afino && c.z > 9 && c.z < 18 && (c.z < 12 || dobles < FINOS - 22) && delante(c)).sort((p, q) => (p.z > 11) - (q.z > 11) || distancia(p.z, p.x, p.y, a) / lado14(p.z) - distancia(q.z, q.x, q.y, a) / lado14(q.z))) { if (afinando >= 16) break; afinar(c); }
+    ver = s.ver.sort((p, q) => parseInt(q, 10) - parseInt(p, 10)); yo.cuadros = ver.length; if (HO) { yo.vistos = 0; for (const k of ver) if (guardado.get(k).malla.visible) yo.vistos++; } yo.faltan = s.pedir.length;
+    if (guardado.size > (HO ? 750 : TOPE)) [...guardado.values()].filter(c => c.uso < turno - 8 && (c.malla || c.estado === 'no' || c.reintento)).sort((p, q) => p.uso - q.uso).slice(0, 24).forEach(soltar);
   };
   // Los aeropuertos de alrededor, el más cercano primero (`d`: km a su contorno), para aeropuerto.js
-  yo.aeropuertos = () => { const s = new Map(); for (const p of planos.values()) for (const q of p.lista || []) { const e = yo.O.esc; if (Math.hypot(q.p[0][0] - yo.mx, q.p[0][1] - yo.mz) * e < 25) s.set(q.id, { id: q.id, alt: q.alt, d: alContorno(q.p, yo.mx, yo.mz) * e }); } return [...s.values()].sort((a, b) => a.d - b.d); };
+  yo.aeropuertos = (mx = yo.mx, mz = yo.mz) => { const s = new Map(); for (const p of planos.values()) for (const q of p.lista || []) { const e = yo.O.esc; if (Math.hypot(q.p[0][0] - mx, q.p[0][1] - mz) * e < 25) s.set(q.id, { id: q.id, alt: q.alt, d: alContorno(q.p, mx, mz) * e }); } return [...s.values()].sort((a, b) => a.d - b.d); };
   // El mapa de la pantalla del asiento, con las mismas fotos: unos 70 km de lado a lado
   yo.mapa = (px, w, h) => { const e = w / (70 / escala(yo.mz)); for (const c of [...guardado.values()].filter(c => c.malla && c.im && c.z <= 11).sort((p, q) => p.z - q.z)) { const l = lado14(c.z); px.drawImage(c.im, w / 2 + (c.x * l - yo.mx) * e, h / 2 + (c.y * l - yo.mz) * e, l * e + .5, l * e + .5); } };
   return yo;
@@ -272,6 +351,6 @@ function neblina(c) {
   cambia('1.-exp(-L*avgD/max(bruma,.6))', '(1.-exp(-L*avgD/max(bruma,.6)))*smoothstep(0.,min(42.,max(bruma,.6)*1.1),L)');      // con lluvia o poca visibilidad la bruma empieza cerca
   return c;
 }
-const API = { neblina, crear, elegir, raices, distancia, leerAlturas, leerPNG, sinSueltos, sinRayas, suavizar, rejilla, alturaEn, alContorno, aplanar, mercY, escala, RADIO, ZR, N };
+const API = { neblina, crear, elegir, raices, distancia, leerAlturas, leerPNG, sinSueltos, sinRayas, suavizar, rejilla, alturaEn, leerLerc, normales, salto, horizonte, cuadro, trabajar, alContorno, aplanar, mercY, escala, RADIO, ZR, N };
 raiz.Paisaje2 = API; if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

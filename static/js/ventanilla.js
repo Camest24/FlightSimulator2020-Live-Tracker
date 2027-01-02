@@ -23,6 +23,7 @@ function venViaje() {
   return v;
 }
 function venContar() {
+  if (ven && ven.suelo) return sueloDecir();
   if (ven && ven.marco.contentWindow) ven.marco.contentWindow.postMessage({ para: 'ventanilla', viaje: venViaje(), modo: par.modo, quien: (paxDatos && paxDatos.nombres && paxDatos.nombres[ven.silla]) || '', hablan: !!(cabHablando || cabPaxHablando), anuncio: !!cabHablando && !copHablando }, location.origin);
 }
 // El navegador solo deja sonar lo que empieza con un toque, y el toque es este: el marco nace callado y antes había que
@@ -48,6 +49,7 @@ function venDormir() {
 }
 function venAbrir(id) {
   if (!venSePuede(id) || (ven && ven.silla === id && par.modo !== 'mapa')) return;
+  if (ven && ven.suelo) venQuitar();
   venDespertar();
   cerrarDespacho();
   const src = '/static/vista/index.html?vivo&silla=' + encodeURIComponent(id) + (/[?&]perf\b/.test(location.search) ? '&perf' : '');
@@ -57,21 +59,31 @@ function venAbrir(id) {
     parPoner({ modo: parVuelve });
     return;
   }
-  const marco = document.createElement('iframe');
-  marco.id = 'ven-marco';
-  marco.title = 'Vista desde el asiento ' + id;
-  marco.src = src;
-  document.documentElement.appendChild(marco);
-  ven = { marco, silla: id, reloj: setInterval(venContar, 1000), pintar: null };
+  venMarco(src, 'Vista desde el asiento ' + id, { silla: id });
   parPoner({ modo: parVuelve });
 }
-function venCerrar() {
-  if (!ven) return;
+// El marco es uno solo: la cabina o la vista del suelo (suelo.js)
+function venMarco(src, titulo, mas) {
+  const marco = document.createElement('iframe');
+  marco.id = 'ven-marco';
+  marco.title = titulo;
+  marco.src = src;
+  document.documentElement.appendChild(marco);
+  ven = Object.assign({ marco, silla: null, reloj: setInterval(venContar, 1000), pintar: null }, mas);
+}
+function venQuitar() {
+  const era = ven;
   clearInterval(ven.reloj);
   ven.marco.remove();
   venPintarMapa(true);
   ven = null;
   venDormir();
+  if (era.suelo) { sueloSoltar(); parVuelve = era.vuelve; parGuardar(); }
+  return era;
+}
+function venCerrar() {
+  if (!ven) return;
+  if (venQuitar().suelo) return parAplicar();
   const sola = par.modo === 'cabina';
   paxAsiento = par.silla;
   parAplicar();
@@ -80,7 +92,7 @@ function venCerrar() {
 
 // Desde adentro cambiaron de puesto: la app se acuerda, para volver a ese pasajero y abrir en esa silla la próxima vez
 function venCambio(id) {
-  if (!ven || !/^\d{1,2}[A-K]$/.test(id)) return;
+  if (!ven || ven.suelo || !/^\d{1,2}[A-K]$/.test(id)) return;
   ven.silla = id;
   if (venSePuede(id)) par.silla = id;      // en un asiento donde no va nadie te puedes sentar, pero no es un pasajero al que volver
   ven.marco.title = 'Vista desde el asiento ' + id;

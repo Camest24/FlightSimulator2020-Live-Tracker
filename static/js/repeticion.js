@@ -42,7 +42,7 @@ function repActualizarBarra(info) {
     x.classList.toggle('on', Number(x.dataset.vel) === Number(repEstado.vel || 1));
   });
   const bc = document.getElementById('rep-cab');
-  if (bc) bc.hidden = !repEstado.silla || (!!ven && par.modo === 'partida');
+  if (bc) bc.hidden = !repEstado.silla || (!!ven && !ven.suelo && par.modo === 'partida');
   const bd = document.getElementById('rep-des');
   if (bd) bd.hidden = repEstado.t_despegue == null;
 }
@@ -81,7 +81,7 @@ function repSalir() {
 // Partida: la cabina a un lado y, al otro, el mapa con los controles de la repetición
 function repCabina() {
   if (!repEstado || !repEstado.silla) return;
-  if (ven) return parPoner({ modo: 'partida' });
+  if (ven && !ven.suelo) return parPoner({ modo: 'partida' });
   parVuelve = 'partida';
   venAbrir(repEstado.silla);
 }

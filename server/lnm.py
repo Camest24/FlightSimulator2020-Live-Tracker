@@ -98,6 +98,32 @@ def vors():
             for i, n, la, lo, f in (r[0] if r else ()) if i and f]
 
 
+def que_son(puntos):
+    """Qué es cada punto de una ruta: [(nombre, lat, lon)] → [{tipo, nombre?, freq?} o None]. Tipos: vor, vordme, vortac, ndb,
+    fijo (una intersección de aerovías), rnav (un punto que solo existe para el GPS) y aeropuerto. Los nombres se repiten
+    por el mundo: cuenta el que está ahí mismo. None entero si no hay base."""
+    nombres = sorted({p[0] for p in puntos})[:900]
+    hay = ",".join("?" * len(nombres))
+    r = _leer(("select ident, laty, lonx, type, name, frequency, dme_lonx, dme_only from vor where ident in (%s)" % hay, nombres),
+              ("select ident, laty, lonx, name, frequency from ndb where ident in (%s)" % hay, nombres),
+              ("select ident, laty, lonx, name from airport where ident in (%s)" % hay, nombres),
+              ("select ident, laty, lonx, type from waypoint where ident in (%s)" % hay, nombres))
+    if r is None:
+        return None
+    sitios = {}                                      # en este orden: un VOR también sale en la lista de puntos
+    for i, la, lo, t, n, f, dme, solo_dme in r[0]:
+        tipo = "vortac" if (t or "").startswith("VT") else "vordme" if dme is not None else "vor"
+        if f and not solo_dme and not (t or "").startswith("TC"):
+            sitios.setdefault(i, []).append((la, lo, {"tipo": tipo, "nombre": (n or "").title(), "freq": "%.2f" % (f / 1000.0)}))
+    for i, la, lo, n, f in r[1]:
+        sitios.setdefault(i, []).append((la, lo, {"tipo": "ndb", "nombre": (n or "").title(), "freq": "%g" % (f / 100.0)}))
+    for i, la, lo, n in r[2]:
+        sitios.setdefault(i, []).append((la, lo, {"tipo": "aeropuerto", "nombre": n or ""}))
+    for i, la, lo, t in r[3]:
+        sitios.setdefault(i, []).append((la, lo, {"tipo": "rnav" if t == "RNAV" else "fijo"}))
+    return [next((d for la, lo, d in sitios.get(i, ()) if _haversine_nm(lat, lon, la, lo) < 3), None) for i, lat, lon in puntos]
+
+
 def pistas():
     """{ICAO: [pista]} con la forma de navdata: las del juego, que son donde de verdad se aterriza."""
     r = _leer(("select a.ident, p.name, s.name, r.primary_laty, r.primary_lonx, r.secondary_laty, r.secondary_lonx,"

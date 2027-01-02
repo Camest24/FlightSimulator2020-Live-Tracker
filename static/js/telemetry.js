@@ -469,6 +469,7 @@ const vorPorId=new Map();
 function renderVors(center){
   const centers=navCenters(center), quedan=new Map();
   if(flags.vor && (centers.length || zoomedIn())) allVors().forEach(v=>{ if(!visibleHere(centers,v.lat,v.lon)) return;
+    if(routeWaypoints.some(w=>w.name===v.id && Math.abs(w.lat-v.lat)<.02)) return;      // ya va dibujado en la ruta
     const clave=v.id+v.lat, porVista=!nearAnyCenter(centers,v.lat,v.lon);
     const ya=vorPorId.get(clave);
     if(ya){ marcarPorVista(ya.getElement(),porVista); quedan.set(clave,ya); return; }

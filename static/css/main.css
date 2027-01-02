@@ -852,6 +852,9 @@
   /* Fundido de los que aparecen por zoom: sin esto entran y salen de golpe */
   .apt-pin[data-view="1"], .vor-mk[data-view="1"]{ transition:opacity .28s ease; }
   .wp-mk{ cursor:pointer; width:38px; height:38px; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+  .wp-mk svg{ width:24px; height:24px; fill:var(--c); stroke:#fff; stroke-width:2; stroke-linejoin:round; paint-order:stroke; overflow:visible; transition:transform .25s; }
+  .wp-mk .h{ fill:#0c111a; stroke:none; } .wp-mk .c{ stroke:none; } .wp-mk .caja{ fill:#0c111a; } .wp-mk .aro{ fill:none; stroke:var(--c); stroke-width:2.4; stroke-dasharray:.1 4.3; stroke-linecap:round; }
+  .wp-mk.sigue svg{ transform:scale(1.35); }
   .pp-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .pp-actions button{ flex:1; border:none; cursor:pointer; font-family:'Roboto',sans-serif; font-size:12px; font-weight:600; padding:8px 6px; border-radius:9px; color:#fff; transition:filter .15s; }
   .pp-actions button:hover{ filter:brightness(1.12); }
@@ -1373,6 +1376,7 @@
 .lp-card .lp-btn, .lp-card .lp-btn.lp-tp, .lp-card .lp-btn.lp-tp-go, .lp-card .lp-btn.lp-x{ background:rgba(255,255,255,0.08);
   border:1px solid rgba(255,255,255,0.14); min-height:36px; border-radius:10px; }
 .lp-card .lp-btn.lp-x{ width:40px; padding:0; }
+.lp-card .lp-btn.lp-cam{ width:100%; margin-top:12px; } .lp-card .lp-cam + .lp-acc{ margin-top:6px; }
 .lp-card .lp-form{ flex-wrap:wrap; }
 
 /* Radio de aeropuertos y VOR, en el engranaje: opciones de un toque */
@@ -1825,6 +1829,12 @@ html.arrastrando #ven-marco{ pointer-events:none; }
   #aero-globos{ top:120px; right:8px; } #aero-aviso{ max-width:min(78cqw,380px); }
   body #aero-cop{ top:120px; right:8px; max-height:calc(100cqh - 120px - var(--pila-alto,120px) - 20px); }
 }
+
+/* ---- Tu cámara en el suelo (suelo.js) ---- Acostado el mapa es una ficha; inclinado (.alto) se para en un palito */
+.suelo-pin{ width:44px; height:44px; display:grid; place-items:center; cursor:grab; touch-action:none; z-index:3; }
+.suelo-pin b{ grid-area:1/1; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; color:#0c111a; background:linear-gradient(#bae6fd,#7dd3fc); border:2px solid #0c111a; box-shadow:0 0 0 2px rgba(255,255,255,.85), 0 4px 12px rgba(0,0,0,.45); transition:transform .25s cubic-bezier(.2,.8,.3,1); }
+.suelo-pin i{ grid-area:1/1; width:3px; height:0; border-radius:2px; background:linear-gradient(#fff,#7dd3fc); box-shadow:0 0 0 1px rgba(12,17,26,.6); align-self:end; margin-bottom:22px; transition:height .25s cubic-bezier(.2,.8,.3,1); }
+.suelo-pin.alto b{ transform:translateY(-42px); } .suelo-pin.alto i{ height:30px; }
 
 body.ventanilla-on #map{ visibility:hidden; }
 body.ventanilla-on :is(#dock-pila,#toolbar,#aero-btn,#aero-mic-btn,#aero-cop-btn,#aero-cop,#legend,#sim-estado-pill,#search-panel,#wp-barra){ display:none !important; }

@@ -172,3 +172,31 @@ def test_cambiar_de_piloto_limpia_la_cabina_y_renunciar_cancela_el_viaje(cliente
     assert despacho.cargar()["viaje"]["aerolinea"] == "avianca"
     assert cliente.post("/api/perfiles/renunciar", json={}).get_json()["ok"]
     assert despacho.cargar()["viaje"] is None
+
+
+def test_el_destino_del_vuelo_anterior_no_vuelve(monkeypatch):
+    """Después de un viaje terminado, al aterrizar en otra parte sonaba "¡Bienvenidos a Mexico City!" (2027-01-01)."""
+    tramos = [{"vuelo": "VB1", "origen": "MMGL", "destino": "MMMX", "destino_nombre": "Mexico City", "estado": "pendiente"}]
+    est = {"dia": "x", "tramo": 0, "viaje": {"aerolinea": None, "tramos": tramos}}
+    hecho, eventos = dict(est, tramo=1), []
+    monkeypatch.setattr(cabina._detector, "paso", lambda m, t: eventos)
+    m = {"on_ground": True, "aircraft": "", "connected": True}
+
+    def pasa(fase, est_, *ev):
+        cabina._detector.fase, eventos[:] = fase, ev
+        cabina.procesar(dict(m), 1000.0, est_)
+    try:
+        pasa("aterrizaje", est, {"evento": "toque"})
+        assert cabina._est_a_bordo(hecho)["tramo"] == 0          # recién llegado, todavía se despiden de ese vuelo
+        pasa("despegue", hecho, {"evento": "fase", "fase": "despegue"})
+        pasa("aterrizaje", hecho, {"evento": "toque"})
+        assert cabina._est_a_bordo(hecho)["tramo"] == 1
+    finally:
+        cabina._tramo_volado.update(viaje=None, indice=None)
+
+
+def test_el_destino_sale_solo_del_ultimo_punto_del_plan(monkeypatch):
+    monkeypatch.setattr(cabina, "buscar_lugar", lambda la, lo, max_nm: {"city": "Medellín", "lat": la, "lon": lo})
+    fp = {"next": [6.22, -75.59], "index": 0, "count": 3}
+    assert "destino" not in cabina._geo_desde_telemetria({"fplan": fp})
+    assert cabina._geo_desde_telemetria({"fplan": dict(fp, index=2)})["destino"] == "Medellín"

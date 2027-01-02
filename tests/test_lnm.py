@@ -153,3 +153,23 @@ def test_un_ils_sin_rumbo_usa_el_de_la_pista(base, datos_temporales):
     con.commit()
     con.close()
     assert lnm.procedimientos("SKRG")["aproximaciones"][0]["ils"]["curso"] == 7
+
+
+def test_que_es_cada_punto_de_la_ruta(datos_temporales, monkeypatch):
+    """Cada punto con su símbolo de carta: el que está ahí mismo, no su tocayo del otro lado del mundo."""
+    con = sqlite3.connect(str(datos_temporales / "little_navmap_msfs.sqlite"))
+    con.executescript("""
+      create table airport(ident text, name text, laty real, lonx real);
+      create table waypoint(ident text, laty real, lonx real, type text);
+      create table ndb(ident text, name text, laty real, lonx real, frequency int);
+      create table vor(ident text, name text, laty real, lonx real, frequency int, dme_only int, dme_lonx real, type text);
+      insert into vor values ('RNG','RIONEGRO',5.98,-75.42,115100,0,-75.42,'H'), ('CTG','LEJOS',22.2,91.8,113000,0,null,'L'), ('CTG','CARTAGENA',10.2,-75.5,113400,0,null,'H'), ('ZZV','TAC',1,1,112000,0,1,'VTH');
+      insert into ndb values ('SFX','SAN FELIX',5.3,-75.36,23400); insert into airport values ('SKBO','El Dorado',4.7,-74.14);
+      insert into waypoint values ('RNG',5.98,-75.42,'V'), ('MUGOP',5.84,-75.05,'WN'), ('GEMLI',5.87,-75.42,'RNAV');""")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(lnm, "LUGARES", [str(datos_temporales / "little_navmap_msfs.sqlite")])
+    r = lnm.que_son([("RNG", 5.98, -75.42), ("CTG", 10.2, -75.5), ("ZZV", 1, 1), ("SFX", 5.3, -75.36), ("SKBO", 4.7, -74.14),
+                     ("MUGOP", 5.84, -75.05), ("GEMLI", 5.87, -75.42), ("MUGOP", 40, 2), ("NADA", 1, 1)])
+    assert [x and x["tipo"] for x in r] == ["vordme", "vor", "vortac", "ndb", "aeropuerto", "fijo", "rnav", None, None]
+    assert r[1]["nombre"] == "Cartagena" and r[0]["freq"] == "115.10" and r[3]["freq"] == "234"

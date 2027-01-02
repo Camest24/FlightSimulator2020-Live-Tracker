@@ -23,8 +23,12 @@ function showPointMenu(lngLat){
   el.classList.add('lp-card');
   el.innerHTML='<div class="ap-t">Punto tocado</div><div class="lp-coord">'+fmtCoord(lngLat.lat,lngLat.lng)+'</div>'
     +htmlDesdeAvion(lngLat.lat,lngLat.lng)
+    +'<button class="lp-btn lp-cam">Poner cámara aquí</button>'
     +'<div class="lp-acc"><button class="lp-btn lp-tp">✈ Teletransportarme</button><button class="lp-btn lp-x">✕</button></div>';
   el.querySelector('.lp-tp').onclick=()=>showTeleportForm(el, lngLat);
+  // Tu vuelo visto desde ese punto, al lado de este mapa (suelo.js). Con una cámara ya puesta, la cambia de sitio
+  if(typeof suelo!=='undefined' && suelo) el.querySelector('.lp-cam').textContent='Mover la cámara aquí';
+  el.querySelector('.lp-cam').onclick=()=>{ closePointMenu(); sueloAbrir(lngLat.lat,lngLat.lng); };
   el.querySelector('.lp-x').onclick=closePointMenu;
   lpMarker=new mapboxgl.Marker({element:el, anchor:'bottom', offset:[0,-12]}).setLngLat(lngLat).addTo(map);
 }
@@ -214,15 +218,56 @@ function updateFPlan(s){
   ponerDatos(src,{type:'FeatureCollection',features:feats});
 }
 
+// ---- Qué es cada punto ---- (pedido del usuario, 2027-01-01: eran todos la misma bolita)
+// Los símbolos son los de las cartas: VOR, hexágono (en un cuadro si da distancia, con tres aletas el VORTAC); NDB, aro de
+// puntos; intersección, triángulo; punto de GPS, estrella de cuatro puntas. El tipo lo dice la base del juego (/api/puntos).
+const WP_CLASES={
+  vor:{n:'VOR',c:'#22d3ee',d:'<path d="M8.500 4.500h11L25 14l-5.500 9.500h-11L3 14z"/><circle class="h" cx="14" cy="14" r="2.800"/>'},
+  vordme:{n:'VOR/DME',c:'#22d3ee',d:'<path class="caja" d="M2 3h24v22H2z"/><path class="c" d="M9.500 6.200h9L23 14l-4.500 7.800h-9L5 14z"/><circle class="h" cx="14" cy="14" r="2.700"/>'},
+  vortac:{n:'VORTAC',c:'#22d3ee',d:'<path d="M8.500 4.500h11L25 14l-5.500 9.500h-11L3 14z"/><path class="h" d="M10.500 20.500h7v4.500h-7zM3.600 10.800l3.900-2.250 3.500 6.060-3.900 2.250zM24.400 10.800l-3.900-2.250-3.500 6.060 3.900 2.250z"/>'},
+  ndb:{n:'NDB',c:'#fb923c',d:'<circle class="aro" cx="14" cy="14" r="10.500"/><circle class="aro" cx="14" cy="14" r="6.800"/><circle cx="14" cy="14" r="3.400"/>'},
+  fijo:{n:'Intersección',c:'#a78bfa',d:'<path d="M14 3.500l10.500 18.500h-21z"/>'},
+  rnav:{n:'Punto GPS',c:'#34d399',d:'<path d="M14 1.500c1.300 7.200 4 9.900 11.500 12.500-7.500 2.600-10.200 5.300-11.500 12.500-1.300-7.200-4-9.900-11.500-12.500 7.500-2.600 10.200-5.300 11.500-12.500z"/><circle class="h" cx="14" cy="14" r="2.300"/>'},
+  aeropuerto:{n:'Aeropuerto',c:'#3b82f6',d:'<circle cx="14" cy="14" r="10"/><path class="h" d="M12.400 6.500h3.200v15h-3.200z"/>'},
+  final:{n:'Aproximación',c:'#facc15',d:'<path d="M14 3l11 11-11 11L3 14z"/><path class="h" d="M14 8.500l5.500 5.500-5.500 5.500L8.500 14z"/>'},
+  mano:{n:'Puesto a mano',c:'#a855f7',d:'<circle cx="14" cy="14" r="8.500"/>'},
+  nose:{n:'Punto de la ruta',c:'#38bdf8',d:'<circle cx="14" cy="14" r="8.500"/>'},
+};
+function wpClase(wp){ return WP_CLASES[!wp.name?'mano':/^FINAL /.test(wp.name)?'final':(wp.es&&wp.es.tipo)||'nose']||WP_CLASES.nose; }
+function wpDibujo(k){ return '<svg viewBox="0 0 28 28" style="--c:'+k.c+'">'+k.d+'</svg>'; }
+function wpPintar(wp){ const el=wp.marker&&wp.marker.getElement(); if(el) el.innerHTML=wpDibujo(wpClase(wp)); }
+// Se pregunta una vez por punto, venga de donde venga la ruta (generador, plan de MSFS, carta, guardada o a mano)
+const wpSon=new Map();
+let wpPidiendo=0;
+const wpLlave=w=>w.name+','+w.lat.toFixed(4)+','+w.lon.toFixed(4);
+function wpAveriguar(){
+  const faltan=[];
+  routeWaypoints.forEach((w,i)=>{
+    const el=w.marker&&w.marker.getElement(); if(el) el.classList.toggle('sigue', i===0);      // al que vas ahora se ve más grande
+    if(!w.name || w.es!==undefined || /^FINAL /.test(w.name)) return;
+    const k=wpLlave(w);
+    if(wpSon.has(k)){ w.es=wpSon.get(k); wpPintar(w); } else faltan.push(k);
+  });
+  if(!faltan.length || Date.now()<wpPidiendo) return;
+  wpPidiendo=Date.now()+15000;            // si el servidor no contesta, se intenta de nuevo más tarde
+  const van=faltan.slice(0,60);
+  fetch('/api/puntos?p='+encodeURIComponent(van.join(';'))).then(r=>r.json()).then(d=>{
+    if(!d.ok) return;
+    van.forEach((k,i)=>wpSon.set(k, d.puntos[i]||null));
+    wpPidiendo=0; wpAveriguar();
+  }).catch(()=>{});
+}
+
 // Agregar un punto intermedio tocando el mapa (con una ruta activa).
 // name  = etiqueta del VOR cuando el punto viene del generador de rutas
 // append= respetar el orden dado en vez de reordenar por menor desvío
 function wpPopupHTML(wp){
   const i=routeWaypoints.indexOf(wp);
-  const titulo=wp.name ? aptEsc(wp.name)+'<small>'+(wp.app?'aproximación':wp.carta==='s'?'salida publicada':wp.carta?'llegada publicada':'VOR de la ruta')+'</small>'
+  const de=wp.app?'aproximación':wp.carta==='s'?'salida publicada':wp.carta?'llegada publicada':'';
+  const titulo=wp.name ? aptEsc(wp.name)+'<small>'+[wpClase(wp).n,de].filter(Boolean).join(' · ')+'</small>'
     : 'Punto '+(i>=0?i+1:'')+'<small>de '+routeWaypoints.length+'</small>';
   return '<div class="ap-cuerpo"><div class="ap-icao">'+titulo+'</div>'
-    +'<div class="ap-nombre">'+(wp.name?'':'Tocado a mano · ')+fmtCoord(wp.lat,wp.lon)+'</div>'
+    +'<div class="ap-nombre">'+(wp.name?(wp.es&&wp.es.nombre?aptEsc(wp.es.nombre)+(wp.es.freq?' · '+aptEsc(wp.es.freq)+(wp.es.tipo==='ndb'?' kHz':' MHz'):'')+'<br>':''):'Tocado a mano · ')+fmtCoord(wp.lat,wp.lon)+'</div>'
     +htmlDesdeAvion(wp.lat,wp.lon)
     +'<div class="pp-actions una"><button class="pp-btn-remove" onclick="removeWaypoint('+wp.id+')">Quitar punto</button></div></div>';
 }
@@ -231,14 +276,12 @@ function addWaypoint(lng,lat,name,append){
   const id=++wpId; const el=document.createElement('div'); el.className='wp-mk';
   // Sin etiqueta en el DOM: el nombre lo dibuja el motor del mapa (capa planroute-wp),
   // que sí respeta la inclinación en vista 3D.
-  el.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="'
-    +(name?'#0ea5e9':'#a855f7')+'" stroke="#fff" stroke-width="2.5"/></svg>';
-  // Cuando el punto viene del generador de rutas (name truthy) cae EXACTO sobre el VOR:
-  // los dos marcadores quedan pixel a pixel encima uno del otro y es una lotería cuál
-  // recibe el click. Lo corremos unos px para que ambos queden clickeables por separado.
-  const m=new mapboxgl.Marker({element:el,anchor:'center',offset:name?[9,-9]:[0,0]}).setLngLat([lng,lat])
+  // Un punto de la ruta cae EXACTO sobre su VOR. Antes se corría unos px para poder tocar los dos; ahora el de la
+  // ruta ya dice qué es y su frecuencia, va en su sitio y el VOR suelto de abajo no se dibuja (renderVors).
+  const m=new mapboxgl.Marker({element:el,anchor:'center'}).setLngLat([lng,lat])
     .setPopup(popupChico('')).addTo(map);
   const wp={id:id,lat:lat,lon:lng,marker:m,name:name||null};
+  wpPintar(wp);
   // Se arma al abrir: el número del punto, la distancia y el rumbo cambian con el vuelo
   m.getPopup().on('open',()=>m.getPopup().setHTML(wpPopupHTML(wp)));
   if(append){ routeWaypoints.push(wp); return wp; }   // orden ya calculado por el backend

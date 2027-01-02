@@ -78,6 +78,7 @@ function drawRoute(){ if(!routeTarget) return;
     {type:'Feature',properties:{ident:w.name},geometry:{type:'Point',coordinates:[w.lon,w.lat]}}); });
   featuresVnav(nodos, nm).forEach(f=>feats.push(f));    // T/C y T/D
   ponerDatos(map.getSource('planroute'),{type:'FeatureCollection',features:feats});
+  wpAveriguar();
   // El chip de la ruta (＋ punto, ✕ cancelar) se sacó: las dos cosas están en el ícono de
   // punto del estante del dock (1 toque / 2 toques, ver graph-panel.js).
   updateProgress(nm, brg);

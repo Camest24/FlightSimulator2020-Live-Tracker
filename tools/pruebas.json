@@ -1,21 +1,22 @@
 {
   "ultimo": {
-    "titulo": "Spotting: cielo y nubes nuevas",
-    "pagina": "/static/vista/prueba-spotting.html?v=Salida&s=Rotación",
+    "titulo": "La vista del suelo al lado de tu mapa, luces nuevas y puntos de la ruta",
+    "pagina": "/",
     "mira": [
-      "El color del cielo en Día, Tarde y Ocaso",
-      "Las nubes con zoom ×3: que no se vean pixeladas",
-      "Que las nubes lejanas se pierdan en la bruma y no formen una banda"
+      "Deja pulsado el mapa cerca de la pista y toca «Poner cámara aquí»: el suelo a un lado y tu mapa al otro",
+      "Arrastra la ficha de la cámara a otro sitio, y cambia entre 2D y 3D",
+      "Con «Ir a aterrizar», mira cómo crecen las luces del avión al acercarse (mejor de noche)",
+      "Haz una ruta: el VOR, la intersección y el punto GPS salen con símbolos distintos; toca uno"
     ]
   },
   "pruebas": [
     { "id": "normal", "titulo": "Normal", "que": "la app completa con el avión de prueba", "pagina": "/" },
     { "id": "ipad", "titulo": "Normal, en marco de iPad", "que": "1180×820, como la ves en el iPad", "pagina": "/ipad" },
-    { "id": "volando", "titulo": "Ya volando, con la cabina abierta", "que": "modo aerolínea y pasajeros", "pagina": "/?abre=cabina", "acciones": [["saltar", "vuelo"]] },
+    { "id": "volando", "titulo": "Ya volando, con la cabina abierta", "que": "modo aerolínea y pasajeros", "pagina": "/?abre=cabina", "acciones": [ [ "saltar", "vuelo" ] ] },
     { "id": "vista", "titulo": "Ventana del pasajero", "que": "con sus botones de avión, silla y hora", "pagina": "/static/vista/index.html" },
     { "id": "spotting", "titulo": "Spotting", "que": "tu avión visto desde el suelo", "pagina": "/static/vista/prueba-spotting.html" },
     { "id": "terreno", "titulo": "Terreno y nubes", "que": "la página de pruebas del paisaje", "pagina": "/static/vista/prueba-terreno.html" },
-    { "id": "demo", "titulo": "Demo SKRG - KMIA", "que": "vuelo completo solo, en unos 13 minutos", "pagina": "/", "programa": ["tools/demo_medellin.py"] },
-    { "id": "quieto", "titulo": "Avión quieto en SKRG", "que": "para ver el mapa sin nada más", "pagina": "/", "programa": ["app.py", "--debug"] }
+    { "id": "demo", "titulo": "Demo SKRG - KMIA", "que": "vuelo completo solo, en unos 13 minutos", "pagina": "/", "programa": [ "tools/demo_medellin.py" ] },
+    { "id": "quieto", "titulo": "Avión quieto en SKRG", "que": "para ver el mapa sin nada más", "pagina": "/", "programa": [ "app.py", "--debug" ] }
   ]
 }

@@ -269,7 +269,10 @@ def _geo_desde_telemetria(estado_sim):
     fp = estado_sim.get("fplan") or {}
     ap_orig = _aeropuerto_por_icao(fp.get("from_icao") or estado_sim.get("origen_icao"))
     ap_dest = _aeropuerto_por_icao(fp.get("to_icao") or estado_sim.get("destino_icao"))
-    if not ap_dest and isinstance(fp.get("next"), (list, tuple)) and len(fp["next"]) >= 2:
+    # El punto que sigue solo es el destino si es el último del plan. Antes valía cualquiera: saliendo de Medellín para
+    # Rionegro, el primero del plan quedaba al lado de Medellín y la app decía que ibas a Medellín (2027-01-01)
+    ultimo = fp.get("index") is None or not fp.get("count") or fp["index"] >= fp["count"] - 1
+    if not ap_dest and ultimo and isinstance(fp.get("next"), (list, tuple)) and len(fp["next"]) >= 2:
         ap_dest = buscar_lugar(fp["next"][0], fp["next"][1], max_nm=25.0)
     if not ap_orig and estado_sim.get("lat") is not None and estado_sim.get("lon") is not None and estado_sim.get("on_ground"):
         ap_orig = buscar_lugar(estado_sim["lat"], estado_sim["lon"], max_nm=20.0)
@@ -1009,8 +1012,14 @@ def procesar(muestra, t, est_despacho=None):
         _detector.reiniciar()
     fase_antes = _detector.fase
     eventos = _detector.paso(muestra, t)
-    if any(e["evento"] == "toque" for e in eventos) and despacho.viaje_activo(est_despacho or {}):
-        _tramo_volado.update(viaje=despacho.clave_viaje(est_despacho), indice=est_despacho.get("tramo", 0))
+    # Al despegar o aparecer en otro lado ya es otro vuelo. Sin esto el viaje terminado volvía en cada aterrizaje: después
+    # del Guadalajara-México, en San Salvador, Medellín y Rionegro sonó "¡Bienvenidos a Mexico City!" (2027-01-01)
+    if any(e["evento"] == "salto" or (e["evento"] == "fase" and e["fase"] in ("despegue", "ascenso")) for e in eventos):
+        _tramo_volado.update(viaje=None, indice=None)
+    if any(e["evento"] == "toque" for e in eventos):
+        va = despacho.viaje_activo(est_despacho or {})
+        _tramo_volado.update(viaje=despacho.clave_viaje(est_despacho) if va else None,
+                             indice=est_despacho.get("tramo", 0) if va else None)
     with lock_cabina:
         cabina["fase"] = _detector.fase
     if _detector.fase != fase_antes:

@@ -227,6 +227,8 @@ void main(){vec3 v=w-cameraPosition;float L=length(v);vec3 d=v/L,N=normalize(n);
       // El puesto donde te metes queda libre
       const px = x - a.g.position.x, pz = z - a.g.position.z; a.puestos.forEach((p, i) => { if (!p.fuera && agl < .1 && Math.hypot(p.m.elements[12] - px, p.m.elements[14] - pz) < .034) { p.fuera = true; a.av.setMatrixAt(i, CERO); a.av.instanceMatrix.needsUpdate = true; } }); }
   };
+  // El pavimento de los aeropuertos armados, para que en él no nazca pasto (la cámara en tierra). Sin mirar `visible`: quien lo pide los tiene escondidos
+  yo.pisos = () => [...hechos.values()].filter(a => a.g).map(a => ({ forma: a.piso.geometry, sitio: a.g.position }));
   return yo;
 }
 const API = { crear, armarPiso, armarEdificios, pasarelas, luces, ocupados };

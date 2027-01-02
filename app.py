@@ -1656,10 +1656,35 @@ def api_sharklet_img(nombre):
     return send_from_directory(sharklets.CARPETA, nombre + ".png", max_age=86400 * 30)
 
 
+@app.route("/spotting")
+def spotting_en_vivo():
+    """La dirección corta de la beta de spotting: tu vuelo en vivo, con el mapa al lado."""
+    return redirect("/static/vista/prueba-spotting.html?v=En%20vivo&mapa=.5")
+
+
 @app.route("/api/spotting/<path:nombre>")
 def api_spotting(nombre):
     """Los aviones vistos por fuera (beta de spotting). Los saca tools/sacar_avion.py de los addons y van fuera de git."""
     return send_from_directory(os.path.join(DATA_DIR, "spotting"), nombre, max_age=0)
+
+
+@app.route("/api/spotting/medida", methods=["POST"])
+def api_spotting_medida():
+    """Lo que va midiendo la prueba de spotting (static/vista/medidor.js), una línea cada 10 s. Se guardan las últimas."""
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict) or not isinstance(d.get("fps"), (int, float)) or (request.content_length or 0) > 8000:
+        return jsonify({"ok": False}), 400
+    ruta = os.path.join(DATA_DIR, "spotting", "fps.jsonl")
+    with lock_vista:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        if os.path.exists(ruta) and os.path.getsize(ruta) > 2_000_000:
+            with open(ruta, encoding="utf-8") as f:
+                quedan = f.readlines()[-500:]
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.writelines(quedan)
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(json.dumps(dict(d, cuando=time.strftime("%Y-%m-%d %H:%M:%S")), ensure_ascii=False) + "\n")
+    return jsonify({"ok": True})
 
 
 @app.route("/api/vista/medida", methods=["POST"])
@@ -2077,6 +2102,26 @@ def api_aerovias():
         return jsonify({"ok": False, "reason": "bad_params"})
     red = aerovias_entre(lat, lon, dlat, dlon)
     return jsonify(dict(red, ok=True) if red else {"ok": False, "reason": "sin_aerovias"})
+
+
+@app.route("/api/puntos")
+def api_puntos():
+    """Qué es cada punto de la ruta, para dibujarlo con su símbolo: ?p=RNG,5.98,-75.41;OSUSO,... (server/lnm.py).
+    Sin la base del juego, al menos los VOR y los aeropuertos salen de OurAirports."""
+    puntos = []
+    for t in (request.args.get("p") or "").split(";")[:200]:
+        try:
+            i, la, lo = t.rsplit(",", 2)
+            puntos.append((i.strip().upper(), float(la), float(lo)))
+        except ValueError:
+            return jsonify({"ok": False, "reason": "bad_params"})
+    son = lnm.que_son(puntos) or [None] * len(puntos)
+    for k, (i, la, lo) in enumerate(puntos):
+        if son[k] is None:
+            v = next((v for v in NAV["vors"] if v["id"] == i and _haversine_nm(la, lo, v["lat"], v["lon"]) < 3), None)
+            a = None if v else next((a for a in NAV["airports"] if a["icao"] == i and _haversine_nm(la, lo, a["lat"], a["lon"]) < 3), None)
+            son[k] = {"tipo": "vor", "nombre": v["name"], "freq": v["freq"]} if v else {"tipo": "aeropuerto", "nombre": a.get("name") or ""} if a else None
+    return jsonify({"ok": True, "puntos": son})
 
 
 @app.route("/api/procedimientos")
