@@ -23,7 +23,7 @@ function repActualizarBarra(info) {
   repEstado = info && info.activo ? info : null;
   b.classList.toggle('hidden', !repEstado);
   document.body.classList.toggle('en-repeticion', !!repEstado);
-  if (!repEstado) return;
+  if (!repEstado) { const z = document.getElementById('btn-rebobinar'); if (z) z.classList.remove('active'); return; }
   const tit = document.getElementById('rep-tit');
   if (tit) tit.textContent = repEstado.titulo || 'Repetición';
   const pp = document.getElementById('rep-pp');
@@ -43,6 +43,13 @@ function repActualizarBarra(info) {
   });
   const bc = document.getElementById('rep-cab');
   if (bc) bc.hidden = !repEstado.silla || (!!ven && !ven.suelo && par.modo === 'partida');
+  const bs = document.getElementById('rep-sue');
+  if (bs) {
+    bs.hidden = !repEstado.sitio_aterrizaje && !repEstado.sitio_despegue;
+    bs.textContent = ven && ven.suelo && repSuelo >= 0 ? REP_SITIOS[repSuelo][0] + ' ›' : 'Desde el suelo';
+  }
+  const bz = document.getElementById('btn-rebobinar');
+  if (bz) bz.classList.add('active');
   const bd = document.getElementById('rep-des');
   if (bd) bd.hidden = repEstado.t_despegue == null;
 }
@@ -63,10 +70,42 @@ function repControl(accion, valor) {
   }).catch(() => null);
 }
 
-// La cabina de otro avión no puede quedar abierta: ni la de ahora al entrar, ni la grabada al salir
+// ---- Desde el suelo: el mismo vuelo grabado, visto por la cámara en tierra (suelo.js). Cada toque cambia de sitio.
+// Metros desde donde tocó o despegó: cuánto más adelante en la pista y cuánto a la derecha. Todos pegados a la pista: en
+// el Olaya, un sitio a 750 m de la cabecera quedaba dentro de un edificio
+const REP_SITIOS = [['Junto a la pista', 130, 130], ['Cabecera', -340, 75], ['Más adelante', 850, -85], ['Casi encima', 40, 42]];
+let repSuelo = -1;            // en cuál sitio va; -1: la cámara no la puso la repetición
+function repLugar(info, i) {
+  const a = info.sitio_aterrizaje, d = info.sitio_despegue;
+  const cerca = a && d ? (Math.abs(info.t - info.t_aterrizaje) <= Math.abs(info.t - info.t_despegue) ? a : d) : a || d;
+  if (!cerca) return null;
+  const [, largo, lado] = REP_SITIOS[i], p = dest(cerca[0], cerca[1], cerca[2], largo);
+  return dest(p[1], p[0], cerca[2] + 90, lado);
+}
+function repDesdeElSuelo() {
+  if (!repEstado) return;
+  const abierta = ven && ven.suelo && repSuelo >= 0, i = abierta ? (repSuelo + 1) % REP_SITIOS.length : 0, p = repLugar(repEstado, i);
+  if (!p) return;
+  sueloAbrir(p[1], p[0]);
+  repSuelo = i;
+  repActualizarBarra(repEstado);
+}
+// El botón de rebobinar: el vuelo que acabas de hacer, listo un minuto antes de tocar. La barra trae todo el resto
+function repRebobinar() {
+  if (repEstado) return repControl('salir');
+  return repIniciar('ultimo', false).then(() => {
+    if (!repEstado) return;
+    const t = repEstado.t_aterrizaje;
+    return repControl('ir', t == null ? 0 : Math.max(0, t - 60));
+  });
+}
+
+// La cabina de otro avión no puede quedar abierta: ni la de ahora al entrar, ni la grabada al salir. La cámara que
+// pusiste tú en el suelo sí se queda: sirve igual para el vuelo de ahora y para el grabado
 let repSillaAntes = null;
 function repCerrarCabina() {
-  if (!ven) return;
+  if (!ven || (ven.suelo && repSuelo < 0)) { repSuelo = -1; return; }
+  repSuelo = -1;
   if (par.modo === 'cabina') par.modo = 'partida';      // a pantalla completa, venCerrar abriría el panel de pasajeros
   venCerrar();
 }
@@ -175,6 +214,8 @@ function repPintarLista() {
       else if (b.dataset.repDel) repBorrar(b.dataset.repDel);
     });
   }
+  const bz = document.getElementById('btn-rebobinar');
+  if (bz) bz.addEventListener('click', repRebobinar);
   const bar = document.getElementById('rep-barra');
   if (bar) {
     bar.addEventListener('click', e => {
@@ -185,6 +226,7 @@ function repPintarLista() {
       else if (b.id === 'rep-des') repControl('despegue');
       else if (b.id === 'rep-ate') repControl('aterrizaje');
       else if (b.id === 'rep-cab') repCabina();
+      else if (b.id === 'rep-sue') repDesdeElSuelo();
       else if (b.id === 'rep-sal') repControl('salir');
     });
     const rng = document.getElementById('rep-rng');

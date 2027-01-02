@@ -301,3 +301,38 @@ def test_volando_no_se_abre_una_repeticion_ni_se_suelta_el_piloto(cliente, monke
     core.state["on_ground"] = False
     appmod._grabar_repeticion()
     assert not repeticion.reproductor.activo, "despegó: el mapa vuelve al avión de verdad"
+
+
+# ---------------------------------------------------------------------------
+# El botón de rebobinar (2027-01-02)
+# ---------------------------------------------------------------------------
+def test_rebobinar_abre_el_vuelo_de_ahora_y_si_no_el_ultimo_guardado(cliente, monkeypatch, tmp_path):
+    g = repeticion.Grabador(carpeta=str(tmp_path))
+    monkeypatch.setattr(repeticion, "grabador", g)
+    monkeypatch.setattr(repeticion, "CARPETA", str(tmp_path))
+    r = cliente.post("/api/repeticion/iniciar", json={"id": "ultimo"}).get_json()
+    assert not r["ok"] and "ningún vuelo" in r["error"]
+    try:
+        g.muestrear(_muestra_base(on_ground=True, agl=0.0, lat=6.0), ahora=0.0)
+        assert g.actual() is None, "en tierra todavía no hay vuelo que ver"
+        g.muestrear(_muestra_base(on_ground=False, agl=500.0, lat=6.1), ahora=10.0)
+        g.muestrear(_muestra_base(on_ground=False, agl=500.0, lat=6.2), ahora=200.0)
+        g.muestrear(_muestra_base(on_ground=True, agl=0.0, lat=6.3, heading=10.0), ahora=300.0)
+        i = cliente.post("/api/repeticion/iniciar", json={"id": "ultimo"}).get_json()["info"]
+        assert i["id"] == "actual" and i["sitio_aterrizaje"] == [6.3, pytest.approx(i["sitio_aterrizaje"][1]), 10.0]
+        assert i["sitio_despegue"] is not None
+        g.guardar(id_rep="el_guardado")
+        monkeypatch.setattr(repeticion, "grabador", repeticion.Grabador(carpeta=str(tmp_path)))
+        assert cliente.post("/api/repeticion/iniciar", json={"id": "ultimo"}).get_json()["info"]["id"] == "el_guardado"
+    finally:
+        repeticion.reproductor.detener()
+
+
+def test_la_camara_lenta_va_a_un_cuarto():
+    rep = repeticion.Reproductor()
+    rep.cargar(repeticion.crear_aterrizaje_muestra(), ahora=0.0)
+    rep.controlar("vel", 0.25, ahora=0.0)
+    for s in range(1, 9):
+        rep.estado(ahora=float(s))
+    e = rep.estado(ahora=8.0)
+    assert e["sim_rate"] == 0.25 and abs(e["repeticion_info"]["t"] - 2.0) < 0.01

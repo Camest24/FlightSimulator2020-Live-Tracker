@@ -615,6 +615,14 @@ class Grabador:
             "contexto": ctx, "cabina": self.cabina, "folleto": self.folleto, "eventos": eventos, "cuadros": cuadros,
         }
 
+    def actual(self):
+        """El vuelo que está en memoria, listo para verlo sin guardarlo. None si todavía no ha volado."""
+        with self.lock:
+            if len(self.cuadros) < 2 or self.t_despegue is None:
+                return None
+            return self._paquete("actual", None, [dict(c) for c in self.cuadros], [dict(e) for e in self.eventos],
+                                 self.t_despegue, self.t_aterrizaje)
+
     def guardar(self, id_rep=None, solo_aterrizaje=False, titulo=None):
         """Comprime y guarda la grabación actual en data/repeticiones/<id>.rep.json.gz."""
         with self.lock:
@@ -651,6 +659,7 @@ class Reproductor:
         self.kf_idx = []
         self.t = 0.0
         self.vel = 1.0
+        self.sitios = (None, None)
         self.pausado = False
         self._ultimo_reloj = None
 
@@ -688,6 +697,7 @@ class Reproductor:
             self.vel = 1.0
             self.pausado = False
             self._ultimo_reloj = time.time() if ahora is None else float(ahora)
+            self.sitios = (self._sitio(paquete.get("t_despegue")), self._sitio(paquete.get("t_aterrizaje")))
             return {"ok": True, "info": self._info_sin_lock()}
 
     def cargar_archivo(self, ruta_gz, ahora=None):
@@ -747,7 +757,7 @@ class Reproductor:
                     v = float(valor)
                 except (TypeError, ValueError):
                     v = 1.0
-                self.vel = v if v in (0.5, 1.0, 2.0, 4.0) else 1.0
+                self.vel = v if v in (0.25, 0.5, 1.0, 2.0, 4.0) else 1.0
             elif accion == "ir":
                 try:
                     nt = float(valor)
@@ -868,6 +878,14 @@ class Reproductor:
                 [p[1:] for p in self.rastro if p[0] <= self.t],
             )
 
+    def _sitio(self, t):
+        """Dónde iba el avión en ese segundo y para dónde miraba: la app pone ahí cerca la cámara en tierra."""
+        if t is None or not self.cuadros:
+            return None
+        f = self._reconstruir_en(float(t))[0]
+        p = [_num(f.get(k)) for k in ("lat", "lon", "heading")]
+        return None if None in p else p
+
     def _silla(self):
         """La ventana de la mitad del avión grabado: la del vuelo de ahora puede no existir allá."""
         cab = self.paquete.get("cabina") or {}
@@ -893,6 +911,8 @@ class Reproductor:
             "pausado": self.pausado,
             "t_despegue": self.paquete.get("t_despegue"),
             "t_aterrizaje": self.paquete.get("t_aterrizaje"),
+            "sitio_despegue": self.sitios[0],
+            "sitio_aterrizaje": self.sitios[1],
         }
 
     def info(self, ahora=None):

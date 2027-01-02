@@ -1985,6 +1985,13 @@ def api_repeticion_iniciar():
         return jsonify({"ok": False, "error": "Estás volando. Cuando aterrices puedes ver la repetición."}), 409
     if rid == "muestra":
         return jsonify(repeticion.reproductor.cargar(repeticion.crear_aterrizaje_muestra()))
+    if rid == "ultimo":          # el botón de rebobinar: el que acabas de volar, o el último que quedó guardado
+        actual = repeticion.grabador.actual()
+        if actual:
+            return jsonify(repeticion.reproductor.cargar(actual))
+        rid = (repeticion.listar()[:1] or [{}])[0].get("id") or ""
+        if not rid:
+            return jsonify({"ok": False, "error": "Todavía no hay ningún vuelo grabado."})
     rid_limpio = repeticion._id_seguro(rid)
     if not rid_limpio:
         return jsonify({"ok": False, "error": "Falta elegir una repetición."})

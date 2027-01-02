@@ -1,13 +1,14 @@
 {
   "ultimo": {
-    "titulo": "Siete detalles nuevos en la vista desde el suelo",
-    "pagina": "/static/vista/prueba-spotting.html?avion=b788-avianca&v=Salida&h=Tarde&s=Junto%20a%20la%20pista",
+    "titulo": "Aterrizaje de cerca y rebobinar",
+    "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-avianca&v=Llegada&h=Tarde&s=Junto%20a%20la%20pista",
     "mira": [
-      "Salida: el ala del 787 va caída en la pista, y sube y se dobla al despegar",
-      "Clima Húmedo, vuelo Llegada: hilos de vapor en la punta de los flaps",
-      "Clima Arcoíris, hora Tarde: mira hacia el lado contrario al sol",
-      "Hora Puesta: gira hasta tener el sol de frente y la imagen se oscurece sola. Solo con «Cámara de verdad» prendida",
-      "Hora Noche: las luces de la ciudad titilan. Las luces PAPI tienen su propia prueba en la lista: «Luces PAPI de SKRG»"
+      "Al tocar: sale humo de las llantas y se queda donde tocó",
+      "Clima Aguacero, vuelo Llegada: la reversa levanta una nube de agua",
+      "Vuelo Salida, sitio Rotación, con sonido y «Cámara de verdad»: la cámara tiembla cuando pasa",
+      "Vuelo Llegada, sitio Cabecera, con sonido: unos segundos después de pasar se oye un silbido",
+      "Sol tapado por el avión: está en la lista, «El avión te tapa el sol»",
+      "Rebobinar va en la app normal (iniciar.bat): botón nuevo al lado de Historial. Abre tu último vuelo un minuto antes de tocar, con «Desde el suelo» y cámara lenta"
     ]
   },
   "pruebas": [
@@ -18,6 +19,7 @@
     { "id": "spotting", "titulo": "Spotting", "que": "tu avión visto desde el suelo", "pagina": "/static/vista/prueba-spotting.html" },
     { "id": "luces", "titulo": "Luces de SKRG de noche", "que": "las de aproximación, apoyadas en la ladera", "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-vivaaerobus&v=Llegada&h=Noche&obs=6.1445,-75.4285" },
     { "id": "papi", "titulo": "Luces PAPI de SKRG", "que": "parado en la cabecera: cuando el avión te pasa por encima, quedan a la izquierda de la pista", "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-avianca&v=Llegada&h=Noche&obs=6.1496,-75.4234" },
+    { "id": "sol", "titulo": "El avión te tapa el sol", "que": "espera la pasada: a los 15 segundos pasa justo por delante del sol y la imagen se oscurece un instante", "pagina": "/static/vista/prueba-spotting.html?avion=a320neo-avianca&v=Llegada&h=D%C3%ADa&obs=6.14233,-75.42374" },
     { "id": "terreno", "titulo": "Terreno y nubes", "que": "la página de pruebas del paisaje", "pagina": "/static/vista/prueba-terreno.html" },
     { "id": "demo", "titulo": "Demo SKRG - KMIA", "que": "vuelo completo solo, en unos 13 minutos", "pagina": "/", "programa": [ "tools/demo_medellin.py" ] },
     { "id": "quieto", "titulo": "Avión quieto en SKRG", "que": "para ver el mapa sin nada más", "pagina": "/", "programa": [ "app.py", "--debug" ] }

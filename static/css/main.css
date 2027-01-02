@@ -1917,7 +1917,7 @@ body:has(#ajustes:not(.hidden)) #toolbar, body #search-panel, body #aero-cop, bo
 }
 
 /* ---- Repetición del vuelo (repeticion.js, Fase 5 / IDEA 1) ---- */
-#rep-barra{ position:fixed; left:50%; bottom:calc(var(--pila-alto,116px) + 26px); transform:translateX(-50%); width:min(540px,calc(100cqw - 24px)); padding:10px 12px; border-radius:16px; z-index:45; display:flex; flex-direction:column; gap:7px; color:var(--text); }
+#rep-barra{ position:fixed; left:50%; bottom:calc(var(--pila-alto,116px) + 26px); transform:translateX(-50%); width:min(680px,calc(100cqw - 24px)); padding:10px 12px; border-radius:16px; z-index:45; display:flex; flex-direction:column; gap:7px; color:var(--text); }
 #rep-barra.hidden{ display:none; }
 .rep-fila{ display:flex; align-items:center; gap:8px; font-size:13px; }
 .rep-tag{ background:#dc2626; color:#fff; font-weight:800; font-size:10.5px; letter-spacing:.06em; padding:3px 7px; border-radius:99px; flex:none; }

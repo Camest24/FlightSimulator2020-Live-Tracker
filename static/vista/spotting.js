@@ -112,7 +112,7 @@ function enVivo(ahora = () => performance.now() / 1000) {
     const cien = (n, v) => (v == null ? n : v > 1.5 ? v / 100 : v), e = { ...d, aqui: ahora(), v: (d.gs || 0) * .5144, vz: (d.vs || 0) * .00508, h: (d.alt || 0) * .0003048 - REPOSO, tr: cien((d.agl || 0) < 2500 ? 1 : 0, d.tren), fl: cien(0, d.flaps), fr: cien(0, d.frenos), al: lim(d.aleron || 0, -1, 1), ru: d.rumbo || 0, ba: d.banqueo || 0, ca: d.cabeceo || 0 };
     // Otro vuelo o un salto de sitio: se empieza de cero, no se cruza el mapa volando
     if (u) { const dt = d.t - u.t, km = Math.hypot((d.lat - u.lat) * KM, (d.lon - u.lon) * KM * Math.cos(d.lat * RAD)); if (dt > 12 || km > .4 + Math.max(e.v, u.v) * Math.max(1, d.ritmo || 1) * (dt + .5) * 2 / 1000) { b.length = 0; pote = null; corre = null; M = null; } else { e.ru = u.ru + ((((e.ru - u.ru + 540) % 360) + 360) % 360 - 180); paso += (lim(dt, .05, 2) - paso) * Math.max(.1, 1 / b.length); } }
-    { let i = b.length - 1; while (i > 0 && d.t - b[i].t < 1.1) i--; const o = b[i], a = o && d.t - o.t > .3 ? (e.v - o.v) / (d.t - o.t) / Math.max(1, d.ritmo || 1) : 0, m = empuje(a, e.v, e.vz, e.tr, e.fl, e.fr, !!d.suelo), dt = b.length ? d.t - b[b.length - 1].t : 0; pote = pote === null ? m : pote + (m - pote) * (1 - Math.exp(-dt / 1.3)); e.po = pote; }
+    { let i = b.length - 1; while (i > 0 && d.t - b[i].t < 1.1) i--; const o = b[i], a = o && d.t - o.t > .3 ? (e.v - o.v) / (d.t - o.t) / lento(d) : 0, m = empuje(a, e.v, e.vz, e.tr, e.fl, e.fr, !!d.suelo), dt = b.length ? d.t - b[b.length - 1].t : 0; pote = pote === null ? m : pote + (m - pote) * (1 - Math.exp(-dt / 1.3)); e.po = pote; }
     // A qué altura tiene el juego el suelo de debajo. `agl` llega una vez por segundo: solo vale junto con la altura del momento en que cambia
     if (d.agl != null && (!u || u.agl !== d.agl)) suJ = e.h - Math.max(0, d.agl * .0003048 - REPOSO);
     b.push(e); if (b.length > 1500) b.shift(); nuevo = true; if (corre !== null) prox = Math.max(prox, Math.min(ahora() + paso, e.t + paso - corre + .02));
@@ -121,7 +121,8 @@ function enVivo(ahora = () => performance.now() / 1000) {
   const reloj = () => { const ya = ahora(), dt = lim(ya - antes, 0, .25); antes = ya; let m = -1e18; for (let i = Math.max(0, b.length - 30); i < b.length; i++) m = Math.max(m, b[i].t - b[i].aqui); const poco = d => lim(d * .5, -.03, .03) * dt; if (corre === null || b.length < 9 || Math.abs(m - corre) > 4) corre = m; corre += poco(m - corre); return ya + corre; };
   let Z = null; const VAN = ['lat', 'lon', 'h', 'ru', 'ca', 'ba', 'v', 'vz', 'tr', 'fl', 'fr', 'al', 'po'];
   // Dónde va según la última lectura: `s` segundos más de lo mismo. Pasado segundo y medio sin noticias se va quedando quieto
-  const sigue = (e, s) => { s = Math.max(-1, s); if (s > 1.5) s = 1.5 + 1.5 * (1 - Math.exp(-(s - 1.5) / 1.5)); if (e.pausado) s = 0; const R = Math.max(1, e.ritmo || 1), g = e.g || {}, r = Math.min(s, .8), ru = e.ru + g.ru * r, me = (e.ru + g.ru * r * .5) * RAD, d = (e.v * s + g.v * r * r / 2) * R / 1000 / KM, x = {}; for (const n of VAN) x[n] = e[n];
+  const lento = e => lim(e.ritmo || 1, .1, 16);          // una repetición en cámara lenta va a menos de 1
+  const sigue = (e, s) => { s = Math.max(-1, s); if (s > 1.5) s = 1.5 + 1.5 * (1 - Math.exp(-(s - 1.5) / 1.5)); if (e.pausado) s = 0; const R = lento(e), g = e.g || {}, r = Math.min(s, .8), ru = e.ru + g.ru * r, me = (e.ru + g.ru * r * .5) * RAD, d = (e.v * s + g.v * r * r / 2) * R / 1000 / KM, x = {}; for (const n of VAN) x[n] = e[n];
     x.lat += Math.cos(me) * d; x.lon += Math.sin(me) * d / Math.cos(e.lat * RAD); x.h += (e.vz * s + g.vz * r * r / 2) * R / 1000; x.ru = ru; for (const n of ['ca', 'ba']) x[n] += g[n] * Math.min(s, .45) * .7; for (const n of ['v', 'vz']) x[n] += g[n] * r; if (e.suelo) x.h = e.h; return x; };
   // Lo que falta para estar donde toca es un resorte: se va a cero sin que se vea. Los ángulos se acomodan más rápido que la posición
   const avanzar = () => { const e = b[b.length - 1], ya = ahora(), s = Z - e.t;
@@ -130,7 +131,7 @@ function enVivo(ahora = () => performance.now() / 1000) {
     const dt = lim(ya - M.ya, 0, .1), x = sigue(M.e, s); for (const n of VAN) { const w = n === 'lat' || n === 'lon' || n === 'h' ? 3.2 : 5.5, E = Math.exp(-w * dt), q = M.ev[n] + w * M.er[n], r = M.er[n]; M.er[n] = (r + q * dt) * E; M.ev[n] = (M.ev[n] - w * q * dt) * E; x[n] += M.er[n]; } M.x = x; M.s = s; M.ya = ya; };
   function en(t, p, tau = 0) {
     if (!tau) { pedir(); if (b.length) Z = reloj(); } if (b.length < 2 || Z === null) return null; if (!tau) avanzar(); if (!M) return null;
-    const c = b[b.length - 1], R = Math.max(1, c.ritmo || 1), cs = Math.cos(c.lat * RAD); let X;
+    const c = b[b.length - 1], R = lento(c), cs = Math.cos(c.lat * RAD); let X;
     if (tau < 1.2) { const k = c.pausado ? 0 : tau * R / 1000; X = { ...M.x }; X.lat -= Math.cos(X.ru * RAD) * X.v * k / KM; X.lon -= Math.sin(X.ru * RAD) * X.v * k / KM / cs; X.h -= X.vz * k; }
     else { const q = lim(Z - tau, b[0].t, c.t), W = lim(paso * 4.2, 1.05, 3.4); let i = b.length - 1; while (i > 0 && b[i].t > q) i--; let a = i, z = i + 1; while (a > 0 && b[a - 1].t > q - W) a--; while (z < b.length && b[z].t < q + W) z++; if (z - a < 2) { a = Math.max(0, i - 1); z = Math.min(b.length, a + 2); }
       const l = b.slice(a, z), w = pesos(l.map(e => e.t), q, W); X = {}; for (const n of VAN) { const o = l[0][n]; let r = 0; for (let k = 0; k < l.length; k++) r += w[k] * (l[k][n] - o); X[n] = o + r; } }
@@ -145,7 +146,7 @@ function enVivo(ahora = () => performance.now() / 1000) {
       if (p.sobre !== false && h + corr < p.alt && h - p.alt > -.1) corr = p.alt - h; hV = h + corr;
     }
     h += corr;
-    return { lat: X.lat, lon: X.lon, alt: h, v: Math.max(0, X.v), vz, rumbo: ((X.ru % 360) + 360) % 360, cabeceo: X.ca, banqueo: X.ba, tren: lim(X.tr, 0, 1), flaps: lim(X.fl, 0, 1), slats: lim(X.fl * 8, 0, 1), frenos: lim(X.fr, 0, 1), aleron: lim(X.al, -1, 1), suelo: !!c.suelo, potencia: lim(X.po, .05, 1), luces: c.luces, zulu: c.zulu, dia: c.dia, anio: c.anio, sol: c.sol, cielo: c.aire && c.aire.cielo, precip: c.aire && c.aire.precip, temp: c.aire && c.aire.temp_c, vis: c.aire && c.aire.vis_m, sopla: c.aire && c.aire.viento_kt, de: c.aire && c.aire.viento };
+    return { lat: X.lat, lon: X.lon, alt: h, v: Math.max(0, X.v), vz, rumbo: ((X.ru % 360) + 360) % 360, cabeceo: X.ca, banqueo: X.ba, tren: lim(X.tr, 0, 1), flaps: lim(X.fl, 0, 1), slats: lim(X.fl * 8, 0, 1), frenos: lim(X.fr, 0, 1), aleron: lim(X.al, -1, 1), suelo: !!c.suelo, potencia: lim(X.po, .05, 1), luces: c.luces, ritmo: lento(c), zulu: c.zulu, dia: c.dia, anio: c.anio, sol: c.sol, cielo: c.aire && c.aire.cielo, precip: c.aire && c.aire.precip, temp: c.aire && c.aire.temp_c, vis: c.aire && c.aire.vis_m, sopla: c.aire && c.aire.viento_kt, de: c.aire && c.aire.viento };
   }
   // Un punto a `km` adelante del avión y `l` km a la derecha
   const adelante = (km, l) => () => { const a = b[b.length - 1]; if (!a) return null; const r = (a.rumbo || 0) * RAD, c = Math.cos(a.lat * RAD); return [a.lat + (km * Math.cos(r) - l * Math.sin(r)) / KM, a.lon + (km * Math.sin(r) + l * Math.cos(r)) / (KM * c), 3]; };

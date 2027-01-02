@@ -228,3 +228,13 @@ Página aparte, `static/vista/prueba-spotting.html` (cuentas en `spotting.js`); 
   - **Arcoíris** (`arco`): lluvia fina, sol entre el horizonte y unos 42 grados y cielo abierto. Va a 42 grados del punto contrario al sol, con el segundo más tenue y los colores al revés. `IR` aclara lo gris de la lluvia mientras sale.
   - **El lente se acomoda** (`encandila`, `lente`): mirando al sol todo se quema un instante y después oscurece. Es parte de «Cámara de verdad» y se apaga con ella.
   - En la barra de pruebas hay dos climas nuevos: Húmedo y Arcoíris.
+- **Lo que pasa cuando te pasa cerca (2027-01-02).** Primera de dos tandas de ideas que casi no gastan (medido: unos 0,15 ms por cuadro). `toque.js` y la página de spotting; la ventana del pasajero no cambia.
+  - **Humo de las llantas** (`crearHumo`): una nube por cada toque (un rebote echa otra), en vivo, de prueba y en la repetición. Nace donde iban las ruedas en ese instante y se queda ahí en coordenadas de mapa, porque el origen del mundo se corre.
+  - **Aire caliente** (`lente.js`): ya existía, solo se notaba con mucho zoom. Ahora tiembla más y desde más cerca.
+  - **La reversa levanta el agua** (`rocio` en `lluvia.js`): hacia adelante y baja. Más alta tapaba el avión entero.
+  - **El avión te tapa el sol** (`tapaSol`): cuerpo y ala contra el rayo del sol. Cuenta que el sol mide 0,53 grados: muy alto el avión ya no lo tapa, solo le quita un poco.
+  - **La cámara tiembla** (`fuerte`, `tiembla`): sale del nivel de sonido que te llega, y con el mismo retraso. Solo con «Cámara de verdad».
+  - **El pasto se acuesta** (`chorro`, `sopla`): detrás de los motores y con potencia. Hay que pararse detrás del avión para verlo.
+  - **El silbido** (`pasada`, `silbido`): el remolino de las alas llega unos segundos después, una vez por pasada, solo si pasó bajito y casi encima. Está medido para quedar al nivel del avión a esa hora (ganancia 1,5): con 2,6 sonaba más duro que el avión.
+  - **Cámara lenta**: `A.ritmo` viene de la repetición. Humo, pasto, ala y silbido van con ese reloj (`tV`); la cámara, con el de verdad.
+  - En la página las líneas son larguísimas: un `//` en medio apaga todo lo que sigue y nada avisa. Usar `/* */`.

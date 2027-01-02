@@ -42,7 +42,7 @@ test('Con el mapa angosto lo de siempre queda a la vista y nada se pierde', () =
   const fs = require('fs'), path = require('path'), leer = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   const html = leer('templates/index.html'), css = leer('static/css/main.css'), js = leer('static/js/tools-ui.js');
   const extra = [...html.matchAll(/class="[^"]*barra-extra[^"]*" id="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(extra, ['btn-progress', 'btn-hist', 'btn-search', 'btn-msfsplan'], 'el 3D, centrar y partir nunca se esconden');
+  assert.deepEqual(extra, ['btn-progress', 'btn-hist', 'btn-rebobinar', 'btn-search', 'btn-msfsplan'], 'el 3D, centrar y partir nunca se esconden');
   assert.match(html, /id="btn-barra-mas"/); assert.match(css, /#toolbar:not\(\.abierta\) \.barra-extra\{ display:none; \}/);
   assert.match(js, /dock\.estante\.angosto/, 'cada forma recuerda si el tablero estaba abierto');
 });

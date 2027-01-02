@@ -150,6 +150,8 @@
     <button type="button" class="tool-btn active" id="btn-3d" title="Vista 2D / 3D" style="font-weight:700;font-size:12.5px;">3D</button>
     <button type="button" class="tool-btn disabled barra-extra" id="btn-progress" title="Progreso del vuelo (necesita una ruta)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-6 3 12 3-6h5"/></svg></button>
     <button type="button" class="tool-btn barra-extra" id="btn-hist" title="Historial de vuelos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></svg></button>
+    <!-- Rebobinar (2027-01-02, lo pidió el usuario): la repetición ya existía, escondida en el historial, y no la encontraba -->
+    <button type="button" class="tool-btn barra-extra" id="btn-rebobinar" title="Rebobinar: ver otra vez tu vuelo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6.5v11L3.500 12z"/><path d="M20.500 6.500v11L13 12z"/></svg></button>
     <!-- El gráfico de velocidad y altitud ya no tiene botón: se abre manteniendo pulsada la
          ficha "Distancia" del estante del dock (graph-panel.js). -->
     <button type="button" class="tool-btn barra-extra" id="btn-search" title="Buscar aeropuerto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
@@ -488,12 +490,15 @@
   <input id="rep-rng" type="range" min="0" max="100" value="0" aria-label="Momento de la repetición">
   <div class="rep-ctl">
     <button type="button" id="rep-pp" class="rep-b on" aria-label="Pausar">⏸</button>
+    <button type="button" class="rep-b" data-vel="0.25" aria-label="Cámara lenta, un cuarto de la velocidad">×¼</button>
+    <button type="button" class="rep-b" data-vel="0.5" aria-label="Mitad de la velocidad">×½</button>
     <button type="button" class="rep-b on" data-vel="1">×1</button>
     <button type="button" class="rep-b" data-vel="2">×2</button>
     <button type="button" class="rep-b" data-vel="4">×4</button>
     <button type="button" id="rep-des" class="rep-b" hidden>Despegue</button>
     <button type="button" id="rep-ate" class="rep-b">Aterrizaje</button>
     <button type="button" id="rep-cab" class="rep-b">Cabina</button>
+    <button type="button" id="rep-sue" class="rep-b">Desde el suelo</button>
   </div>
 </div>
 <script src="/static/js/partir.js"></script>
