@@ -59,12 +59,13 @@ function estrellas({ T, U, mundo, conocidas }) {
   const P = new T.Points(g, m); P.frustumCulled = false; P.renderOrder = -8.5; P.visible = false; mundo.add(P); return { malla: P, u };
 }
 // La Vía Láctea y la luna van dentro del domo del cielo: `d` hacia dónde mira, `c` el color ya puesto
-const DOMO = `uniform mat3 ecu;uniform vec4 luna;uniform vec3 lunaS;uniform float via;
- vec3 nocturno(vec3 c,vec3 D){if(noche<.3)return c;if(via>.01&&D.y>0.){vec3 E=ecu*D;float l=dot(E,vec3(-.8676,-.1981,.456)),ce=.5+.5*dot(E,vec3(-.055,-.8734,-.4839));vec3 q=E*3.1;float nu=fb(q.xy*4.+q.z*2.)*.6+fb(q.yz*9.+q.x*5.)*.4,w=exp(-l*l*mix(46.,17.,ce))*(.35+.95*ce*ce);
+const DOMO = `uniform sampler2D carta;uniform vec3 tLuna;uniform mat3 ecu;uniform vec4 luna;uniform vec3 lunaS;uniform float via;
+ vec3 nocturno(vec3 c,vec3 D){float pu=length(fwidth(D)),le=clamp(pu/.001,.1,1.);if(noche<.3)return c;          // le: 1 a simple vista; con zoom se expone para la luna, así el halo baja y salen las manchas
+if(via>.01&&D.y>0.){vec3 E=ecu*D;float l=dot(E,vec3(-.8676,-.1981,.456)),ce=.5+.5*dot(E,vec3(-.055,-.8734,-.4839));vec3 q=E*3.1;float nu=fb(q.xy*4.+q.z*2.)*.6+fb(q.yz*9.+q.x*5.)*.4,w=exp(-l*l*mix(46.,17.,ce))*(.35+.95*ce*ce);
   c+=vec3(.62,.68,.86)*w*via*noche*(.02+.15*smoothstep(.34,.72,nu))*(1.-.75*smoothstep(.5,.68,fb(q.xz*6.+q.y*3.))*exp(-l*l*150.))*smoothstep(.02,.3,D.y);}
   if(luna.w>.01){float m=dot(D,luna.xyz);if(m>.9){vec3 o=(D-luna.xyz*m)/.00455;float q=dot(o,o),bo=smoothstep(1.,.95,q);vec3 n=o-luna.xyz*sqrt(max(0.,1.-q));float lu=smoothstep(-.04,.16,dot(n,lunaS));
-   vec3 y=normalize(cross(luna.xyz,vec3(0.,1.,.001))),x=cross(y,luna.xyz);vec2 s=vec2(dot(o,x),dot(o,y));float mar=smoothstep(.43,.57,fb(s*4.+9.)*.65+fb(s*11.+3.)*.35);
-   c=mix(c,vec3(1.,.97,.9)*mix(1.25,.72,mar)*(.9+.2*fb(s*30.)),bo*lu*noche);c+=vec3(.5,.56,.7)*(exp(-(1.-m)*900.)*.22+exp(-(1.-m)*12000.)*.2)*luna.w*noche;}}return c;}`;
+   vec3 po=vec3(0.,0.,1.)*ecu,y=normalize(po-luna.xyz*dot(po,luna.xyz)),x=cross(luna.xyz,y);vec2 s=vec2(dot(o,x),dot(o,y));vec3 mapa=texture2DLodEXT(carta,s*.5+.5,log2(max(1.,pu/.0000178))).rgb;
+   c=mix(c,tLuna*pow(mapa,vec3(1.35+.45*(1.-le)))*mix(1.9,2.1,le)*(.012+lu),bo*noche);c+=tLuna*vec3(.5,.56,.7)*(exp(-(1.-m)*900.)*.22+exp(-(1.-m)*12000.)*.2)*luna.w*noche*le;}}return c;}`;
 
 /* Las luces propias sobre la pintura. Cada lámpara: dónde está (`p`, metros del modelo), para dónde alumbra (`d`; sin él, para todos
    lados), qué color y qué tan fuerte. `de`: con qué luz se prende */

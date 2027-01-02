@@ -1,13 +1,13 @@
 {
   "ultimo": {
-    "titulo": "Tanda 1: luces de SKRG, sonido de crucero y sonido del sitio",
-    "pagina": "/static/vista/prueba-spotting.html?v=Crucero&s=Pueblo",
+    "titulo": "Tanda 2: cielo, sol y luna, y sol arriba con noche abajo",
+    "pagina": "/static/vista/prueba-spotting.html?v=Crucero&h=Anochecer",
     "mira": [
-      "Estás en El Retiro y el avión pasa a 37.000 pies. Prende el sonido y espera: pasa por encima y lo fuerte llega unos 27 segundos después",
-      "Suena grave, sube y baja con el viento, y los gallos y perros se agachan cuando él pasa",
-      "En las opciones cambia el sitio a Ciudad (Rionegro) o Campo, y la hora a Noche: cada uno suena distinto",
-      "Luces de SKRG: vuelve a abrir el menú y escoge «Luces de SKRG de noche». Bajan por la ladera, ya no flotan",
-      "Con el juego: pon la cámara en cualquier pueblo del mapa y debe sonar a pueblo"
+      "Ahora hay una barra de botones con nombre: Sonido, Vuelo, Te paras en, Luz, Luna, Mirar, Pasada y Avión. Solo sale en esta prueba, no con tu vuelo",
+      "Así como abre: abajo ya es de noche y al avión y a su estela todavía les da el sol, naranjas",
+      "Luz en Puesta y Mirar en Sol: acércate con el zoom. Luz en Noche y Mirar en Luna: se le ven las manchas",
+      "Luz en Tarde: el fuselaje suelta un destello una vez por pasada, de unos segundos",
+      "Luz en Día: el cielo sin anillos, los montes lejanos azulados, y el avión ya abre con zoom de 4"
     ]
   },
   "pruebas": [

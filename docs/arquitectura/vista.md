@@ -192,3 +192,13 @@ Página aparte, `static/vista/prueba-spotting.html` (cuentas en `spotting.js`); 
   - **El volumen es duro a propósito** (`DURO`): un avión en crucero llega con unos 37 dB(A) (estudio BANOERAC de EASA), un susurro. El usuario lo quiere por encima del pueblo; queda unos 15 dB más fuerte que el sitio. No bajarlo por realismo.
   - **A qué suena el sitio** (`lugar.js`): ciudad, pueblo o campo, de día y de noche, según la luz nocturna de la NASA a 1 y a 4 km (`/api/noche/ciudad`, zoom 8). Solo se baja lo que hace falta. Suena sin graves y se agacha cuando pasa el avión. Sin mapa de luces no suena nada, no se adivina. Las grabaciones son CC0 (`audio/CREDITOS.txt`).
   - En Crucero hay tres sitios para oírlo: Pueblo (El Retiro), Ciudad (Rionegro) y Campo.
+- **Crucero realista, tanda 2 (2027-01-02).** `solyluna.js`, solo para la página de spotting: la ventana del pasajero no cambia.
+  - **El orden sigue**: tanda 3 (7 a 10) y tanda 4, **sonidos propios para el ATR**, que pidió el usuario el 2027-01-02. Hasta entonces la regla era no tocarlo porque le gusta: mejorarlo sin perder el vaivén de las hélices.
+  - **Anillos en el cielo**: eran los escalones de 8 bits. `GRANO` los rompe con ruido muy fino, solo en el domo. Puesto en todos los materiales costaba hasta 1 ms.
+  - **Aire azulado** (`aireDe`): cambia los números del aire que saca de `index.html`. Si ese texto cambia allá, la página avisa con un error en vez de seguir con el color viejo.
+  - **Sol** (`elSol`, `disco`): mide lo que mide de verdad (medio grado), blanco cuando está alto. Abajo es crema, con la parte baja naranja, achatado y con el cielo dorado alrededor. Calibrado con fotos reales de puestas con teleobjetivo; un disco plano amarillo se veía de caricatura.
+  - **Luna** (`luna.webp`): mapa de la NASA (LRO, svs.gsfc.nasa.gov/4720, dominio público), con la fase del día y la inclinación según dónde estás. Con zoom se baja el halo para que se vean las manchas.
+  - **Sol arriba, noche abajo** (`arriba`): desde 8,6 km el horizonte queda 3 grados más abajo, así que al avión le da el sol un rato más. Tiñe el fuselaje, la estela y el puntico lejano.
+  - **Destello** (`destello`): sale solo cuando la mitad del camino entre el sol y tú queda de lado al tubo. Una vez por pasada y unos segundos. No hay uno si el sol está justo detrás del avión.
+  - **En vivo** la luz se mezcla de una hora a otra (`deHora`); antes saltaba. En crucero abre con zoom ×4.
+  - **Barra de pruebas** (`BARRA`): el usuario no encontraba los botones porque se escondían a los 4 s. Con el avión de prueba se quedan fijos y con nombre. En vivo y dentro de la app no sale, y la pantalla sigue casi vacía.
